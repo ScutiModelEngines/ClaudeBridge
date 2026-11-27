@@ -1,0 +1,156 @@
+# ClaudeCodexBridge: design and implementation plan
+
+Date: 2026-11-27. Status: waiting for approval. No code exists yet.
+
+## Goal
+
+Run the Claude Code CLI against a ChatGPT subscription. A local server speaks the Anthropic Messages API on one side and the Codex backend on the other.
+
+```
+claude  ->  POST /v1/messages  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
+```
+
+## Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Place | `AI/ModelProviders/ClaudeCodexBridge`, own git repo | `ConversationGateway` has the opposite shape and byte-parity rules |
+| Port | 29654 | Free port in the `29600-29899` block |
+| Runtime | Native Windows, no Docker | Reads a login file of this Windows user |
+| Network | Binds `127.0.0.1` only, hard-coded | It spends the plan quota and needs no remote caller |
+| UI, database | None | No setting changes at run time. The ServiceHub rule exempts a service with no UI; it still has `/health` |
+| Model choice | The client sends GPT model ids (`ANTHROPIC_DEFAULT_*_MODEL`) | No model map in the bridge |
+| Login | Its own `CODEX_HOME`: `%USERPROFILE%\.claude-codex-bridge` | The bridge owns that refresh token, so it cannot break the normal Codex CLI login |
+| Client key | None. Requests with an `Origin` header or a non-loopback `Host` get 403 | Blocks browser pages and DNS rebinding. Other processes of this user can read the login file anyway |
+| Identity | `originator: claude-codex-bridge` | Do not pose as the official client |
+| Dependencies | `starlette`, `uvicorn`, `httpx`; dev: `pytest` | |
+
+Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).
+
+## Out of scope
+
+Web search and other server tools, extended thinking output, reasoning replay between turns, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
+
+## Risks
+
+- The Codex backend is not a public API. It can change or refuse this client at any time.
+- OpenAI's terms for this use were not read. Read them before daily use.
+- Each Claude Code request, background requests included, counts against the ChatGPT plan.
+- Without reasoning replay, answers in long tool loops can be weaker than in Codex CLI.
+- Claude Code assumes a Claude context window. A smaller GPT window triggers the "prompt is too long" path.
+
+## Protocol facts
+
+Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "Verify" means Task 1 must confirm it.
+
+- URL: `https://chatgpt.com/backend-api/codex/responses`, POST, SSE only (`stream: true`), `store: false`.
+- Headers: `authorization: Bearer <access_token>`, `ChatGPT-Account-Id: <account_id>`, `originator`, `user-agent`, `openai-beta: responses=experimental`, `session-id`, `accept: text/event-stream`. (Verify.)
+- Never send `max_output_tokens` or `temperature`.
+- Login file `auth.json`: `tokens.access_token`, `tokens.refresh_token`, `tokens.account_id`, `last_refresh`.
+- Refresh: `POST https://auth.openai.com/oauth/token`, form fields `client_id=app_EMoamEEZ73f0CkXaXp7hrann`, `grant_type=refresh_token`, `refresh_token`. The response can carry a new refresh token. (Verify.)
+- Two request shapes exist. "Standard": top-level `instructions` and `tools`. "Lite", needed by some models: instructions and tools move into `input`. Codex source has no `instructions` field, so the standard shape must be verified.
+
+## Request mapping (Anthropic to Codex)
+
+| Anthropic | Codex |
+|---|---|
+| `model` | Same. An id that does not start with `gpt-` gets 400 with a hint to set the model variables |
+| `system` (string or text blocks) | `instructions`, joined with blank lines |
+| message with role `system` | input message, role `developer` |
+| user `text` | `input_text` |
+| user `image` (base64 or url) | `input_image` |
+| `tool_result` | `function_call_output` with `call_id` = `tool_use_id`. Images follow in a user message. `is_error` prefixes `Error: ` |
+| assistant `text` | `{"role": "assistant", "content": [{"type": "output_text", "text": ...}]}` |
+| assistant `tool_use` | `function_call` with `call_id`, `name`, JSON `arguments` |
+| `thinking`, `redacted_thinking` | Dropped |
+| tool with `input_schema` | `{"type": "function", "name", "description", "parameters", "strict": false}` |
+| server tool (typed, no `input_schema`) | Dropped |
+| `tool_choice` auto / any / none / tool | `auto` / `required` / `none` / `{"type": "function", "name"}` |
+| `disable_parallel_tool_use` | `parallel_tool_calls: false` |
+| `output_config.effort` | `reasoning.effort`; `low`, `medium`, `high` pass; higher becomes `high`; default `medium` |
+| header `x-claude-code-session-id` | `session-id` header and `prompt_cache_key` |
+| `max_tokens`, `temperature`, `cache_control`, other fields | Ignored |
+
+Block order stays the same. Pending user text is flushed before a `function_call_output`.
+
+## Response mapping (Codex to Anthropic)
+
+| Codex event | Anthropic event |
+|---|---|
+| (stream accepted) | `message_start` |
+| `response.output_text.delta` | `content_block_start` (first delta), then `content_block_delta` `text_delta` |
+| `response.output_item.done`, message | `content_block_stop` |
+| `response.output_item.done`, `function_call` | `content_block_start` `tool_use`, one `input_json_delta` with all arguments, `content_block_stop` |
+| `response.completed` | `message_delta`, `message_stop` |
+| `response.incomplete` | Same, with `max_tokens` or `refusal` from `incomplete_details.reason` |
+| `response.failed`, `error`, stream ends early | `error` event |
+| No upstream event for 15 s | `ping` |
+| All other events | Ignored |
+
+- `stop_reason`: `tool_use` if any tool call, else `end_turn`, unless the incomplete case applies.
+- Usage: `cache_read_input_tokens` = cached tokens; `input_tokens` = input minus cached; `output_tokens` = output.
+- `stream: false` requests: collect the same events and return one Message JSON.
+- HTTP errors: return `{"type": "error", "error": {"type", "message"}}` with the upstream status. Pass an integer `retry-after` through. A context length error becomes 400 `invalid_request_error` with a message that starts `prompt is too long`.
+- On 401, refresh once and retry once.
+
+## Files
+
+```
+ClaudeCodexBridge/
+  AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
+  run.bat                 starts the server
+  claude-codex.ps1        sets the client variables for one run, then calls claude
+  tools/probe.py          Task 1 live check
+  src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
+  src/request_map.py      pure functions
+  src/stream_map.py       StreamTranslator state machine
+  src/upstream.py         CodexClient: headers, POST, SSE parsing, 401 retry
+  src/app.py              routes, local-only guard, error bodies
+  src/run.py              uvicorn on 127.0.0.1
+  tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
+```
+
+All I/O is async. File reads and writes go through `asyncio.to_thread`. Never log or print tokens, headers or request bodies. Tests use `httpx.MockTransport`, no network.
+
+Async tests call `asyncio.run`, so no test plugin is needed.
+
+## Tasks
+
+Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy`.
+
+### Task 1: skeleton, login, live probe
+
+- Create the project files, then `uv sync`.
+- The user runs, once, in PowerShell:
+  `$env:CODEX_HOME="$env:USERPROFILE\.claude-codex-bridge"; codex login`
+- Check that the normal Codex CLI login still works afterwards. If it does not, stop and report.
+- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token.
+- Write `tools/probe.py`: one small request in the standard shape with one tool. Print only the HTTP status, event types and error text.
+- The probe costs plan quota. It records the working model ids, headers and shape in `README.md`.
+- If only the Lite shape works, or the backend refuses the honest `originator`, stop and ask the user.
+- Test: `uv run pytest -q tests/test_auth.py`
+
+### Task 2: request mapping
+
+- `src/request_map.py` per the request table, with the shape the probe confirmed.
+- Tests cover each table row and block order.
+- Test: `uv run pytest -q tests/test_request_map.py`
+
+### Task 3: stream mapping
+
+- `src/stream_map.py` per the response table, including non-stream collection.
+- Tests: text only, text then two tool calls, incomplete, failed, early end, usage.
+- Test: `uv run pytest -q tests/test_stream_map.py`
+
+### Task 4: upstream and server
+
+- `src/upstream.py`, `src/app.py`, `src/run.py`. Routes: `POST /v1/messages`, `GET /health`. Other paths get 404.
+- Request body limit 64 MiB. Close the upstream stream when the client disconnects.
+- Tests: happy path, non-stream, 401 refresh and retry, 429 with `retry-after`, context length error, `Origin` and `Host` rejection, invalid JSON, non-`gpt-` model.
+- Test: `uv run pytest -q tests/test_app.py`
+
+### Task 5: client script, docs, smoke test
+
+- `claude-codex.ps1` sets, for its own process only: `ANTHROPIC_BASE_URL=http://127.0.0.1:29654`, `ANTHROPIC_AUTH_TOKEN=local`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` (ids from the probe), `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, and passes `--model sonnet` unless the caller gives a model. It restores the old values on exit. It does not edit `settings.json`.
+- Finish `README.md` and `AGENTS.md`. Add `Brain/Projects/ClaudeCodexBridge.md` only if the user asks.
+- Smoke test with the server running: `.\claude-codex.ps1 -p "Read pyproject.toml and name the dependencies"`. It must call a tool and answer.
