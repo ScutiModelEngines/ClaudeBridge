@@ -14,7 +14,7 @@ claude  ->  POST /v1/messages  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/bac
 
 | Topic | Decision | Reason |
 |---|---|---|
-| Place | `AI/ModelProviders/ClaudeCodexBridge`, own git repo | `ConversationGateway` has the opposite shape and byte-parity rules |
+| Place | `AI/ModelEngines/ClaudeCodexBridge`, own git repo | Chosen by the user. Not part of `ConversationGateway`: that has the opposite shape and byte-parity rules |
 | Port | 29654 | Free port in the `29600-29899` block |
 | Runtime | Native Windows, no Docker | Reads a login file of this Windows user |
 | Network | Binds `127.0.0.1` only, hard-coded | It spends the plan quota and needs no remote caller |
@@ -41,7 +41,7 @@ Web search and other server tools, extended thinking output, reasoning replay be
 
 ## Protocol facts
 
-Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "Verify" means Task 1 must confirm it.
+Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "Verify" means Task 6 must confirm it. Until then, build the standard shape and keep headers and shape easy to change.
 
 - URL: `https://chatgpt.com/backend-api/codex/responses`, POST, SSE only (`stream: true`), `store: false`.
 - Headers: `authorization: Bearer <access_token>`, `ChatGPT-Account-Id: <account_id>`, `originator`, `user-agent`, `openai-beta: responses=experimental`, `session-id`, `accept: text/event-stream`. (Verify.)
@@ -100,7 +100,7 @@ ClaudeCodexBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
   run.bat                 logs the bridge in (exists); Task 4 turns it into a menu: log in, start the server
   claude-codex.ps1        sets the client variables for one run, then calls claude
-  tools/probe.py          Task 1 live check
+  tools/probe.py          Task 6 live check
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
   src/request_map.py      pure functions
   src/stream_map.py       StreamTranslator state machine
@@ -116,21 +116,17 @@ Async tests call `asyncio.run`, so no test plugin is needed.
 
 ## Tasks
 
-Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy`.
+Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy`. Tasks 1 to 5 need no login and no network (except `uv sync`). The user logs in only in Task 6, after the code is finished.
 
-### Task 1: skeleton, login, live probe
+### Task 1: skeleton and login store
 
 - Create the project files, then `uv sync`.
-- The user runs `run.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
-- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token.
-- Write `tools/probe.py`: one small request in the standard shape with one tool. Print only the HTTP status, event types and error text.
-- The probe costs plan quota. It records the working model ids, headers and shape in `README.md`.
-- If only the Lite shape works, or the backend refuses the honest `originator`, stop and ask the user.
+- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token. A missing `auth.json` gives an error that says to run `run.bat`.
 - Test: `uv run pytest -q tests/test_auth.py`
 
 ### Task 2: request mapping
 
-- `src/request_map.py` per the request table, with the shape the probe confirmed.
+- `src/request_map.py` per the request table, standard shape.
 - Tests cover each table row and block order.
 - Test: `uv run pytest -q tests/test_request_map.py`
 
@@ -147,8 +143,16 @@ Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR
 - Tests: happy path, non-stream, 401 refresh and retry, 429 with `retry-after`, context length error, `Origin` and `Host` rejection, invalid JSON, non-`gpt-` model.
 - Test: `uv run pytest -q tests/test_app.py`
 
-### Task 5: client script, docs, smoke test
+### Task 5: client script and docs
 
-- `claude-codex.ps1` sets, for its own process only: `ANTHROPIC_BASE_URL=http://127.0.0.1:29654`, `ANTHROPIC_AUTH_TOKEN=local`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` (ids from the probe), `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, and passes `--model sonnet` unless the caller gives a model. It restores the old values on exit. It does not edit `settings.json`.
+- `claude-codex.ps1` sets, for its own process only: `ANTHROPIC_BASE_URL=http://127.0.0.1:29654`, `ANTHROPIC_AUTH_TOKEN=local`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` (provisional ids until Task 6), `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, and passes `--model sonnet` unless the caller gives a model. It restores the old values on exit. It does not edit `settings.json`.
 - Finish `README.md` and `AGENTS.md`. Add `Brain/Projects/ClaudeCodexBridge.md` only if the user asks.
+- Write `tools/probe.py`: one small request in the standard shape with one tool. Print only the HTTP status, event types and error text.
+- Test: `claude-codex.ps1` restores the variables (run it with a stub `claude`).
+
+### Task 6: login, live probe, smoke test (needs the user)
+
+- The user runs `run.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
+- Run `tools/probe.py`. It costs plan quota. Record the working model ids, headers and shape in `README.md`, and put the ids into `claude-codex.ps1`.
+- If only the Lite shape works, or the backend refuses the honest `originator`, stop and ask the user.
 - Smoke test with the server running: `.\claude-codex.ps1 -p "Read pyproject.toml and name the dependencies"`. It must call a tool and answer.
