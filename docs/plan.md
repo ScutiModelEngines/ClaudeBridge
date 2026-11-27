@@ -98,7 +98,7 @@ Block order stays the same. Pending user text is flushed before a `function_call
 ```
 ClaudeCodexBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
-  run.bat                 starts the server
+  run.bat                 logs the bridge in (exists); Task 4 turns it into a menu: log in, start the server
   claude-codex.ps1        sets the client variables for one run, then calls claude
   tools/probe.py          Task 1 live check
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
@@ -121,9 +121,7 @@ Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR
 ### Task 1: skeleton, login, live probe
 
 - Create the project files, then `uv sync`.
-- The user runs, once, in PowerShell:
-  `$env:CODEX_HOME="$env:USERPROFILE\.claude-codex-bridge"; codex login`
-- Check that the normal Codex CLI login still works afterwards. If it does not, stop and report.
+- The user runs `run.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
 - Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token.
 - Write `tools/probe.py`: one small request in the standard shape with one tool. Print only the HTTP status, event types and error text.
 - The probe costs plan quota. It records the working model ids, headers and shape in `README.md`.
