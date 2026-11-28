@@ -24,6 +24,8 @@ try {
     Set-Content -Encoding ascii "$tool\.defaultfolder" $base
     Invoke-Bat 'run.bat' @('', '2', '')
     Check 'Claude starts a session without a bridge' ((Test-Path $session) -and -not (Test-Port) -and $out -notmatch 'Starting the bridge')
+    Invoke-Bat 'run.bat' @('') '--plain'
+    Check '--plain as an argument starts no bridge' ((Test-Path $session) -and -not (Test-Port) -and $out -notmatch 'Starting the bridge')
     $first = Start-Hidden (New-Wrapper 'first' "call `"$tool\setup.bat`" start < nul > `"$base\first.out`" 2> `"$base\first.err`"")
     $started += $first
     $up = Wait-Health '"stale":false'

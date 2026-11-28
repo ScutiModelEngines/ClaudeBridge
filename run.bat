@@ -70,6 +70,7 @@ goto askchat
 :bridge
 rem The Claude models need no bridge.
 if defined PLAIN goto session
+if "%~1"=="--plain" goto session
 call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session

@@ -94,6 +94,25 @@ try {
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
     Test-Chat 'another models answer asks again' @('', '3', 'claude', '2', '') ''
     Test-Chat 'Claude in a tab' @('', '2', 'c') '--continue' '--in-tab'
+    # The notice when a conversation goes over to the other models. The conversation of "work" is a GPT one.
+    $notice = 'The last answer in this conversation came from'
+    Test-Chat 'Codex on a Codex conversation' @('', '', 'c') '--model gpt-last --continue'
+    Check 'same models: no notice' ($out -notmatch $notice)
+    Test-Chat 'Claude on a Codex conversation' @('', '2', 'c') '--continue'
+    Check 'says it goes over to Claude' ($out -match "$notice Codex\. It continues on Claude\.")
+    Test-Chat 'a new conversation' @('', '2', '') ''
+    Check 'new conversation: no notice' ($out -notmatch $notice)
+    [IO.File]::AppendAllText("$conversations\11111111-1111-1111-1111-111111111111.jsonl",
+        '{"type":"assistant","message":{"model":"claude-last","content":[]}}' + "`n" +
+        '{"type":"assistant","message":{"model":"<synthetic>","content":[]}}' + "`n", $utf8)
+    Test-Chat 'Codex after Claude: the last GPT model' @('', '', 'c') '--model gpt-last --continue'
+    Check 'says it goes over to Codex' ($out -match "$notice Claude\. It continues on Codex\.")
+    Test-Chat 'Claude after Claude' @('', '2', 'c') '--continue'
+    Check 'Claude after Claude: no notice' ($out -notmatch $notice)
+    Test-Chat '--resume with an id says it too' @('') `
+        '--model gpt-last --resume 11111111-1111-1111-1111-111111111111' '--resume 11111111-1111-1111-1111-111111111111'
+    Check '--resume with an id: notice' ($out -match "$notice Claude")
+    Test-Chat '--plain as an argument' @('') '--continue' '--plain --continue'
     $env:PLAIN = '--plain'
     Test-Chat 'an inherited PLAIN variable is ignored' @('') '--model sonnet --verbose' '--verbose'
     $env:CHAT = '--resume'

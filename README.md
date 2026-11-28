@@ -21,8 +21,10 @@ Needs `uv`, the Codex CLI and Claude Code.
 
 1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
 2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
-3. Without arguments, the tab then asks for the models: Enter or `1` takes Codex (the GPT models through the bridge), `2` takes Claude. With Claude, Claude Code runs as plain `claude` does, with your own login and settings: no bridge is started, and no mods or bridge settings are loaded. With arguments there is no question, and Codex is used.
+3. Without arguments, the tab then asks for the models: Enter or `1` takes Codex (the GPT models through the bridge), `2` takes Claude. With Claude, Claude Code runs as plain `claude` does, with your own login and settings: no bridge is started, and no mods or bridge settings are loaded. With arguments there is no question: Codex is used, unless the first one is `--plain` (`run.bat --plain --continue`), which takes Claude and starts no bridge.
 4. Then it asks about the conversation: Enter starts a new one, `C` continues the folder's last one (`--continue`), `R` opens the list to pick from (`--resume`). `C` in a folder without a conversation says so and starts a new one.
+
+A running session stays on its side. To switch a conversation, leave it (`/exit`), start `run.bat` again, pick the other models and `C`. `--continue` and `--resume <id>` then say that the conversation goes over to the other plan; the pick list (`R`) does not. Checked live on 2026-11-28 with `claude -p`: Codex, Claude, Codex and Claude, Codex, Claude each went on without an error and kept what was said before (`gpt-6.1-terra` and `claude-sonnet-5-5`).
 
 The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `run.bat` that finds none asks for it; Enter skips, and `run.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
 

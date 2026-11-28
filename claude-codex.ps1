@@ -33,15 +33,10 @@ if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $sl
     Write-Host 'No conversation in this folder yet. Starting a new one.'
     $claudeArgs = @()
 }
-if ($plain) {
-    & claude @claudeArgs
-    exit $LASTEXITCODE
-}
-
-# Claude Code resumes on its default model, not on the model of the session. Return the model of the session
-# that "--continue" or "--resume <id>" opens, read from its transcript; nothing when that is not known.
-# shortcut: the interactive "--resume" picker starts on sonnet; the choice is made after claude has started.
-function Get-SessionModel([string[]]$words) {
+# The models that answered in the conversation that "--continue" or "--resume <id>" opens, oldest first, read from
+# its transcript; nothing when that is not known.
+# shortcut: the choice in the interactive "--resume" picker is made after claude has started.
+function Get-AnswerModels([string[]]$words) {
     $pattern = $null
     for ($i = 0; $i -lt $words.Count; $i++) {
         if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
@@ -58,11 +53,27 @@ function Get-SessionModel([string[]]$words) {
     if (-not $file) { return }
     # "model" comes before the content of an answer, so the first match of a line is the model that made it.
     $file | Select-String -SimpleMatch '"type":"assistant"' |
-        ForEach-Object { if ($_.Line -match '"model":"(gpt-[^"]+)"') { $Matches[1] } } | Select-Object -Last 1
+        ForEach-Object { if ($_.Line -match '"model":"((?:gpt|claude)-[^"]+)"') { $Matches[1] } }
+}
+$answers = @(Get-AnswerModels $claudeArgs)
+
+# Say when the conversation goes over to the other models: it then counts against the other plan.
+if ($answers.Count) {
+    $before = if ($answers[-1] -like 'claude-*') { 'Claude' } else { 'Codex' }
+    $now = if ($plain) { 'Claude' } else { 'Codex' }
+    if ($before -ne $now) {
+        Write-Host "The last answer in this conversation came from $before. It continues on $now."
+    }
+}
+if ($plain) {
+    & claude @claudeArgs
+    exit $LASTEXITCODE
 }
 
 if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*' })) {
-    $resumed = Get-SessionModel $claudeArgs
+    # Claude Code resumes on its default model, not on the model of the session: give it its last GPT model.
+    # The interactive "--resume" picker starts on sonnet.
+    $resumed = $answers | Where-Object { $_ -like 'gpt-*' } | Select-Object -Last 1
     $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
 }
 # Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker
