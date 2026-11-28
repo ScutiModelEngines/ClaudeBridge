@@ -35,6 +35,8 @@ A running bridge keeps its code. When the source files changed after it started,
 
 Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 
+After a Claude Code update, run `uv run python -m tools.update_check`. It runs the installed Claude Code against the bridge with a fake backend, in a new config folder: no plan quota, no login, about half a minute. It checks the mods, the replaced push sentence, the missing commit credit, the context window (also with `[1m]`), the model after `--continue`, the thinking blocks and auto mode's allow and deny. Some of these rest on Claude Code's own wording or on a temporary setting, which an update can change without a message. It does not see the screen: look at the mod rows yourself. It uses port 29901.
+
 Plain `claude` is unchanged.
 
 ## Models
