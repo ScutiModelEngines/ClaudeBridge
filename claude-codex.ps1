@@ -16,12 +16,22 @@ $variables = [ordered]@{
     CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
 }
 $claudeArgs = @($args)
+$config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+# The folder under "projects" where Claude Code keeps the conversations of the current folder.
+$slug = (Get-Location).ProviderPath -replace '[^A-Za-z0-9]', '-'
+
+# "--continue" alone in a folder without a conversation would only end with an error: start a new one.
+# shortcut: Claude Code shortens a folder name over 200 characters, so a longer path is left to claude.
+if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $slug.Length -le 200 -and
+    -not (Get-ChildItem (Join-Path $config "projects\$slug\????????-*.jsonl") -ErrorAction SilentlyContinue)) {
+    Write-Host 'No conversation in this folder yet. Starting a new one.'
+    $claudeArgs = @()
+}
 
 # Claude Code resumes on its default model, not on the model of the session. Return the model of the session
 # that "--continue" or "--resume <id>" opens, read from its transcript; nothing when that is not known.
 # shortcut: the interactive "--resume" picker starts on sonnet; the choice is made after claude has started.
 function Get-SessionModel([string[]]$words) {
-    $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
     $pattern = $null
     for ($i = 0; $i -lt $words.Count; $i++) {
         if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
@@ -29,7 +39,7 @@ function Get-SessionModel([string[]]$words) {
             if ($id -match '^[0-9a-f-]{36}$') { $pattern = "*\$id.jsonl" }
         }
         elseif ($words[$i] -cmatch '^(--continue|-c)$') {
-            $pattern = ((Get-Location).ProviderPath -replace '[^A-Za-z0-9]', '-') + '\????????-*.jsonl'
+            $pattern = "$slug\????????-*.jsonl"
         }
     }
     if (-not $pattern) { return }
