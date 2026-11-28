@@ -5,7 +5,7 @@ rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
 cd /d "%HERE%"
-rem run.bat starts the bridge in a minimized window: "start" must never ask a question.
+rem run.bat starts the bridge in a tab or minimized window: "start" must never ask a question.
 if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
 rem The first interactive setup asks for the default project folder.

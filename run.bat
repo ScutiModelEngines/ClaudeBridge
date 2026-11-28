@@ -1,13 +1,25 @@
 @echo off
-rem Asks for a project folder, then starts Claude Code there on the bridge, in a new Windows Terminal tab.
-rem Without Windows Terminal, Claude Code runs in this window. Arguments go to claude.
-rem Starts the bridge first, in its own minimized window, when it is not running yet.
+rem Asks for a project folder, then starts Claude Code there on the bridge. Arguments go to claude.
+rem With Windows Terminal, everything shares one window named "claude-codex": a tab for the bridge, started when
+rem it is not running yet, and a tab per session. Without arguments that tab also asks for the folder. Without
+rem Windows Terminal, Claude Code runs in this window and the bridge in its own minimized one.
 setlocal
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "PORT=29654"
 if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 
+rem "--in-tab" marks the copy of this script that runs inside its tab.
+set "TAB="
+if "%~1"=="--in-tab" (set "TAB=1" & goto main)
+rem With arguments, ask here: they would not survive a second pass through wt and cmd.
+if not "%~1"=="" goto main
+where wt >nul 2>&1 || goto main
+call :wtfolder
+wt -w claude-codex new-tab --title "Claude Code" -d "%DIR%" cmd /c call "%HERE%run.bat" --in-tab && exit /b 0
+echo Windows Terminal did not start. Using this window.
+
+:main
 rem UTF-8, so a saved folder keeps characters outside the console code page.
 chcp 65001 >nul <nul
 set "FOLDERFILE=%HERE%.defaultfolder"
@@ -34,7 +46,7 @@ call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session
 echo WARNING: the running bridge uses older code than this folder.
-echo To update it, close the minimized "ClaudeCodexBridge" window and start run.bat again.
+echo To update it, close the bridge tab or window and start run.bat again.
 echo Press a key to continue with the running bridge.
 pause >nul
 goto session
@@ -43,6 +55,10 @@ goto session
 rem A bridge that is still starting holds .bridge.lock: wait for it, never start a second one.
 2>nul (>>"%HERE%.bridge.lock" (call )) || (echo Waiting for the bridge that is already starting... & goto wait)
 echo Starting the bridge on port %PORT%...
+where wt >nul 2>&1 || goto ownwindow
+rem A new tab takes the focus: "focus-tab -p" gives it back to the tab before it, which is the waiting one.
+wt -w claude-codex new-tab --title "Bridge" cmd /c call "%HERE%setup.bat" start ; focus-tab -p && goto wait
+:ownwindow
 start "ClaudeCodexBridge" /min cmd /c call "%HERE%setup.bat" start
 :wait
 rem The first start also installs the packages, so wait up to about two minutes.
@@ -50,20 +66,17 @@ for /l %%i in (1,1,60) do (
     call :healthy && goto session
     ping -n 3 127.0.0.1 >nul
 )
-echo The bridge did not start. Open the minimized "ClaudeCodexBridge" window to see the error.
+echo The bridge did not start. Its tab or window shows the error.
 pause
 exit /b 1
 
 :session
-where wt >nul 2>&1 || goto here
-rem Each run adds a tab to the one Windows Terminal window named "claude-codex".
-set "DIR=%CD%"
-rem A final backslash would escape the closing quote.
-if "%DIR:~-1%"=="\" set "DIR=%DIR%\"
 for %%I in ("%CD%") do set "TITLE=%%~nxI"
 if not defined TITLE set "TITLE=%CD:~0,2%"
+if defined TAB goto thistab
+where wt >nul 2>&1 || goto here
+call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
-set "DIR=%DIR:;=\;%"
 set "TITLE=%TITLE:;=\;%"
 rem shortcut: a ";" in a claude argument splits it; call claude-codex.ps1 directly for such an argument.
 wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %* && exit /b 0
@@ -71,10 +84,28 @@ echo Windows Terminal did not start. Using this window.
 
 :here
 powershell -NoProfile -File "%HERE%claude-codex.ps1" %*
+goto ended
+
+:thistab
+rem Delayed expansion keeps "&" and the like in a folder name away from the command parser.
+setlocal enabledelayedexpansion
+title !TITLE!
+endlocal
+powershell -NoProfile -File "%HERE%claude-codex.ps1"
+
+:ended
 set "CODE=%errorlevel%"
-rem Keep a double-clicked window open when claude failed.
+rem Keep the window or tab open when claude failed.
 if not "%CODE%"=="0" pause
 exit /b %CODE%
+
+:wtfolder
+rem The current folder as an argument for "wt -d".
+set "DIR=%CD%"
+rem A final backslash would escape the closing quote.
+if "%DIR:~-1%"=="\" set "DIR=%DIR%\"
+set "DIR=%DIR:;=\;%"
+exit /b 0
 
 :healthy
 curl -s -f -m 2 "http://127.0.0.1:%PORT%/health" >nul 2>&1

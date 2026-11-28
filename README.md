@@ -20,17 +20,17 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 Needs `uv`, the Codex CLI and Claude Code.
 
 1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
-2. Start `run.bat` (double-click, or call it by its full path). It asks for the project folder; Enter takes the default project folder. It then starts the bridge in a minimized window if needed, and Claude Code in a Windows Terminal tab named after the folder. Arguments go to `claude`.
+2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
 
 The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `run.bat` that finds none asks for it; Enter skips, and `run.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
 
-Run it again for another session: each one is a new tab in the same terminal window (`claude-codex`), and all share the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window. In a tab, a `;` inside an argument splits it; call `claude-codex.ps1` directly for such an argument.
+Everything shares one terminal window (`claude-codex`): the bridge tab and one tab per session. Run `run.bat` again for another session; all sessions use the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window and the bridge in a minimized window. A `;` inside an argument of `run.bat` splits it; call `claude-codex.ps1` directly for such an argument.
 
 Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `run.bat` pressed again during a start waits for that bridge, and a second `setup.bat start` ends at once.
 
-Close the minimized window to stop the bridge. `setup.bat start` runs the bridge alone.
+Close the bridge tab to stop the bridge. Closing the whole window stops the bridge and every session. `setup.bat start` runs the bridge alone, in its own window.
 
-A running bridge keeps its code. When the source files changed after it started, `run.bat` warns and waits for a key: close the bridge window and run it again to update.
+A running bridge keeps its code. When the source files changed after it started, `run.bat` warns and waits for a key: close the bridge tab and run it again to update.
 
 Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 
@@ -77,7 +77,7 @@ Checked on 2026-11-28: a live session with Claude Code 2.1.332 stored reasoning 
 
 ## Errors
 
-The bridge window prints one line per request, never tokens or request bodies. A failure shows status and message. An answer shows model, token counts and the plan use the backend reports, for example `gpt-6.1-terra in 21044 (cached 19840) out 312 | 5 h limit 2% used, 7 d limit 33% used`.
+The bridge tab prints one line per request, never tokens or request bodies. A failure shows status and message. An answer shows model, token counts and the plan use the backend reports, for example `gpt-6.1-terra in 21044 (cached 19840) out 312 | 5 h limit 2% used, 7 d limit 33% used`.
 
 A used-up plan limit is reported at once, with its reset time when the backend gives one; Claude Code is told not to retry. Other rate limits are retried as before.
 
