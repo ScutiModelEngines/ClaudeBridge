@@ -16,15 +16,20 @@ $stub = Join-Path $base 'stub'
 $session = Join-Path $base 'session.log'
 New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
 foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.json', 'bridge-settings.json',
-    'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
+    'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1" "$tool\tools"
 Copy-Item "$root\src\*.py" "$tool\src"
-# The stub records where it ran, its arguments without the two that every bridge session gets, and whether it got
-# the bridge: its address and those two arguments.
+# The stub records where it ran, its arguments without those the script adds on its own (mods, settings, the quiet
+# view instruction), the bridge address with the number of those, and the view: settings file, task tools, whether the
+# instruction arrived as one whole argument.
 Set-Content -Encoding utf8 "$stub\claude.ps1" @'
-$kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--settings=*' }
+$kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--settings=*' -and
+    $_ -notlike '--append-system-prompt=*' }
 $bridge = "base=$env:ANTHROPIC_BASE_URL added=$(@($args).Count - @($kept).Count)"
-Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' '), $bridge
+$settings = $args | Where-Object { $_ -like '--settings=*' } | ForEach-Object { Split-Path -Leaf $_ }
+$told = [bool]($args | Where-Object { $_ -like '--append-system-prompt=Quiet view*in the final answer.' })
+$view = "settings=$settings todo=$env:CLAUDE_CODE_ENABLE_TODO_TOOLS told=$told"
+Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' '), $bridge, $view
 exit 0
 '@
 
@@ -32,6 +37,7 @@ $env:CLAUDE_CONFIG_DIR = "$base\config"
 $env:BRIDGE_AUTH_DIR = "$base\auth"
 $env:BRIDGE_PORT = $port
 $env:ANTHROPIC_BASE_URL = $null
+$env:CLAUDE_CODE_ENABLE_TODO_TOOLS = $null
 $uv = Split-Path (Get-Command uv).Source
 $env:PATH = "$stub;$uv;" + (($env:PATH -split ';' | Where-Object { $_ -notmatch 'WindowsApps' }) -join ';')
 if (Get-Command wt -ErrorAction SilentlyContinue) { throw 'Windows Terminal is still on PATH: the checks would open tabs.' }
@@ -62,6 +68,7 @@ function Invoke-Bat([string]$name, [string[]]$typed, [string]$arguments = '', [s
 function Get-SessionFolder { if (Test-Path $session) { @(Get-Content -Encoding UTF8 $session)[0] } else { 'no session' } }
 function Get-SessionArgs { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[1] } else { 'no session' } }
 function Get-SessionBridge { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[2] } else { 'no session' } }
+function Get-SessionView { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[3] } else { 'no session' } }
 
 # Ends what this run started, and removes its folder when every check passed.
 function Close-Sandbox {

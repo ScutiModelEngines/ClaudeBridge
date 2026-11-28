@@ -1,6 +1,6 @@
 @echo off
-rem Menu: start the bridge, log it in to ChatGPT, change the models or the default project folder.
-rem Usage: setup.bat [start|login|models|folder]
+rem Menu: start the bridge, log it in to ChatGPT, change the models or the default project folder, switch quiet view.
+rem Usage: setup.bat [start|login|models|folder|view]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
@@ -8,6 +8,7 @@ cd /d "%HERE%"
 rem run.bat starts the bridge in a tab or minimized window: "start" must never ask a question.
 if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
+if /i "%~1"=="view" goto view
 rem The first interactive setup asks for the default project folder.
 if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
@@ -19,10 +20,14 @@ echo   1  Start the bridge
 echo   2  Log in ^(own ChatGPT login, apart from the normal Codex CLI one^)
 echo   3  Change which model replaces each Claude tier
 echo   4  Change the default project folder
+set "VIEW=on"
+if exist "%HERE%.fullview" set "VIEW=off"
+echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
 echo   Q  Quit
 echo.
-choice /c 1234Q /n /m "What do you want to do? "
-if errorlevel 5 exit /b 0
+choice /c 12345Q /n /m "What do you want to do? "
+if errorlevel 6 exit /b 0
+if errorlevel 5 goto view
 if errorlevel 4 goto folder
 if errorlevel 3 goto models
 if errorlevel 2 goto login
@@ -74,6 +79,21 @@ exit /b 0
 :folder
 call :askfolder
 rem Keep the menu window open; a caller that passed "folder" goes on at once.
+if "%~1"=="" pause
+exit /b 0
+
+:view
+rem The file ".fullview" switches quiet view off; claude-codex.ps1 reads it.
+if exist "%HERE%.fullview" goto quieton
+type nul >"%HERE%.fullview" || goto failed
+echo Quiet view is off: sessions show every tool call.
+goto viewsaved
+:quieton
+del "%HERE%.fullview"
+if exist "%HERE%.fullview" (echo Could not remove .fullview & goto failed)
+echo Quiet view is on: sessions show the task list and the answers, not the tool calls. ctrl+o shows everything.
+:viewsaved
+echo Used by the next session.
 if "%~1"=="" pause
 exit /b 0
 

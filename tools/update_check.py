@@ -244,6 +244,12 @@ class UpdateCheck:
                     "see \"attribution\" in bridge-settings.json")
         self.expect("context bar: the mod reads the plan limits", "/quota" in self.server.paths)
         self.expect("auto mode: checks are not asked of the server", "safeguards" not in request.body)
+        if (ROOT / ".fullview").exists():
+            print("quiet view: task tools skipped, quiet view is switched off")
+        else:
+            names = {tool.get("name") for tool in request.body["tools"]}
+            self.expect("quiet view: the model has the task tools", {"TaskCreate", "TaskUpdate"} <= names,
+                        f"see CLAUDE_CODE_ENABLE_TODO_TOOLS in claude-codex.ps1. Tools: {sorted(names)}")
         thoughts = run.blocks("thinking")
         self.expect("reasoning summary arrives as a thinking block",
                     any(block.get("signature") == SUMMARY_SIGNATURE for block in thoughts),

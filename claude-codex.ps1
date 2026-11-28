@@ -1,6 +1,7 @@
 # Runs Claude Code against the local bridge. Changes the environment for this run only.
 # The bridge must be running; run.bat starts it and then calls this script. Check a new model id with tools/probe.py.
-# With "--plain" as the first argument (run.bat: Claude models), Claude Code runs as on its own, without the bridge.
+# With "--plain" as the first argument (run.bat: Claude models), Claude Code runs without the bridge.
+# Quiet view (setup.bat view) applies to both: it is on until a file ".fullview" exists next to this script.
 $ErrorActionPreference = 'Stop'
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $models = & (Join-Path $PSScriptRoot 'tools\models.ps1')  # change them with: setup.bat models
@@ -74,38 +75,53 @@ if ($answers.Count) {
         Write-Host "The last answer in this conversation came from $before. It continues on $now."
     }
 }
-if ($plain) {
-    & claude @claudeArgs
-    exit $LASTEXITCODE
+# Whether the arguments already hold an option, as "--name value" or "--name=value".
+function Test-Option([string]$name) { [bool]($claudeArgs | Where-Object { $_ -eq $name -or $_ -like "$name=*" }) }
+if ($plain) { $variables = [ordered]@{} }  # no bridge: none of its variables, models or mods
+else {
+    if (-not (Test-Option '--model')) {
+        # Claude Code resumes on its default model, not on the model of the session: give it its last GPT model.
+        # Without a known one the session starts on sonnet.
+        $resumed = $answers | Where-Object { $_ -like 'gpt-*' } | Select-Object -Last 1
+        $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
+    }
+    # Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker
+    # mod can put any tier, haiku included, on the conversation.
+    $start = ''
+    for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
+        if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
+        elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
+    }
+    $start = $start -replace '\[[^\]]*\]$', ''  # "opus[1m]" names the same model
+    if ($models.Contains($start)) { $start = $models[$start] }
+    $ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
+    $window = & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
+    if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
+        $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
+    }
+    # The mods in "mods", for bridge sessions only: a folder of mods loads each one. With "=", the option takes
+    # this one value and never an argument that follows.
+    $claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
 }
-
-if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*' })) {
-    # Claude Code resumes on its default model, not on the model of the session: give it its last GPT model.
-    # Without a known one the session starts on sonnet.
-    $resumed = $answers | Where-Object { $_ -like 'gpt-*' } | Select-Object -Last 1
-    $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
+$quiet = -not (Test-Path (Join-Path $PSScriptRoot '.fullview'))
+# Settings for these runs only. Bridge sessions show the reasoning summaries and add no commit credit; quiet view is
+# Claude Code's focus view, which hides tool calls and needs its fullscreen renderer. A "--settings" of your own
+# takes the place of the file.
+$settings = if (-not $plain) { if ($quiet) { 'bridge-quiet-settings.json' } else { 'bridge-settings.json' } }
+    elseif ($quiet) { 'quiet-settings.json' }
+if ($settings -and -not (Test-Option '--settings')) {
+    $claudeArgs = @("--settings=$(Join-Path $PSScriptRoot $settings)") + $claudeArgs
 }
-# Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker
-# mod can put any tier, haiku included, on the conversation.
-$start = ''
-for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
-    if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
-    elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
-}
-$start = $start -replace '\[[^\]]*\]$', ''  # "opus[1m]" names the same model
-if ($models.Contains($start)) { $start = $models[$start] }
-$ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
-$window = & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
-if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
-    $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
-}
-# The mods in "mods", for bridge sessions only: a folder of mods loads each one. With "=", the option takes
-# this one value and never an argument that follows.
-$claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
-# Settings for bridge sessions only: Claude Code shows the reasoning summaries the bridge sends. A "--settings" of
-# your own takes their place.
-if (-not ($claudeArgs | Where-Object { $_ -eq '--settings' -or $_ -like '--settings=*' })) {
-    $claudeArgs = @("--settings=$(Join-Path $PSScriptRoot 'bridge-settings.json')") + $claudeArgs
+if ($quiet) {
+    # The task list shows the progress. Claude Code offers its task tools to a few models only, unless asked.
+    $variables['CLAUDE_CODE_ENABLE_TODO_TOOLS'] = '1'
+    if (-not (Test-Option '--append-system-prompt')) {
+        # No double quotes in this text: PowerShell would not pass them on.
+        $claudeArgs = @(('--append-system-prompt=Quiet view is on: the user does not see tool calls or the text ' +
+            'between them, only the task list and your final answer. For every request that needs more than one tool ' +
+            'call, create the tasks first, mark each one in progress when you start it and completed as soon as it ' +
+            'is done. Put everything the user needs to know in the final answer.')) + $claudeArgs
+    }
 }
 $old = @{}
 $code = 1

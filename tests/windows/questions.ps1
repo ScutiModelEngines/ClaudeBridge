@@ -70,7 +70,9 @@ try {
     $first = '11111111-1111-1111-1111-111111111111'
     Test-Chat 'Enter starts a new conversation' @('', '', '') '--model sonnet'
     Check 'both questions are asked' ($out -match 'Models \(' -and $out -match 'Conversation \(')
-    Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=2$')
+    Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=3$')
+    Check 'quiet view is on at first, on Codex' ((Get-SessionView) -ceq
+        'settings=bridge-quiet-settings.json todo=1 told=True') (Get-SessionView)
     Test-Chat 'no input left starts a new one' @('') '--model sonnet'
     Test-Chat 'c continues, on the last model' @('', '', 'c') "--model gpt-last --resume $first"
     Test-Chat 'C continues' @('', '', 'C') "--model gpt-last --resume $first"
@@ -89,7 +91,8 @@ try {
     Test-Chat '--continue with more arguments is kept' @($empty) '--model sonnet --continue --verbose' '--continue --verbose'
     Test-Chat '1 means Codex' @('', '1', '') '--model sonnet'
     Test-Chat '2 means Claude: no model is set' @('', '2', '') ''
-    Check 'Claude gets neither the bridge nor its settings' ((Get-SessionBridge) -ceq 'base= added=0')
+    Check 'Claude gets quiet view, not the bridge' ((Get-SessionBridge) -ceq 'base= added=2' -and
+        (Get-SessionView) -ceq 'settings=quiet-settings.json todo=1 told=True') "$(Get-SessionBridge) $(Get-SessionView)"
     Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
@@ -164,6 +167,26 @@ try {
     Test-Chat 'an inherited PLAIN variable is ignored' @('') '--model sonnet --verbose' '--verbose'
     $env:CHAT = '--resume'
     Test-Chat 'an inherited CHAT variable is ignored' @('') '--model sonnet --verbose' '--verbose'
+
+    # Quiet view off and on again: the menu and "setup.bat view".
+    Invoke-Bat 'setup.bat' @('5', 'x')
+    Check 'menu option 5 switches quiet view off' ((Test-Path "$tool\.fullview") -and $out -match 'now on' -and
+        $out -match 'Quiet view is off')
+    Test-Chat 'full view, Codex: arguments unchanged' @('') '--model sonnet'
+    Check 'full view, Codex: only mods and bridge settings' ((Get-SessionBridge) -match ' added=2$' -and
+        (Get-SessionView) -ceq 'settings=bridge-settings.json todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
+    Test-Chat 'full view, Claude: arguments unchanged' @('', '2') ''
+    Check 'full view, Claude gets neither bridge nor settings' ((Get-SessionBridge) -ceq 'base= added=0' -and
+        (Get-SessionView) -ceq 'settings= todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
+    Invoke-Bat 'setup.bat' @('Q')
+    Check 'menu shows that quiet view is off' ($out -match 'now off')
+    Invoke-Bat 'setup.bat' @('') 'view'
+    Check 'setup view switches quiet view on again' (-not (Test-Path "$tool\.fullview") -and
+        $out -match 'Quiet view is on')
+    Test-Chat 'own settings and instruction replace quiet ones' @('') `
+        '--model sonnet' '--settings=own.json --append-system-prompt=own'
+    Check 'nothing of quiet view is added over them' ((Get-SessionBridge) -match ' added=3$' -and
+        (Get-SessionView) -ceq 'settings=--settings=own.json todo=1 told=False') "$(Get-SessionBridge) $(Get-SessionView)"
 }
 catch { $script:failed++; "FAIL: $_ $($_.ScriptStackTrace)" }
 finally {

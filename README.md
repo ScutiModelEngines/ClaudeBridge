@@ -21,7 +21,7 @@ Needs `uv`, the Codex CLI and Claude Code.
 
 1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
 2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
-3. Without arguments, the tab then asks for the models: Enter or `1` takes Codex (the GPT models through the bridge), `2` takes Claude. With Claude, Claude Code runs as plain `claude` does, with your own login and settings: no bridge is started, and no mods or bridge settings are loaded. With arguments there is no question: Codex is used, unless the first one is `--plain` (`run.bat --plain --continue`), which takes Claude and starts no bridge.
+3. Without arguments, the tab then asks for the models: Enter or `1` takes Codex (the GPT models through the bridge), `2` takes Claude. With Claude, Claude Code runs on your own login and settings: no bridge is started, and no mods or bridge settings are loaded. [Quiet view](#quiet-view) applies to both. With arguments there is no question: Codex is used, unless the first one is `--plain` (`run.bat --plain --continue`), which takes Claude and starts no bridge.
 4. Then it asks about the conversation: Enter starts a new one, `C` continues the folder's last one, `R` opens a list to pick from. On Codex both take only conversations that started on the bridge (below). `C` with nothing to continue says so and starts a new one.
 
 A running session stays on its side. To switch a conversation, leave it (`/exit`), start `run.bat` again, pick the other models and `C`. `--continue`, `--resume <id>` and the bridge's list then say that the conversation goes over to the other plan; Claude Code's own list does not. On Codex, `C` and `R` leave out a conversation that started on Claude: start a Codex session and pick it with `/resume`, or give its id with `--resume <id>`. Checked live on 2026-11-28 with `claude -p`: Codex, Claude, Codex and Claude, Codex, Claude each went on without an error and kept what was said before (`gpt-6.1-terra` and `claude-sonnet-5-5`).
@@ -64,6 +64,22 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 ## Mods
 
 Bridge sessions load every mod in `mods/`. Plain `claude` loads none of them. Their rows are drawn above the prompt, in a terminal only, not in the desktop app or the editors. `ctrl+x ctrl+a` hides or shows those rows.
+
+## Quiet view
+
+Sessions started by `run.bat`, Codex or Claude, hide the tool calls. While a turn runs you see your prompt, the current step and the task list; after it, the answer and what the list says is done:
+
+```
+✻ Report the result… (8s)
+  ⎿  ✔ Read the settings file
+     ◼ Report the result
+```
+
+Switch it with `setup.bat view` or menu option 5; the next session uses it. `ctrl+o` shows everything at any time, `ctrl+t` hides the task list. Permission questions still appear.
+
+How it works: Claude Code's own focus view and fullscreen renderer (`bridge-quiet-settings.json`, `quiet-settings.json`), its task tools (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: it offers them to a few models only) and one added instruction to keep the task list. The model decides what the tasks are, so a short request may show none. The text the model writes between tool calls is hidden too. A `--settings` option of your own replaces the view settings.
+
+Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake model. Not checked: how well a real model keeps the list.
 
 ## Context bar
 

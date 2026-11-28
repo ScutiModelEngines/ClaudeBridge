@@ -1,0 +1,9 @@
+{
+  "showThinkingSummaries": true,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "viewMode": "focus",
+  "tui": "fullscreen"
+}
