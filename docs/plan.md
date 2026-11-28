@@ -87,12 +87,14 @@ Block order stays the same. Pending user text is flushed before a `function_call
 | (stream accepted) | `message_start` |
 | `response.output_text.delta` | `content_block_start` (first delta), then `content_block_delta` `text_delta` |
 | `response.output_item.done`, message | `content_block_stop` |
-| `response.output_item.done`, `function_call` | `content_block_start` `tool_use`, one `input_json_delta` with all arguments, `content_block_stop` |
+| `response.output_item.added`, `function_call` | `content_block_start` `tool_use` |
+| `response.function_call_arguments.delta` | `content_block_delta` `input_json_delta` |
+| `response.output_item.done`, `function_call` | Any arguments not sent yet, `content_block_stop`; a call that was not announced is sent whole |
 | `response.output_item.done`, `reasoning` with `encrypted_content`, when asked for | `redacted_thinking` block, `data` = `ccb1:<model>:<content>` |
 | `response.completed` | `message_delta`, `message_stop` |
 | `response.incomplete` | Same, with `max_tokens` or `refusal` from `incomplete_details.reason` |
 | `response.failed`, `error`, stream ends early | `error` event |
-| No upstream event for 15 s | `ping` |
+| Nothing to send for 15 s (silent backend, or only ignored events) | `ping` |
 | No upstream response headers for 15 s | Stream starts with `message_start`, then `ping`; a later HTTP failure becomes an `error` event |
 | All other events | Ignored |
 

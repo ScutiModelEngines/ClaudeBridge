@@ -23,6 +23,9 @@ class StreamTranslator:
             "id": f"msg_{uuid.uuid4().hex}", "type": "message", "role": "assistant", "model": model, "content": [],
             "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 0, "output_tokens": 0}}
         self._text: list[str] | None = None  # parts of the open text block
+        # The open tool_use block: the Codex item id and the argument parts already sent. Codex sends the items
+        # of an answer one after another, so one open call is enough.
+        self._call: tuple[str | None, list[str]] | None = None
 
     def start(self) -> list[Event]:
         return [("message_start", {"type": "message_start", "message": {**self.message, "content": []}})]
@@ -33,6 +36,10 @@ class StreamTranslator:
         kind = event.get("type")
         if kind == "response.output_text.delta":
             return self._delta(event.get("delta") or "")
+        if kind == "response.output_item.added":
+            return self._added(event.get("item") or {})
+        if kind == "response.function_call_arguments.delta":
+            return self._argument(event.get("item_id"), event.get("delta") or "")
         if kind == "response.output_item.done":
             return self._item(event.get("item") or {})
         if kind in ("response.completed", "response.incomplete"):
@@ -65,6 +72,7 @@ class StreamTranslator:
             return []
         events = []
         if self._text is None:
+            events = self._close_call()
             self._text = []
             events.append(self._open({"type": "text", "text": ""}))
         self._text.append(text)
@@ -79,23 +87,57 @@ class StreamTranslator:
                                              for part in item.get("content") or []))
             return events + self._close_text()
         if item.get("type") == "reasoning" and self.replay and item.get("encrypted_content"):
-            return self._close_text() + [self._open(wrap(self.message["model"], item["encrypted_content"])),
-                                         self._stop()]
+            return self._close() + [self._open(wrap(self.message["model"], item["encrypted_content"])), self._stop()]
         if item.get("type") != "function_call":
             return []
-        events = self._close_text()
-        name, raw = item.get("name") or "", item.get("arguments") or "{}"
-        block = {"type": "tool_use", "id": item.get("call_id") or item.get("id"), "name": self.names.get(name, name),
-                 "input": {}}
-        events.append(self._open(dict(block)))
-        events.append(self._block_delta({"type": "input_json_delta", "partial_json": raw}))
-        try:
-            block["input"] = json.loads(raw)
-        except ValueError:
-            block["input"] = {"_raw": raw}
-        self.message["content"][-1] = block
-        events.append(self._stop())
+        events = []
+        if self._call is None or self._call[0] != item.get("id"):  # the call was not announced before
+            events = self._start_call(item)
+        raw = item.get("arguments") or "{}"
+        sent = "".join(self._call[1])
+        if raw.startswith(sent):
+            events += self._send_argument(raw[len(sent):])
+        return events + self._close_call(raw)
+
+    def _added(self, item: dict[str, Any]) -> list[Event]:
+        """Open a tool_use block as soon as the call begins, so its arguments reach the client while they grow."""
+        if item.get("type") != "function_call" or not item.get("id"):
+            return []
+        return self._start_call(item)
+
+    def _start_call(self, item: dict[str, Any]) -> list[Event]:
+        events = self._close()
+        name = item.get("name") or ""
+        self._call = (item.get("id"), [])
+        events.append(self._open({"type": "tool_use", "id": item.get("call_id") or item.get("id"),
+                                  "name": self.names.get(name, name), "input": {}}))
         return events
+
+    def _argument(self, item_id: str | None, text: str) -> list[Event]:
+        return self._send_argument(text) if self._call and self._call[0] == item_id else []
+
+    def _send_argument(self, text: str) -> list[Event]:
+        if not text:
+            return []
+        self._call[1].append(text)
+        return [self._block_delta({"type": "input_json_delta", "partial_json": text})]
+
+    def _close_call(self, arguments: str | None = None) -> list[Event]:
+        """Close the open tool call. Without `arguments` (a cut answer) the parts received so far count."""
+        if self._call is None:
+            return []
+        raw = arguments or "".join(self._call[1]) or "{}"
+        self._call = None
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            value = {"_raw": raw}
+        self.message["content"][-1]["input"] = value
+        return [self._stop()]
+
+    def _close(self) -> list[Event]:
+        """Close whichever block is open."""
+        return self._close_text() + self._close_call()
 
     def _index(self) -> int:
         return len(self.message["content"]) - 1
@@ -119,8 +161,8 @@ class StreamTranslator:
         return [self._stop()]
 
     def _finish(self, response: dict[str, Any], incomplete: bool) -> list[Event]:
-        events = self._close_text()
-        reason = (response.get("incomplete_details") or {}).get("reason")
+        events = self._close()
+        reason =(response.get("incomplete_details") or {}).get("reason")
         if incomplete and reason != "interrupted":
             stop = "refusal" if reason == "content_filter" else "max_tokens"
         else:

@@ -237,3 +237,16 @@ def test_sse_split_across_chunks():
         return [event async for event in sse_events(httpx.Response(200, content=chunks()))]
 
     assert [event["type"] for event in asyncio.run(run())] == ["response.output_text.delta", "response.completed"]
+
+
+def test_events_without_output_still_send_pings(tmp_path):
+    async def chunks():
+        for _ in range(20):
+            await asyncio.sleep(0.005)
+            yield sse({"type": "response.in_progress"})
+        yield OK
+
+    response = post(tmp_path, lambda request: httpx.Response(200, content=chunks()), {**REQUEST, "stream": True},
+                    ping_interval=0.03)
+    names = [line[7:] for line in response.text.split("\n") if line.startswith("event: ")]
+    assert "ping" in names and names[-1] == "message_stop"

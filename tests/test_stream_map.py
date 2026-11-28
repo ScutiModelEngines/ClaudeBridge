@@ -73,3 +73,52 @@ def test_failures(event, status, text):
     with pytest.raises(BridgeError) as error:
         translator.result()
     assert error.value.status == status
+
+
+def added(item_id, call_id, name="short"):
+    return {"type": "response.output_item.added",
+            "item": {"type": "function_call", "id": item_id, "call_id": call_id, "name": name, "arguments": ""}}
+
+
+def argument(item_id, delta):
+    return {"type": "response.function_call_arguments.delta", "item_id": item_id, "delta": delta}
+
+
+def finished(item_id, call_id, arguments):
+    done = call(call_id, arguments=arguments)
+    done["item"]["id"] = item_id
+    return done
+
+
+def sent_arguments(out):
+    return [data["delta"]["partial_json"] for name, data in out
+            if name == "content_block_delta" and data["delta"]["type"] == "input_json_delta"]
+
+
+def test_arguments_stream_while_they_grow():
+    translator = StreamTranslator("gpt-x", {"short": "original"})
+    assert [name for name, _ in translator.feed(added("i1", "c1"))] == ["content_block_start"]
+    first = translator.feed(argument("i1", '{"a":'))
+    assert sent_arguments(first) == ['{"a":'] and translator.feed(argument("other", "x")) == []
+    out = translator.feed(finished("i1", "c1", '{"a":1}')) + translator.feed(completed())
+    assert sent_arguments(out) == ["1}"]  # only the part the deltas had not delivered
+    assert [name for name, _ in out][:2] == ["content_block_delta", "content_block_stop"]
+    message = translator.result()
+    assert message["content"] == [{"type": "tool_use", "id": "c1", "name": "original", "input": {"a": 1}}]
+    assert message["stop_reason"] == "tool_use"
+
+
+def test_text_then_two_streamed_calls():
+    translator, out = run(DELTA, added("i1", "c1"), argument("i1", "{}"), finished("i1", "c1", "{}"),
+                          added("i2", "c2"), finished("i2", "c2", '{"b":2}'), completed())
+    assert [data["index"] for name, data in out if name == "content_block_start"] == [0, 1, 2]
+    assert [data["index"] for name, data in out if name == "content_block_stop"] == [0, 1, 2]
+    assert [block.get("input") for block in translator.result()["content"][1:]] == [{}, {"b": 2}]
+
+
+def test_answer_cut_inside_a_call():
+    cut = {"type": "response.incomplete", "response": {"incomplete_details": {"reason": "max_output_tokens"}}}
+    translator, out = run(added("i1", "c1"), argument("i1", '{"a":'), cut)
+    assert [name for name, _ in out][-3:] == ["content_block_stop", "message_delta", "message_stop"]
+    message = translator.result()
+    assert message["content"][0]["input"] == {"_raw": '{"a":'} and message["stop_reason"] == "max_tokens"

@@ -82,9 +82,17 @@ async def _frames(translator: StreamTranslator, opening: Opening, interval: floa
     while not await opening.wait(interval):
         yield _frame(PING)
     try:
+        loop = asyncio.get_running_loop()
+        quiet_since = loop.time()  # last time something went to the client
         async with aclosing(with_idle_ticks(sse_events(opening.response()), interval)) as events:
             async for event in events:
-                for out in [PING] if event is None else translator.feed(event):
+                outputs = [] if event is None else translator.feed(event)
+                # Ping when the backend is silent, and when it only sends events that give the client nothing.
+                if event is None or (not outputs and loop.time() - quiet_since >= interval):
+                    outputs = [PING]
+                if outputs:
+                    quiet_since = loop.time()
+                for out in outputs:
                     yield _frame(out)
                 if translator.done:
                     break
