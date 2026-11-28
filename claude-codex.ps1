@@ -12,6 +12,8 @@ $variables = [ordered]@{
     ANTHROPIC_DEFAULT_FABLE_MODEL          = $models.fable
     CLAUDE_CODE_ATTRIBUTION_HEADER         = '0'
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
+    # A "[1m]" model makes Claude Code assume a million tokens and compact far too late for a GPT window.
+    CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
 }
 $claudeArgs = @($args)
 
@@ -50,15 +52,16 @@ for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
     if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
     elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
 }
+$start = $start -replace '\[[^\]]*\]$', ''  # "opus[1m]" names the same model
 if ($models.Contains($start)) { $start = $models[$start] }
 $ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
 $window = & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
 if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
     $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
 }
-# The model and effort row above the prompt, for bridge sessions only. With "=", the option takes this one
-# value and never an argument that follows.
-$claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods\tier-picker')") + $claudeArgs
+# The mods in "mods", for bridge sessions only: a folder of mods loads each one. With "=", the option takes
+# this one value and never an argument that follows.
+$claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
 $old = @{}
 $code = 1
 try {

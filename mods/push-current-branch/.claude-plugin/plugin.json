@@ -1,0 +1,5 @@
+{
+  "name": "push-current-branch",
+  "version": "0.1.0",
+  "description": "Drop the shell tool's rule to branch first on the default branch"
+}

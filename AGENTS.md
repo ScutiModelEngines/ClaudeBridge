@@ -15,7 +15,7 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - Session: `run.bat`. One Windows Terminal window `claude-codex`: a bridge tab and one tab per run
 - Bridge only: `setup.bat start`; log in: `setup.bat login`; change the tier models: `setup.bat models`; change the default project folder (`.defaultfolder`, not tracked): `setup.bat folder`
 - Tier model defaults live in `models.default.json`; the user's choice in `models.json` (not tracked). `tools/models.ps1` and `src/tiers.py` both read them. The user chose this over a database and web UI.
-- Model and effort row (a Claude Code mod, loaded by `claude-codex.ps1` only): `mods/tier-picker`; test: `claude plugin test mods/tier-picker`; check: `claude plugin validate mods/tier-picker`
+- Claude Code mods, loaded by `claude-codex.ps1` only (every folder in `mods/`): `tier-picker`, `context-bar`, `push-current-branch`; test: `claude plugin test mods/<name>`; check: `claude plugin validate mods/<name>`
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
 
 ## Rules

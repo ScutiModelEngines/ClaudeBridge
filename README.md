@@ -53,9 +53,27 @@ A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the mod
 
 A new session starts on the sonnet tier unless you give `--model`. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). The interactive `--resume` list starts on sonnet; pick the model with `/model`.
 
+## Mods
+
+Bridge sessions load every mod in `mods/`. Plain `claude` loads none of them. Their rows are drawn above the prompt, in a terminal only, not in the desktop app or the editors. `ctrl+x ctrl+a` hides or shows those rows.
+
+## Context bar
+
+`mods/context-bar` shows how full the context window is:
+
+```
+context ██████████░░░░░░░░░░░░░░░░░░░░ 33% · 86k / 258k
+```
+
+The figures are Claude Code's own: the input of the last answer against the window of the session's model. The bar turns yellow from 70% and red from 90%. A new, cleared or compacted conversation shows "no reading yet" until the next answer.
+
+## Push to the default branch
+
+Claude Code tells the model: "If on the default branch, branch first." GPT models then refuse a push to `main` that you asked for. `mods/push-current-branch` replaces that sentence: commit and push on the current branch, and create a branch only when asked. The other git rules stay. The sentence is matched word for word (Claude Code 2.1.332), so a reworded rule comes back.
+
 ## Model and effort row
 
-Bridge sessions load the mod in `mods/tier-picker`. It draws two rows above the prompt:
+`mods/tier-picker` draws two rows:
 
 ```
 model  auto opus [ sonnet ] haiku fable
@@ -71,11 +89,9 @@ With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, a
 - `auto` is off in a new session. After an `auto` session, `--continue` and `--resume <id>` start on the model of the last answer.
 - A model switch in a running chat loses the prompt cache.
 
-Plain `claude` does not load the mod. The rows are drawn in a terminal only, not in the desktop app or the editors.
-
 ## Context window
 
-`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
+`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
 
 ## Web search and effort
 
