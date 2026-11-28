@@ -17,6 +17,18 @@ $claudeArgs = @($args)
 if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*' })) {
     $claudeArgs = @('--model', 'sonnet') + $claudeArgs
 }
+# Claude Code takes one context size per run. Use the smallest of the conversation tiers and the start model.
+$start = ''
+for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
+    if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
+    elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
+}
+if ($models.Contains($start)) { $start = $models[$start] }
+$ids = @($models.opus, $models.sonnet, $models.fable, $start) | Where-Object { $_ }
+$window = & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
+if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
+    $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
+}
 $old = @{}
 $code = 1
 try {

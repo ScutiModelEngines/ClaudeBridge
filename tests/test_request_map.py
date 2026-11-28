@@ -2,6 +2,7 @@ import pytest
 
 from src.errors import BridgeError
 from src.request_map import short_name, to_codex
+from src.tiers import load_tiers
 
 SCHEMA = {"type": "object", "properties": {}}
 
@@ -76,6 +77,29 @@ def test_forced_server_tool_is_not_sent():
 def test_effort_and_json_schema():
     payload, _ = build(output_config={"effort": "max", "format": {"type": "json_schema", "schema": SCHEMA}})
     assert payload["reasoning"] == {"effort": "high"} and payload["text"]["format"]["schema"] == SCHEMA
+
+
+@pytest.mark.parametrize("model,expected", [("claude-sonnet-5-5", "gpt-s"), ("claude-3-5-haiku-20241022", "gpt-h"),
+                                            ("claude-opus-5-5[1m]", "gpt-o"), ("gpt-own", "gpt-own")])
+def test_claude_ids_take_the_tier_model(model, expected):
+    tiers = {"opus": "gpt-o", "sonnet": "gpt-s", "haiku": "gpt-h"}
+    assert to_codex({"model": model, "messages": []}, tiers=tiers)[0]["model"] == expected
+
+
+@pytest.mark.parametrize("model", ["claude-unknown-9", "llama-opus"])
+def test_unknown_models_are_refused(model):
+    with pytest.raises(BridgeError, match="setup.bat models"):
+        to_codex({"model": model, "messages": []}, tiers={"opus": "gpt-o"})
+
+
+def test_tier_files(tmp_path):
+    (tmp_path / "models.default.json").write_text('{"opus": "gpt-a", "sonnet": "gpt-b"}', encoding="utf-8")
+    assert load_tiers(tmp_path) == {"opus": "gpt-a", "sonnet": "gpt-b"}
+    (tmp_path / "models.json").write_text('{"opus": "gpt-c", "sonnet": "claude-x"}', encoding="utf-8-sig")
+    assert load_tiers(tmp_path) == {"opus": "gpt-c", "sonnet": "gpt-b"}
+    (tmp_path / "models.json").write_text("[1", encoding="utf-8")
+    assert load_tiers(tmp_path) == {"opus": "gpt-a", "sonnet": "gpt-b"}
+    assert set(load_tiers()) >= {"opus", "sonnet", "haiku", "fable"}
 
 
 @pytest.mark.parametrize("body", [{"model": "claude-opus", "messages": []}, {"model": "gpt-x"}, [],

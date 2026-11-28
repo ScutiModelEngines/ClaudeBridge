@@ -54,7 +54,7 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 
 | Anthropic | Codex |
 |---|---|
-| `model` | Same. An id that does not start with `gpt-` gets 400 with a hint to set the model variables |
+| `model` | A `gpt-` id passes. A `claude-` id takes the model of its tier. Anything else gets 400 |
 | `system` (string or text blocks) | `instructions`, joined with blank lines |
 | message with role `system` | input message, role `developer` |
 | user `text` | `input_text` |

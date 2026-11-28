@@ -41,6 +41,16 @@ Plain `claude` is unchanged.
 
 Check a new id with `uv run python -m tools.probe <model>`. Not every listed model has to work through the bridge.
 
+A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the model of that tier.
+
+## Context window
+
+`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the opus, sonnet and fable models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
+
+## Errors
+
+The bridge window prints one line per failed request: status and message, never tokens or request bodies.
+
 ## Settings
 
 Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).

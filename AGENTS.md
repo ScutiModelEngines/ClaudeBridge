@@ -14,12 +14,12 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - Test: `uv run pytest -q`
 - Session (bridge plus Claude Code): `run.bat`
 - Bridge only: `setup.bat start`; log in: `setup.bat login`; change the tier models: `setup.bat models`
-- Tier model defaults live in `tools/models.ps1`; the user's choice in `models.json` (not tracked). The user chose this over a database and web UI.
+- Tier model defaults live in `models.default.json`; the user's choice in `models.json` (not tracked). `tools/models.ps1` and `src/tiers.py` both read them. The user chose this over a database and web UI.
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
 
 ## Rules
 
-- Never read, print or log `auth.json`, tokens, headers or request bodies.
+- Never read, print or log `auth.json`, tokens, headers or request bodies. Failures log status and a shortened message only (`log_failure`).
 - The server binds `127.0.0.1` only, and refuses `Origin` headers and foreign `Host` headers. Keep both.
 - Identify as `claude-codex-bridge`. Do not copy the official client's identity without asking the user.
 - `src/request_map.py` and `src/stream_map.py` stay pure (no I/O). All I/O is async.

@@ -1,7 +1,9 @@
 """HTTP routes: the Anthropic Messages API in front of the Codex backend."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import re
 from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
@@ -19,11 +21,19 @@ from src.auth import AuthStore
 from src.errors import BridgeError
 from src.request_map import to_codex
 from src.stream_map import Event, StreamTranslator
+from src.tiers import load_tiers
 from src.upstream import CodexClient, sse_events, with_idle_ticks
 
 MAX_BODY = 64 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
+LOG_LIMIT = 300  # characters of an error message
+log = logging.getLogger("uvicorn.error")  # shown in the bridge window
+
+
+def log_failure(error: BridgeError) -> None:
+    """One line per failure: status and message only, never headers, tokens or request bodies."""
+    log.warning("%s %s", error.status, " ".join(error.message.split())[:LOG_LIMIT])
 
 
 class LocalOnly:
@@ -73,11 +83,13 @@ async def _frames(translator: StreamTranslator, upstream: httpx.Response, interv
                 for out in [("ping", {"type": "ping"})] if event is None else translator.feed(event):
                     yield _frame(out)
                 if translator.done:
-                    return
+                    break
     except httpx.HTTPError:
         pass  # reported below as an early end
-    for event in translator.end():
+    for event in translator.end():  # empty when the stream finished properly
         yield _frame(event)
+    if translator.error:
+        log_failure(translator.error)
 
 
 async def _read_body(request: Request) -> object:
@@ -102,7 +114,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         body = await _read_body(request)
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
-        payload, names = to_codex(body, session)
+        payload, names = to_codex(body, session, await asyncio.to_thread(load_tiers))
         upstream = await codex.open(payload, session)
         translator = StreamTranslator(payload["model"], names)
         if body.get("stream") is True:
@@ -122,6 +134,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse({"status": "ok"})
 
     async def failure(request: Request, error: BridgeError) -> Response:
+        log_failure(error)
         headers = {"retry-after": error.retry_after} if error.retry_after else None
         return JSONResponse(error.body(), error.status, headers)
 

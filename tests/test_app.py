@@ -93,7 +93,21 @@ def test_foreign_clients_get_403(tmp_path, headers):
     assert post(tmp_path, never, headers=headers).status_code == 403
 
 
-@pytest.mark.parametrize("body", [b"{", {**REQUEST, "model": "claude-sonnet"}])
+def test_failures_are_logged_in_one_short_line(tmp_path, caplog):
+    reply = httpx.Response(400, json={"error": {"message": "bad\nthing " + "x" * 900}})
+    post(tmp_path, lambda request: reply, {**REQUEST, "messages": [{"role": "user", "content": "secret words"}]})
+    [line] = [record.getMessage() for record in caplog.records if record.name == "uvicorn.error"]
+    assert line.startswith("400 bad thing x") and len(line) == 304 and "secret" not in line
+
+
+def test_stream_failure_is_logged(tmp_path, caplog):
+    failed = sse({"type": "response.failed", "response": {"error": {"message": "boom"}}})
+    response = post(tmp_path, lambda request: httpx.Response(200, content=failed), {**REQUEST, "stream": True})
+    assert "event: error" in response.text
+    assert [r.getMessage() for r in caplog.records if r.name == "uvicorn.error"] == ["502 boom"]
+
+
+@pytest.mark.parametrize("body", [b"{", {**REQUEST, "model": "other-model"}])
 def test_bad_requests(tmp_path, body):
     assert post(tmp_path, never, body).status_code == 400
 

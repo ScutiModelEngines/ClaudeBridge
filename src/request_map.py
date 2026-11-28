@@ -19,19 +19,31 @@ def short_name(name: str) -> str:
     return f"{name[:NAME_LIMIT - 9]}_{hashlib.sha1(name.encode()).hexdigest()[:8]}"
 
 
-def to_codex(body: Any, session_id: str | None = None) -> tuple[dict[str, Any], dict[str, str]]:
+def to_codex(body: Any, session_id: str | None = None,
+             tiers: dict[str, str] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """Return the Codex payload and the map from shortened tool names back to the originals."""
     try:
-        return _build(body, session_id)
+        return _build(body, session_id, tiers or {})
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise BridgeError(400, "Malformed request body.") from error
 
 
-def _build(body: dict[str, Any], session_id: str | None) -> tuple[dict[str, Any], dict[str, str]]:
-    model = body["model"]
-    if not model.startswith("gpt-"):
-        raise BridgeError(400, f"Model {model!r} is not a GPT model. Set ANTHROPIC_DEFAULT_OPUS_MODEL, "
-                               "ANTHROPIC_DEFAULT_SONNET_MODEL and ANTHROPIC_DEFAULT_HAIKU_MODEL (claude-codex.ps1 does).")
+def resolve_model(model: str, tiers: dict[str, str]) -> str:
+    """A GPT id passes. A full Claude id (from a plugin or agent) takes the model of its tier."""
+    if model.startswith("gpt-"):
+        return model
+    if model.startswith("claude-"):
+        words = model.split("[")[0].split("-")
+        for tier, replacement in tiers.items():
+            if tier in words:
+                return replacement
+    raise BridgeError(400, f"Model {model!r} is not a GPT model and names no known tier. "
+                           "Choose the tier models with: setup.bat models")
+
+
+def _build(body: dict[str, Any], session_id: str | None,
+           tiers: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
+    model = resolve_model(body["model"], tiers)
     system = "\n\n".join(block["text"] for block in _blocks(body.get("system") or []))
     items: list[dict[str, Any]] = []
     for message in body["messages"]:
