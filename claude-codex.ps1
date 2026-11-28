@@ -2,12 +2,14 @@
 # The bridge must be running; run.bat starts it and then calls this script. Check a new model id with tools/probe.py.
 $ErrorActionPreference = 'Stop'
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
+$models = & (Join-Path $PSScriptRoot 'tools\models.ps1')  # change them with: setup.bat models
 $variables = [ordered]@{
     ANTHROPIC_BASE_URL                     = "http://127.0.0.1:$port"
     ANTHROPIC_AUTH_TOKEN                   = 'local'
-    ANTHROPIC_DEFAULT_OPUS_MODEL           = 'gpt-6.2-sol'
-    ANTHROPIC_DEFAULT_SONNET_MODEL         = 'gpt-6.1-sol'
-    ANTHROPIC_DEFAULT_HAIKU_MODEL          = 'gpt-5.6-terra'
+    ANTHROPIC_DEFAULT_OPUS_MODEL           = $models.opus
+    ANTHROPIC_DEFAULT_SONNET_MODEL         = $models.sonnet
+    ANTHROPIC_DEFAULT_HAIKU_MODEL          = $models.haiku
+    ANTHROPIC_DEFAULT_FABLE_MODEL          = $models.fable
     CLAUDE_CODE_ATTRIBUTION_HEADER         = '0'
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
 }

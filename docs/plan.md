@@ -19,7 +19,7 @@ claude  ->  POST /v1/messages  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/bac
 | Runtime | Native Windows, no Docker | Reads a login file of this Windows user |
 | Network | Binds `127.0.0.1` only, hard-coded | It spends the plan quota and needs no remote caller |
 | UI, database | None | No setting changes at run time. The ServiceHub rule exempts a service with no UI; it still has `/health` |
-| Model choice | The client sends GPT model ids (`ANTHROPIC_DEFAULT_*_MODEL`) | No model map in the bridge |
+| Model choice | The client sends GPT model ids (`ANTHROPIC_DEFAULT_*_MODEL`); `setup.bat models` saves the choice per tier in `models.json` | No model map in the bridge. The user chose a file over a database and web UI (2026-11-28) |
 | Login | Its own `CODEX_HOME`: `%USERPROFILE%\.claude-codex-bridge` | The bridge owns that refresh token, so it cannot break the normal Codex CLI login |
 | Client key | None. Requests with an `Origin` header or a non-loopback `Host` get 403 | Blocks browser pages and DNS rebinding. Other processes of this user can read the login file anyway |
 | Identity | `originator: claude-codex-bridge` | Do not pose as the official client |

@@ -1,23 +1,31 @@
 @echo off
-rem Menu: start the bridge, or log it in to ChatGPT. Usage: setup.bat [start|login]
+rem Menu: start the bridge, log it in to ChatGPT, or change the models. Usage: setup.bat [start|login|models]
 cd /d "%~dp0"
 if /i "%~1"=="start" goto start
 if /i "%~1"=="login" goto login
+if /i "%~1"=="models" goto models
 
 echo ClaudeCodexBridge
 echo.
 echo   1  Start the bridge
 echo   2  Log in ^(own ChatGPT login, apart from the normal Codex CLI one^)
+echo   3  Change which model replaces each Claude tier
 echo   Q  Quit
 echo.
-choice /c 12Q /n /m "What do you want to do? "
-if errorlevel 3 exit /b 0
+choice /c 123Q /n /m "What do you want to do? "
+if errorlevel 4 exit /b 0
+if errorlevel 3 goto models
 if errorlevel 2 goto login
 
 :start
 set "UV_CACHE_DIR=D:/User/.uv-cache"
 set "UV_LINK_MODE=copy"
 uv run --no-dev python -m src.run || (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
+pause
+exit /b 0
+
+:models
+powershell -NoProfile -File "tools\models.ps1" -Edit || goto failed
 pause
 exit /b 0
 

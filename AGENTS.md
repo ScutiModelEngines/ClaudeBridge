@@ -13,7 +13,8 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - Install: `uv sync`
 - Test: `uv run pytest -q`
 - Session (bridge plus Claude Code): `run.bat`
-- Bridge only: `setup.bat start`; log in: `setup.bat login`
+- Bridge only: `setup.bat start`; log in: `setup.bat login`; change the tier models: `setup.bat models`
+- Tier model defaults live in `tools/models.ps1`; the user's choice in `models.json` (not tracked). The user chose this over a database and web UI.
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
 
 ## Rules

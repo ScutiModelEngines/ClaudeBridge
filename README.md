@@ -28,9 +28,22 @@ Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (c
 
 Plain `claude` is unchanged.
 
+## Models
+
+`setup.bat models` asks which GPT model replaces each Claude tier. The choice is saved in `models.json` (not tracked) and used by the next session.
+
+| Tier | Default |
+|---|---|
+| opus | `gpt-6.2-sol` |
+| sonnet (session start) | `gpt-6.1-sol` |
+| haiku (background tasks) | `gpt-5.6-terra` |
+| fable | `gpt-6.2-sol` |
+
+Check a new id with `uv run python -m tools.probe <model>`. Not every listed model has to work through the bridge.
+
 ## Settings
 
-Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`). Change the models in `claude-codex.ps1`.
+Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).
 
 ## Limits
 
