@@ -58,20 +58,20 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 Bridge sessions load the mod in `mods/tier-picker`. It draws two rows above the prompt:
 
 ```
-model  [ off ] auto opus sonnet haiku fable
-effort [ off ] low medium high xhigh max
+model  auto opus [ sonnet ] haiku fable
+effort low medium [ high ] xhigh max
 ```
 
-Click a choice, or press `ctrl+x tab`, then `Tab` and `Enter`. A change applies from the next prompt. `off`, the start value, keeps the session's own model or effort.
+The pressed button is the value in force. Click another one, or press `ctrl+x tab`, then `Tab` and `Enter`. A click runs `/model` or `/effort`, so Claude Code shows the same value, and a command you type moves the rows. As with a typed command, Claude Code decides whether the value is also saved as your default for new sessions, plain `claude` included.
 
-With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, and the row shows the last pick. It never picks `fable`. This is one small extra request per prompt. Without a usable answer, `sonnet` runs.
+With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, and the row shows the last pick. It never picks `fable`. This is one small extra request per prompt. Without a usable answer, `sonnet` runs. Click `auto` again, or another tier, to stop.
 
-- Claude Code's own model label and `/model` do not change.
-- Subagents keep their own model and effort.
-- The choices reset in a new session. `--continue` and `--resume <id>` start on the model of the last answer, also when the row picked it.
+- `auto` changes the requests only: `/model` keeps showing the session's model.
+- Subagents keep their own model.
+- `auto` is off in a new session. After an `auto` session, `--continue` and `--resume <id>` start on the model of the last answer.
 - A model switch in a running chat loses the prompt cache.
 
-Plain `claude` does not load the mod. The mod works in a terminal only: in the desktop app and the editors it draws nothing and changes nothing.
+Plain `claude` does not load the mod. The rows are drawn in a terminal only, not in the desktop app or the editors.
 
 ## Context window
 

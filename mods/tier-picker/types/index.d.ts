@@ -1,19 +1,20 @@
-/** A model tier, named as `--model` takes it. */
+/** A model tier, named as `/model` takes it. */
 export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'
 
-/** `off` leaves the session's model alone; `auto` picks a tier for each prompt. */
-export type ModelChoice = 'off' | 'auto' | ModelTier
-
-/** `off` leaves the session's effort alone. */
-export type EffortChoice = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** An effort level, named as `/effort` takes it. */
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 declare module 'claude-code' {
   interface PluginState {
     'tier-picker': {
-      model: ModelChoice
-      effort: EffortChoice
+      /** True while a tier is picked anew for each prompt. */
+      auto: boolean
       /** The tier `auto` chose last; null before its first choice. */
       picked: ModelTier | null
+      /** The tier of the session's own model; null when it is not known. */
+      tier: ModelTier | null
+      /** The session's effort level; null when it is not known. */
+      level: EffortLevel | null
     }
   }
 }

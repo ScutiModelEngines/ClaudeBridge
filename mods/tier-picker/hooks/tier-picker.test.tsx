@@ -22,13 +22,47 @@ const USAGE = {
   cache_creation_input_tokens: 0,
 }
 
-/** The engine beneath the mod: records each request and what the router was asked. */
-function engine(on: Parameters<TestBody>[1], answer: string | null) {
+/** A gateway's models, as the bridge sets them. */
+const ENV: Record<string, string> = {
+  ANTHROPIC_DEFAULT_OPUS_MODEL: 'gpt-o',
+  ANTHROPIC_DEFAULT_SONNET_MODEL: 'gpt-s',
+  ANTHROPIC_DEFAULT_HAIKU_MODEL: 'gpt-h',
+  ANTHROPIC_DEFAULT_FABLE_MODEL: 'gpt-f',
+}
+
+const KEYS = [
+  ...['auto', 'opus', 'sonnet', 'haiku', 'fable'].map(name => `model-${name}`),
+  ...['low', 'medium', 'high', 'xhigh', 'max'].map(name => `effort-${name}`),
+]
+
+/** The engine beneath the mod: a session whose model and effort the two commands change. */
+function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus') {
+  const session = { model: 'gpt-s', effort: 'high' }
   const sent: { model: string; effort: unknown }[] = []
   const routed: string[] = []
-  const surfaces: ('terminal' | 'desktop')[] = ['terminal']
+  const commands: string[] = []
 
-  on('session.surfaces', () => ({ value: surfaces }))
+  on('env.get', (_, e) => ({ value: ENV[e.name] }))
+  on('session.model', () => ({ value: session.model }))
+  on('settings.read', () => ({ value: { effortLevel: 'medium' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.run', (_, e) => {
+    commands.push(`${e.command} ${e.args}`.trim())
+
+    if (e.args === '') {
+      return { text: 'Cancelled' }
+    }
+
+    if (e.command === 'effort') {
+      session.effort = e.args
+
+      return { text: `Set effort level to ${e.args} (this session only)` }
+    }
+
+    session.model = ENV[`ANTHROPIC_DEFAULT_${e.args.toUpperCase()}_MODEL`] ?? e.args
+
+    return { text: `Set model to ${session.model}` }
+  })
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.step', async function* (_, e) {
     sent.push({ model: e.model, effort: e.effort })
@@ -53,47 +87,129 @@ function engine(on: Parameters<TestBody>[1], answer: string | null) {
     }
   })
 
-  return { sent, routed, surfaces }
+  return { session, sent, routed, commands }
 }
 
-async function turn($: Parameters<TestBody>[0], turnId: string, text: string, agentId?: string) {
-  await $.turn.start({ turnId, text, agentId })
+type Session = ReturnType<typeof engine>['session']
 
-  for await (const _ of $.turn.step({ turnId, index: 0, model: 'session-model', effort: 'high', messageCount: 1, agentId })) {
+async function turn($: Parameters<TestBody>[0], session: Session, turnId: string, text: string, agentId?: string) {
+  await $.turn.start({ turnId, text, agentId })
+  const request = { turnId, index: 0, model: session.model, effort: session.effort as 'high', messageCount: 1, agentId }
+
+  for await (const _ of $.turn.step(request)) {
     // The test engine streams nothing.
   }
 }
 
-test('nothing changes until a choice is made', async ($, on) => {
-  const { sent, routed } = engine(on, 'opus')
+/** A command as the person types it. */
+function typed($: Parameters<TestBody>[0], command: string, args = '') {
+  const presentation = { isFullscreen: false, columns: 80 }
 
-  await turn($, 't1', 'hello')
+  return $.command.run({ command, args, origin: { kind: 'composer' }, presentation })
+}
 
-  expect(sent).toEqual([{ model: 'session-model', effort: 'high' }])
-  expect(routed).toEqual([])
-})
+/** The keys of the buttons drawn as in force. */
+async function selected(ui: { find: (query: { key: string }) => Promise<{ props: unknown } | undefined> }) {
+  const found: string[] = []
 
-test('the chosen tier and effort ride the request, and off gives them back', async ($, on) => {
-  const { sent } = engine(on, 'opus')
+  for (const key of KEYS) {
+    const button = await ui.find({ key })
 
+    if ((button?.props as { variant?: string } | undefined)?.variant === 'primary') {
+      found.push(key)
+    }
+  }
+
+  return found
+}
+
+test('the rows start on the session model and the saved effort', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
-  await ui.press({ key: 'model-fable' })
-  await ui.press({ key: 'effort-max' })
-  await turn($, 't1', 'hello')
-  await ui.press({ key: 'model-off' })
-  await ui.press({ key: 'effort-off' })
-  await turn($, 't2', 'hello')
+  expect(await selected(ui)).toEqual(['model-sonnet', 'effort-medium'])
+  await ui.unmount()
+})
 
-  expect(sent).toEqual([
-    { model: 'fable', effort: 'max' },
-    { model: 'session-model', effort: 'high' },
-  ])
+test('a press runs the real command and the rows follow', async ($, on) => {
+  const { session, sent, commands } = engine(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-haiku' })
+  await ui.press({ key: 'effort-max' })
+
+  expect(commands).toEqual(['model haiku', 'effort max'])
+  expect(session).toEqual({ model: 'gpt-h', effort: 'max' })
+  expect(await selected(ui)).toEqual(['model-haiku', 'effort-max'])
+
+  await turn($, session, 't1', 'hello')
+  expect(sent).toEqual([{ model: 'gpt-h', effort: 'max' }])
+  await ui.unmount()
+})
+
+test('a typed command moves the rows, a cancelled one does not', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await typed($, 'effort', 'low')
+  await typed($, 'model', 'fable')
+  await typed($, 'effort')
+  await ui.press({ key: 'model-auto' })
+  await typed($, 'model')
+  expect(await selected(ui)).toEqual(['model-auto', 'effort-low'])
+
+  await typed($, 'model', 'opus')
+  expect(await selected(ui)).toEqual(['model-opus', 'effort-low'])
+  await ui.unmount()
+})
+
+test('auto asks haiku once per prompt, keeps the session model and shows its pick', async ($, on) => {
+  const { session, sent, routed, commands } = engine(on, 'Opus.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-auto' })
+  await turn($, session, 't1', 'redesign the storage layer')
+  await turn($, session, 't2', '')
+
+  expect(routed).toEqual(['haiku'])
+  expect(sent.map(request => request.model)).toEqual(['opus', 'opus'])
+  expect(commands).toEqual([])
+  expect(await ui.find({ type: 'Text', text: /last: opus/ })).toBeDefined()
+
+  await ui.press({ key: 'model-auto' })
+  await turn($, session, 't3', 'hello')
+  expect(sent[2]?.model).toBe('gpt-s')
+  await ui.unmount()
+})
+
+for (const answer of [null, 'no idea']) {
+  test(`auto falls back to sonnet when the router says ${answer}`, async ($, on) => {
+    const { session, sent } = engine(on, answer)
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+    await ui.press({ key: 'model-auto' })
+    await turn($, session, 't1', 'hello')
+
+    expect(sent[0]?.model).toBe('sonnet')
+    await ui.unmount()
+  })
+}
+
+test('a subagent keeps its own model', async ($, on) => {
+  const { session, sent, routed } = engine(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-auto' })
+  await turn($, session, 't1', 'search the code', 'agent-1')
+
+  expect(sent[0]?.model).toBe('gpt-s')
+  expect(routed).toEqual([])
   await ui.unmount()
 })
 
 test('the desktop app and the editors get no rows', async ($, on) => {
-  engine(on, 'opus')
+  engine(on)
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
 
@@ -106,57 +222,4 @@ test('the desktop app and the editors get no rows', async ($, on) => {
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
     await ui.unmount()
   }
-})
-
-test('without a terminal no choice acts', async ($, on) => {
-  const { sent, routed, surfaces } = engine(on, 'opus')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-
-  await ui.press({ key: 'model-auto' })
-  await ui.press({ key: 'effort-max' })
-  surfaces.splice(0, 1, 'desktop')
-  await turn($, 't1', 'hello')
-
-  expect(sent).toEqual([{ model: 'session-model', effort: 'high' }])
-  expect(routed).toEqual([])
-  await ui.unmount()
-})
-
-test('auto asks haiku once per prompt and shows its pick', async ($, on) => {
-  const { sent, routed } = engine(on, 'Opus.')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-
-  await ui.press({ key: 'model-auto' })
-  await turn($, 't1', 'redesign the storage layer')
-  await turn($, 't2', '')
-
-  expect(routed).toEqual(['haiku'])
-  expect(sent.map(request => request.model)).toEqual(['opus', 'opus'])
-  expect(await ui.find({ type: 'Text', text: /last: opus/ })).toBeDefined()
-  await ui.unmount()
-})
-
-for (const answer of [null, 'no idea']) {
-  test(`auto falls back to sonnet when the router says ${answer}`, async ($, on) => {
-    const { sent } = engine(on, answer)
-    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-
-    await ui.press({ key: 'model-auto' })
-    await turn($, 't1', 'hello')
-
-    expect(sent[0]?.model).toBe('sonnet')
-    await ui.unmount()
-  })
-}
-
-test('a subagent keeps its own model and effort', async ($, on) => {
-  const { sent } = engine(on, 'opus')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-
-  await ui.press({ key: 'model-opus' })
-  await ui.press({ key: 'effort-low' })
-  await turn($, 't1', 'search the code', 'agent-1')
-
-  expect(sent).toEqual([{ model: 'session-model', effort: 'high' }])
-  await ui.unmount()
 })

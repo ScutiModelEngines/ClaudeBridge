@@ -1,17 +1,15 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, TurnStepInput } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
-import type { EffortChoice, ModelChoice, ModelTier } from '../types'
+import type { EffortLevel, ModelTier } from '../types'
 
-const model = atom({ plugin: 'tier-picker', key: 'model' } as const, 'off')
-const effort = atom({ plugin: 'tier-picker', key: 'effort' } as const, 'off')
+const auto = atom({ plugin: 'tier-picker', key: 'auto' } as const, false)
 const picked = atom({ plugin: 'tier-picker', key: 'picked' } as const, null)
+const tier = atom({ plugin: 'tier-picker', key: 'tier' } as const, null)
+const level = atom({ plugin: 'tier-picker', key: 'level' } as const, null)
 
-const MODELS: readonly ModelChoice[] = ['off', 'auto', 'opus', 'sonnet', 'haiku', 'fable']
-const EFFORTS: readonly EffortChoice[] = ['off', 'low', 'medium', 'high', 'xhigh', 'max']
-
-/** What one turn sends in place of the session's own model and effort. */
-type Plan = { model?: ModelTier; effort?: Exclude<EffortChoice, 'off'> }
+const TIERS: readonly ModelTier[] = ['opus', 'sonnet', 'haiku', 'fable']
+const LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 const ROUTER = [
   'You choose the model for a coding assistant request. Answer with one word only.',
@@ -19,6 +17,42 @@ const ROUTER = [
   'sonnet: ordinary coding, a normal bug fix, tests, documentation.',
   'opus: architecture, hard debugging, a large change across files, or high risk.',
 ].join('\n')
+
+const asLevel = (value: unknown): EffortLevel | undefined => LEVELS.find(each => each === value)
+
+/** The tier of a model: named in its id, or set for that tier in the environment (a gateway's models). */
+async function tierOf($: EngineInterface, id: string): Promise<ModelTier | null> {
+  const name = id.toLowerCase().split('[')[0] ?? ''
+  const named = TIERS.find(each => name.includes(each))
+
+  if (named !== undefined) {
+    return named
+  }
+
+  const models: Record<ModelTier, string | undefined> = {
+    opus: await $.env.get('ANTHROPIC_DEFAULT_OPUS_MODEL'),
+    sonnet: await $.env.get('ANTHROPIC_DEFAULT_SONNET_MODEL'),
+    haiku: await $.env.get('ANTHROPIC_DEFAULT_HAIKU_MODEL'),
+    fable: await $.env.get('ANTHROPIC_DEFAULT_FABLE_MODEL'),
+  }
+
+  return TIERS.find(each => models[each]?.toLowerCase() === name) ?? null
+}
+
+/** Reads the session's model again and marks its tier. */
+async function showModel($: EngineInterface): Promise<void> {
+  const current = await tierOf($, await $.session.model())
+  await update($, tier, () => current)
+}
+
+/** Marks the level that the output of `/effort` reports; other output (a cancel) changes nothing. */
+async function showEffort($: EngineInterface, output: string | undefined): Promise<void> {
+  const set = asLevel(/effort level (?:set )?to (\w+)/i.exec(output ?? '')?.[1]?.toLowerCase())
+
+  if (set !== undefined) {
+    await update($, level, () => set)
+  }
+}
 
 /**
  * Asks the haiku tier which tier fits the prompt. `auto` never picks fable, the most expensive one.
@@ -42,57 +76,76 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
   }
 }
 
-/** The choices of this moment, as the changes the next turn makes. */
-async function planFor($: EngineInterface, text: string): Promise<Plan> {
-  const plan: Plan = {}
-
-  // The rows are drawn in the terminal only. Elsewhere no choice may act unseen.
-  if (!(await $.session.surfaces()).includes('terminal')) {
-    return plan
-  }
-
-  const choice = await read($, model)
-  const level = await read($, effort)
-
-  if (choice === 'auto') {
-    // A continued turn carries no new text: it stays on the tier picked before.
-    const last = await read($, picked)
-    const tier = text.trim() === '' && last !== null ? last : await route($, text)
-    await update($, picked, () => tier)
-    plan.model = tier
-  } else if (choice !== 'off') {
-    plan.model = choice
-  }
-
-  if (level !== 'off') {
-    plan.effort = level
-  }
-
-  return plan
-}
-
 export const register: Register = on => {
-  // Fixed when the turn starts, so a click during a turn never mixes two models inside it.
-  const plans = new Map<string, Plan>()
+  // The tier `auto` chose for a turn, fixed at its start so one turn never mixes two models.
+  const routed = new Map<string, ModelTier>()
+
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    await showModel($)
+    const saved = asLevel(await $.settings.read({ key: 'effortLevel' }))
+
+    if (saved !== undefined) {
+      await update($, level, () => saved)
+    }
+
+    return result
+  })
+
+  // A command the person types moves the rows too.
+  on('command.run', { command: 'model' }, async ($, e, next) => {
+    const result = await next(e)
+
+    if (/^set model/i.test(result.text ?? '')) {
+      await update($, auto, () => false)
+    }
+
+    await showModel($)
+
+    return result
+  })
+
+  on('command.run', { command: 'effort' }, async ($, e, next) => {
+    const result = await next(e)
+    await showEffort($, result.text)
+
+    return result
+  })
 
   on('turn.start', async ($, e, next) => {
-    // Subagents keep the model and effort their definition gave them.
-    if (e.agentId === undefined) {
-      plans.set(e.turnId, await planFor($, e.text))
+    // Subagents keep the model their definition gave them.
+    if (e.agentId === undefined && (await read($, auto))) {
+      // A continued turn carries no new text: it stays on the tier picked before.
+      const last = await read($, picked)
+      const choice = e.text.trim() === '' && last !== null ? last : await route($, e.text)
+      await update($, picked, () => choice)
+      routed.set(e.turnId, choice)
     }
 
     return next(e)
   })
 
   on('turn.step', async function* ($, e, next) {
-    const plan = e.agentId === undefined ? plans.get(e.turnId) : undefined
-    const request: TurnStepInput = { ...e, ...plan }
+    if (e.agentId !== undefined) {
+      return yield* next(e)
+    }
 
-    return yield* next(request)
+    // The request arrives with the session's own settings: the rows show what is really in force.
+    const sent = asLevel(e.effort)
+
+    if (sent !== undefined) {
+      await update($, level, () => sent)
+    }
+
+    const own = await tierOf($, e.model)
+    await update($, tier, () => own)
+    const choice = routed.get(e.turnId)
+
+    return yield* next(choice === undefined ? e : { ...e, model: choice })
   })
 
   on('turn.complete', ($, e, next) => {
-    plans.delete(e.turnId)
+    routed.delete(e.turnId)
 
     return next(e)
   })
@@ -104,15 +157,16 @@ export const register: Register = on => {
     }
 
     const { Box, Button, Text } = $.ui.resolve(e)
-    const choice = await read($, model)
-    const level = await read($, effort)
-    const tier = await read($, picked)
+    const isAuto = await read($, auto)
+    const own = await read($, tier)
+    const last = await read($, picked)
+    const effort = await read($, level)
 
-    /** One labelled line of choices; the selected one is drawn as the pressed button. */
+    /** One labelled line of choices; the one in force is drawn as the pressed button. */
     const row = <T extends string>(
       title: string,
       options: readonly T[],
-      selected: T,
+      selected: T | null,
       select: (value: T) => Promise<unknown>,
       note = '',
     ) => (
@@ -133,12 +187,25 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {row(
           'model',
-          MODELS,
-          choice,
-          value => update($, model, () => value),
-          choice === 'auto' && tier !== null ? `last: ${tier}` : '',
+          ['auto', ...TIERS] as const,
+          isAuto ? 'auto' : own,
+          async choice => {
+            if (choice === 'auto') {
+              await update($, auto, value => !value)
+
+              return
+            }
+
+            await update($, auto, () => false)
+            await $.command.run({ command: 'model', args: choice })
+            await showModel($)
+          },
+          isAuto && last !== null ? `last: ${last}` : '',
         )}
-        {row('effort', EFFORTS, level, value => update($, effort, () => value))}
+        {row('effort', LEVELS, effort, async choice => {
+          const { text } = await $.command.run({ command: 'effort', args: choice })
+          await showEffort($, text)
+        })}
       </Box>
     )
   })
