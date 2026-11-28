@@ -10,12 +10,14 @@ if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 
 rem UTF-8, so a saved folder keeps characters outside the console code page.
 chcp 65001 >nul <nul
-set "LASTFILE=%HERE%.lastfolder"
+set "FOLDERFILE=%HERE%.defaultfolder"
+rem Not set up yet: setup.bat asks once. A new cmd keeps the current folder of this one.
+if not exist "%FOLDERFILE%" cmd /c call "%HERE%setup.bat" folder
 set "DEFAULT=%CD%"
-rem A double-click starts in the script folder: offer the folder of the last run there.
-set "LAST="
-if /i "%CD%\"=="%HERE%" if exist "%LASTFILE%" set /p "LAST=" <"%LASTFILE%"
-if defined LAST if exist "%LAST%\" set "DEFAULT=%LAST%"
+set "SAVED="
+if exist "%FOLDERFILE%" set /p "SAVED=" <"%FOLDERFILE%"
+if not defined SAVED goto ask
+if exist "%SAVED%\" (set "DEFAULT=%SAVED%") else echo Default folder not found: "%SAVED%". Change it with: setup.bat folder
 
 :ask
 set "FOLDER="
@@ -26,8 +28,6 @@ set "FOLDER=%FOLDER:"=%"
 :usedefault
 if not defined FOLDER set "FOLDER=%DEFAULT%"
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
-rem "cd" prints the folder, so no character in its name needs escaping.
-2>nul >"%LASTFILE%" cd
 
 :bridge
 call :healthy || goto startbridge

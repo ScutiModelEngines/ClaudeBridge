@@ -108,8 +108,8 @@ Block order stays the same. Pending user text is flushed before a `function_call
 ```
 ClaudeCodexBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
-  setup.bat               menu: start the server, log the bridge in
-  run.bat                 asks for a folder, starts the server if needed, then Claude Code there in a terminal tab
+  setup.bat               menu: start the server, log the bridge in, models, default project folder
+  run.bat                 asks for a folder (Enter = default), starts the server if needed, then Claude Code there in a tab
   claude-codex.ps1        sets the client variables for one run, then calls claude
   tools/probe.py          Task 6 live check
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write

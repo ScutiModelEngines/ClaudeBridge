@@ -1,7 +1,15 @@
 @echo off
-rem Menu: start the bridge, log it in to ChatGPT, or change the models. Usage: setup.bat [start|login|models]
-cd /d "%~dp0"
+rem Menu: start the bridge, log it in to ChatGPT, change the models or the default project folder.
+rem Usage: setup.bat [start|login|models|folder]
+rem Read the script folder before any "cd".
+set "HERE=%~dp0"
+set "FOLDERFILE=%HERE%.defaultfolder"
+cd /d "%HERE%"
+rem run.bat starts the bridge in a minimized window: "start" must never ask a question.
 if /i "%~1"=="start" goto start
+if /i "%~1"=="folder" goto folder
+rem The first interactive setup asks for the default project folder.
+if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
 if /i "%~1"=="models" goto models
 
@@ -10,10 +18,12 @@ echo.
 echo   1  Start the bridge
 echo   2  Log in ^(own ChatGPT login, apart from the normal Codex CLI one^)
 echo   3  Change which model replaces each Claude tier
+echo   4  Change the default project folder
 echo   Q  Quit
 echo.
-choice /c 123Q /n /m "What do you want to do? "
-if errorlevel 4 exit /b 0
+choice /c 1234Q /n /m "What do you want to do? "
+if errorlevel 5 exit /b 0
+if errorlevel 4 goto folder
 if errorlevel 3 goto models
 if errorlevel 2 goto login
 
@@ -45,6 +55,32 @@ call codex login status || echo WARNING: the normal Codex login does not work. R
 pause
 exit /b 0
 
+:folder
+call :askfolder
+rem Keep the menu window open; a caller that passed "folder" goes on at once.
+if "%~1"=="" pause
+exit /b 0
+
 :failed
 pause
 exit /b 1
+
+:askfolder
+rem UTF-8, so a saved folder keeps characters outside the console code page.
+chcp 65001 >nul <nul
+set "SAVED="
+if exist "%FOLDERFILE%" set /p "SAVED=" <"%FOLDERFILE%"
+set "KEEP=skip"
+if defined SAVED set "KEEP=keep %SAVED%"
+:askagain
+set "FOLDER="
+set /p "FOLDER=Default project folder (Enter = %KEEP%): "
+if not defined FOLDER exit /b 0
+rem A dragged or copied path comes with quotes.
+set "FOLDER=%FOLDER:"=%"
+if not defined FOLDER exit /b 0
+cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto askagain)
+rem "cd" prints the full path, so no character in its name needs escaping.
+>"%FOLDERFILE%" cd && echo Saved. Change it with: setup.bat folder
+cd /d "%HERE%"
+exit /b 0
