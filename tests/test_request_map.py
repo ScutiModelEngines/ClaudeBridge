@@ -93,6 +93,18 @@ def test_effort(effort, expected):
     assert build(output_config={"effort": effort})[0]["reasoning"] == {"effort": expected}
 
 
+@pytest.mark.parametrize("model,thinking,tiers,expected", [
+    ("gpt-h", False, {"haiku": "gpt-h", "sonnet": "gpt-s"}, "low"),  # background call
+    ("gpt-h", True, {"haiku": "gpt-h", "sonnet": "gpt-s"}, "high"),  # haiku as the session model
+    ("gpt-s", False, {"haiku": "gpt-h", "sonnet": "gpt-s"}, "high"),
+    ("gpt-s", False, {"haiku": "gpt-s", "sonnet": "gpt-s"}, "high")])  # shared model: leave it alone
+def test_haiku_background_calls_use_low_effort(model, thinking, tiers, expected):
+    body = {"model": model, "messages": [], "output_config": {"effort": "high"}}
+    if thinking:
+        body["thinking"] = {"type": "adaptive"}
+    assert to_codex(body, tiers=tiers)[0]["reasoning"] == {"effort": expected}
+
+
 def test_json_schema():
     payload, _ = build(output_config={"format": {"type": "json_schema", "schema": SCHEMA}})
     assert payload["text"]["format"]["schema"] == SCHEMA

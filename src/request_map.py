@@ -56,6 +56,9 @@ def _build(body: dict[str, Any], session_id: str | None,
             items += _user(blocks)
     output = body.get("output_config") or {}
     effort = output.get("effort")
+    # Claude Code's background calls to the haiku tier carry no "thinking" field, yet ask for the session's effort.
+    if "thinking" not in body and [tier for tier, name in tiers.items() if name == model] == ["haiku"]:
+        effort = "low"
     payload: dict[str, Any] = {
         "model": model, "instructions": system or "You are a helpful assistant.", "input": items,
         "reasoning": {"effort": effort if effort in EFFORTS else "medium"}, "store": False, "stream": True}

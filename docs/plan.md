@@ -68,7 +68,7 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | other server tool (typed, no `input_schema`) | Dropped |
 | `tool_choice` auto / any / none / tool | `auto` / `required` / `none` / `{"type": "function", "name"}` |
 | `disable_parallel_tool_use` | `parallel_tool_calls: false` |
-| `output_config.effort` | `reasoning.effort`; `low` to `max` pass; anything else becomes `medium` |
+| `output_config.effort` | `reasoning.effort`; `low` to `max` pass; anything else becomes `medium`. A request without `thinking` for the haiku-only model gets `low` |
 | header `x-claude-code-session-id` | `session-id` header and `prompt_cache_key` |
 | `output_config.format` (json_schema) | `text.format`, `strict: false` |
 | tool name longer than 64 characters | Shortened with a hash; the response maps it back |
