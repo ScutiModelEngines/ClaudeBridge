@@ -26,6 +26,8 @@ The default project folder is saved in `.defaultfolder` (not tracked). The first
 
 Run it again for another session: each one is a new tab in the same terminal window (`claude-codex`), and all share the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window. In a tab, a `;` inside an argument splits it; call `claude-codex.ps1` directly for such an argument.
 
+Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `run.bat` pressed again during a start waits for that bridge, and a second `setup.bat start` ends at once.
+
 Close the minimized window to stop the bridge. `setup.bat start` runs the bridge alone.
 
 A running bridge keeps its code. When the source files changed after it started, `run.bat` warns and waits for a key: close the bridge window and run it again to update.

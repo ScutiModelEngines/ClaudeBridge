@@ -30,8 +30,20 @@ if errorlevel 2 goto login
 :start
 set "UV_CACHE_DIR=D:/User/.uv-cache"
 set "UV_LINK_MODE=copy"
-uv run --no-dev python -m src.run || (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
+rem The bridge holds .bridge.lock while it runs, and Windows frees it when the processes end: one bridge only.
+rem Handle 8 keeps the real stderr, so only the "file is in use" message of a taken lock is hidden.
+set "HELD="
+set "CODE=0"
+8>&2 2>nul (9>>"%HERE%.bridge.lock" (call :serve 2>&8))
+if not defined HELD (echo A bridge is already running or starting. & exit /b 0)
+if not "%CODE%"=="0" (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
 pause
+exit /b 0
+
+:serve
+set "HELD=1"
+uv run --no-dev python -m src.run
+set "CODE=%errorlevel%"
 exit /b 0
 
 :models

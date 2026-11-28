@@ -40,8 +40,11 @@ pause >nul
 goto session
 
 :startbridge
+rem A bridge that is still starting holds .bridge.lock: wait for it, never start a second one.
+2>nul (>>"%HERE%.bridge.lock" (call )) || (echo Waiting for the bridge that is already starting... & goto wait)
 echo Starting the bridge on port %PORT%...
 start "ClaudeCodexBridge" /min cmd /c call "%HERE%setup.bat" start
+:wait
 rem The first start also installs the packages, so wait up to about two minutes.
 for /l %%i in (1,1,60) do (
     call :healthy && goto session
