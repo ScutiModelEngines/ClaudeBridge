@@ -1,6 +1,6 @@
-# ClaudeCodexBridge: design and implementation plan
+# ClaudeCodexBridge: design
 
-Date: 2026-11-27. Status: all six tasks are done. The live check passed on 2026-11-28 with the standard request shape; Lite is not needed.
+Written 2026-11-27, built and checked live on 2026-11-28.
 
 ## Goal
 
@@ -37,18 +37,18 @@ Server tools other than web search, the model's full reasoning text, `/v1/models
 - OpenAI's terms for this use were not read. Read them before daily use.
 - Each Claude Code request, background requests included, counts against the ChatGPT plan.
 - Replayed reasoning is opaque: the bridge cannot check it, and it adds input tokens.
-- Claude Code assumes a Claude context window. A smaller GPT window triggers the "prompt is too long" path.
+- Claude Code assumes a Claude context window. `claude-codex.ps1` gives it the GPT one from Codex's model list; with a model that list does not know, a smaller window triggers the "prompt is too long" path.
 
 ## Protocol facts
 
-Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "Verify" means Task 6 must confirm it. Until then, build the standard shape and keep headers and shape easy to change.
+Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. The live check accepted the URL, the headers and the standard request shape.
 
 - URL: `https://chatgpt.com/backend-api/codex/responses`, POST, SSE only (`stream: true`), `store: false`.
-- Headers: `authorization: Bearer <access_token>`, `ChatGPT-Account-Id: <account_id>`, `originator`, `user-agent`, `openai-beta: responses=experimental`, `session-id`, `accept: text/event-stream`. (Verify.)
+- Headers: `authorization: Bearer <access_token>`, `ChatGPT-Account-Id: <account_id>`, `originator`, `user-agent`, `openai-beta: responses=experimental`, `session-id`, `accept: text/event-stream`.
 - Never send `max_output_tokens` or `temperature`.
 - Login file `auth.json`: `tokens.access_token`, `tokens.refresh_token`, `tokens.account_id`, `last_refresh`.
-- Refresh: `POST https://auth.openai.com/oauth/token`, form fields `client_id=app_EMoamEEZ73f0CkXaXp7hrann`, `grant_type=refresh_token`, `refresh_token`. The response can carry a new refresh token. (Verify.)
-- Two request shapes exist. "Standard": top-level `instructions` and `tools`. "Lite", needed by some models: instructions and tools move into `input`. Codex source has no `instructions` field, so the standard shape must be verified.
+- Refresh: `POST https://auth.openai.com/oauth/token`, form fields `client_id=app_EMoamEEZ73f0CkXaXp7hrann`, `grant_type=refresh_token`, `refresh_token`. The response can carry a new refresh token. (Not checked live.)
+- Two request shapes exist. "Standard", which the bridge sends: top-level `instructions` and `tools`. "Lite": instructions and tools move into `input`. Not built: no model tried so far needed it.
 
 ## Request mapping (Anthropic to Codex)
 
@@ -113,14 +113,22 @@ Block order stays the same. Pending user text is flushed before a `function_call
 
 ```
 ClaudeCodexBridge/
-  AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
-  setup.bat               menu: start the server, log the bridge in, models, default project folder
+  AGENTS.md  CLAUDE.md  README.md  .gitignore  .gitattributes  pyproject.toml
+  setup.bat               menu: start the server, log the bridge in, models, default project folder, quiet view
   run.bat                 one terminal window: a tab asks for a folder and runs Claude Code, a tab runs the server
-  claude-codex.ps1        sets the client variables for one run, then calls claude with the mods below
+  claude-codex.ps1        sets variables, settings and mods for one run, then calls claude; --plain skips the bridge
+  bridge-settings.json    Claude Code settings of a bridge run
+  bridge-quiet-settings.json  the same in quiet view
+  quiet-settings.json     quiet view for a --plain run
+  models.default.json     default GPT model per Claude tier
   mods/tier-picker/       Claude Code mod: model tier (or auto) and effort rows above the prompt
   mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
-  tools/probe.py          Task 6 live check
+  tools/models.ps1        reads and edits the tier models; context window from Codex's model list
+  tools/pick-conversation.ps1  C and R on Codex: conversations that started on the bridge
+  tools/stop-bridge.ps1   stops the bridge on the port, for a restart
+  tools/probe.py          live check of the backend (costs plan quota)
+  tools/update_check.py   checks an updated Claude Code against a fake backend
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
   src/request_map.py      pure functions
   src/stream_map.py       StreamTranslator state machine
@@ -128,56 +136,17 @@ ClaudeCodexBridge/
   src/errors.py           Anthropic-shaped errors
   src/app.py              routes, local-only guard
   src/reasoning.py        encrypted reasoning in and out of redacted_thinking blocks
+  src/tiers.py            tier models, for a request that names a Claude id
   src/version.py          source fingerprint; /health reports "stale" for run.bat
   src/quota.py            plan use from the x-codex-{primary,secondary}-{used-percent,window-minutes,reset-at} headers;
                           the latest is served at GET /quota
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
+  tests/windows/          checks of run.bat, setup.bat and the bridge process
 ```
+
+Routes: `POST /v1/messages`, `GET /health`, `GET /quota`. Other paths get 404. The request body limit is 64 MiB. The upstream stream is closed when the client disconnects.
 
 All I/O is async. File reads and writes go through `asyncio.to_thread`. Never log or print tokens, headers or request bodies. Tests use `httpx.MockTransport`, no network.
 
 Async tests call `asyncio.run`, so no test plugin is needed.
-
-## Tasks
-
-Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy`. Tasks 1 to 5 need no login and no network (except `uv sync`). The user logs in only in Task 6, after the code is finished.
-
-### Task 1: skeleton and login store
-
-- Create the project files, then `uv sync`.
-- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token. A missing `auth.json` gives an error that says to run `setup.bat`.
-- Test: `uv run pytest -q tests/test_auth.py`
-
-### Task 2: request mapping
-
-- `src/request_map.py` per the request table, standard shape.
-- Tests cover each table row and block order.
-- Test: `uv run pytest -q tests/test_request_map.py`
-
-### Task 3: stream mapping
-
-- `src/stream_map.py` per the response table, including non-stream collection.
-- Tests: text only, text then two tool calls, incomplete, failed, early end, usage.
-- Test: `uv run pytest -q tests/test_stream_map.py`
-
-### Task 4: upstream and server
-
-- `src/upstream.py`, `src/app.py`, `src/run.py`. Routes: `POST /v1/messages`, `GET /health`. Other paths get 404.
-- Request body limit 64 MiB. Close the upstream stream when the client disconnects.
-- Tests: happy path, non-stream, 401 refresh and retry, 429 with `retry-after`, context length error, `Origin` and `Host` rejection, invalid JSON, non-`gpt-` model.
-- Test: `uv run pytest -q tests/test_app.py`
-
-### Task 5: client script and docs
-
-- `claude-codex.ps1` sets, for its own process only: `ANTHROPIC_BASE_URL=http://127.0.0.1:29654`, `ANTHROPIC_AUTH_TOKEN=local`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` (provisional ids until Task 6), `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, and passes `--model sonnet` unless the caller gives a model. It restores the old values on exit. It does not edit `settings.json`.
-- Finish `README.md` and `AGENTS.md`. Add `Brain/Projects/ClaudeCodexBridge.md` only if the user asks.
-- Write `tools/probe.py`: one small request in the standard shape with one tool. Print only the HTTP status, event types and error text.
-- Test: `claude-codex.ps1` restores the variables (run it with a stub `claude`).
-
-### Task 6: login, live probe, smoke test (needs the user)
-
-- The user runs `setup.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
-- Run `tools/probe.py`. It costs plan quota. Record the working model ids, headers and shape in `README.md`, and put the ids into `claude-codex.ps1`.
-- If only the Lite shape works, or the backend refuses the honest `originator`, stop and ask the user.
-- Smoke test with the server running: `.\claude-codex.ps1 -p "Read pyproject.toml and name the dependencies"`. It must call a tool and answer.

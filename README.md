@@ -101,7 +101,7 @@ Claude Code tells the model: "If on the default branch, branch first." GPT model
 
 ## Commit credit
 
-Bridge sessions add no credit line to commits and pull requests: `bridge-settings.json` sets `attribution` to empty text. Claude Code would otherwise tell the GPT model to add a `Co-Authored-By` line that names Claude. A `--settings` option of your own takes the file's place.
+Bridge sessions add no credit line to commits and pull requests: their settings file (`bridge-settings.json`, or `bridge-quiet-settings.json` in quiet view) sets `attribution` to empty text. Claude Code would otherwise tell the GPT model to add a `Co-Authored-By` line that names Claude. A `--settings` option of your own takes the file's place.
 
 ## Model and effort row
 
@@ -151,13 +151,13 @@ Checked on 2026-11-28: a live session with Claude Code 2.1.332 stored reasoning 
 
 ## Reasoning summary
 
-When Claude Code asks for thinking, the bridge asks Codex for a summary of the reasoning and hands it over as a thinking block. The summaries seen so far are short titles. `bridge-settings.json` turns on `showThinkingSummaries` for bridge sessions; a `--settings` option of your own takes its place. In the terminal, `ctrl+o` shows the transcript with the thinking text.
+When Claude Code asks for thinking, the bridge asks Codex for a summary of the reasoning and hands it over as a thinking block. The summaries seen so far are short titles. The bridge settings file turns on `showThinkingSummaries`; a `--settings` option of your own takes its place. In the terminal, `ctrl+o` shows the transcript with the thinking text.
 
 ## Live check of a session
 
 2026-11-28, `gpt-6.1-terra` at medium effort: Claude Code read a PDF, wrote a 200-line file (arguments arrived over 23 s while it was written), edited it, searched it, ran `/compact`, and then recalled the PDF's content and the files it made. Automatic compaction, live on 2026-11-28 with a window set to 100,000: Claude Code compacted at about 71,000 tokens, down to 15,000, finished reading six files, and the next turn still knew what they held. Not checked live: compaction at the full window, a session of many hours, a really used-up plan limit. With a fake backend, a used-up limit ended the run in seconds with its reset time and one request; a limit reported after the stream had started cost one more refused request.
 
-Also checked live on 2026-11-28 with `claude -p`: a reasoning summary arrived as a thinking block; an auto mode check by `gpt-6.1-terra` allowed a harmless command; asked to commit and push, the model pushed `main` of a test repository to a local remote without making a branch; the `auto` router request picked `haiku`, `sonnet` and `opus` for a rename, a test fix and a redesign; `GET /quota` returned both plan limits. Not checked live: the mod rows and the thinking text on screen.
+Also checked live on 2026-11-28 with `claude -p`: a reasoning summary arrived as a thinking block; an auto mode check by `gpt-6.1-terra` allowed a harmless command; asked to commit and push, the model pushed `main` of a test repository to a local remote without making a branch; the `auto` router request picked `haiku`, `sonnet` and `opus` for a rename, a test fix and a redesign; `GET /quota` returned both plan limits. Not checked live: the thinking text on screen. The mod rows were seen on a hidden terminal with a fake model, not clicked.
 
 ## Errors
 

@@ -62,6 +62,6 @@ def test_failed_refresh_leaves_file_unchanged(tmp_path, response, status):
     assert (tmp_path / "auth.json").read_bytes() == before
 
 
-def test_missing_login_names_run_bat(tmp_path):
+def test_missing_login_names_setup_bat(tmp_path):
     with pytest.raises(BridgeError, match="setup.bat"):
         asyncio.run(store(tmp_path, never).credentials())

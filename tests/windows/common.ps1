@@ -65,10 +65,14 @@ function Invoke-Bat([string]$name, [string[]]$typed, [string]$arguments = '', [s
     $script:out = [string](Get-Content -Raw -Encoding UTF8 "$base\output.log")
 }
 
-function Get-SessionFolder { if (Test-Path $session) { @(Get-Content -Encoding UTF8 $session)[0] } else { 'no session' } }
-function Get-SessionArgs { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[1] } else { 'no session' } }
-function Get-SessionBridge { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[2] } else { 'no session' } }
-function Get-SessionView { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[3] } else { 'no session' } }
+# One line of what the stub claude recorded.
+function Get-SessionLine([int]$line) {
+    if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[$line] } else { 'no session' }
+}
+function Get-SessionFolder { Get-SessionLine 0 }
+function Get-SessionArgs { Get-SessionLine 1 }
+function Get-SessionBridge { Get-SessionLine 2 }
+function Get-SessionView { Get-SessionLine 3 }
 
 # Ends what this run started, and removes its folder when every check passed.
 function Close-Sandbox {
