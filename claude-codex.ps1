@@ -12,6 +12,9 @@ $variables = [ordered]@{
     ANTHROPIC_DEFAULT_FABLE_MODEL          = $models.fable
     CLAUDE_CODE_ATTRIBUTION_HEADER         = '0'
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
+    # The bridge cannot run auto mode's checks on the server. Claude Code makes its own check requests instead
+    # (it did so already); "0" says so up front, without the notice that holds the first checked action.
+    CLAUDE_CODE_AUTO_MODE_SERVER           = '0'
     # A "[1m]" model makes Claude Code assume a million tokens and compact far too late for a GPT window.
     CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
 }

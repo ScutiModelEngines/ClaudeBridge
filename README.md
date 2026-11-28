@@ -96,6 +96,12 @@ With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, a
 - `auto` is off in a new session. After an `auto` session, `--continue` and `--resume <id>` start on the model of the last answer.
 - A model switch in a running chat loses the prompt cache.
 
+## Auto mode
+
+Auto mode works in a bridge session, but its safety checks are made by the session's GPT model, not by a Claude model. Anthropic has not tested that. Claude Code sends each check as a request of its own through the bridge. It counts against your plan, and the instructions alone are about 140,000 characters.
+
+`claude-codex.ps1` sets `CLAUDE_CODE_AUTO_MODE_SERVER=0`: the bridge cannot run these checks on the server, and without the setting Claude Code shows a [billing notice](https://code.claude.com/docs/en/auto-mode-classifier-billing). Anthropic calls the variable temporary.
+
 ## Context window
 
 `claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
@@ -132,4 +138,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no readable thinking output, no `count_tokens`. PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.
+No server tools other than web search, no readable thinking output, no `count_tokens` (Claude Code then estimates; in a check with a fake backend it sent no extra model request). PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.
