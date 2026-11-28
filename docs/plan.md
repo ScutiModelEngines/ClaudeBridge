@@ -122,6 +122,7 @@ ClaudeCodexBridge/
   src/app.py              routes, local-only guard
   src/reasoning.py        encrypted reasoning in and out of redacted_thinking blocks
   src/version.py          source fingerprint; /health reports "stale" for run.bat
+  src/quota.py            plan use from the x-codex-{primary,secondary}-{used-percent,window-minutes} headers
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
 ```

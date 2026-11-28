@@ -19,6 +19,7 @@ from starlette.routing import Route
 
 from src.auth import AuthStore
 from src.errors import BridgeError
+from src.quota import quota_note
 from src.request_map import to_codex
 from src.stream_map import Event, StreamTranslator
 from src.tiers import load_tiers
@@ -36,6 +37,15 @@ log = logging.getLogger("uvicorn.error")  # shown in the bridge window
 def log_failure(error: BridgeError) -> None:
     """One line per failure: status and message only, never headers, tokens or request bodies."""
     log.warning("%s %s", error.status, " ".join(error.message.split())[:LOG_LIMIT])
+
+
+def log_success(message: dict, upstream: httpx.Response) -> None:
+    """One line per answer: model, token counts and plan use."""
+    usage = message["usage"]
+    cached = usage.get("cache_read_input_tokens", 0)
+    quota = quota_note(upstream.headers)
+    log.info("%s in %s (cached %s) out %s%s", message["model"], usage["input_tokens"] + cached, cached,
+             usage["output_tokens"], f" | {quota}" if quota else "")
 
 
 class LocalOnly:
@@ -105,6 +115,8 @@ async def _frames(translator: StreamTranslator, opening: Opening, interval: floa
         yield _frame(event)
     if translator.error:
         log_failure(translator.error)
+    else:
+        log_success(translator.message, opening.response())
 
 
 async def _read_body(request: Request) -> object:
@@ -148,7 +160,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             pass  # result() reports the early end
         finally:
             await upstream.aclose()
-        return JSONResponse(translator.result())
+        result = translator.result()
+        log_success(result, upstream)
+        return JSONResponse(result)
 
     async def health(request: Request) -> Response:
         # run.bat reads "stale": the source files changed after this process started.

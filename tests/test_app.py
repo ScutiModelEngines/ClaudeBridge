@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import time
 
 import httpx
@@ -7,6 +8,7 @@ import pytest
 
 from src.app import build_app
 from src.errors import upstream_error
+from src.quota import quota_note
 from src.upstream import CODEX_URL, Opening, sse_events, with_idle_ticks
 from src.version import fingerprint
 from tests.helpers import token, write_auth
@@ -250,3 +252,21 @@ def test_events_without_output_still_send_pings(tmp_path):
                     ping_interval=0.03)
     names = [line[7:] for line in response.text.split("\n") if line.startswith("event: ")]
     assert "ping" in names and names[-1] == "message_stop"
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_answers_are_logged_with_tokens_and_plan_use(tmp_path, caplog, stream):
+    headers = {"x-codex-primary-used-percent": "2", "x-codex-primary-window-minutes": "300",
+               "x-codex-secondary-used-percent": "33.5", "x-codex-secondary-window-minutes": "10080",
+               "x-codex-turn-state": "private"}
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    post(tmp_path, lambda request: httpx.Response(200, headers=headers, content=OK), {**REQUEST, "stream": stream})
+    assert [r.getMessage() for r in caplog.records if r.name == "uvicorn.error"] == [
+        "gpt-x in 1 (cached 0) out 1 | 5 h limit 2% used, 7 d limit 33.5% used"]
+
+
+@pytest.mark.parametrize("headers", [{}, {"x-codex-primary-used-percent": "secret",
+                                          "x-codex-primary-window-minutes": "300"},
+                                     {"x-codex-primary-used-percent": "1", "x-codex-primary-window-minutes": "0"}])
+def test_unusable_quota_headers_give_no_note(headers):
+    assert quota_note(headers) == ""

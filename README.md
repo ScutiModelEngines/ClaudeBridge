@@ -73,7 +73,7 @@ Checked on 2026-11-28: the live backend returned reasoning for `gpt-6.1-terra` a
 
 ## Errors
 
-The bridge window prints one line per failed request: status and message, never tokens or request bodies.
+The bridge window prints one line per request, never tokens or request bodies. A failure shows status and message. An answer shows model, token counts and the plan use the backend reports, for example `gpt-6.1-terra in 21044 (cached 19840) out 312 | 5 h limit 2% used, 7 d limit 33% used`.
 
 A used-up plan limit is reported at once, with its reset time when the backend gives one; Claude Code is told not to retry. Other rate limits are retried as before.
 
