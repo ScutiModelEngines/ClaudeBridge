@@ -14,8 +14,34 @@ $variables = [ordered]@{
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
 }
 $claudeArgs = @($args)
+
+# Claude Code resumes on its default model, not on the model of the session. Return the model of the session
+# that "--continue" or "--resume <id>" opens, read from its transcript; nothing when that is not known.
+# shortcut: the interactive "--resume" picker starts on sonnet; the choice is made after claude has started.
+function Get-SessionModel([string[]]$words) {
+    $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+    $pattern = $null
+    for ($i = 0; $i -lt $words.Count; $i++) {
+        if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
+            $id = if ($Matches[1]) { $Matches[1] } else { $words[$i + 1] }
+            if ($id -match '^[0-9a-f-]{36}$') { $pattern = "*\$id.jsonl" }
+        }
+        elseif ($words[$i] -cmatch '^(--continue|-c)$') {
+            $pattern = ((Get-Location).ProviderPath -replace '[^A-Za-z0-9]', '-') + '\????????-*.jsonl'
+        }
+    }
+    if (-not $pattern) { return }
+    $file = Get-ChildItem (Join-Path $config "projects\$pattern") -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    if (-not $file) { return }
+    # "model" comes before the content of an answer, so the first match of a line is the model that made it.
+    $file | Select-String -SimpleMatch '"type":"assistant"' |
+        ForEach-Object { if ($_.Line -match '"model":"(gpt-[^"]+)"') { $Matches[1] } } | Select-Object -Last 1
+}
+
 if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*' })) {
-    $claudeArgs = @('--model', 'sonnet') + $claudeArgs
+    $resumed = Get-SessionModel $claudeArgs
+    $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
 }
 # Claude Code takes one context size per run. Use the smallest of the conversation tiers and the start model.
 $start = ''

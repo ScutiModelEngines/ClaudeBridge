@@ -51,6 +51,8 @@ Check a new id with `uv run python -m tools.probe <model>`. Not every listed mod
 
 A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the model of that tier.
 
+A new session starts on the sonnet tier unless you give `--model`. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). The interactive `--resume` list starts on sonnet; pick the model with `/model`.
+
 ## Context window
 
 `claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the opus, sonnet and fable models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
