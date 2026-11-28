@@ -1,5 +1,5 @@
 # Runs Claude Code against the local bridge. Changes the environment for this run only.
-# The bridge must be running (run.bat). Model ids are provisional until tools/probe.py has confirmed them.
+# The bridge must be running (run.bat). Check a new model id with tools/probe.py.
 $ErrorActionPreference = 'Stop'
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $variables = [ordered]@{

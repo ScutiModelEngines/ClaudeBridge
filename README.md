@@ -6,7 +6,7 @@ Runs the Claude Code CLI against a ChatGPT subscription.
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
 ```
 
-**Status: not yet checked against the live backend.** Claude Code 2.1.302 completed a tool call through the bridge with a fake backend. Headers, request shape and model ids come from reading source code.
+**Status: works.** Checked live on 2026-11-28 with Claude Code 2.1.302: `gpt-6.2-sol`, `gpt-6.1-sol` and `gpt-5.6-terra` answered with a tool call, and Claude Code read a file through the bridge on `gpt-6.1-sol`. The standard request shape and the headers in `src/upstream.py` were accepted, with `originator: claude-codex-bridge`.
 
 ## Warnings
 

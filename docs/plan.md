@@ -1,6 +1,6 @@
 # ClaudeCodexBridge: design and implementation plan
 
-Date: 2026-11-27. Status: Tasks 1 to 5 are built. Task 6 (login and live check) is open.
+Date: 2026-11-27. Status: all six tasks are done. The live check passed on 2026-11-28 with the standard request shape; Lite is not needed.
 
 ## Goal
 

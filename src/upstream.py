@@ -10,7 +10,7 @@ import httpx
 from src.auth import AuthStore, Credentials
 from src.errors import BridgeError, upstream_error
 
-# Unverified against the live backend until tools/probe.py has run.
+# Not a public API: check with tools/probe.py when requests start to fail.
 CODEX_URL = "https://chatgpt.com/backend-api/codex/responses"
 ORIGINATOR = "claude-codex-bridge"  # an honest identity, not the official client's
 Item = TypeVar("Item")
