@@ -1,4 +1,4 @@
-# What run.bat and setup.bat ask: the default folder, and new, continue or pick. A small web server plays the bridge.
+# What run.bat and setup.bat ask: the default folder, Codex or Claude, and new, continue or pick. A small web server plays the bridge.
 . (Join-Path $PSScriptRoot 'common.ps1')
 $saved = Join-Path $tool '.defaultfolder'
 function Get-Saved { if (Test-Path $saved) { Get-Content -Encoding UTF8 $saved } else { 'no file' } }
@@ -55,7 +55,7 @@ try {
     Invoke-Bat 'setup.bat' @('') 'start'
     Check 'setup start never asks' ($out -match 'uv stub reached' -and $out -notmatch 'Default project folder')
 
-    # New, continue or pick. "work" has an earlier conversation, "empty" has none.
+    # Models, then new, continue or pick. Each list is: folder, models, conversation. "work" has an earlier conversation, "empty" has none.
     $work = (New-Item -ItemType Directory -Path (Join-Path $base 'work (1) & co')).FullName
     $empty = (New-Item -ItemType Directory -Path (Join-Path $base 'empty (2)')).FullName
     Save-Folder $work
@@ -67,24 +67,35 @@ try {
         Invoke-Bat 'run.bat' $typed $arguments
         Check $label ((Get-SessionArgs) -ceq $want) "got [$(Get-SessionArgs)]`n$script:out"
     }
-    Test-Chat 'Enter starts a new conversation' @('', '') '--model sonnet'
-    Check 'the question is asked' ($out -match 'Conversation \(')
+    Test-Chat 'Enter starts a new conversation' @('', '', '') '--model sonnet'
+    Check 'both questions are asked' ($out -match 'Models \(' -and $out -match 'Conversation \(')
+    Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=2$')
     Test-Chat 'no input left starts a new one' @('') '--model sonnet'
-    Test-Chat 'c continues, on the last model' @('', 'c') '--model gpt-last --continue'
-    Test-Chat 'C continues' @('', 'C') '--model gpt-last --continue'
-    Test-Chat 'r opens the list' @('', 'r') '--model sonnet --resume'
-    Test-Chat 'quoted c' @('', '"c"') '--model gpt-last --continue'
-    Test-Chat 'another letter asks again' @('', 'x', 'r') '--model sonnet --resume'
-    Test-Chat 'a lone quote asks again' @('', '"', 'c') '--model gpt-last --continue'
-    Test-Chat 'special characters ask again' @('', 'a & echo b', '') '--model sonnet'
-    Test-Chat 'in a tab: asks and continues' @('', 'c') '--model gpt-last --continue' '--in-tab'
+    Test-Chat 'c continues, on the last model' @('', '', 'c') '--model gpt-last --continue'
+    Test-Chat 'C continues' @('', '', 'C') '--model gpt-last --continue'
+    Test-Chat 'r opens the list' @('', '', 'r') '--model sonnet --resume'
+    Test-Chat 'quoted c' @('', '', '"c"') '--model gpt-last --continue'
+    Test-Chat 'another letter asks again' @('', '', 'x', 'r') '--model sonnet --resume'
+    Test-Chat 'a lone quote asks again' @('', '', '"', 'c') '--model gpt-last --continue'
+    Test-Chat 'special characters ask again' @('', '', 'a & echo b', '') '--model sonnet'
+    Test-Chat 'in a tab: asks and continues' @('', '', 'c') '--model gpt-last --continue' '--in-tab'
     Test-Chat 'with arguments: passed on' @('') '--model sonnet --verbose' '--verbose'
-    Check 'with arguments: no question' ($out -notmatch 'Conversation \(')
+    Check 'with arguments: no question' ($out -notmatch 'Conversation \(|Models \(')
     Test-Chat 'with --continue' @('') '--model gpt-last --continue' '--continue'
-    Test-Chat 'c in an empty folder starts a new one' @($empty, 'c') '--model sonnet'
+    Test-Chat 'c in an empty folder starts a new one' @($empty, '', 'c') '--model sonnet'
     Check 'c in an empty folder says so' ($out -match 'No conversation in this folder yet')
     Test-Chat '-c alone in an empty folder' @($empty) '--model sonnet' '-c'
     Test-Chat '--continue with more arguments is kept' @($empty) '--model sonnet --continue --verbose' '--continue --verbose'
+    Test-Chat '1 means Codex' @('', '1', '') '--model sonnet'
+    Test-Chat '2 means Claude: no model is set' @('', '2', '') ''
+    Check 'Claude gets neither the bridge nor its settings' ((Get-SessionBridge) -ceq 'base= added=0')
+    Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
+    Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
+    Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
+    Test-Chat 'another models answer asks again' @('', '3', 'claude', '2', '') ''
+    Test-Chat 'Claude in a tab' @('', '2', 'c') '--continue' '--in-tab'
+    $env:PLAIN = '--plain'
+    Test-Chat 'an inherited PLAIN variable is ignored' @('') '--model sonnet --verbose' '--verbose'
     $env:CHAT = '--resume'
     Test-Chat 'an inherited CHAT variable is ignored' @('') '--model sonnet --verbose' '--verbose'
 }

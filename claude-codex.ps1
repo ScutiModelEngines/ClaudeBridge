@@ -1,5 +1,6 @@
 # Runs Claude Code against the local bridge. Changes the environment for this run only.
 # The bridge must be running; run.bat starts it and then calls this script. Check a new model id with tools/probe.py.
+# With "--plain" as the first argument (run.bat: Claude models), Claude Code runs as on its own, without the bridge.
 $ErrorActionPreference = 'Stop'
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $models = & (Join-Path $PSScriptRoot 'tools\models.ps1')  # change them with: setup.bat models
@@ -19,6 +20,8 @@ $variables = [ordered]@{
     CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
 }
 $claudeArgs = @($args)
+$plain = $claudeArgs.Count -gt 0 -and $claudeArgs[0] -ceq '--plain'
+if ($plain) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 # The folder under "projects" where Claude Code keeps the conversations of the current folder.
 $slug = (Get-Location).ProviderPath -replace '[^A-Za-z0-9]', '-'
@@ -29,6 +32,10 @@ if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $sl
     -not (Get-ChildItem (Join-Path $config "projects\$slug\????????-*.jsonl") -ErrorAction SilentlyContinue)) {
     Write-Host 'No conversation in this folder yet. Starting a new one.'
     $claudeArgs = @()
+}
+if ($plain) {
+    & claude @claudeArgs
+    exit $LASTEXITCODE
 }
 
 # Claude Code resumes on its default model, not on the model of the session. Return the model of the session

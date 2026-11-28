@@ -22,6 +22,8 @@ $holder = $null
 $web = $null
 try {
     Set-Content -Encoding ascii "$tool\.defaultfolder" $base
+    Invoke-Bat 'run.bat' @('', '2', '')
+    Check 'Claude starts a session without a bridge' ((Test-Path $session) -and -not (Test-Port) -and $out -notmatch 'Starting the bridge')
     $first = Start-Hidden (New-Wrapper 'first' "call `"$tool\setup.bat`" start < nul > `"$base\first.out`" 2> `"$base\first.err`"")
     $started += $first
     $up = Wait-Health '"stale":false'
@@ -37,13 +39,15 @@ try {
     Add-Content "$tool\src\version.py" '# changed by the check'
     Check 'changed source: stale' ((Get-Health) -match '"stale":true')
     $old = Get-Owner
-    Invoke-Bat 'run.bat' @('', '', '')
+    Invoke-Bat 'run.bat' @('', '', '', '')
     Check 'Enter keeps the running bridge' ((Get-Owner) -eq $old)
     Check 'Enter: warning shown, session starts' (($out -match 'older code') -and (Test-Path $session))
-    Invoke-Bat 'run.bat' @('', '', 'x')
+    Invoke-Bat 'run.bat' @('', '', '', 'x')
     Check 'another letter keeps it' ((Get-Owner) -eq $old)
 
-    Invoke-Bat 'run.bat' @('', '', 'R')
+    Invoke-Bat 'run.bat' @('', '2', '')
+    Check 'Claude ignores a stale bridge' (($out -notmatch 'older code') -and (Get-Owner) -eq $old)
+    Invoke-Bat 'run.bat' @('', '', '', 'R')
     Check 'R: a new bridge process' ((Get-Owner) -and (Get-Owner) -ne $old)
     Check 'R: the new bridge runs the current code' ((Get-Health) -match '"stale":false')
     Check 'R: session starts' (Test-Path $session)
@@ -68,7 +72,7 @@ try {
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
     Set-Content -Encoding ascii "$tool\setup.bat" "@echo off`r`necho started>>`"$base\started.log`""
-    [IO.File]::WriteAllText("$base\enter.txt", "`r`n`r`n", $utf8)
+    [IO.File]::WriteAllText("$base\enter.txt", "`r`n`r`n`r`n", $utf8)
     $env:BRIDGE_PORT = '29902'
     $holder = [IO.File]::Open("$tool\.bridge.lock", 'OpenOrCreate', 'Write', 'None')
     $waiting = Start-Hidden (New-Wrapper 'wait' "call `"$tool\run.bat`" < `"$base\enter.txt`" > `"$base\wait.out`" 2>&1")

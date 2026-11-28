@@ -19,16 +19,19 @@ foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.js
     'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1" "$tool\tools"
 Copy-Item "$root\src\*.py" "$tool\src"
-# The stub records where it ran and its arguments, without the two that every bridge session gets.
+# The stub records where it ran, its arguments without the two that every bridge session gets, and whether it got
+# the bridge: its address and those two arguments.
 Set-Content -Encoding utf8 "$stub\claude.ps1" @'
 $kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--settings=*' }
-Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' ')
+$bridge = "base=$env:ANTHROPIC_BASE_URL added=$(@($args).Count - @($kept).Count)"
+Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' '), $bridge
 exit 0
 '@
 
 $env:CLAUDE_CONFIG_DIR = "$base\config"
 $env:BRIDGE_AUTH_DIR = "$base\auth"
 $env:BRIDGE_PORT = $port
+$env:ANTHROPIC_BASE_URL = $null
 $uv = Split-Path (Get-Command uv).Source
 $env:PATH = "$stub;$uv;" + (($env:PATH -split ';' | Where-Object { $_ -notmatch 'WindowsApps' }) -join ';')
 if (Get-Command wt -ErrorAction SilentlyContinue) { throw 'Windows Terminal is still on PATH: the checks would open tabs.' }
@@ -58,6 +61,7 @@ function Invoke-Bat([string]$name, [string[]]$typed, [string]$arguments = '', [s
 
 function Get-SessionFolder { if (Test-Path $session) { @(Get-Content -Encoding UTF8 $session)[0] } else { 'no session' } }
 function Get-SessionArgs { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[1] } else { 'no session' } }
+function Get-SessionBridge { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[2] } else { 'no session' } }
 
 # Ends what this run started, and removes its folder when every check passed.
 function Close-Sandbox {
