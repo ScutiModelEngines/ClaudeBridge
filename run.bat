@@ -1,8 +1,9 @@
 @echo off
 rem Asks for a project folder, then starts Claude Code there on the bridge. Arguments go to claude.
 rem With Windows Terminal, everything shares one window named "claude-codex": a tab for the bridge, started when
-rem it is not running yet, and a tab per session. Without arguments that tab also asks for the folder. Without
-rem Windows Terminal, Claude Code runs in this window and the bridge in its own minimized one.
+rem it is not running yet, and a tab per session. Without arguments that tab also asks for the folder and whether to
+rem start a new conversation or resume one. Without Windows Terminal, Claude Code runs in this window and the bridge
+rem in its own minimized one.
 setlocal
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
@@ -11,6 +12,7 @@ if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 
 rem "--in-tab" marks the copy of this script that runs inside its tab.
 set "TAB="
+set "CHAT="
 if "%~1"=="--in-tab" (set "TAB=1" & goto main)
 rem With arguments, ask here: they would not survive a second pass through wt and cmd.
 if not "%~1"=="" goto main
@@ -40,6 +42,19 @@ set "FOLDER=%FOLDER:"=%"
 :usedefault
 if not defined FOLDER set "FOLDER=%DEFAULT%"
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
+rem With arguments, the caller has already said what claude does.
+if defined TAB goto askchat
+if not "%~1"=="" goto bridge
+
+:askchat
+set "CHOICE="
+set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list): "
+if not defined CHOICE goto bridge
+set "CHOICE=%CHOICE:"=%"
+if /i "%CHOICE%"=="c" (set "CHAT=--continue" & goto bridge)
+if /i "%CHOICE%"=="r" (set "CHAT=--resume" & goto bridge)
+echo Type C or R, or press Enter.
+goto askchat
 
 :bridge
 call :healthy || goto startbridge
@@ -79,11 +94,11 @@ call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
 set "TITLE=%TITLE:;=\;%"
 rem shortcut: a ";" in a claude argument splits it; call claude-codex.ps1 directly for such an argument.
-wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %* && exit /b 0
+wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %CHAT% %* && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :here
-powershell -NoProfile -File "%HERE%claude-codex.ps1" %*
+powershell -NoProfile -File "%HERE%claude-codex.ps1" %CHAT% %*
 goto ended
 
 :thistab
@@ -91,7 +106,7 @@ rem Delayed expansion keeps "&" and the like in a folder name away from the comm
 setlocal enabledelayedexpansion
 title !TITLE!
 endlocal
-powershell -NoProfile -File "%HERE%claude-codex.ps1"
+powershell -NoProfile -File "%HERE%claude-codex.ps1" %CHAT%
 
 :ended
 set "CODE=%errorlevel%"
