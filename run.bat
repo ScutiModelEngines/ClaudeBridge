@@ -1,5 +1,6 @@
 @echo off
-rem Asks for a project folder, then starts Claude Code there on the bridge. Arguments go to claude.
+rem Asks for a project folder, then starts Claude Code there on the bridge, in a new Windows Terminal tab.
+rem Without Windows Terminal, Claude Code runs in this window. Arguments go to claude.
 rem Starts the bridge first, in its own minimized window, when it is not running yet.
 setlocal
 rem Read the script folder before any "cd".
@@ -39,6 +40,21 @@ pause
 exit /b 1
 
 :session
+where wt >nul 2>&1 || goto here
+rem Each run adds a tab to the one Windows Terminal window named "claude-codex".
+set "DIR=%CD%"
+rem A final backslash would escape the closing quote.
+if "%DIR:~-1%"=="\" set "DIR=%DIR%\"
+for %%I in ("%CD%") do set "TITLE=%%~nxI"
+if not defined TITLE set "TITLE=%CD:~0,2%"
+rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
+set "DIR=%DIR:;=\;%"
+set "TITLE=%TITLE:;=\;%"
+rem shortcut: a ";" in a claude argument splits it; call claude-codex.ps1 directly for such an argument.
+wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %* && exit /b 0
+echo Windows Terminal did not start. Using this window.
+
+:here
 powershell -NoProfile -File "%HERE%claude-codex.ps1" %*
 set "CODE=%errorlevel%"
 rem Keep a double-clicked window open when claude failed.

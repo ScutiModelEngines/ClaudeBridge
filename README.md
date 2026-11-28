@@ -20,7 +20,9 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 Needs `uv`, the Codex CLI and Claude Code.
 
 1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
-2. Start `run.bat` (double-click, or call it by its full path). It asks for the project folder; Enter keeps the current one. It then starts the bridge in a minimized window if needed, and Claude Code. Arguments go to `claude`.
+2. Start `run.bat` (double-click, or call it by its full path). It asks for the project folder; Enter keeps the current one. It then starts the bridge in a minimized window if needed, and Claude Code in a Windows Terminal tab named after the folder. Arguments go to `claude`.
+
+Run it again for another session: each one is a new tab in the same terminal window (`claude-codex`), and all share the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window. In a tab, a `;` inside an argument splits it; call `claude-codex.ps1` directly for such an argument.
 
 Close the minimized window to stop the bridge. `setup.bat start` runs the bridge alone.
 
