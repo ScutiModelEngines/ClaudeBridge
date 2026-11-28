@@ -87,6 +87,8 @@ effort low medium [ high ] xhigh max
 
 The pressed button is the value in force. Click another one, or press `ctrl+x tab`, then `Tab` and `Enter`. A click runs `/model` or `/effort`, so Claude Code shows the same value, and a command you type moves the rows. As with a typed command, Claude Code decides whether the value is also saved as your default for new sessions, plain `claude` included.
 
+Tiers that share a model show the one you picked last.
+
 With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, and the row shows the last pick. It never picks `fable`. This is one small extra request per prompt. Without a usable answer, `sonnet` runs. Click `auto` again, or another tier, to stop.
 
 - `auto` changes the requests only: `/model` keeps showing the session's model.

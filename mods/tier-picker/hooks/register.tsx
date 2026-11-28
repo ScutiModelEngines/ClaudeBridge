@@ -20,8 +20,11 @@ const ROUTER = [
 
 const asLevel = (value: unknown): EffortLevel | undefined => LEVELS.find(each => each === value)
 
-/** The tier of a model: named in its id, or set for that tier in the environment (a gateway's models). */
-async function tierOf($: EngineInterface, id: string): Promise<ModelTier | null> {
+/**
+ * The tier of a model: named in its id, or set for that tier in the environment (a gateway's models).
+ * Two tiers can share one model; `prefer`, the tier asked for last, then wins.
+ */
+async function tierOf($: EngineInterface, id: string, prefer: string | null): Promise<ModelTier | null> {
   const name = id.toLowerCase().split('[')[0] ?? ''
   const named = TIERS.find(each => name.includes(each))
 
@@ -36,12 +39,15 @@ async function tierOf($: EngineInterface, id: string): Promise<ModelTier | null>
     fable: await $.env.get('ANTHROPIC_DEFAULT_FABLE_MODEL'),
   }
 
-  return TIERS.find(each => models[each]?.toLowerCase() === name) ?? null
+  const matches = TIERS.filter(each => models[each]?.toLowerCase() === name)
+
+  return matches.find(each => each === prefer) ?? matches[0] ?? null
 }
 
-/** Reads the session's model again and marks its tier. */
-async function showModel($: EngineInterface): Promise<void> {
-  const current = await tierOf($, await $.session.model())
+/** Reads the session's model again and marks its tier. `asked` is the argument of a `/model` just run. */
+async function showModel($: EngineInterface, asked = ''): Promise<void> {
+  const prefer = TIERS.find(each => each === asked.trim().toLowerCase()) ?? (await read($, tier))
+  const current = await tierOf($, await $.session.model(), prefer)
   await update($, tier, () => current)
 }
 
@@ -100,7 +106,7 @@ export const register: Register = on => {
       await update($, auto, () => false)
     }
 
-    await showModel($)
+    await showModel($, e.args)
 
     return result
   })
@@ -137,7 +143,7 @@ export const register: Register = on => {
       await update($, level, () => sent)
     }
 
-    const own = await tierOf($, e.model)
+    const own = await tierOf($, e.model, await read($, tier))
     await update($, tier, () => own)
     const choice = routed.get(e.turnId)
 
@@ -198,7 +204,7 @@ export const register: Register = on => {
 
             await update($, auto, () => false)
             await $.command.run({ command: 'model', args: choice })
-            await showModel($)
+            await showModel($, choice)
           },
           isAuto && last !== null ? `last: ${last}` : '',
         )}

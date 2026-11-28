@@ -36,13 +36,13 @@ const KEYS = [
 ]
 
 /** The engine beneath the mod: a session whose model and effort the two commands change. */
-function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus') {
+function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env = ENV) {
   const session = { model: 'gpt-s', effort: 'high' }
   const sent: { model: string; effort: unknown }[] = []
   const routed: string[] = []
   const commands: string[] = []
 
-  on('env.get', (_, e) => ({ value: ENV[e.name] }))
+  on('env.get', (_, e) => ({ value: env[e.name] }))
   on('session.model', () => ({ value: session.model }))
   on('settings.read', () => ({ value: { effortLevel: 'medium' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -59,7 +59,7 @@ function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus') {
       return { text: `Set effort level to ${e.args} (this session only)` }
     }
 
-    session.model = ENV[`ANTHROPIC_DEFAULT_${e.args.toUpperCase()}_MODEL`] ?? e.args
+    session.model = env[`ANTHROPIC_DEFAULT_${e.args.toUpperCase()}_MODEL`] ?? e.args
 
     return { text: `Set model to ${session.model}` }
   })
@@ -161,6 +161,22 @@ test('a typed command moves the rows, a cancelled one does not', async ($, on) =
 
   await typed($, 'model', 'opus')
   expect(await selected(ui)).toEqual(['model-opus', 'effort-low'])
+  await ui.unmount()
+})
+
+test('tiers that share a model keep the one asked for', async ($, on) => {
+  const { session } = engine(on, null, { ...ENV, ANTHROPIC_DEFAULT_FABLE_MODEL: 'gpt-o' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-fable' })
+  await turn($, session, 't1', 'hello')
+  expect(await selected(ui)).toContain('model-fable')
+
+  await ui.press({ key: 'model-opus' })
+  expect(await selected(ui)).toContain('model-opus')
+
+  await typed($, 'model', 'fable')
+  expect(await selected(ui)).toContain('model-fable')
   await ui.unmount()
 })
 
