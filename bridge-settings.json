@@ -1,3 +1,7 @@
 {
-  "showThinkingSummaries": true
+  "showThinkingSummaries": true,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  }
 }
