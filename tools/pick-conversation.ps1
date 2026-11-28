@@ -1,9 +1,10 @@
-# The list for run.bat's "R" on Codex: only the conversations of a folder that started on the bridge, which means a
-# GPT model gave the first answer. Writes the id of the chosen conversation; nothing for a new one.
-# Claude Code's own list shows every conversation of the folder and takes no such filter.
-param([Parameter(Mandatory)][string]$Folder)
+# run.bat's "C" and "R" on Codex: only the conversations of a folder that started on the bridge, which means a GPT
+# model gave the first answer. Writes the id of one: with -Latest the newest, else the one chosen from a list.
+# Writes nothing for a new conversation. Claude Code's own "--continue" and list take every conversation of the
+# folder and no such filter.
+param([Parameter(Mandatory)][string]$Folder, [switch]$Latest)
 $ErrorActionPreference = 'Stop'
-$limit = 30
+$limit = if ($Latest) { 1 } else { 30 }
 
 # The title of a conversation that started on the bridge; nothing for any other. One pass, line by line, which ends
 # at the first answer of another conversation: a transcript can be many megabytes.
@@ -49,6 +50,7 @@ if (-not $found.Count) {
     Write-Host 'No conversation of this folder started on the bridge. Starting a new one.'
     return
 }
+if ($Latest) { return $found[0].Id }
 Write-Host "Conversations of this folder that started on the bridge, newest first (up to $limit):"
 for ($i = 0; $i -lt $found.Count; $i++) {
     Write-Host ('{0,3}  {1:yyyy-MM-dd HH:mm}  {2}' -f ($i + 1), $found[$i].Time, $found[$i].Title)

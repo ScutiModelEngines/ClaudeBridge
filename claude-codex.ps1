@@ -33,9 +33,11 @@ if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $sl
     Write-Host 'No conversation in this folder yet. Starting a new one.'
     $claudeArgs = @()
 }
-# On Codex, a bare "--resume" (run.bat: R) lists only the conversations that started on the bridge.
-if (-not $plain -and $claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--resume', '-r' -and $slug.Length -le 200) {
-    $chosen = & (Join-Path $PSScriptRoot 'tools\pick-conversation.ps1') -Folder (Join-Path $config "projects\$slug")
+# On Codex, a bare "--continue" or "--resume" (run.bat: C and R) takes only a conversation that started on the bridge.
+if (-not $plain -and $claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c', '--resume', '-r' -and
+    $slug.Length -le 200) {
+    $chosen = & (Join-Path $PSScriptRoot 'tools\pick-conversation.ps1') -Folder (Join-Path $config "projects\$slug") `
+        -Latest:($claudeArgs[0] -cin '--continue', '-c')
     $claudeArgs = @()
     if ($chosen) { $claudeArgs = @('--resume', $chosen) }
 }

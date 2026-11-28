@@ -67,22 +67,22 @@ try {
         Invoke-Bat 'run.bat' $typed $arguments
         Check $label ((Get-SessionArgs) -ceq $want) "got [$(Get-SessionArgs)]`n$script:out"
     }
+    $first = '11111111-1111-1111-1111-111111111111'
     Test-Chat 'Enter starts a new conversation' @('', '', '') '--model sonnet'
     Check 'both questions are asked' ($out -match 'Models \(' -and $out -match 'Conversation \(')
     Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=2$')
     Test-Chat 'no input left starts a new one' @('') '--model sonnet'
-    Test-Chat 'c continues, on the last model' @('', '', 'c') '--model gpt-last --continue'
-    Test-Chat 'C continues' @('', '', 'C') '--model gpt-last --continue'
-    $first = '11111111-1111-1111-1111-111111111111'
+    Test-Chat 'c continues, on the last model' @('', '', 'c') "--model gpt-last --resume $first"
+    Test-Chat 'C continues' @('', '', 'C') "--model gpt-last --resume $first"
     Test-Chat 'r, then a number, resumes it' @('', '', 'r', '1') "--model gpt-last --resume $first"
-    Test-Chat 'quoted c' @('', '', '"c"') '--model gpt-last --continue'
+    Test-Chat 'quoted c' @('', '', '"c"') "--model gpt-last --resume $first"
     Test-Chat 'another letter asks again' @('', '', 'x', 'r', '1') "--model gpt-last --resume $first"
-    Test-Chat 'a lone quote asks again' @('', '', '"', 'c') '--model gpt-last --continue'
+    Test-Chat 'a lone quote asks again' @('', '', '"', 'c') "--model gpt-last --resume $first"
     Test-Chat 'special characters ask again' @('', '', 'a & echo b', '') '--model sonnet'
-    Test-Chat 'in a tab: asks and continues' @('', '', 'c') '--model gpt-last --continue' '--in-tab'
+    Test-Chat 'in a tab: asks and continues' @('', '', 'c') "--model gpt-last --resume $first" '--in-tab'
     Test-Chat 'with arguments: passed on' @('') '--model sonnet --verbose' '--verbose'
     Check 'with arguments: no question' ($out -notmatch 'Conversation \(|Models \(')
-    Test-Chat 'with --continue' @('') '--model gpt-last --continue' '--continue'
+    Test-Chat 'with --continue' @('') "--model gpt-last --resume $first" '--continue'
     Test-Chat 'c in an empty folder starts a new one' @($empty, '', 'c') '--model sonnet'
     Check 'c in an empty folder says so' ($out -match 'No conversation in this folder yet')
     Test-Chat '-c alone in an empty folder' @($empty) '--model sonnet' '-c'
@@ -97,7 +97,7 @@ try {
     Test-Chat 'Claude in a tab' @('', '2', 'c') '--continue' '--in-tab'
     # The notice when a conversation goes over to the other models. The conversation of "work" is a GPT one.
     $notice = 'The last answer in this conversation came from'
-    Test-Chat 'Codex on a Codex conversation' @('', '', 'c') '--model gpt-last --continue'
+    Test-Chat 'Codex on a Codex conversation' @('', '', 'c') "--model gpt-last --resume $first"
     Check 'same models: no notice' ($out -notmatch $notice)
     Test-Chat 'Claude on a Codex conversation' @('', '2', 'c') '--continue'
     Check 'says it goes over to Claude' ($out -match "$notice Codex\. It continues on Claude\.")
@@ -106,7 +106,7 @@ try {
     [IO.File]::AppendAllText("$conversations\11111111-1111-1111-1111-111111111111.jsonl",
         '{"type":"assistant","message":{"model":"claude-last","content":[]}}' + "`n" +
         '{"type":"assistant","message":{"model":"<synthetic>","content":[]}}' + "`n", $utf8)
-    Test-Chat 'Codex after Claude: the last GPT model' @('', '', 'c') '--model gpt-last --continue'
+    Test-Chat 'Codex after Claude: the last GPT model' @('', '', 'c') "--model gpt-last --resume $first"
     Check 'says it goes over to Codex' ($out -match "$notice Claude\. It continues on Codex\.")
     Test-Chat 'Claude after Claude' @('', '2', 'c') '--continue'
     Check 'Claude after Claude: no notice' ($out -notmatch $notice)
@@ -143,7 +143,18 @@ try {
     Test-Chat 'list: Enter starts a new conversation' @($listed, '', 'r', '') '--model sonnet'
     Test-Chat 'list: a wrong number asks again' @($listed, '', 'r', '0', '9', 'x', '2') "--model gpt-old --resume $titled"
     Test-Chat 'list: no input left starts a new one' @($listed, '', 'r') '--model sonnet'
+    Test-Chat 'c takes the newest bridge conversation, not the newest one' @($listed, '', 'c') `
+        "--model gpt-start --resume $switched"
+    Check 'c shows no list' ($out -notmatch 'Number \(')
+    Test-Chat 'Claude, c: Claude Code picks the newest one' @($listed, '2', 'c') '--continue'
+    $claudeOnly = (New-Item -ItemType Directory -Path (Join-Path $base 'claude only (4)')).FullName
+    $folder = "$base\config\projects\$($claudeOnly -replace '[^A-Za-z0-9]', '-')"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    Save-Conversation '66666666-6666-6666-6666-666666666666' 1 (Get-Answer 'claude-first')
+    Test-Chat 'c without a bridge conversation starts a new one' @($claudeOnly, '', 'c') '--model sonnet'
+    Check 'c says there is none' ($out -match 'No conversation of this folder started on the bridge')
     Save-Folder $listed
+    Test-Chat '--continue as an argument takes the bridge one' @('') "--model gpt-start --resume $switched" '--continue'
     Test-Chat '--resume as an argument shows the list' @('', '1') "--model gpt-start --resume $switched" '--resume'
     Test-Chat 'Claude keeps its own list' @('', '2', 'r') '--resume'
     Test-Chat 'a folder without bridge conversations' @($empty, '', 'r') '--model sonnet'
