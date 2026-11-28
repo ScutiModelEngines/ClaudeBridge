@@ -43,18 +43,22 @@ if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*'
     $resumed = Get-SessionModel $claudeArgs
     $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
 }
-# Claude Code takes one context size per run. Use the smallest of the conversation tiers and the start model.
+# Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker
+# mod can put any tier, haiku included, on the conversation.
 $start = ''
 for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
     if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
     elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
 }
 if ($models.Contains($start)) { $start = $models[$start] }
-$ids = @($models.opus, $models.sonnet, $models.fable, $start) | Where-Object { $_ }
+$ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
 $window = & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
 if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
     $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
 }
+# The model and effort row above the prompt, for bridge sessions only. With "=", the option takes this one
+# value and never an argument that follows.
+$claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods\tier-picker')") + $claudeArgs
 $old = @{}
 $code = 1
 try {

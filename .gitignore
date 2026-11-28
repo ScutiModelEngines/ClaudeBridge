@@ -6,3 +6,6 @@ models.json
 .lastfolder
 .defaultfolder
 .bridge.lock
+# Claude Code writes these into a mod folder it loads.
+mods/*/.claude-plugin/types/
+mods/*/tsconfig.json

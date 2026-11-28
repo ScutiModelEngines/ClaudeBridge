@@ -53,9 +53,29 @@ A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the mod
 
 A new session starts on the sonnet tier unless you give `--model`. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). The interactive `--resume` list starts on sonnet; pick the model with `/model`.
 
+## Model and effort row
+
+Bridge sessions load the mod in `mods/tier-picker`. It draws two rows above the prompt:
+
+```
+model  [ off ] auto opus sonnet haiku fable
+effort [ off ] low medium high xhigh max
+```
+
+Click a choice, or press `ctrl+x tab`, then `Tab` and `Enter`. A change applies from the next prompt. `off`, the start value, keeps the session's own model or effort.
+
+With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, and the row shows the last pick. It never picks `fable`. This is one small extra request per prompt. Without a usable answer, `sonnet` runs.
+
+- Claude Code's own model label and `/model` do not change.
+- Subagents keep their own model and effort.
+- The choices reset in a new session. `--continue` and `--resume <id>` start on the model of the last answer, also when the row picked it.
+- A model switch in a running chat loses the prompt cache.
+
+Plain `claude` does not load the mod.
+
 ## Context window
 
-`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the opus, sonnet and fable models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
+`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
 
 ## Web search and effort
 
