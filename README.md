@@ -61,6 +61,8 @@ The effort level of Claude Code (`low` to `max`) goes to Codex unchanged. Higher
 
 The bridge window prints one line per failed request: status and message, never tokens or request bodies.
 
+A used-up plan limit is reported at once, with its reset time when the backend gives one; Claude Code is told not to retry. Other rate limits are retried as before.
+
 When the backend stays silent for 15 s, the bridge starts the stream and sends pings. A failure after that arrives as a stream error, without an HTTP status or `retry-after`.
 
 ## Settings

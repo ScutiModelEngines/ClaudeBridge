@@ -38,7 +38,8 @@ class StreamTranslator:
         if kind in ("response.failed", "error"):
             detail = (event.get("response") or {}).get("error") or event.get("error") or event
             return self.fail(upstream_error(502, str(detail.get("code") or ""),
-                                            str(detail.get("message") or "The model service failed.")))
+                                            str(detail.get("message") or "The model service failed."),
+                                            resets_at=detail.get("resets_at")))
         return []
 
     def end(self) -> list[Event]:

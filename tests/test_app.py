@@ -1,10 +1,12 @@
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
 
 from src.app import build_app
+from src.errors import upstream_error
 from src.upstream import CODEX_URL, Opening, sse_events, with_idle_ticks
 from src.version import fingerprint
 from tests.helpers import token, write_auth
@@ -81,6 +83,26 @@ def test_rate_limit_passes_retry_after(tmp_path):
     response = post(tmp_path, lambda request: reply)
     assert response.status_code == 429 and response.headers["retry-after"] == "7"
     assert response.json()["error"] == {"type": "rate_limit_error", "message": "slow"}
+
+
+def test_plan_limit_stops_retries_and_shows_the_reset(tmp_path):
+    reply = httpx.Response(429, json={"error": {"type": "usage_limit_reached", "message": "limit",
+                                                "resets_at": int(time.time()) + 7230}})
+    response = post(tmp_path, lambda request: reply)
+    assert response.status_code == 429 and response.headers["x-should-retry"] == "false"
+    message = response.json()["error"]["message"]
+    assert message.startswith("limit. The limit resets ") and message.endswith("(in 2 h 0 min).")
+
+
+@pytest.mark.parametrize("resets_at", [None, "soon", 10 ** 30])
+def test_plan_limit_without_a_usable_reset_time(resets_at):
+    error = upstream_error(429, "usage_limit_reached", "limit", resets_at=resets_at)
+    assert error.final and error.message == "limit"
+
+
+def test_ordinary_rate_limit_may_retry(tmp_path):
+    reply = httpx.Response(429, json={"error": {"code": "rate_limit_exceeded", "message": "slow"}})
+    assert "x-should-retry" not in post(tmp_path, lambda request: reply).headers
 
 
 def test_context_length(tmp_path):

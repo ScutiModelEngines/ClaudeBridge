@@ -96,6 +96,7 @@ Block order stays the same. Pending user text is flushed before a `function_call
 - Usage: `cache_read_input_tokens` = cached tokens; `input_tokens` = input minus cached; `output_tokens` = output.
 - `stream: false` requests: collect the same events and return one Message JSON.
 - HTTP errors: return `{"type": "error", "error": {"type", "message"}}` with the upstream status. Pass an integer `retry-after` through. A context length error becomes 400 `invalid_request_error` with a message that starts `prompt is too long`.
+- A used-up plan limit (`usage_limit_reached`, `usage_not_included`, `insufficient_quota`): 429 with `x-should-retry: false`, plus the reset time from `resets_at`.
 - On 401, refresh once and retry once.
 
 ## Files

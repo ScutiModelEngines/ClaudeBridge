@@ -148,7 +148,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
 
     async def failure(request: Request, error: BridgeError) -> Response:
         log_failure(error)
-        headers = {"retry-after": error.retry_after} if error.retry_after else None
+        headers = {"retry-after": error.retry_after} if error.retry_after else {}
+        if error.final:
+            headers["x-should-retry"] = "false"  # the Anthropic SDK obeys it
         return JSONResponse(error.body(), error.status, headers)
 
     @asynccontextmanager

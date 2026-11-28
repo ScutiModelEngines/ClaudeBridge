@@ -8,7 +8,7 @@ from typing import Any, AsyncIterator, Coroutine, TypeVar
 import httpx
 
 from src.auth import AuthStore, Credentials
-from src.errors import BridgeError, upstream_error
+from src.errors import QUOTA_CODES, BridgeError, upstream_error
 
 # Not a public API: check with tools/probe.py when requests start to fail.
 CODEX_URL = "https://chatgpt.com/backend-api/codex/responses"
@@ -58,19 +58,21 @@ class CodexClient:
             text = (await response.aread()).decode(errors="replace")
         except httpx.HTTPError:
             text = ""
-        code, message = "", text[:2000]
+        code, message, resets_at = "", text[:2000], None
         try:
             body = json.loads(text)
             detail = body.get("error") or body.get("detail") or body
             if isinstance(detail, dict):
-                code = str(detail.get("code") or detail.get("type") or "")
+                kind = str(detail.get("type") or "")  # a plan limit is named here
+                code = kind if kind in QUOTA_CODES else str(detail.get("code") or kind)
                 message = str(detail.get("message") or message)
+                resets_at = detail.get("resets_at")
             else:
                 message = str(detail)
         except (AttributeError, ValueError):
             pass
         return upstream_error(response.status_code, code, message or f"HTTP {response.status_code}",
-                              response.headers.get("retry-after"))
+                              response.headers.get("retry-after"), resets_at)
 
 
 class Opening:
