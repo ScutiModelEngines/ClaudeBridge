@@ -120,6 +120,10 @@ A bridge session can be resumed in plain `claude`: Claude Code leaves the blocks
 
 Checked on 2026-11-28: a live session with Claude Code 2.1.332 stored reasoning blocks and went on through tool calls, `/compact` and `--continue`; one resume under `claude-haiku-5-5` worked (fake backend).
 
+## Reasoning summary
+
+When Claude Code asks for thinking, the bridge asks Codex for a summary of the reasoning and hands it over as a thinking block. The summaries seen so far are short titles. `bridge-settings.json` turns on `showThinkingSummaries` for bridge sessions; a `--settings` option of your own takes its place. In the terminal, `ctrl+o` shows the transcript with the thinking text.
+
 ## Live check of a session
 
 2026-11-28, `gpt-6.1-terra` at medium effort: Claude Code read a PDF, wrote a 200-line file (arguments arrived over 23 s while it was written), edited it, searched it, ran `/compact`, and then recalled the PDF's content and the files it made. Not checked live: automatic compaction, a long session, a used-up plan limit.
@@ -138,4 +142,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no readable thinking output, no `count_tokens` (Claude Code then estimates; in a check with a fake backend it sent no extra model request). PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.
+No server tools other than web search, no full reasoning text (a short summary only), no `count_tokens` (Claude Code then estimates; in a check with a fake backend it sent no extra model request). PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.

@@ -9,6 +9,7 @@ from src.errors import BridgeError, upstream_error
 from src.reasoning import wrap
 
 Event = tuple[str, dict[str, Any]]
+SUMMARY_SIGNATURE = "ccb1-summary"  # marks a thinking block of this bridge; no real signature exists
 
 
 class StreamTranslator:
@@ -23,6 +24,9 @@ class StreamTranslator:
             "id": f"msg_{uuid.uuid4().hex}", "type": "message", "role": "assistant", "model": model, "content": [],
             "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 0, "output_tokens": 0}}
         self._text: list[str] | None = None  # parts of the open text block
+        # The open thinking block, which holds the reasoning summary: its parts and the number of the last one.
+        self._thought: list[str] | None = None
+        self._part: object = None
         # The open tool_use block: the Codex item id and the argument parts already sent. Codex sends the items
         # of an answer one after another, so one open call is enough.
         self._call: tuple[str | None, list[str]] | None = None
@@ -36,6 +40,8 @@ class StreamTranslator:
         kind = event.get("type")
         if kind == "response.output_text.delta":
             return self._delta(event.get("delta") or "")
+        if kind == "response.reasoning_summary_text.delta":
+            return self._summary(event.get("summary_index"), event.get("delta") or "")
         if kind == "response.output_item.added":
             return self._added(event.get("item") or {})
         if kind == "response.function_call_arguments.delta":
@@ -72,7 +78,7 @@ class StreamTranslator:
             return []
         events = []
         if self._text is None:
-            events = self._close_call()
+            events = self._close()
             self._text = []
             events.append(self._open({"type": "text", "text": ""}))
         self._text.append(text)
@@ -86,8 +92,12 @@ class StreamTranslator:
                 events = self._delta("".join(part.get("text") or part.get("refusal") or ""
                                              for part in item.get("content") or []))
             return events + self._close_text()
-        if item.get("type") == "reasoning" and self.replay and item.get("encrypted_content"):
-            return self._close() + [self._open(wrap(self.message["model"], item["encrypted_content"])), self._stop()]
+        if item.get("type") == "reasoning":
+            events = self._close_thought()
+            if self.replay and item.get("encrypted_content"):
+                block = wrap(self.message["model"], item["encrypted_content"])
+                events += self._close() + [self._open(block), self._stop()]
+            return events
         if item.get("type") != "function_call":
             return []
         events = []
@@ -98,6 +108,22 @@ class StreamTranslator:
         if raw.startswith(sent):
             events += self._send_argument(raw[len(sent):])
         return events + self._close_call(raw)
+
+    def _summary(self, part: object, text: str) -> list[Event]:
+        """Grow the thinking block. The backend sends the summary in parts: each starts a new paragraph."""
+        if not text:
+            return []
+        events = []
+        if self._thought is None:
+            events = self._close()
+            self._thought = []
+            events.append(self._open({"type": "thinking", "thinking": "", "signature": ""}))
+        elif part != self._part:
+            text = f"\n\n{text}"
+        self._part = part
+        self._thought.append(text)
+        events.append(self._block_delta({"type": "thinking_delta", "thinking": text}))
+        return events
 
     def _added(self, item: dict[str, Any]) -> list[Event]:
         """Open a tool_use block as soon as the call begins, so its arguments reach the client while they grow."""
@@ -137,7 +163,14 @@ class StreamTranslator:
 
     def _close(self) -> list[Event]:
         """Close whichever block is open."""
-        return self._close_text() + self._close_call()
+        return self._close_thought() + self._close_text() + self._close_call()
+
+    def _close_thought(self) -> list[Event]:
+        if self._thought is None:
+            return []
+        self.message["content"][-1].update(thinking="".join(self._thought), signature=SUMMARY_SIGNATURE)
+        self._thought = None
+        return [self._block_delta({"type": "signature_delta", "signature": SUMMARY_SIGNATURE}), self._stop()]
 
     def _index(self) -> int:
         return len(self.message["content"]) - 1

@@ -73,6 +73,15 @@ def test_reasoning_is_asked_for_only_with_thinking(extra, asked):
     assert (build(**extra)[0].get("include") == ["reasoning.encrypted_content"]) is asked
 
 
+@pytest.mark.parametrize("extra,asked", [
+    ({"thinking": {"type": "adaptive"}}, True), ({"thinking": {"type": "adaptive", "display": "summarized"}}, True),
+    ({"thinking": {"type": "adaptive", "display": "omitted"}}, False),
+    ({"thinking": {"type": "disabled"}}, False), ({}, False),
+    ({"thinking": {"type": "adaptive"}, "tools": [{"type": "web_search_20250305", "name": "web_search"}]}, True)])
+def test_summary_is_asked_for_when_thinking_is_shown(extra, asked):
+    assert (build(**extra)[0]["reasoning"].get("summary") == "auto") is asked
+
+
 def test_url_image_and_unsupported_block():
     payload, _ = to_codex({"model": "gpt-x", "messages": [{"role": "user", "content": [
         {"type": "image", "source": {"type": "url", "url": "https://x/i.png"}}, {"type": "document", "source": {}}]}]})
@@ -131,7 +140,7 @@ def test_haiku_background_calls_use_low_effort(model, thinking, tiers, expected)
     body = {"model": model, "messages": [], "output_config": {"effort": "high"}}
     if thinking:
         body["thinking"] = {"type": "adaptive"}
-    assert to_codex(body, tiers=tiers)[0]["reasoning"] == {"effort": expected}
+    assert to_codex(body, tiers=tiers)[0]["reasoning"]["effort"] == expected
 
 
 def test_json_schema():

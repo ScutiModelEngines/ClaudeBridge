@@ -29,7 +29,7 @@ Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROF
 
 ## Out of scope
 
-Server tools other than web search, readable thinking output, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
+Server tools other than web search, the model's full reasoning text, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
 
 ## Risks
 
@@ -67,6 +67,7 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | `redacted_thinking` made by this bridge for the same model | `{"type": "reasoning", "summary": [], "encrypted_content"}`, kept only when an answer or tool call follows |
 | `thinking`, other `redacted_thinking` | Dropped |
 | `thinking` enabled or adaptive, no web search | `include: ["reasoning.encrypted_content"]` |
+| `thinking` enabled or adaptive, `display` not `omitted` | `reasoning.summary: "auto"` |
 | 400 about encrypted content | Sent once more without reasoning items |
 | tool with `input_schema` | `{"type": "function", "name", "description", "parameters", "strict": false}` |
 | server tool `web_search*` | `{"type": "web_search", "external_web_access": true}`, `allowed_domains` as `filters`; `blocked_domains` gets 400; a forced choice of it alone becomes `required` |
@@ -92,6 +93,7 @@ Block order stays the same. Pending user text is flushed before a `function_call
 | `response.output_item.added`, `function_call` | `content_block_start` `tool_use` |
 | `response.function_call_arguments.delta` | `content_block_delta` `input_json_delta` |
 | `response.output_item.done`, `function_call` | Any arguments not sent yet, `content_block_stop`; a call that was not announced is sent whole |
+| `response.reasoning_summary_text.delta` | `thinking` block, `thinking_delta`; a new `summary_index` starts a paragraph. Closed with the signature `ccb1-summary`: Claude Code drops a signed block under another model, but kept an unsigned one (checked 2026-11-28) |
 | `response.output_item.done`, `reasoning` with `encrypted_content`, when asked for | `redacted_thinking` block, `data` = `ccb1:<model>:<content>` |
 | `response.completed` | `message_delta`, `message_stop` |
 | `response.incomplete` | Same, with `max_tokens` or `refusal` from `incomplete_details.reason` |

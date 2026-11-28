@@ -75,6 +75,11 @@ if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
 # The mods in "mods", for bridge sessions only: a folder of mods loads each one. With "=", the option takes
 # this one value and never an argument that follows.
 $claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
+# Settings for bridge sessions only: Claude Code shows the reasoning summaries the bridge sends. A "--settings" of
+# your own takes their place.
+if (-not ($claudeArgs | Where-Object { $_ -eq '--settings' -or $_ -like '--settings=*' })) {
+    $claudeArgs = @("--settings=$(Join-Path $PSScriptRoot 'bridge-settings.json')") + $claudeArgs
+}
 $old = @{}
 $code = 1
 try {

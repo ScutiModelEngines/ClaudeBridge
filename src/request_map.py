@@ -88,8 +88,12 @@ def _build(body: dict[str, Any], session_id: str | None,
             payload["tool_choice"] = "required"
     # Ask for replayable reasoning only when the client takes thinking blocks. A web search call between the
     # reasoning and the answer cannot be sent back, so a search request asks for none.
-    if (body.get("thinking") or {}).get("type", "disabled") != "disabled" and not hosted:
-        payload["include"] = [INCLUDE]
+    thinking = body.get("thinking") or {}
+    if thinking.get("type", "disabled") != "disabled":
+        if thinking.get("display") != "omitted":
+            payload["reasoning"]["summary"] = "auto"  # shown as a thinking block
+        if not hosted:
+            payload["include"] = [INCLUDE]
     form = output.get("format") or {}
     if form.get("type") == "json_schema":
         payload["text"] = {"format": {"type": "json_schema", "name": "output", "schema": form["schema"], "strict": False}}

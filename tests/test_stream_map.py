@@ -116,6 +116,37 @@ def test_text_then_two_streamed_calls():
     assert [block.get("input") for block in translator.result()["content"][1:]] == [{}, {"b": 2}]
 
 
+def summary(part, delta):
+    return {"type": "response.reasoning_summary_text.delta", "summary_index": part, "delta": delta}
+
+
+def test_reasoning_summary_becomes_a_thinking_block():
+    reasoning = {"type": "response.output_item.done", "item": {"type": "reasoning", "encrypted_content": "AB"}}
+    translator = StreamTranslator("gpt-x", {}, replay=True)
+    out = []
+    for event in (summary(0, "Plan"), summary(0, " it"), summary(1, "Check"), reasoning, DELTA, MESSAGE_DONE,
+                  completed()):
+        out += translator.feed(event)
+    content = translator.result()["content"]
+    assert [block["type"] for block in content] == ["thinking", "redacted_thinking", "text"]
+    assert content[0]["thinking"] == "Plan it\n\nCheck"
+    assert [data["index"] for name, data in out if name == "content_block_start"] == [0, 1, 2]
+    assert [data["index"] for name, data in out if name == "content_block_stop"] == [0, 1, 2]
+    assert "".join(data["delta"]["thinking"] for name, data in out
+                   if name == "content_block_delta" and data["delta"]["type"] == "thinking_delta") == "Plan it\n\nCheck"
+
+
+@pytest.mark.parametrize("after", [(DELTA, MESSAGE_DONE), (added("i1", "c1"), finished("i1", "c1", "{}")), ()])
+def test_open_thinking_block_is_closed_by_what_follows(after):
+    translator, out = run(summary(0, "Plan"), *after, completed())
+    # The signature matters: Claude Code drops a signed block when another model takes over, an unsigned one stays.
+    assert translator.result()["content"][0] == {"type": "thinking", "thinking": "Plan", "signature": "ccb1-summary"}
+    assert [data["delta"]["signature"] for name, data in out
+            if name == "content_block_delta" and data["delta"]["type"] == "signature_delta"] == ["ccb1-summary"]
+    starts = [data["index"] for name, data in out if name == "content_block_start"]
+    assert [data["index"] for name, data in out if name == "content_block_stop"] == starts
+
+
 def test_answer_cut_inside_a_call():
     cut = {"type": "response.incomplete", "response": {"incomplete_details": {"reason": "max_output_tokens"}}}
     translator, out = run(added("i1", "c1"), argument("i1", '{"a":'), cut)
