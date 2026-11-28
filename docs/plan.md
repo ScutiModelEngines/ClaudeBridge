@@ -29,14 +29,14 @@ Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROF
 
 ## Out of scope
 
-Server tools other than web search, extended thinking output, reasoning replay between turns, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
+Server tools other than web search, readable thinking output, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
 
 ## Risks
 
 - The Codex backend is not a public API. It can change or refuse this client at any time.
 - OpenAI's terms for this use were not read. Read them before daily use.
 - Each Claude Code request, background requests included, counts against the ChatGPT plan.
-- Without reasoning replay, answers in long tool loops can be weaker than in Codex CLI.
+- Replayed reasoning is opaque: the bridge cannot check it, and it adds input tokens.
 - Claude Code assumes a Claude context window. A smaller GPT window triggers the "prompt is too long" path.
 
 ## Protocol facts
@@ -62,7 +62,10 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | `tool_result` | `function_call_output` with `call_id` = `tool_use_id`. Images follow in a user message. `is_error` prefixes `Error: ` |
 | assistant `text` | `{"role": "assistant", "content": [{"type": "output_text", "text": ...}]}` |
 | assistant `tool_use` | `function_call` with `call_id`, `name`, JSON `arguments` |
-| `thinking`, `redacted_thinking` | Dropped |
+| `redacted_thinking` made by this bridge for the same model | `{"type": "reasoning", "summary": [], "encrypted_content"}`, kept only when an answer or tool call follows |
+| `thinking`, other `redacted_thinking` | Dropped |
+| `thinking` enabled or adaptive, no web search | `include: ["reasoning.encrypted_content"]` |
+| 400 about encrypted content | Sent once more without reasoning items |
 | tool with `input_schema` | `{"type": "function", "name", "description", "parameters", "strict": false}` |
 | server tool `web_search*` | `{"type": "web_search", "external_web_access": true}`, `allowed_domains` as `filters`; `blocked_domains` gets 400; a forced choice of it alone becomes `required` |
 | other server tool (typed, no `input_schema`) | Dropped |
@@ -85,6 +88,7 @@ Block order stays the same. Pending user text is flushed before a `function_call
 | `response.output_text.delta` | `content_block_start` (first delta), then `content_block_delta` `text_delta` |
 | `response.output_item.done`, message | `content_block_stop` |
 | `response.output_item.done`, `function_call` | `content_block_start` `tool_use`, one `input_json_delta` with all arguments, `content_block_stop` |
+| `response.output_item.done`, `reasoning` with `encrypted_content`, when asked for | `redacted_thinking` block, `data` = `ccb1:<model>:<content>` |
 | `response.completed` | `message_delta`, `message_stop` |
 | `response.incomplete` | Same, with `max_tokens` or `refusal` from `incomplete_details.reason` |
 | `response.failed`, `error`, stream ends early | `error` event |
@@ -114,6 +118,7 @@ ClaudeCodexBridge/
   src/upstream.py         CodexClient: headers, POST, SSE parsing, 401 retry
   src/errors.py           Anthropic-shaped errors
   src/app.py              routes, local-only guard
+  src/reasoning.py        encrypted reasoning in and out of redacted_thinking blocks
   src/version.py          source fingerprint; /health reports "stale" for run.bat
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py

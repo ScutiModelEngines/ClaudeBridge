@@ -123,7 +123,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
         payload, names = to_codex(body, session, await asyncio.to_thread(load_tiers))
-        translator = StreamTranslator(payload["model"], names)
+        translator = StreamTranslator(payload["model"], names, replay="include" in payload)
         if body.get("stream") is True:
             # A quick failure keeps its HTTP status. A slow call starts the stream, so the client gets pings.
             opening = Opening(codex.open(payload, session))

@@ -105,6 +105,35 @@ def test_ordinary_rate_limit_may_retry(tmp_path):
     assert "x-should-retry" not in post(tmp_path, lambda request: reply).headers
 
 
+def test_reasoning_comes_back_as_a_block(tmp_path):
+    reply = sse({"type": "response.output_item.done", "item": {"type": "reasoning", "encrypted_content": "AB"}},
+                {"type": "response.output_item.done", "item": {"type": "function_call", "call_id": "c", "name": "t",
+                                                               "arguments": "{}"}},
+                {"type": "response.completed", "response": {}})
+    body = {**REQUEST, "thinking": {"type": "adaptive"}}
+    content = post(tmp_path, lambda request: httpx.Response(200, content=reply), body).json()["content"]
+    assert content[0] == {"type": "redacted_thinking", "data": "ccb1:gpt-x:AB"} and content[1]["type"] == "tool_use"
+    without = post(tmp_path, lambda request: httpx.Response(200, content=reply)).json()["content"]
+    assert [block["type"] for block in without] == ["tool_use"]
+
+
+@pytest.mark.parametrize("message,calls,status", [("The encrypted content could not be verified", 2, 200),
+                                                  ("bad tool", 1, 400)])
+def test_unreadable_reasoning_is_dropped_once(tmp_path, message, calls, status):
+    seen = []
+
+    def handler(request):
+        seen.append([item["type"] for item in json.loads(request.content)["input"]])
+        if len(seen) == 1:
+            return httpx.Response(400, json={"error": {"message": message}})
+        return httpx.Response(200, content=OK)
+
+    history = [{"role": "assistant", "content": [{"type": "redacted_thinking", "data": "ccb1:gpt-x:AB"},
+                                                 {"type": "text", "text": "ok"}]}]
+    assert post(tmp_path, handler, {**REQUEST, "messages": history}).status_code == status
+    assert len(seen) == calls and seen[-1] == (["message"] if calls == 2 else ["reasoning", "message"])
+
+
 def test_context_length(tmp_path):
     reply = httpx.Response(400, json={"error": {"code": "context_length_exceeded", "message": "big"}})
     response = post(tmp_path, lambda request: reply)

@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from src.errors import BridgeError
+from src.reasoning import INCLUDE, drop_orphans, unwrap
 
 NAME_LIMIT = 64  # OpenAI function name limit; Claude Code MCP tool names can be longer
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}  # Claude Code sends these names; Codex takes them too
@@ -49,7 +50,7 @@ def _build(body: dict[str, Any], session_id: str | None,
     for message in body["messages"]:
         blocks = _blocks(message["content"])
         if message["role"] == "assistant":
-            items += _assistant(blocks)
+            items += _assistant(blocks, model)
         elif message["role"] == "system":
             items.append(_message("developer", [{"type": "input_text", "text": block["text"]} for block in blocks]))
         else:
@@ -60,7 +61,7 @@ def _build(body: dict[str, Any], session_id: str | None,
     if "thinking" not in body and [tier for tier, name in tiers.items() if name == model] == ["haiku"]:
         effort = "low"
     payload: dict[str, Any] = {
-        "model": model, "instructions": system or "You are a helpful assistant.", "input": items,
+        "model": model, "instructions": system or "You are a helpful assistant.", "input": drop_orphans(items),
         "reasoning": {"effort": effort if effort in EFFORTS else "medium"}, "store": False, "stream": True}
     names: dict[str, str] = {}
     tools = []
@@ -85,6 +86,10 @@ def _build(body: dict[str, Any], session_id: str | None,
             payload["tool_choice"] = {"type": "function", "name": short_name(choice["name"])}
         elif choice["name"] in hosted and len(tools) == 1:
             payload["tool_choice"] = "required"
+    # Ask for replayable reasoning only when the client takes thinking blocks. A web search call between the
+    # reasoning and the answer cannot be sent back, so a search request asks for none.
+    if (body.get("thinking") or {}).get("type", "disabled") != "disabled" and not hosted:
+        payload["include"] = [INCLUDE]
     form = output.get("format") or {}
     if form.get("type") == "json_schema":
         payload["text"] = {"format": {"type": "json_schema", "name": "output", "schema": form["schema"], "strict": False}}
@@ -143,19 +148,25 @@ def _user(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return items
 
 
-def _assistant(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Text and tool calls in order. Thinking blocks are dropped."""
+def _assistant(blocks: list[dict[str, Any]], model: str) -> list[dict[str, Any]]:
+    """Text, tool calls and this bridge's reasoning blocks in order. Other thinking blocks are dropped."""
     items: list[dict[str, Any]] = []
     parts: list[dict[str, Any]] = []
     for block in blocks:
         if block["type"] == "text" and block["text"]:
             parts.append({"type": "output_text", "text": block["text"]})
-        elif block["type"] == "tool_use":
+            continue
+        item = None
+        if block["type"] == "tool_use":
+            item = {"type": "function_call", "call_id": block["id"], "name": short_name(block["name"]),
+                    "arguments": json.dumps(block["input"])}
+        elif block["type"] == "redacted_thinking":
+            item = unwrap(block, model)
+        if item:
             if parts:
                 items.append(_message("assistant", parts))
                 parts = []
-            items.append({"type": "function_call", "call_id": block["id"], "name": short_name(block["name"]),
-                          "arguments": json.dumps(block["input"])})
+            items.append(item)
     if parts:
         items.append(_message("assistant", parts))
     return items

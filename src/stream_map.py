@@ -6,6 +6,7 @@ import uuid
 from typing import Any
 
 from src.errors import BridgeError, upstream_error
+from src.reasoning import wrap
 
 Event = tuple[str, dict[str, Any]]
 
@@ -13,8 +14,9 @@ Event = tuple[str, dict[str, Any]]
 class StreamTranslator:
     """Feed Codex events in; get Anthropic events out. Also keeps the full message for non-stream calls."""
 
-    def __init__(self, model: str, tool_names: dict[str, str]) -> None:
+    def __init__(self, model: str, tool_names: dict[str, str], replay: bool = False) -> None:
         self.names = tool_names
+        self.replay = replay  # hand the encrypted reasoning to the client
         self.done = False
         self.error: BridgeError | None = None
         self.message: dict[str, Any] = {
@@ -76,6 +78,9 @@ class StreamTranslator:
                 events = self._delta("".join(part.get("text") or part.get("refusal") or ""
                                              for part in item.get("content") or []))
             return events + self._close_text()
+        if item.get("type") == "reasoning" and self.replay and item.get("encrypted_content"):
+            return self._close_text() + [self._open(wrap(self.message["model"], item["encrypted_content"])),
+                                         self._stop()]
         if item.get("type") != "function_call":
             return []
         events = self._close_text()

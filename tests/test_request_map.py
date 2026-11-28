@@ -1,6 +1,7 @@
 import pytest
 
 from src.errors import BridgeError
+from src.reasoning import wrap
 from src.request_map import short_name, to_codex
 from src.tiers import load_tiers
 
@@ -42,6 +43,34 @@ def test_tool_loop_keeps_order():
     assert [items[3]["output"], items[4]["output"]] == ["one", "Error: bad"]
     assert items[5]["content"] == [{"type": "input_image", "image_url": "data:image/png;base64,AA"},
                                    {"type": "input_text", "text": "after"}]
+
+
+def test_reasoning_goes_back_in_order_to_its_own_model():
+    def history(*assistant):
+        return to_codex({"model": "gpt-x", "messages": [{"role": "assistant", "content": list(assistant)}]})[0]["input"]
+
+    own, call = wrap("gpt-x", "AB:C"), {"type": "tool_use", "id": "c1", "name": "Read", "input": {}}
+    items = history({"type": "text", "text": "ok"}, own, call)
+    assert [i["type"] for i in items] == ["message", "reasoning", "function_call"]
+    assert items[1] == {"type": "reasoning", "summary": [], "encrypted_content": "AB:C"}
+    foreign = [wrap("gpt-y", "AB"), {"type": "redacted_thinking", "data": "claude"}, {"type": "thinking"}]
+    assert [i["type"] for i in history(*foreign, call)] == ["function_call"]
+    assert [i["type"] for i in history(call, own)] == ["function_call"]  # nothing follows the reasoning
+
+
+def test_reasoning_split_over_two_messages_is_kept():
+    call = {"type": "tool_use", "id": "c1", "name": "Read", "input": {}}
+    payload, _ = to_codex({"model": "gpt-x", "messages": [{"role": "assistant", "content": [wrap("gpt-x", "AB")]},
+                                                          {"role": "assistant", "content": [call]}]})
+    assert [i["type"] for i in payload["input"]] == ["reasoning", "function_call"]
+
+
+@pytest.mark.parametrize("extra,asked", [
+    ({"thinking": {"type": "adaptive"}}, True), ({"thinking": {"type": "enabled"}}, True),
+    ({"thinking": {"type": "disabled"}}, False), ({}, False),
+    ({"thinking": {"type": "adaptive"}, "tools": [{"type": "web_search_20250305", "name": "web_search"}]}, False)])
+def test_reasoning_is_asked_for_only_with_thinking(extra, asked):
+    assert (build(**extra)[0].get("include") == ["reasoning.encrypted_content"]) is asked
 
 
 def test_url_image_and_unsupported_block():

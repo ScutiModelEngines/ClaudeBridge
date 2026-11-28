@@ -25,6 +25,18 @@ class CodexClient:
 
     async def open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         """Return an open 200 response. The caller closes it."""
+        try:
+            return await self._open(payload, session_id)
+        except BridgeError as error:
+            # Reasoning the backend cannot decrypt (another account, an old key) would fail every later
+            # request of the session: send the history once more without it.
+            items = payload.get("input") or []
+            plain = [item for item in items if item.get("type") != "reasoning"]
+            if error.status != 400 or "encrypted" not in error.message.lower() or len(plain) == len(items):
+                raise
+            return await self._open({**payload, "input": plain}, session_id)
+
+    async def _open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         credentials = await self.auth.credentials()
         response = await self._send(payload, session_id, credentials)
         if response.status_code == 401:

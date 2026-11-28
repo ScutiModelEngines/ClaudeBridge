@@ -57,6 +57,14 @@ Claude Code's `WebSearch` runs as the Codex web search. `allowed_domains` is pas
 
 The effort level of Claude Code (`low` to `max`) goes to Codex unchanged. Higher levels use more plan quota. Background calls to the haiku model (for example the `WebFetch` summary) run at `low`; this needs a haiku model that no other tier uses.
 
+## Reasoning
+
+The model's reasoning is kept between turns, as Codex CLI does. The bridge asks for it encrypted, hands it to Claude Code in a `redacted_thinking` block and sends it back with the next request. Only the model that made it gets it back. It adds input tokens. If the backend cannot read it (for example after a login with another account), the bridge sends that request once more without it.
+
+A bridge session can be resumed in plain `claude`: Claude Code leaves the blocks out under another model.
+
+Checked on 2026-11-28: the live backend returned reasoning for `gpt-6.1-terra` and accepted it back; the full loop with Claude Code 2.1.332 ran against a fake backend; one resume under `claude-haiku-5-5` worked.
+
 ## Errors
 
 The bridge window prints one line per failed request: status and message, never tokens or request bodies.
@@ -71,4 +79,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no thinking output, no reasoning replay between turns, no `count_tokens`, no PDF input.
+No server tools other than web search, no readable thinking output, no `count_tokens`, no PDF input.
