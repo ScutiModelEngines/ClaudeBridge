@@ -168,6 +168,10 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         # run.bat reads "stale": the source files changed after this process started.
         return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started})
 
+    async def quota(request: Request) -> Response:
+        # The context-bar mod reads this. Empty until the backend has answered once.
+        return JSONResponse({"windows": codex.plan.windows})
+
     async def failure(request: Request, error: BridgeError) -> Response:
         log_failure(error)
         headers = {"retry-after": error.retry_after} if error.retry_after else {}
@@ -180,5 +184,6 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         async with http:
             yield
 
-    return Starlette(routes=[Route("/v1/messages", messages, methods=["POST"]), Route("/health", health)],
+    return Starlette(routes=[Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
+                             Route("/quota", quota)],
                      middleware=[Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)

@@ -9,6 +9,7 @@ import httpx
 
 from src.auth import AuthStore, Credentials
 from src.errors import QUOTA_CODES, BridgeError, upstream_error
+from src.quota import PlanUse
 
 # Not a public API: check with tools/probe.py when requests start to fail.
 CODEX_URL = "https://chatgpt.com/backend-api/codex/responses"
@@ -22,6 +23,7 @@ class CodexClient:
     def __init__(self, auth: AuthStore, http: httpx.AsyncClient) -> None:
         self.auth = auth
         self.http = http
+        self.plan = PlanUse()  # the plan use the backend reported last
 
     async def open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         """Return an open 200 response. The caller closes it."""
@@ -43,6 +45,7 @@ class CodexClient:
             await response.aclose()
             credentials = await self.auth.credentials(rejected=credentials.access_token)
             response = await self._send(payload, session_id, credentials)
+        self.plan.update(response.headers)  # a refused request reports it too
         if response.status_code == 200:
             return response
         try:

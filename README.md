@@ -59,13 +59,17 @@ Bridge sessions load every mod in `mods/`. Plain `claude` loads none of them. Th
 
 ## Context bar
 
-`mods/context-bar` shows how full the context window is:
+`mods/context-bar` shows how full the context window is and how much of the ChatGPT plan is used:
 
 ```
 context ██████████░░░░░░░░░░░░░░░░░░░░ 33% · 86k / 258k
+5 hour  █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3% · resets in 2h 14m
+weekly  ██████████░░░░░░░░░░░░░░░░░░░░ 33% · resets in 5d 3h
 ```
 
-The figures are Claude Code's own: the input of the last answer against the window of the session's model. The bar turns yellow from 70% and red from 90%. A new, cleared or compacted conversation shows "no reading yet" until the next answer.
+The context figures are Claude Code's own: the input of the last answer against the window of the session's model. A new, cleared or compacted conversation shows "no reading yet" until the next answer. A bar turns yellow from 70% and red from 90%.
+
+The plan limits come from the bridge (`GET /quota`): the numbers the Codex backend sent with its latest answer. The mod reads them after each answer and once a minute. A bridge that has just started has none until the first answer. Use outside this bridge shows only after the next answer.
 
 ## Push to the default branch
 

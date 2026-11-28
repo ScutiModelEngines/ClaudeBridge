@@ -20,7 +20,7 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 
 ## Rules
 
-- Never read, print or log `auth.json`, tokens, headers or request bodies. Failures log status and a shortened message only (`log_failure`). Answers log model, token counts and plan use (`log_success`). The one use of response headers in a log is `quota_note`, which prints parsed numbers only.
+- Never read, print or log `auth.json`, tokens, headers or request bodies. Failures log status and a shortened message only (`log_failure`). Answers log model, token counts and plan use (`log_success`). The only response headers that leave `src/upstream.py` are the plan limit numbers parsed by `src/quota.py`, for the log line (`quota_note`) and `GET /quota`; never header text.
 - The server binds `127.0.0.1` only, and refuses `Origin` headers and foreign `Host` headers. Keep both.
 - Identify as `claude-codex-bridge`. Do not copy the official client's identity without asking the user.
 - `src/request_map.py` and `src/stream_map.py` stay pure (no I/O). All I/O is async.

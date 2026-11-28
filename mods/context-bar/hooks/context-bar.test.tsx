@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 const BAND = {
@@ -15,10 +15,31 @@ const BAND = {
   },
 } as const
 
-/** The engine beneath the mod: a context window the test fills and empties. */
-function engine(on: Parameters<TestBody>[1]) {
-  const context: { window: number; tokens?: number } = { window: 200_000 }
+const BRIDGE = 'http://127.0.0.1:29654'
+const NOW = 1_000_000 // seconds
 
+/** The two limits of a ChatGPT plan: 2 h 14 min and 5 days 3 h before their resets. */
+const WINDOWS = [
+  { used_percent: 3, window_minutes: 300, resets_at: NOW + 2 * 3600 + 14 * 60 },
+  { used_percent: 92.4, window_minutes: 10_080, resets_at: NOW + 5 * 86_400 + 3 * 3600 },
+]
+
+/** The engine beneath the mod: a context window the test fills, and a bridge that serves plan limits. */
+function engine(on: Parameters<TestBody>[1], base = BRIDGE) {
+  const context: { window: number; tokens?: number } = { window: 200_000 }
+  const bridge: { windows: unknown; isDown: boolean; asked: string[] } = { windows: [], isDown: false, asked: [] }
+  const clock = mock.clock(on, { now: NOW * 1000 })
+
+  mock.env(on, { ANTHROPIC_BASE_URL: base })
+  on('http.fetch', (_, e) => {
+    bridge.asked.push(e.url)
+
+    if (bridge.isDown) {
+      return { deny: 'refused' }
+    }
+
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ windows: bridge.windows }) } }
+  })
   on('session.usage', () => ({ value: { startedAt: 0, context: { ...context }, rateLimits: [] } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
@@ -29,7 +50,7 @@ function engine(on: Parameters<TestBody>[1]) {
     return <Text>engine</Text>
   })
 
-  return context
+  return { bridge, clock }
 }
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
@@ -37,13 +58,14 @@ const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 const measure = ($: Parameters<TestBody>[0], tokens: number) =>
   $.session.measure({ context: { window: 200_000, tokens }, rateLimits: [], changed: ['context'] })
 
-test('before a response the bar is empty and names the window', async ($, on) => {
+test('before a response the bar is empty and the limits wait', async ($, on) => {
   engine(on)
   await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
   expect(await ui.find({ type: 'Text', text: 'no reading yet · 200k' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '░'.repeat(20) })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /shown after the first answer/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -69,6 +91,61 @@ for (const [tokens, cells, color, words] of [
     await ui.unmount()
   })
 }
+
+test('the 5 hour and weekly limits show with their resets', async ($, on) => {
+  const { bridge } = engine(on)
+  bridge.windows = WINDOWS
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await measure($, 4000)
+
+  expect(bridge.asked).toEqual([`${BRIDGE}/quota`])
+
+  for (const text of [/^5 hour /, '3% · resets in 2h 14m', /^weekly /, '92% · resets in 5d 3h']) {
+    expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  }
+
+  await ui.unmount()
+})
+
+test('the limits are read again each minute, and a passed reset says so', async ($, on) => {
+  const { bridge, clock } = engine(on)
+  bridge.windows = [{ used_percent: 40, window_minutes: 300, resets_at: NOW + 90 }]
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: '40% · resets in 2m' })).toBeDefined()
+  await clock.advance(60_000)
+  expect(await ui.find({ type: 'Text', text: '40% · resets in 1m' })).toBeDefined()
+  await clock.advance(60_000)
+  expect(await ui.find({ type: 'Text', text: 'reset · no new reading' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a closed bridge or a wrong answer keeps the last reading', async ($, on) => {
+  const { bridge } = engine(on)
+  bridge.windows = [WINDOWS[0]]
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await measure($, 4000)
+  bridge.isDown = true
+  await measure($, 5000)
+  bridge.isDown = false
+  bridge.windows = 'nonsense'
+  await measure($, 6000)
+
+  expect(await ui.find({ type: 'Text', text: '3% · resets in 2h 14m' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('only the local bridge is ever asked', async ($, on) => {
+  const { bridge } = engine(on, 'https://api.anthropic.com')
+
+  await $.session.start(START)
+  await measure($, 4000)
+
+  expect(bridge.asked).toEqual([])
+})
 
 test('clearing the conversation empties the bar', async ($, on) => {
   engine(on)

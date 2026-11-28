@@ -116,7 +116,7 @@ ClaudeCodexBridge/
   run.bat                 one terminal window: a tab asks for a folder and runs Claude Code, a tab runs the server
   claude-codex.ps1        sets the client variables for one run, then calls claude with the mods below
   mods/tier-picker/       Claude Code mod: model tier (or auto) and effort rows above the prompt
-  mods/context-bar/       Claude Code mod: context window bar above the prompt
+  mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
   tools/probe.py          Task 6 live check
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
@@ -127,7 +127,8 @@ ClaudeCodexBridge/
   src/app.py              routes, local-only guard
   src/reasoning.py        encrypted reasoning in and out of redacted_thinking blocks
   src/version.py          source fingerprint; /health reports "stale" for run.bat
-  src/quota.py            plan use from the x-codex-{primary,secondary}-{used-percent,window-minutes} headers
+  src/quota.py            plan use from the x-codex-{primary,secondary}-{used-percent,window-minutes,reset-at} headers;
+                          the latest is served at GET /quota
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
 ```

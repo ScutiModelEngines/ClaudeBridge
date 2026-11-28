@@ -270,3 +270,25 @@ def test_answers_are_logged_with_tokens_and_plan_use(tmp_path, caplog, stream):
                                      {"x-codex-primary-used-percent": "1", "x-codex-primary-window-minutes": "0"}])
 def test_unusable_quota_headers_give_no_note(headers):
     assert quota_note(headers) == ""
+
+
+@pytest.mark.parametrize("status", [200, 429])
+def test_quota_serves_the_latest_plan_numbers(tmp_path, status):
+    headers = {"x-codex-primary-used-percent": "3", "x-codex-primary-window-minutes": "300",
+               "x-codex-primary-reset-at": "1795853110", "x-codex-secondary-used-percent": "nan",
+               "x-codex-secondary-window-minutes": "10080", "x-codex-turn-state": "private"}
+    write_auth(tmp_path, token(3600))
+    replies = iter([httpx.Response(status, headers=headers, content=OK), httpx.Response(500, content=b"")])
+    app = build_app(tmp_path, httpx.MockTransport(lambda request: next(replies)))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            before = (await client.get("/quota")).json()
+            for _ in range(2):  # the second reply carries no numbers: the earlier ones stay
+                await client.post("/v1/messages", json=REQUEST)
+            foreign = await client.get("/quota", headers={"origin": "https://evil.example"})
+            return before, (await client.get("/quota")).json(), foreign.status_code
+
+    before, after, foreign = asyncio.run(run())
+    assert before == {"windows": []} and foreign == 403
+    assert after == {"windows": [{"used_percent": 3.0, "window_minutes": 300, "resets_at": 1795853110}]}
