@@ -124,13 +124,20 @@ def _part(block: dict[str, Any]) -> dict[str, Any]:
         source = block["source"]
         url = source["url"] if source["type"] == "url" else f"data:{source['media_type']};base64,{source['data']}"
         return {"type": "input_image", "image_url": url}
+    if block["type"] == "document":
+        source = block.get("source") or {}
+        if source.get("type") == "base64" and source.get("media_type") == "application/pdf":
+            return {"type": "input_file", "filename": block.get("title") or "document.pdf",
+                    "file_data": f"data:application/pdf;base64,{source['data']}"}
+        if source.get("type") == "text":
+            return {"type": "input_text", "text": source["data"]}
     return {"type": "input_text", "text": f"[unsupported {block['type']} block omitted]"}
 
 
 def _user(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     parts: list[dict[str, Any]] = []
-    images: list[dict[str, Any]] = []  # tool result images follow all results, in a user message
+    files: list[dict[str, Any]] = []  # images and PDFs of tool results follow all results, in a user message
     for block in blocks:
         if block["type"] != "tool_result":
             parts.append(_part(block))
@@ -139,12 +146,12 @@ def _user(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             items.append(_message("user", parts))
             parts = []
         results = [_part(inner) for inner in _blocks(block.get("content") or [])]
-        images += [part for part in results if part["type"] == "input_image"]
-        text = "\n".join(part["text"] for part in results if part["type"] == "input_text")
+        files += [part for part in results if part["type"] != "input_text"]
+        text ="\n".join(part["text"] for part in results if part["type"] == "input_text")
         items.append({"type": "function_call_output", "call_id": block["tool_use_id"],
                       "output": f"Error: {text}" if block.get("is_error") else text})
-    if images or parts:
-        items.append(_message("user", images + parts))
+    if files or parts:
+        items.append(_message("user", files + parts))
     return items
 
 

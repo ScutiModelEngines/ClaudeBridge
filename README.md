@@ -85,4 +85,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no readable thinking output, no `count_tokens`, no PDF input.
+No server tools other than web search, no readable thinking output, no `count_tokens`. PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.

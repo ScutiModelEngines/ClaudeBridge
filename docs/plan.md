@@ -59,7 +59,9 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | message with role `system` | input message, role `developer` |
 | user `text` | `input_text` |
 | user `image` (base64 or url) | `input_image` |
-| `tool_result` | `function_call_output` with `call_id` = `tool_use_id`. Images follow in a user message. `is_error` prefixes `Error: ` |
+| `tool_result` | `function_call_output` with `call_id` = `tool_use_id`. Images and PDFs follow in a user message. `is_error` prefixes `Error: ` |
+| `document`, base64 PDF | `input_file` with `filename` and a `data:application/pdf;base64,` `file_data` |
+| `document`, source `text` | `input_text` |
 | assistant `text` | `{"role": "assistant", "content": [{"type": "output_text", "text": ...}]}` |
 | assistant `tool_use` | `function_call` with `call_id`, `name`, JSON `arguments` |
 | `redacted_thinking` made by this bridge for the same model | `{"type": "reasoning", "summary": [], "encrypted_content"}`, kept only when an answer or tool call follows |
@@ -75,7 +77,7 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | header `x-claude-code-session-id` | `session-id` header and `prompt_cache_key` |
 | `output_config.format` (json_schema) | `text.format`, `strict: false` |
 | tool name longer than 64 characters | Shortened with a hash; the response maps it back |
-| other user blocks (for example `document`) | A text note that the block was omitted |
+| other user blocks and document sources | A text note that the block was omitted |
 | `max_tokens`, `temperature`, `cache_control`, other fields | Ignored |
 
 Block order stays the same. Pending user text is flushed before a `function_call_output`.

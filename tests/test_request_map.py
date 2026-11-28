@@ -168,3 +168,18 @@ def test_bad_requests(body):
     with pytest.raises(BridgeError) as error:
         to_codex(body)
     assert error.value.status == 400
+
+
+def test_pdf_and_text_documents():
+    pdf = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "AA"}}
+    plain = {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "notes"}}
+    payload, _ = to_codex({"model": "gpt-x", "messages": [
+        {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "c1", "content": [{"type": "text", "text": "PDF read"}, pdf]},
+            {**pdf, "title": "a.pdf"}, plain]}]})
+    result, message = payload["input"]
+    assert result["output"] == "PDF read"
+    data = "data:application/pdf;base64,AA"
+    assert message["content"] == [{"type": "input_file", "filename": "document.pdf", "file_data": data},
+                                  {"type": "input_file", "filename": "a.pdf", "file_data": data},
+                                  {"type": "input_text", "text": "notes"}]
