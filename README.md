@@ -69,7 +69,11 @@ The model's reasoning is kept between turns, as Codex CLI does. The bridge asks 
 
 A bridge session can be resumed in plain `claude`: Claude Code leaves the blocks out under another model.
 
-Checked on 2026-11-28: the live backend returned reasoning for `gpt-6.1-terra` and accepted it back; the full loop with Claude Code 2.1.332 ran against a fake backend; one resume under `claude-haiku-5-5` worked.
+Checked on 2026-11-28: a live session with Claude Code 2.1.332 stored reasoning blocks and went on through tool calls, `/compact` and `--continue`; one resume under `claude-haiku-5-5` worked (fake backend).
+
+## Live check of a session
+
+2026-11-28, `gpt-6.1-terra` at medium effort: Claude Code read a PDF, wrote a 200-line file (arguments arrived over 23 s while it was written), edited it, searched it, ran `/compact`, and then recalled the PDF's content and the files it made. Not checked live: automatic compaction, a long session, a used-up plan limit.
 
 ## Errors
 
