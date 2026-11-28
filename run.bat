@@ -59,7 +59,7 @@ goto askmodels
 
 :askchat
 set "CHOICE="
-set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list): "
+set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list, on Codex also delete): "
 if not defined CHOICE goto bridge
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="c" (set "CHAT=--continue" & goto bridge)

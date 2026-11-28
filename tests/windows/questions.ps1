@@ -168,6 +168,34 @@ try {
     $env:CHAT = '--resume'
     Test-Chat 'an inherited CHAT variable is ignored' @('') '--model sonnet --verbose' '--verbose'
 
+    # Delete from the list. Bridge conversations here, newest first: $switched, then $titled.
+    Save-Folder $listed
+    # "$folder" names the last folder made above, so the path of "listed" is built again.
+    $mine = "$base\config\projects\$($listed -replace '[^A-Za-z0-9]', '-')"
+    $gone = "$mine\$titled.jsonl"
+    $beside = "$mine\$titled"
+    New-Item -ItemType Directory -Force "$beside\subagents" | Out-Null
+    [IO.File]::WriteAllText("$beside\subagents\a.jsonl", 'x', $utf8)
+    $others = @(Get-ChildItem "$mine\*.jsonl" | Where-Object { $_.BaseName -notin $titled, $switched }).Count
+    Test-Chat 'delete: Enter at the question keeps it' @('', '', 'r', 'd2', '', '2') "--model gpt-old --resume $titled"
+    Check 'delete: says it kept it' ($out -match 'Kept\.')
+    Test-Chat 'delete: no input left keeps it' @('', '', 'r', 'd2') '--model sonnet'
+    Check 'delete: files are still there' ((Test-Path $gone) -and (Test-Path $beside))
+    # A session record with the number of a running process: this one.
+    New-Item -ItemType Directory -Force "$base\config\sessions" | Out-Null
+    [IO.File]::WriteAllText("$base\config\sessions\$PID.json", "{`"pid`":$PID,`"sessionId`":`"$titled`"}", $utf8)
+    Test-Chat 'delete: an open conversation stays' @('', '', 'r', 'd2', 'y', '') '--model sonnet'
+    Check 'delete: says it is open' ($out -match 'open in a running session' -and (Test-Path $gone))
+    [IO.File]::WriteAllText("$base\config\sessions\$PID.json", "{`"pid`":999999999,`"sessionId`":`"$titled`"}", $utf8)
+    Test-Chat 'delete: a wrong number asks again' @('', '', 'r', 'd9', 'd', '') '--model sonnet'
+    Check 'delete: nothing removed by that' (Test-Path $gone)
+    Test-Chat 'delete: y removes it, the list stays' @('', '', 'r', 'D 2', 'Y', '1') "--model gpt-start --resume $switched"
+    Check 'delete: transcript and its folder are gone' (-not (Test-Path $gone) -and -not (Test-Path $beside) -and
+        $out -match 'Deleted\.')
+    Test-Chat 'delete the last one: a new conversation' @('', '', 'r', 'd1', 'y') '--model sonnet'
+    Check 'delete: the other conversations are untouched' (-not (Test-Path "$mine\$switched.jsonl") -and
+        @(Get-ChildItem "$mine\*.jsonl").Count -eq $others -and $others -gt 0)
+
     # Quiet view off and on again: the menu and "setup.bat view".
     Invoke-Bat 'setup.bat' @('5', 'x')
     Check 'menu option 5 switches quiet view off' ((Test-Path "$tool\.fullview") -and $out -match 'now on' -and

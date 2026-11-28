@@ -125,7 +125,7 @@ ClaudeCodexBridge/
   mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
   tools/models.ps1        reads and edits the tier models; context window from Codex's model list
-  tools/pick-conversation.ps1  C and R on Codex: conversations that started on the bridge
+  tools/pick-conversation.ps1  C and R on Codex: conversations that started on the bridge; deletes one
   tools/stop-bridge.ps1   stops the bridge on the port, for a restart
   tools/probe.py          live check of the backend (costs plan quota)
   tools/update_check.py   checks an updated Claude Code against a fake backend

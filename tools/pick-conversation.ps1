@@ -1,7 +1,7 @@
 # run.bat's "C" and "R" on Codex: only the conversations of a folder that started on the bridge, which means a GPT
 # model gave the first answer. Writes the id of one: with -Latest the newest, else the one chosen from a list.
 # Writes nothing for a new conversation. Claude Code's own "--continue" and list take every conversation of the
-# folder and no such filter.
+# folder and no such filter. The list also deletes one ("d2"): no other conversation is listed, so none can be.
 param([Parameter(Mandatory)][string]$Folder, [switch]$Latest)
 $ErrorActionPreference = 'Stop'
 $limit = if ($Latest) { 1 } else { 30 }
@@ -38,30 +38,76 @@ function Get-BridgeTitle([string]$path) {
     '(no title)'
 }
 
-$found = @()
-$files = Get-ChildItem (Join-Path $Folder '????????-*.jsonl') -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending
-foreach ($file in $files) {
-    $title = Get-BridgeTitle $file.FullName
-    if ($title) { $found += [pscustomobject]@{ Id = $file.BaseName; Time = $file.LastWriteTime; Title = $title } }
-    if ($found.Count -eq $limit) { break }
-}
-if (-not $found.Count) {
-    Write-Host 'No conversation of this folder started on the bridge. Starting a new one.'
-    return
-}
-if ($Latest) { return $found[0].Id }
-Write-Host "Conversations of this folder that started on the bridge, newest first (up to $limit):"
-for ($i = 0; $i -lt $found.Count; $i++) {
-    Write-Host ('{0,3}  {1:yyyy-MM-dd HH:mm}  {2}' -f ($i + 1), $found[$i].Time, $found[$i].Title)
-}
-while ($true) {
-    # In quotes: at the end of redirected input "Read-Host" gives nothing at all, which "[string]" leaves null.
-    $answer = "$(Read-Host 'Number (Enter = new conversation)')".Trim()
-    if (-not $answer) { return }
-    $number = 0
-    if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $found.Count) {
-        return $found[$number - 1].Id
+# The newest bridge conversations of the folder, up to the limit.
+function Find-Conversations {
+    $found = @()
+    $files = Get-ChildItem (Join-Path $Folder '????????-*.jsonl') -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending
+    foreach ($file in $files) {
+        $title = Get-BridgeTitle $file.FullName
+        if ($title) {
+            $found += [pscustomobject]@{ Id = $file.BaseName; Path = $file.FullName; Time = $file.LastWriteTime
+                Title = $title }
+        }
+        if ($found.Count -eq $limit) { break }
     }
-    Write-Host "Type a number from 1 to $($found.Count), or press Enter."
+    $found
+}
+
+# Whether a running Claude Code has the conversation open. It keeps one record per session: sessions\<process id>.json.
+function Test-Open([string]$id) {
+    $records = Join-Path (Split-Path (Split-Path $Folder)) 'sessions\*.json'
+    foreach ($record in Get-ChildItem $records -ErrorAction SilentlyContinue) {
+        try { $session = Get-Content -Raw -Encoding UTF8 $record.FullName | ConvertFrom-Json } catch { continue }
+        if ($session.sessionId -eq $id -and (Get-Process -Id $session.pid -ErrorAction SilentlyContinue)) {
+            return $true
+        }
+    }
+    $false
+}
+
+# Moves a conversation to the Recycle Bin after a "y": the folder of the same name (subagents, long tool results),
+# then the transcript, so a conversation that could not be removed whole stays listed.
+function Remove-Conversation($chat) {
+    $question = "Delete ""$($chat.Title)""? It goes to the Recycle Bin. Y = delete, Enter = keep"
+    if ("$(Read-Host $question)".Trim() -ne 'y') { Write-Host 'Kept.'; return }
+    # Asked after the answer: a session can open it while the question waits.
+    if (Test-Open $chat.Id) { Write-Host 'Not deleted: it is open in a running session. Close that one first.'; return }
+    try {
+        Add-Type -AssemblyName Microsoft.VisualBasic
+        $beside = $chat.Path -replace '\.jsonl$', ''
+        if (Test-Path -LiteralPath $beside -PathType Container) {
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($beside, 'OnlyErrorDialogs', 'SendToRecycleBin')
+        }
+        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($chat.Path, 'OnlyErrorDialogs', 'SendToRecycleBin')
+        Write-Host 'Deleted.'
+    }
+    catch { Write-Host "Not deleted: $($_.Exception.Message)" }
+}
+
+while ($true) {
+    $found = @(Find-Conversations)
+    if (-not $found.Count) {
+        Write-Host 'No conversation of this folder started on the bridge. Starting a new one.'
+        return
+    }
+    if ($Latest) { return $found[0].Id }
+    Write-Host "Conversations of this folder that started on the bridge, newest first (up to $limit):"
+    for ($i = 0; $i -lt $found.Count; $i++) {
+        Write-Host ('{0,3}  {1:yyyy-MM-dd HH:mm}  {2}' -f ($i + 1), $found[$i].Time, $found[$i].Title)
+    }
+    while ($true) {
+        # In quotes: at the end of redirected input "Read-Host" gives nothing at all, which "[string]" leaves null.
+        $answer = "$(Read-Host 'Number (Enter = new conversation, D and a number = delete it)')".Trim()
+        if (-not $answer) { return }
+        $delete = $answer -match '^d\s*(\d+)$'
+        if ($delete) { $answer = $Matches[1] }
+        $number = 0
+        if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $found.Count) {
+            if (-not $delete) { return $found[$number - 1].Id }
+            Remove-Conversation $found[$number - 1]
+            break  # list again: the numbers have moved
+        }
+        Write-Host "Type a number from 1 to $($found.Count), D and such a number, or press Enter."
+    }
 }
