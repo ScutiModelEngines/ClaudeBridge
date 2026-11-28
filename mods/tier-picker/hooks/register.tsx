@@ -45,6 +45,12 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
 /** The choices of this moment, as the changes the next turn makes. */
 async function planFor($: EngineInterface, text: string): Promise<Plan> {
   const plan: Plan = {}
+
+  // The rows are drawn in the terminal only. Elsewhere no choice may act unseen.
+  if (!(await $.session.surfaces()).includes('terminal')) {
+    return plan
+  }
+
   const choice = await read($, model)
   const level = await read($, effort)
 
@@ -92,7 +98,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) {
+    // Terminal only: the desktop app and the editors have model and effort controls of their own.
+    if (e.props.hasSurvey || e.surface !== 'terminal') {
       return next(e)
     }
 

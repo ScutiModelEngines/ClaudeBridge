@@ -26,7 +26,9 @@ const USAGE = {
 function engine(on: Parameters<TestBody>[1], answer: string | null) {
   const sent: { model: string; effort: unknown }[] = []
   const routed: string[] = []
+  const surfaces: ('terminal' | 'desktop')[] = ['terminal']
 
+  on('session.surfaces', () => ({ value: surfaces }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.step', async function* (_, e) {
     sent.push({ model: e.model, effort: e.effort })
@@ -51,7 +53,7 @@ function engine(on: Parameters<TestBody>[1], answer: string | null) {
     }
   })
 
-  return { sent, routed }
+  return { sent, routed, surfaces }
 }
 
 async function turn($: Parameters<TestBody>[0], turnId: string, text: string, agentId?: string) {
@@ -74,20 +76,50 @@ test('nothing changes until a choice is made', async ($, on) => {
 test('the chosen tier and effort ride the request, and off gives them back', async ($, on) => {
   const { sent } = engine(on, 'opus')
 
-  for (const surface of ['terminal', 'desktop'] as const) {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-fable' })
+  await ui.press({ key: 'effort-max' })
+  await turn($, 't1', 'hello')
+  await ui.press({ key: 'model-off' })
+  await ui.press({ key: 'effort-off' })
+  await turn($, 't2', 'hello')
+
+  expect(sent).toEqual([
+    { model: 'fable', effort: 'max' },
+    { model: 'session-model', effort: 'high' },
+  ])
+  await ui.unmount()
+})
+
+test('the desktop app and the editors get no rows', async ($, on) => {
+  engine(on, 'opus')
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+
+  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    await ui.press({ key: 'model-fable' })
-    await ui.press({ key: 'effort-max' })
-    await turn($, `${surface}-1`, 'hello')
-    await ui.press({ key: 'model-off' })
-    await ui.press({ key: 'effort-off' })
-    await turn($, `${surface}-2`, 'hello')
+
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
     await ui.unmount()
   }
+})
 
-  const chosen = { model: 'fable', effort: 'max' }
-  const session = { model: 'session-model', effort: 'high' }
-  expect(sent).toEqual([chosen, session, chosen, session])
+test('without a terminal no choice acts', async ($, on) => {
+  const { sent, routed, surfaces } = engine(on, 'opus')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'model-auto' })
+  await ui.press({ key: 'effort-max' })
+  surfaces.splice(0, 1, 'desktop')
+  await turn($, 't1', 'hello')
+
+  expect(sent).toEqual([{ model: 'session-model', effort: 'high' }])
+  expect(routed).toEqual([])
+  await ui.unmount()
 })
 
 test('auto asks haiku once per prompt and shows its pick', async ($, on) => {

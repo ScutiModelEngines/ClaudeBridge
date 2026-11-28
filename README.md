@@ -71,7 +71,7 @@ With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, a
 - The choices reset in a new session. `--continue` and `--resume <id>` start on the model of the last answer, also when the row picked it.
 - A model switch in a running chat loses the prompt cache.
 
-Plain `claude` does not load the mod.
+Plain `claude` does not load the mod. The mod works in a terminal only: in the desktop app and the editors it draws nothing and changes nothing.
 
 ## Context window
 
