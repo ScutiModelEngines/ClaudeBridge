@@ -128,6 +128,8 @@ When Claude Code asks for thinking, the bridge asks Codex for a summary of the r
 
 2026-11-28, `gpt-6.1-terra` at medium effort: Claude Code read a PDF, wrote a 200-line file (arguments arrived over 23 s while it was written), edited it, searched it, ran `/compact`, and then recalled the PDF's content and the files it made. Not checked live: automatic compaction, a long session, a used-up plan limit.
 
+Also checked live on 2026-11-28 with `claude -p`: a reasoning summary arrived as a thinking block; an auto mode check by `gpt-6.1-terra` allowed a harmless command; asked to commit and push, the model pushed `main` of a test repository to a local remote without making a branch; the `auto` router request picked `haiku`, `sonnet` and `opus` for a rename, a test fix and a redesign; `GET /quota` returned both plan limits. Not checked live: the mod rows and the thinking text on screen.
+
 ## Errors
 
 The bridge tab prints one line per request, never tokens or request bodies. A failure shows status and message. An answer shows model, token counts and the plan use the backend reports, for example `gpt-6.1-terra in 21044 (cached 19840) out 312 | 5 h limit 2% used, 7 d limit 33% used`.
