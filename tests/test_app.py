@@ -1,0 +1,125 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from src.app import build_app
+from src.upstream import CODEX_URL, sse_events, with_idle_ticks
+from tests.helpers import token, write_auth
+
+REQUEST = {"model": "gpt-x", "messages": [{"role": "user", "content": "hi"}]}
+
+
+def sse(*events):
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events).encode()
+
+
+OK = sse({"type": "response.output_text.delta", "delta": "a b"},
+         {"type": "response.completed", "response": {"usage": {"input_tokens": 1, "output_tokens": 1}}})
+
+
+def post(tmp_path, handler, body=REQUEST, headers=None, path="/v1/messages?beta=true"):
+    write_auth(tmp_path, token(3600))
+    app = build_app(tmp_path, httpx.MockTransport(handler))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            content = body if isinstance(body, bytes) else json.dumps(body).encode()
+            return await client.post(path, content=content, headers=headers or {})
+
+    return asyncio.run(run())
+
+
+def never(request):
+    raise AssertionError("upstream must not be called")
+
+
+def test_stream(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, content=OK)
+
+    response = post(tmp_path, handler, {**REQUEST, "stream": True}, {"x-claude-code-session-id": "s1"})
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
+    names = [line[7:] for line in response.text.split("\n") if line.startswith("event: ")]
+    assert names == ["message_start", "content_block_start", "content_block_delta", "content_block_stop",
+                     "message_delta", "message_stop"]
+    sent = seen[0]
+    assert str(sent.url) == CODEX_URL and sent.headers["session-id"] == "s1"
+    assert sent.headers["chatgpt-account-id"] == "acc" and sent.headers["originator"] == "claude-codex-bridge"
+
+
+def test_non_stream(tmp_path):
+    response = post(tmp_path, lambda request: httpx.Response(200, content=OK))
+    assert response.json()["content"] == [{"type": "text", "text": "a b"}]
+
+
+def test_non_stream_early_end(tmp_path):
+    response = post(tmp_path, lambda request: httpx.Response(200, content=b""))
+    assert response.status_code == 502 and response.json()["type"] == "error"
+
+
+def test_401_refreshes_and_retries_once(tmp_path):
+    tokens = []
+
+    def handler(request):
+        if request.url.host == "auth.openai.com":
+            return httpx.Response(200, json={"access_token": "renewed"})
+        tokens.append(request.headers["authorization"])
+        return httpx.Response(401) if len(tokens) == 1 else httpx.Response(200, content=OK)
+
+    assert post(tmp_path, handler).status_code == 200
+    assert len(tokens) == 2 and tokens[1] == "Bearer renewed"
+
+
+def test_rate_limit_passes_retry_after(tmp_path):
+    reply = httpx.Response(429, headers={"retry-after": "7"}, json={"error": {"message": "slow"}})
+    response = post(tmp_path, lambda request: reply)
+    assert response.status_code == 429 and response.headers["retry-after"] == "7"
+    assert response.json()["error"] == {"type": "rate_limit_error", "message": "slow"}
+
+
+def test_context_length(tmp_path):
+    reply = httpx.Response(400, json={"error": {"code": "context_length_exceeded", "message": "big"}})
+    response = post(tmp_path, lambda request: reply)
+    assert response.status_code == 400 and response.json()["error"]["message"] == "prompt is too long: big"
+
+
+@pytest.mark.parametrize("headers", [{"origin": "https://evil.example"}, {"host": "evil.example:29654"}])
+def test_foreign_clients_get_403(tmp_path, headers):
+    assert post(tmp_path, never, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("body", [b"{", {**REQUEST, "model": "claude-sonnet"}])
+def test_bad_requests(tmp_path, body):
+    assert post(tmp_path, never, body).status_code == 400
+
+
+def test_unknown_path(tmp_path):
+    assert post(tmp_path, never, path="/v1/messages/count_tokens").status_code == 404
+
+
+def test_idle_ticks():
+    async def slow():
+        await asyncio.sleep(0.05)
+        yield 1
+
+    async def run():
+        return [item async for item in with_idle_ticks(slow(), 0.01)]
+
+    items = asyncio.run(run())
+    assert items[0] is None and items[-1] == 1
+
+
+def test_sse_split_across_chunks():
+    async def chunks():
+        for byte in OK:
+            yield bytes([byte])
+
+    async def run():
+        return [event async for event in sse_events(httpx.Response(200, content=chunks()))]
+
+    assert [event["type"] for event in asyncio.run(run())] == ["response.output_text.delta", "response.completed"]

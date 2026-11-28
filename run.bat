@@ -1,7 +1,30 @@
 @echo off
-rem Logs the bridge in to ChatGPT. It keeps its own login, apart from the normal Codex CLI one.
+rem Menu: start the bridge, or log it in to ChatGPT. Usage: run.bat [start|login]
+cd /d "%~dp0"
+if /i "%~1"=="start" goto start
+if /i "%~1"=="login" goto login
+
+echo ClaudeCodexBridge
+echo.
+echo   1  Start the bridge
+echo   2  Log in ^(own ChatGPT login, apart from the normal Codex CLI one^)
+echo   Q  Quit
+echo.
+choice /c 12Q /n /m "What do you want to do? "
+if errorlevel 3 exit /b 0
+if errorlevel 2 goto login
+
+:start
+set "UV_CACHE_DIR=D:/User/.uv-cache"
+set "UV_LINK_MODE=copy"
+uv run --no-dev python -m src.run || (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
+pause
+exit /b 0
+
+:login
 setlocal
 set "CODEX_HOME=%USERPROFILE%\.claude-codex-bridge"
+if defined BRIDGE_AUTH_DIR set "CODEX_HOME=%BRIDGE_AUTH_DIR%"
 where codex >nul 2>&1 || (echo Codex CLI not found. Install it first. & goto failed)
 if not exist "%CODEX_HOME%" mkdir "%CODEX_HOME%" || goto failed
 echo Logging in the bridge. Your browser opens; pick your ChatGPT account.

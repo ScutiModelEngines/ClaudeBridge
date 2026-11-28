@@ -1,6 +1,6 @@
 # ClaudeCodexBridge: design and implementation plan
 
-Date: 2026-11-27. Status: waiting for approval. No code exists yet.
+Date: 2026-11-27. Status: Tasks 1 to 5 are built. Task 6 (login and live check) is open.
 
 ## Goal
 
@@ -69,6 +69,9 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | `disable_parallel_tool_use` | `parallel_tool_calls: false` |
 | `output_config.effort` | `reasoning.effort`; `low`, `medium`, `high` pass; higher becomes `high`; default `medium` |
 | header `x-claude-code-session-id` | `session-id` header and `prompt_cache_key` |
+| `output_config.format` (json_schema) | `text.format`, `strict: false` |
+| tool name longer than 64 characters | Shortened with a hash; the response maps it back |
+| other user blocks (for example `document`) | A text note that the block was omitted |
 | `max_tokens`, `temperature`, `cache_control`, other fields | Ignored |
 
 Block order stays the same. Pending user text is flushed before a `function_call_output`.
@@ -105,7 +108,8 @@ ClaudeCodexBridge/
   src/request_map.py      pure functions
   src/stream_map.py       StreamTranslator state machine
   src/upstream.py         CodexClient: headers, POST, SSE parsing, 401 retry
-  src/app.py              routes, local-only guard, error bodies
+  src/errors.py           Anthropic-shaped errors
+  src/app.py              routes, local-only guard
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
 ```

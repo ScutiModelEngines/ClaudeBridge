@@ -1,0 +1,129 @@
+"""Pure mapping from an Anthropic Messages request to a Codex Responses request."""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from src.errors import BridgeError
+
+NAME_LIMIT = 64  # OpenAI function name limit; Claude Code MCP tool names can be longer
+EFFORTS = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
+CHOICES = {"auto": "auto", "any": "required", "none": "none"}
+
+
+def short_name(name: str) -> str:
+    """Return a stable name that fits the limit."""
+    if len(name) <= NAME_LIMIT:
+        return name
+    return f"{name[:NAME_LIMIT - 9]}_{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+
+
+def to_codex(body: Any, session_id: str | None = None) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return the Codex payload and the map from shortened tool names back to the originals."""
+    try:
+        return _build(body, session_id)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise BridgeError(400, "Malformed request body.") from error
+
+
+def _build(body: dict[str, Any], session_id: str | None) -> tuple[dict[str, Any], dict[str, str]]:
+    model = body["model"]
+    if not model.startswith("gpt-"):
+        raise BridgeError(400, f"Model {model!r} is not a GPT model. Set ANTHROPIC_DEFAULT_OPUS_MODEL, "
+                               "ANTHROPIC_DEFAULT_SONNET_MODEL and ANTHROPIC_DEFAULT_HAIKU_MODEL (claude-codex.ps1 does).")
+    system = "\n\n".join(block["text"] for block in _blocks(body.get("system") or []))
+    items: list[dict[str, Any]] = []
+    for message in body["messages"]:
+        blocks = _blocks(message["content"])
+        if message["role"] == "assistant":
+            items += _assistant(blocks)
+        elif message["role"] == "system":
+            items.append(_message("developer", [{"type": "input_text", "text": block["text"]} for block in blocks]))
+        else:
+            items += _user(blocks)
+    output = body.get("output_config") or {}
+    payload: dict[str, Any] = {
+        "model": model, "instructions": system or "You are a helpful assistant.", "input": items,
+        "reasoning": {"effort": EFFORTS.get(output.get("effort"), "medium")}, "store": False, "stream": True}
+    names: dict[str, str] = {}
+    tools = []
+    for tool in body.get("tools") or []:
+        if "input_schema" not in tool:  # server tools run at Anthropic; Codex cannot run them
+            continue
+        name = short_name(tool["name"])
+        names[name] = tool["name"]
+        tools.append({"type": "function", "name": name, "description": tool.get("description") or "",
+                      "parameters": tool["input_schema"], "strict": False})
+    if tools:
+        choice = body.get("tool_choice") or {"type": "auto"}
+        payload["tools"] = tools
+        payload["parallel_tool_calls"] = not choice.get("disable_parallel_tool_use", False)
+        if choice["type"] != "tool":
+            payload["tool_choice"] = CHOICES[choice["type"]]
+        elif short_name(choice["name"]) in names:
+            payload["tool_choice"] = {"type": "function", "name": short_name(choice["name"])}
+    form = output.get("format") or {}
+    if form.get("type") == "json_schema":
+        payload["text"] = {"format": {"type": "json_schema", "name": "output", "schema": form["schema"], "strict": False}}
+    if session_id:
+        payload["prompt_cache_key"] = session_id
+    return payload, names
+
+
+def _blocks(content: str | list) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": content}] if isinstance(content, str) else content
+
+
+def _message(role: str, parts: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"type": "message", "role": role, "content": parts}
+
+
+def _part(block: dict[str, Any]) -> dict[str, Any]:
+    """One user block. An unsupported kind becomes a note, so the model knows something is missing."""
+    if block["type"] == "text":
+        return {"type": "input_text", "text": block["text"]}
+    if block["type"] == "image":
+        source = block["source"]
+        url = source["url"] if source["type"] == "url" else f"data:{source['media_type']};base64,{source['data']}"
+        return {"type": "input_image", "image_url": url}
+    return {"type": "input_text", "text": f"[unsupported {block['type']} block omitted]"}
+
+
+def _user(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    parts: list[dict[str, Any]] = []
+    images: list[dict[str, Any]] = []  # tool result images follow all results, in a user message
+    for block in blocks:
+        if block["type"] != "tool_result":
+            parts.append(_part(block))
+            continue
+        if parts:
+            items.append(_message("user", parts))
+            parts = []
+        results = [_part(inner) for inner in _blocks(block.get("content") or [])]
+        images += [part for part in results if part["type"] == "input_image"]
+        text = "\n".join(part["text"] for part in results if part["type"] == "input_text")
+        items.append({"type": "function_call_output", "call_id": block["tool_use_id"],
+                      "output": f"Error: {text}" if block.get("is_error") else text})
+    if images or parts:
+        items.append(_message("user", images + parts))
+    return items
+
+
+def _assistant(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Text and tool calls in order. Thinking blocks are dropped."""
+    items: list[dict[str, Any]] = []
+    parts: list[dict[str, Any]] = []
+    for block in blocks:
+        if block["type"] == "text" and block["text"]:
+            parts.append({"type": "output_text", "text": block["text"]})
+        elif block["type"] == "tool_use":
+            if parts:
+                items.append(_message("assistant", parts))
+                parts = []
+            items.append({"type": "function_call", "call_id": block["id"], "name": short_name(block["name"]),
+                          "arguments": json.dumps(block["input"])})
+    if parts:
+        items.append(_message("assistant", parts))
+    return items

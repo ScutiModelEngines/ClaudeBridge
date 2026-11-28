@@ -1,0 +1,75 @@
+import pytest
+
+from src.errors import BridgeError
+from src.stream_map import StreamTranslator
+
+DELTA = {"type": "response.output_text.delta", "delta": "Hi"}
+MESSAGE_DONE = {"type": "response.output_item.done",
+                "item": {"type": "message", "content": [{"type": "output_text", "text": "Hi"}]}}
+
+
+def call(call_id, name="short", arguments='{"a":1}'):
+    return {"type": "response.output_item.done",
+            "item": {"type": "function_call", "call_id": call_id, "name": name, "arguments": arguments}}
+
+
+def completed(**response):
+    return {"type": "response.completed", "response": response}
+
+
+def run(*events, names=None):
+    translator = StreamTranslator("gpt-x", names or {})
+    out = translator.start()
+    for event in events:
+        out += translator.feed(event)
+    return translator, out + translator.end()
+
+
+def test_text_only_with_usage():
+    usage = {"input_tokens": 10, "output_tokens": 3, "input_tokens_details": {"cached_tokens": 4}}
+    translator, out = run({"type": "response.created"}, DELTA, DELTA, MESSAGE_DONE, completed(usage=usage))
+    assert [name for name, _ in out] == ["message_start", "content_block_start", "content_block_delta",
+                                         "content_block_delta", "content_block_stop", "message_delta", "message_stop"]
+    message = translator.result()
+    assert message["content"] == [{"type": "text", "text": "HiHi"}] and message["stop_reason"] == "end_turn"
+    assert message["usage"] == {"input_tokens": 6, "output_tokens": 3, "cache_read_input_tokens": 4,
+                                "cache_creation_input_tokens": 0}
+
+
+def test_text_then_two_tool_calls():
+    translator, out = run(DELTA, MESSAGE_DONE, call("c1"), call("c2", "other", "oops"), completed(),
+                          names={"short": "original"})
+    message = translator.result()
+    assert message["stop_reason"] == "tool_use"
+    assert message["content"][1] == {"type": "tool_use", "id": "c1", "name": "original", "input": {"a": 1}}
+    assert message["content"][2]["input"] == {"_raw": "oops"}
+    starts = [data for name, data in out if name == "content_block_start"]
+    assert [data["index"] for data in starts] == [0, 1, 2]
+    assert starts[1]["content_block"]["input"] == {}
+    assert [data["delta"]["partial_json"] for name, data in out
+            if name == "content_block_delta" and data["delta"]["type"] == "input_json_delta"] == ['{"a":1}', "oops"]
+
+
+def test_message_without_deltas():
+    translator, _ = run(MESSAGE_DONE, completed())
+    assert translator.result()["content"] == [{"type": "text", "text": "Hi"}]
+
+
+@pytest.mark.parametrize("reason,stop", [("max_output_tokens", "max_tokens"), ("content_filter", "refusal"),
+                                         ("interrupted", "end_turn")])
+def test_incomplete(reason, stop):
+    translator, _ = run(DELTA, {"type": "response.incomplete", "response": {"incomplete_details": {"reason": reason}}})
+    assert translator.result()["stop_reason"] == stop
+
+
+@pytest.mark.parametrize("event,status,text", [
+    ({"type": "response.failed", "response": {"error": {"code": "context_length_exceeded", "message": "big"}}}, 400,
+     "prompt is too long: big"),
+    ({"type": "error", "error": {"code": "rate_limit_exceeded", "message": "slow"}}, 429, "slow"),
+    (DELTA, 502, "The model stream ended early.")])
+def test_failures(event, status, text):
+    translator, out = run(event)
+    assert out[-1][0] == "error" and out[-1][1]["error"]["message"] == text
+    with pytest.raises(BridgeError) as error:
+        translator.result()
+    assert error.value.status == status

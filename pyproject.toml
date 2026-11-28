@@ -1,0 +1,16 @@
+[project]
+name = "claude-codex-bridge"
+version = "0.1.0"
+description = "Runs the Claude Code CLI against a ChatGPT subscription through a local bridge."
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28", "starlette>=0.47", "uvicorn>=0.35"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

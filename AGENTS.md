@@ -1,0 +1,25 @@
+# ClaudeCodexBridge
+
+Local server on `127.0.0.1:29654` that speaks the Anthropic Messages API and calls the Codex backend with a ChatGPT login, so the Claude Code CLI can run on GPT models. Native Windows, no Docker, no UI, no database.
+
+## Agent instructions
+
+Edit `AGENTS.md`; `CLAUDE.md` only imports it through `@AGENTS.md`.
+
+## Commands
+
+Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv command.
+
+- Install: `uv sync`
+- Test: `uv run pytest -q`
+- Run: `run.bat start`; log in: `run.bat login`
+- Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
+
+## Rules
+
+- Never read, print or log `auth.json`, tokens, headers or request bodies.
+- The server binds `127.0.0.1` only, and refuses `Origin` headers and foreign `Host` headers. Keep both.
+- Identify as `claude-codex-bridge`. Do not copy the official client's identity without asking the user.
+- `src/request_map.py` and `src/stream_map.py` stay pure (no I/O). All I/O is async.
+- Tests use `httpx.MockTransport`; no network.
+- Design and protocol facts: `docs/plan.md`.
