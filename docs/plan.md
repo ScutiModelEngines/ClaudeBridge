@@ -101,7 +101,8 @@ Block order stays the same. Pending user text is flushed before a `function_call
 ```
 ClaudeCodexBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  pyproject.toml
-  run.bat                 logs the bridge in (exists); Task 4 turns it into a menu: log in, start the server
+  setup.bat               menu: start the server, log the bridge in
+  run.bat                 asks for a folder, starts the server if needed, then Claude Code there
   claude-codex.ps1        sets the client variables for one run, then calls claude
   tools/probe.py          Task 6 live check
   src/auth.py             AuthStore: load, expiry, single-flight refresh, atomic write
@@ -125,7 +126,7 @@ Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR
 ### Task 1: skeleton and login store
 
 - Create the project files, then `uv sync`.
-- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token. A missing `auth.json` gives an error that says to run `run.bat`.
+- Write `src/auth.py` and `tests/test_auth.py` (fresh token is not refreshed, expiring token is, parallel callers refresh once, unknown keys survive the write, refresh failure leaves the file unchanged). Expiry comes from the `exp` claim of the access token. A missing `auth.json` gives an error that says to run `setup.bat`.
 - Test: `uv run pytest -q tests/test_auth.py`
 
 ### Task 2: request mapping
@@ -156,7 +157,7 @@ Run the tasks in order in one session. Before any `uv` command set `UV_CACHE_DIR
 
 ### Task 6: login, live probe, smoke test (needs the user)
 
-- The user runs `run.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
+- The user runs `setup.bat` once. It logs in and checks that the normal Codex CLI login still works. If it does not, stop and report.
 - Run `tools/probe.py`. It costs plan quota. Record the working model ids, headers and shape in `README.md`, and put the ids into `claude-codex.ps1`.
 - If only the Lite shape works, or the backend refuses the honest `originator`, stop and ask the user.
 - Smoke test with the server running: `.\claude-codex.ps1 -p "Read pyproject.toml and name the dependencies"`. It must call a tool and answer.

@@ -63,5 +63,5 @@ def test_failed_refresh_leaves_file_unchanged(tmp_path, response, status):
 
 
 def test_missing_login_names_run_bat(tmp_path):
-    with pytest.raises(BridgeError, match="run.bat"):
+    with pytest.raises(BridgeError, match="setup.bat"):
         asyncio.run(store(tmp_path, never).credentials())

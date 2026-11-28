@@ -19,10 +19,12 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 
 Needs `uv`, the Codex CLI and Claude Code.
 
-1. Log in once: `run.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
-2. Check the backend: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
-3. Start the bridge: `run.bat start`.
-4. In another PowerShell window, go to your project folder and run `claude-codex.ps1` by its full path. Arguments go to `claude`.
+1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
+2. Start `run.bat` (double-click, or call it by its full path). It asks for the project folder; Enter keeps the current one. It then starts the bridge in a minimized window if needed, and Claude Code. Arguments go to `claude`.
+
+Close the minimized window to stop the bridge. `setup.bat start` runs the bridge alone.
+
+Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 
 Plain `claude` is unchanged.
 

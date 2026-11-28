@@ -12,7 +12,8 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 
 - Install: `uv sync`
 - Test: `uv run pytest -q`
-- Run: `run.bat start`; log in: `run.bat login`
+- Session (bridge plus Claude Code): `run.bat`
+- Bridge only: `setup.bat start`; log in: `setup.bat login`
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
 
 ## Rules
