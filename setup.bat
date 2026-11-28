@@ -45,7 +45,8 @@ exit /b 0
 :serve
 set "HELD=1"
 if exist "%HERE%.bridge.restart" del "%HERE%.bridge.restart"
-uv run --no-dev python -m src.run
+rem "call": uv can be a batch file (a shim), which would otherwise not come back here.
+call uv run --no-dev python -m src.run
 set "CODE=%errorlevel%"
 exit /b 0
 

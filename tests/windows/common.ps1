@@ -1,0 +1,73 @@
+# Shared by the Windows checks: a copy of the scripts in a new temporary folder, a stub claude, no Windows Terminal.
+# It changes the environment of its process, so check.ps1 runs each check in a process of its own.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+$port = '29901'
+$utf8 = New-Object Text.UTF8Encoding($false)
+$script:failed = 0
+$script:out = ''
+
+function Test-Port { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
+if (Test-Port) { throw "Port $port is taken. The checks need it." }
+
+$base = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "ccb-check-$([guid]::NewGuid().ToString('N').Substring(0, 8))")).FullName
+$tool = Join-Path $base 'tool'
+$stub = Join-Path $base 'stub'
+$session = Join-Path $base 'session.log'
+New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
+foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.json', 'bridge-settings.json',
+    'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
+Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1" "$tool\tools"
+Copy-Item "$root\src\*.py" "$tool\src"
+# The stub records where it ran and its arguments, without the two that every bridge session gets.
+Set-Content -Encoding utf8 "$stub\claude.ps1" @'
+$kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--settings=*' }
+Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' ')
+exit 0
+'@
+
+$env:CLAUDE_CONFIG_DIR = "$base\config"
+$env:BRIDGE_AUTH_DIR = "$base\auth"
+$env:BRIDGE_PORT = $port
+$uv = Split-Path (Get-Command uv).Source
+$env:PATH = "$stub;$uv;" + (($env:PATH -split ';' | Where-Object { $_ -notmatch 'WindowsApps' }) -join ';')
+if (Get-Command wt -ErrorAction SilentlyContinue) { throw 'Windows Terminal is still on PATH: the checks would open tabs.' }
+
+function Check([string]$label, [bool]$ok, [string]$detail = $script:out) {
+    if ($ok) { "{0,-58} ok" -f $label }
+    else { $script:failed++; "{0,-58} FAIL`n{1}" -f $label, $detail }
+}
+
+# A batch file that calls another one with its input and output in files. A bridge window that the called script
+# starts inherits these handles, so a pipe would stay open.
+function New-Wrapper([string]$name, [string]$line) {
+    $path = Join-Path $base "$name.cmd"
+    [IO.File]::WriteAllText($path, "@chcp 65001 >nul`r`n@$line`r`n", $utf8)
+    $path
+}
+
+# Runs "run.bat" or "setup.bat" of the copy from a folder, with the lines a person would type.
+function Invoke-Bat([string]$name, [string[]]$typed, [string]$arguments = '', [string]$from = $base) {
+    Remove-Item $session -ErrorAction SilentlyContinue
+    [IO.File]::WriteAllText("$base\input.txt", (($typed -join "`r`n") + "`r`n"), $utf8)
+    $wrapper = New-Wrapper 'invoke' "call `"$tool\$name`" $arguments < `"$base\input.txt`" > `"$base\output.log`" 2>&1"
+    Push-Location -LiteralPath $from
+    try { cmd /c $wrapper } finally { Pop-Location }
+    $script:out = [string](Get-Content -Raw -Encoding UTF8 "$base\output.log")
+}
+
+function Get-SessionFolder { if (Test-Path $session) { @(Get-Content -Encoding UTF8 $session)[0] } else { 'no session' } }
+function Get-SessionArgs { if (Test-Path $session) { [string]@(Get-Content -Encoding UTF8 $session)[1] } else { 'no session' } }
+
+# Ends what this run started, and removes its folder when every check passed.
+function Close-Sandbox {
+    Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like "*$base\*" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($script:failed) { "Files of this run are kept in $base" }
+    else {
+        Start-Sleep -Seconds 1
+        Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

@@ -12,6 +12,7 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 
 - Install: `uv sync`
 - Test: `uv run pytest -q`
+- Windows checks of `run.bat`, `setup.bat` and the bridge restart (no quota, ports 29901 and 29902): `powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows\check.ps1`
 - Session: `run.bat`. One Windows Terminal window `claude-codex`: a bridge tab and one tab per run
 - Bridge only: `setup.bat start`; log in: `setup.bat login`; change the tier models: `setup.bat models`; change the default project folder (`.defaultfolder`, not tracked): `setup.bat folder`
 - Tier model defaults live in `models.default.json`; the user's choice in `models.json` (not tracked). `tools/models.ps1` and `src/tiers.py` both read them. The user chose this over a database and web UI.
