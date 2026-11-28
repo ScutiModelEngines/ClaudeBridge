@@ -8,14 +8,26 @@ set "HERE=%~dp0"
 set "PORT=29654"
 if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 
+rem UTF-8, so a saved folder keeps characters outside the console code page.
+chcp 65001 >nul <nul
+set "LASTFILE=%HERE%.lastfolder"
+set "DEFAULT=%CD%"
+rem A double-click starts in the script folder: offer the folder of the last run there.
+set "LAST="
+if /i "%CD%\"=="%HERE%" if exist "%LASTFILE%" set /p "LAST=" <"%LASTFILE%"
+if defined LAST if exist "%LAST%\" set "DEFAULT=%LAST%"
+
 :ask
 set "FOLDER="
-set /p "FOLDER=Project folder (Enter = %CD%): "
-if not defined FOLDER goto bridge
+set /p "FOLDER=Project folder (Enter = %DEFAULT%): "
+if not defined FOLDER goto usedefault
 rem A dragged or copied path comes with quotes.
 set "FOLDER=%FOLDER:"=%"
-if not defined FOLDER goto bridge
+:usedefault
+if not defined FOLDER set "FOLDER=%DEFAULT%"
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
+rem "cd" prints the folder, so no character in its name needs escaping.
+2>nul >"%LASTFILE%" cd
 
 :bridge
 call :healthy || goto startbridge
