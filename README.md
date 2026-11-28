@@ -51,7 +51,7 @@ A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the mod
 
 ## Web search and effort
 
-Claude Code's `WebSearch` runs as the Codex web search. `allowed_domains` is passed on; a search with `blocked_domains` is refused, because Codex has no such filter. Not yet checked against the live backend.
+Claude Code's `WebSearch` runs as the Codex web search. `allowed_domains` is passed on; a search with `blocked_domains` is refused, because Codex has no such filter. Checked live on 2026-11-28 with `gpt-6.1-terra` at `max` effort: the backend searched and put the source links in the answer text.
 
 The effort level of Claude Code (`low` to `max`) goes to Codex unchanged. Higher levels use more plan quota.
 
