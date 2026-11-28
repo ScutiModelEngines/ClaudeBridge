@@ -31,7 +31,7 @@ Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `
 
 Close the bridge tab to stop the bridge. Closing the whole window stops the bridge and every session. `setup.bat start` runs the bridge alone, in its own window.
 
-A running bridge keeps its code. When the source files changed after it started, `run.bat` warns and waits for a key: close the bridge tab and run it again to update.
+A running bridge keeps its code. When the source files changed after it started, `run.bat` warns: `R` restarts the bridge, Enter keeps the running one. A restart cuts answers that are running in other tabs. `tools/stop-bridge.ps1` stops only a `python -m src.run` process on the bridge's port; when it cannot, close the bridge tab and run `run.bat` again.
 
 Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 

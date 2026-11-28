@@ -61,6 +61,12 @@ call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session
 echo WARNING: the running bridge uses older code than this folder.
+set "CHOICE="
+set /p "CHOICE=R = restart it (cuts answers that run in other tabs), Enter = keep it: "
+if not defined CHOICE goto session
+set "CHOICE=%CHOICE:"=%"
+if /i not "%CHOICE%"=="r" goto session
+powershell -NoProfile -File "%HERE%tools\stop-bridge.ps1" %PORT% && goto startbridge
 echo To update it, close the bridge tab or window and start run.bat again.
 echo Press a key to continue with the running bridge.
 pause >nul

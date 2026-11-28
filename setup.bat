@@ -36,12 +36,15 @@ set "HELD="
 set "CODE=0"
 8>&2 2>nul (9>>"%HERE%.bridge.lock" (call :serve 2>&8))
 if not defined HELD (echo A bridge is already running or starting. & exit /b 0)
+rem run.bat stopped this bridge to start a new one: close without a message.
+if exist "%HERE%.bridge.restart" (del "%HERE%.bridge.restart" & exit /b 0)
 if not "%CODE%"=="0" (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
 pause
 exit /b 0
 
 :serve
 set "HELD=1"
+if exist "%HERE%.bridge.restart" del "%HERE%.bridge.restart"
 uv run --no-dev python -m src.run
 set "CODE=%errorlevel%"
 exit /b 0
