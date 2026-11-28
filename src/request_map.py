@@ -8,7 +8,7 @@ from typing import Any
 from src.errors import BridgeError
 
 NAME_LIMIT = 64  # OpenAI function name limit; Claude Code MCP tool names can be longer
-EFFORTS = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}  # Claude Code sends these names; Codex takes them too
 CHOICES = {"auto": "auto", "any": "required", "none": "none"}
 
 
@@ -55,13 +55,18 @@ def _build(body: dict[str, Any], session_id: str | None,
         else:
             items += _user(blocks)
     output = body.get("output_config") or {}
+    effort = output.get("effort")
     payload: dict[str, Any] = {
         "model": model, "instructions": system or "You are a helpful assistant.", "input": items,
-        "reasoning": {"effort": EFFORTS.get(output.get("effort"), "medium")}, "store": False, "stream": True}
+        "reasoning": {"effort": effort if effort in EFFORTS else "medium"}, "store": False, "stream": True}
     names: dict[str, str] = {}
     tools = []
+    hosted: set[str] = set()  # names of the server tools that Codex runs itself
     for tool in body.get("tools") or []:
-        if "input_schema" not in tool:  # server tools run at Anthropic; Codex cannot run them
+        if "input_schema" not in tool:  # server tools run at Anthropic; only web search has a Codex counterpart
+            if str(tool.get("type")).startswith("web_search"):
+                tools.append(_web_search(tool))
+                hosted.add(tool.get("name"))
             continue
         name = short_name(tool["name"])
         names[name] = tool["name"]
@@ -75,12 +80,24 @@ def _build(body: dict[str, Any], session_id: str | None,
             payload["tool_choice"] = CHOICES[choice["type"]]
         elif short_name(choice["name"]) in names:
             payload["tool_choice"] = {"type": "function", "name": short_name(choice["name"])}
+        elif choice["name"] in hosted and len(tools) == 1:
+            payload["tool_choice"] = "required"
     form = output.get("format") or {}
     if form.get("type") == "json_schema":
         payload["text"] = {"format": {"type": "json_schema", "name": "output", "schema": form["schema"], "strict": False}}
     if session_id:
         payload["prompt_cache_key"] = session_id
     return payload, names
+
+
+def _web_search(tool: dict[str, Any]) -> dict[str, Any]:
+    """The Codex hosted search in place of the Anthropic one. `max_uses` has no counterpart."""
+    if tool.get("blocked_domains"):  # refuse: dropping the filter would widen the search without a word
+        raise BridgeError(400, "The bridge cannot block domains in a web search. Search without blocked_domains.")
+    search: dict[str, Any] = {"type": "web_search", "external_web_access": True}
+    if tool.get("allowed_domains"):
+        search["filters"] = {"allowed_domains": tool["allowed_domains"]}
+    return search
 
 
 def _blocks(content: str | list) -> list[dict[str, Any]]:

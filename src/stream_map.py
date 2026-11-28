@@ -37,13 +37,18 @@ class StreamTranslator:
             return self._finish(event.get("response") or {}, kind == "response.incomplete")
         if kind in ("response.failed", "error"):
             detail = (event.get("response") or {}).get("error") or event.get("error") or event
-            return self._fail(upstream_error(502, str(detail.get("code") or ""),
-                                             str(detail.get("message") or "The model service failed.")))
+            return self.fail(upstream_error(502, str(detail.get("code") or ""),
+                                            str(detail.get("message") or "The model service failed.")))
         return []
 
     def end(self) -> list[Event]:
         """Call when the upstream stream closes."""
-        return [] if self.done else self._fail(BridgeError(502, "The model stream ended early."))
+        return [] if self.done else self.fail(BridgeError(502, "The model stream ended early."))
+
+    def fail(self, error: BridgeError) -> list[Event]:
+        """Finish the message with an error event."""
+        self.done, self.error = True, error
+        return [("error", error.body())]
 
     def result(self) -> dict[str, Any]:
         """The complete message of a finished stream."""
@@ -124,7 +129,3 @@ class StreamTranslator:
         delta = {"stop_reason": stop, "stop_sequence": None}
         return events + [("message_delta", {"type": "message_delta", "delta": delta, "usage": usage}),
                          ("message_stop", {"type": "message_stop"})]
-
-    def _fail(self, error: BridgeError) -> list[Event]:
-        self.done, self.error = True, error
-        return [("error", error.body())]

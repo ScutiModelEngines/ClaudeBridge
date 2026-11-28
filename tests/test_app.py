@@ -5,7 +5,8 @@ import httpx
 import pytest
 
 from src.app import build_app
-from src.upstream import CODEX_URL, sse_events, with_idle_ticks
+from src.upstream import CODEX_URL, Opening, sse_events, with_idle_ticks
+from src.version import fingerprint
 from tests.helpers import token, write_auth
 
 REQUEST = {"model": "gpt-x", "messages": [{"role": "user", "content": "hi"}]}
@@ -19,9 +20,9 @@ OK = sse({"type": "response.output_text.delta", "delta": "a b"},
          {"type": "response.completed", "response": {"usage": {"input_tokens": 1, "output_tokens": 1}}})
 
 
-def post(tmp_path, handler, body=REQUEST, headers=None, path="/v1/messages?beta=true"):
+def post(tmp_path, handler, body=REQUEST, headers=None, path="/v1/messages?beta=true", **options):
     write_auth(tmp_path, token(3600))
-    app = build_app(tmp_path, httpx.MockTransport(handler))
+    app = build_app(tmp_path, httpx.MockTransport(handler), **options)
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
@@ -105,6 +106,54 @@ def test_stream_failure_is_logged(tmp_path, caplog):
     response = post(tmp_path, lambda request: httpx.Response(200, content=failed), {**REQUEST, "stream": True})
     assert "event: error" in response.text
     assert [r.getMessage() for r in caplog.records if r.name == "uvicorn.error"] == ["502 boom"]
+
+
+@pytest.mark.parametrize("reply,last", [
+    (httpx.Response(200, content=OK), "message_stop"),
+    (httpx.Response(429, json={"error": {"message": "slow"}}), "error")])
+def test_slow_start_sends_pings(tmp_path, reply, last):
+    async def handler(request):
+        await asyncio.sleep(0.05)
+        return reply
+
+    response = post(tmp_path, handler, {**REQUEST, "stream": True}, ping_interval=0.01)
+    names = [line[7:] for line in response.text.split("\n") if line.startswith("event: ")]
+    assert response.status_code == 200 and names[:2] == ["message_start", "ping"] and names[-1] == last
+
+
+def test_quick_stream_failure_keeps_its_status(tmp_path):
+    reply = httpx.Response(429, json={"error": {"message": "slow"}})
+    assert post(tmp_path, lambda request: reply, {**REQUEST, "stream": True}).status_code == 429
+
+
+def test_closing_a_pending_call_cancels_it():
+    async def run():
+        opening = Opening(asyncio.sleep(60))
+        assert not await opening.wait(0.01)
+        await opening.close()
+        return opening.task.cancelled()
+
+    assert asyncio.run(run())
+
+
+def test_health_reports_changed_code(tmp_path, monkeypatch):
+    versions = iter(["old", "old", "new"])
+    monkeypatch.setattr("src.app.fingerprint", lambda: next(versions))
+    app = build_app(tmp_path)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            return [(await client.get("/health")).text for _ in range(2)]
+
+    assert asyncio.run(run()) == ['{"status":"ok","stale":false}', '{"status":"ok","stale":true}']
+
+
+def test_fingerprint_follows_file_contents(tmp_path):
+    (tmp_path / "a.py").write_text("1", encoding="utf-8")
+    first = fingerprint(tmp_path)
+    assert fingerprint(tmp_path) == first
+    (tmp_path / "a.py").write_text("2", encoding="utf-8")
+    assert fingerprint(tmp_path) != first
 
 
 @pytest.mark.parametrize("body", [b"{", {**REQUEST, "model": "other-model"}])

@@ -29,7 +29,7 @@ Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROF
 
 ## Out of scope
 
-Web search and other server tools, extended thinking output, reasoning replay between turns, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
+Server tools other than web search, extended thinking output, reasoning replay between turns, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
 
 ## Risks
 
@@ -64,10 +64,11 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. "V
 | assistant `tool_use` | `function_call` with `call_id`, `name`, JSON `arguments` |
 | `thinking`, `redacted_thinking` | Dropped |
 | tool with `input_schema` | `{"type": "function", "name", "description", "parameters", "strict": false}` |
-| server tool (typed, no `input_schema`) | Dropped |
+| server tool `web_search*` | `{"type": "web_search", "external_web_access": true}`, `allowed_domains` as `filters`; `blocked_domains` gets 400; a forced choice of it alone becomes `required` |
+| other server tool (typed, no `input_schema`) | Dropped |
 | `tool_choice` auto / any / none / tool | `auto` / `required` / `none` / `{"type": "function", "name"}` |
 | `disable_parallel_tool_use` | `parallel_tool_calls: false` |
-| `output_config.effort` | `reasoning.effort`; `low`, `medium`, `high` pass; higher becomes `high`; default `medium` |
+| `output_config.effort` | `reasoning.effort`; `low` to `max` pass; anything else becomes `medium` |
 | header `x-claude-code-session-id` | `session-id` header and `prompt_cache_key` |
 | `output_config.format` (json_schema) | `text.format`, `strict: false` |
 | tool name longer than 64 characters | Shortened with a hash; the response maps it back |
@@ -88,6 +89,7 @@ Block order stays the same. Pending user text is flushed before a `function_call
 | `response.incomplete` | Same, with `max_tokens` or `refusal` from `incomplete_details.reason` |
 | `response.failed`, `error`, stream ends early | `error` event |
 | No upstream event for 15 s | `ping` |
+| No upstream response headers for 15 s | Stream starts with `message_start`, then `ping`; a later HTTP failure becomes an `error` event |
 | All other events | Ignored |
 
 - `stop_reason`: `tool_use` if any tool call, else `end_turn`, unless the incomplete case applies.
@@ -111,6 +113,7 @@ ClaudeCodexBridge/
   src/upstream.py         CodexClient: headers, POST, SSE parsing, 401 retry
   src/errors.py           Anthropic-shaped errors
   src/app.py              routes, local-only guard
+  src/version.py          source fingerprint; /health reports "stale" for run.bat
   src/run.py              uvicorn on 127.0.0.1
   tests/test_auth.py  test_request_map.py  test_stream_map.py  test_app.py
 ```

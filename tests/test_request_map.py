@@ -59,7 +59,7 @@ def test_tools_long_names_and_server_tools():
     short = short_name(long)
     assert len(short) == 64 and names == {short: long}
     assert payload["tools"] == [{"type": "function", "name": short, "description": "", "parameters": SCHEMA,
-                                 "strict": False}]
+                                 "strict": False}, {"type": "web_search", "external_web_access": True}]
     assert payload["tool_choice"] == {"type": "function", "name": short} and payload["parallel_tool_calls"] is False
 
 
@@ -74,9 +74,28 @@ def test_forced_server_tool_is_not_sent():
     assert "tool_choice" not in payload
 
 
-def test_effort_and_json_schema():
-    payload, _ = build(output_config={"effort": "max", "format": {"type": "json_schema", "schema": SCHEMA}})
-    assert payload["reasoning"] == {"effort": "high"} and payload["text"]["format"]["schema"] == SCHEMA
+def test_web_search_only_request():
+    tool = {"type": "web_search_20250305", "name": "web_search", "max_uses": 8, "allowed_domains": ["example.com"]}
+    payload, names = build(tools=[tool, {"type": "code_execution_20250825", "name": "code_execution"}],
+                           tool_choice={"type": "tool", "name": "web_search"})
+    assert payload["tools"] == [{"type": "web_search", "external_web_access": True,
+                                 "filters": {"allowed_domains": ["example.com"]}}]
+    assert payload["tool_choice"] == "required" and names == {}
+
+
+def test_blocked_domains_are_refused():
+    with pytest.raises(BridgeError, match="blocked_domains"):
+        build(tools=[{"type": "web_search_20250305", "name": "web_search", "blocked_domains": ["example.com"]}])
+
+
+@pytest.mark.parametrize("effort,expected", [("low", "low"), ("xhigh", "xhigh"), ("max", "max"), ("other", "medium")])
+def test_effort(effort, expected):
+    assert build(output_config={"effort": effort})[0]["reasoning"] == {"effort": expected}
+
+
+def test_json_schema():
+    payload, _ = build(output_config={"format": {"type": "json_schema", "schema": SCHEMA}})
+    assert payload["text"]["format"]["schema"] == SCHEMA
 
 
 @pytest.mark.parametrize("model,expected", [("claude-sonnet-5-5", "gpt-s"), ("claude-3-5-haiku-20241022", "gpt-h"),

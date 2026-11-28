@@ -22,8 +22,10 @@ from src.errors import BridgeError
 from src.request_map import to_codex
 from src.stream_map import Event, StreamTranslator
 from src.tiers import load_tiers
-from src.upstream import CodexClient, sse_events, with_idle_ticks
+from src.upstream import CodexClient, Opening, sse_events, with_idle_ticks
+from src.version import fingerprint
 
+PING: Event = ("ping", {"type": "ping"})
 MAX_BODY = 64 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -56,9 +58,9 @@ class LocalOnly:
 class RelayResponse(StreamingResponse):
     """An event stream that always closes the upstream response, also when the client disconnects."""
 
-    def __init__(self, frames: AsyncIterator[bytes], upstream: httpx.Response) -> None:
+    def __init__(self, frames: AsyncIterator[bytes], opening: Opening) -> None:
         super().__init__(frames, media_type="text/event-stream", headers={"cache-control": "no-cache"})
-        self.upstream = upstream
+        self.opening = opening
 
     async def __call__(self, scope, receive, send) -> None:
         try:
@@ -66,7 +68,7 @@ class RelayResponse(StreamingResponse):
         finally:
             with anyio.CancelScope(shield=True):
                 await self.body_iterator.aclose()
-                await self.upstream.aclose()
+                await self.opening.close()
 
 
 def _frame(event: Event) -> bytes:
@@ -74,16 +76,21 @@ def _frame(event: Event) -> bytes:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n".encode()
 
 
-async def _frames(translator: StreamTranslator, upstream: httpx.Response, interval: float) -> AsyncIterator[bytes]:
+async def _frames(translator: StreamTranslator, opening: Opening, interval: float) -> AsyncIterator[bytes]:
     for event in translator.start():
         yield _frame(event)
+    while not await opening.wait(interval):
+        yield _frame(PING)
     try:
-        async with aclosing(with_idle_ticks(sse_events(upstream), interval)) as events:
+        async with aclosing(with_idle_ticks(sse_events(opening.response()), interval)) as events:
             async for event in events:
-                for out in [("ping", {"type": "ping"})] if event is None else translator.feed(event):
+                for out in [PING] if event is None else translator.feed(event):
                     yield _frame(out)
                 if translator.done:
                     break
+    except BridgeError as error:  # a failure that came after the stream started: no HTTP status is left to send
+        for event in translator.fail(error):
+            yield _frame(event)
     except httpx.HTTPError:
         pass  # reported below as an early end
     for event in translator.end():  # empty when the stream finished properly
@@ -109,16 +116,21 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
     codex = CodexClient(AuthStore(auth_dir, http), http)
+    started = fingerprint()  # runs before the event loop serves requests
 
     async def messages(request: Request) -> Response:
         body = await _read_body(request)
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
         payload, names = to_codex(body, session, await asyncio.to_thread(load_tiers))
-        upstream = await codex.open(payload, session)
         translator = StreamTranslator(payload["model"], names)
         if body.get("stream") is True:
-            return RelayResponse(_frames(translator, upstream, ping_interval), upstream)
+            # A quick failure keeps its HTTP status. A slow call starts the stream, so the client gets pings.
+            opening = Opening(codex.open(payload, session))
+            if await opening.wait(ping_interval):
+                opening.response()  # raises the failure
+            return RelayResponse(_frames(translator, opening, ping_interval), opening)
+        upstream = await codex.open(payload, session)
         try:
             async for event in sse_events(upstream):
                 translator.feed(event)
@@ -131,7 +143,8 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse(translator.result())
 
     async def health(request: Request) -> Response:
-        return JSONResponse({"status": "ok"})
+        # run.bat reads "stale": the source files changed after this process started.
+        return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started})
 
     async def failure(request: Request, error: BridgeError) -> Response:
         log_failure(error)

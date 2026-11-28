@@ -17,8 +17,16 @@ if not defined FOLDER goto bridge
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
 
 :bridge
-call :healthy && goto session
+call :healthy || goto startbridge
+rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
+curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session
+echo WARNING: the running bridge uses older code than this folder.
+echo To update it, close the minimized "ClaudeCodexBridge" window and start run.bat again.
+echo Press a key to continue with the running bridge.
+pause >nul
+goto session
 
+:startbridge
 echo Starting the bridge on port %PORT%...
 start "ClaudeCodexBridge" /min cmd /c call "%HERE%setup.bat" start
 rem The first start also installs the packages, so wait up to about two minutes.

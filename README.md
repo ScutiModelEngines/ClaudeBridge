@@ -24,6 +24,8 @@ Needs `uv`, the Codex CLI and Claude Code.
 
 Close the minimized window to stop the bridge. `setup.bat start` runs the bridge alone.
 
+A running bridge keeps its code. When the source files changed after it started, `run.bat` warns and waits for a key: close the bridge window and run it again to update.
+
 Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 
 Plain `claude` is unchanged.
@@ -47,9 +49,17 @@ A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the mod
 
 `claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the opus, sonnet and fable models and the start model. An unknown model leaves it unset. Set the variable yourself to override it.
 
+## Web search and effort
+
+Claude Code's `WebSearch` runs as the Codex web search. `allowed_domains` is passed on; a search with `blocked_domains` is refused, because Codex has no such filter. Not yet checked against the live backend.
+
+The effort level of Claude Code (`low` to `max`) goes to Codex unchanged. Higher levels use more plan quota.
+
 ## Errors
 
 The bridge window prints one line per failed request: status and message, never tokens or request bodies.
+
+When the backend stays silent for 15 s, the bridge starts the stream and sends pings. A failure after that arrives as a stream error, without an HTTP status or `retry-after`.
 
 ## Settings
 
@@ -57,4 +67,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No web search or other server tools, no thinking output, no reasoning replay between turns, no `count_tokens`, no PDF input.
+No server tools other than web search, no thinking output, no reasoning replay between turns, no `count_tokens`, no PDF input.
