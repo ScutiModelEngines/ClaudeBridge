@@ -73,9 +73,10 @@ try {
     Test-Chat 'no input left starts a new one' @('') '--model sonnet'
     Test-Chat 'c continues, on the last model' @('', '', 'c') '--model gpt-last --continue'
     Test-Chat 'C continues' @('', '', 'C') '--model gpt-last --continue'
-    Test-Chat 'r opens the list' @('', '', 'r') '--model sonnet --resume'
+    $first = '11111111-1111-1111-1111-111111111111'
+    Test-Chat 'r, then a number, resumes it' @('', '', 'r', '1') "--model gpt-last --resume $first"
     Test-Chat 'quoted c' @('', '', '"c"') '--model gpt-last --continue'
-    Test-Chat 'another letter asks again' @('', '', 'x', 'r') '--model sonnet --resume'
+    Test-Chat 'another letter asks again' @('', '', 'x', 'r', '1') "--model gpt-last --resume $first"
     Test-Chat 'a lone quote asks again' @('', '', '"', 'c') '--model gpt-last --continue'
     Test-Chat 'special characters ask again' @('', '', 'a & echo b', '') '--model sonnet'
     Test-Chat 'in a tab: asks and continues' @('', '', 'c') '--model gpt-last --continue' '--in-tab'
@@ -113,6 +114,41 @@ try {
         '--model gpt-last --resume 11111111-1111-1111-1111-111111111111' '--resume 11111111-1111-1111-1111-111111111111'
     Check '--resume with an id: notice' ($out -match "$notice Claude")
     Test-Chat '--plain as an argument' @('') '--continue' '--plain --continue'
+    # The list: only conversations that a GPT model started.
+    $listed = (New-Item -ItemType Directory -Path (Join-Path $base 'listed (3)')).FullName
+    $folder = "$base\config\projects\$($listed -replace '[^A-Za-z0-9]', '-')"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    function Save-Conversation([string]$id, [int]$age, [string[]]$lines) {
+        $path = "$folder\$id.jsonl"
+        [IO.File]::WriteAllText($path, ($lines -join "`n") + "`n", $utf8)
+        (Get-Item $path).LastWriteTime = (Get-Date).AddMinutes(-$age)
+    }
+    function Get-Answer([string]$model) { '{"type":"assistant","message":{"model":"' + $model + '","content":[]}}' }
+    $titled = '22222222-2222-2222-2222-222222222222'
+    $switched = '33333333-3333-3333-3333-333333333333'
+    Save-Conversation $titled 30 '{"type":"last-prompt","lastPrompt":"the last prompt"}', (Get-Answer 'gpt-old'),
+        '{"type":"ai-title","aiTitle":"Own title"}', '{"type":"custom-title","customTitle":"Renamed \u001b[31mred"}'
+    Save-Conversation $switched 10 (Get-Answer '<synthetic>'), (Get-Answer 'gpt-start'), (Get-Answer 'claude-later'),
+        '{"type":"user","message":{"content":"say \"type\":\"ai-title\""}}', '{"type":"last-prompt","lastPrompt":"caf\u00e9 plan"}'
+    Save-Conversation '44444444-4444-4444-4444-444444444444' 5 (Get-Answer 'claude-first'), (Get-Answer 'gpt-later'),
+        '{"type":"ai-title","aiTitle":"Started on Claude"}'
+    Save-Conversation '55555555-5555-5555-5555-555555555555' 1 '{"type":"ai-title","aiTitle":"Never answered"}'
+    Test-Chat 'list: number 1 is the newest bridge conversation' @($listed, '', 'r', '1') "--model gpt-start --resume $switched"
+    Check 'list shows the last prompt without a title' ($out -match "1  \d{4}-\d\d-\d\d \d\d:\d\d  caf$([char]0x00E9) plan")
+    Check 'list shows the given name, without control characters' (
+        $out -match '2  .{16}  Renamed \[31mred' -and -not $out.Contains([string][char]27) -and $out -notmatch 'Own title')
+    Check 'list leaves out the others' ($out -notmatch 'Started on Claude|Never answered|  3  ')
+    Check 'a switched conversation says so' ($out -match "$notice Claude")
+    Test-Chat 'list: number 2' @($listed, '', 'r', '2') "--model gpt-old --resume $titled"
+    Test-Chat 'list: Enter starts a new conversation' @($listed, '', 'r', '') '--model sonnet'
+    Test-Chat 'list: a wrong number asks again' @($listed, '', 'r', '0', '9', 'x', '2') "--model gpt-old --resume $titled"
+    Test-Chat 'list: no input left starts a new one' @($listed, '', 'r') '--model sonnet'
+    Save-Folder $listed
+    Test-Chat '--resume as an argument shows the list' @('', '1') "--model gpt-start --resume $switched" '--resume'
+    Test-Chat 'Claude keeps its own list' @('', '2', 'r') '--resume'
+    Test-Chat 'a folder without bridge conversations' @($empty, '', 'r') '--model sonnet'
+    Check 'it says there is none' ($out -match 'No conversation of this folder started on the bridge')
+    Save-Folder $work
     $env:PLAIN = '--plain'
     Test-Chat 'an inherited PLAIN variable is ignored' @('') '--model sonnet --verbose' '--verbose'
     $env:CHAT = '--resume'

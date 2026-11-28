@@ -33,9 +33,16 @@ if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $sl
     Write-Host 'No conversation in this folder yet. Starting a new one.'
     $claudeArgs = @()
 }
+# On Codex, a bare "--resume" (run.bat: R) lists only the conversations that started on the bridge.
+if (-not $plain -and $claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--resume', '-r' -and $slug.Length -le 200) {
+    $chosen = & (Join-Path $PSScriptRoot 'tools\pick-conversation.ps1') -Folder (Join-Path $config "projects\$slug")
+    $claudeArgs = @()
+    if ($chosen) { $claudeArgs = @('--resume', $chosen) }
+}
+
 # The models that answered in the conversation that "--continue" or "--resume <id>" opens, oldest first, read from
 # its transcript; nothing when that is not known.
-# shortcut: the choice in the interactive "--resume" picker is made after claude has started.
+# shortcut: a choice in Claude Code's own list (a "--resume" with a search word) is made after claude has started.
 function Get-AnswerModels([string[]]$words) {
     $pattern = $null
     for ($i = 0; $i -lt $words.Count; $i++) {
@@ -72,7 +79,7 @@ if ($plain) {
 
 if (-not ($claudeArgs | Where-Object { $_ -eq '--model' -or $_ -like '--model=*' })) {
     # Claude Code resumes on its default model, not on the model of the session: give it its last GPT model.
-    # The interactive "--resume" picker starts on sonnet.
+    # Without a known one the session starts on sonnet.
     $resumed = $answers | Where-Object { $_ -like 'gpt-*' } | Select-Object -Last 1
     $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
 }
