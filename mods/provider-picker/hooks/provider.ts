@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Provider } from '../types'
+import { tierOf } from './model'
 
 const current = atom({ plugin: 'provider-picker', key: 'current' } as const, null)
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
@@ -67,21 +68,6 @@ async function variablesFor($: EngineInterface, to: Provider): Promise<{ variabl
   }
 }
 
-/** The tier of the model in force, so the switch keeps it. Sonnet when it is not known. */
-async function tierNow($: EngineInterface): Promise<string> {
-  const id = (await $.session.model()).toLowerCase().split('[')[0] ?? ''
-  const tiers: [string, string | undefined][] = [
-    ['sonnet', await $.env.get('ANTHROPIC_DEFAULT_SONNET_MODEL')],
-    ['opus', await $.env.get('ANTHROPIC_DEFAULT_OPUS_MODEL')],
-    ['haiku', await $.env.get('ANTHROPIC_DEFAULT_HAIKU_MODEL')],
-    ['fable', await $.env.get('ANTHROPIC_DEFAULT_FABLE_MODEL')],
-  ]
-  const set = tiers.find(([, model]) => model?.toLowerCase() === id)
-  const named = tiers.find(([tier]) => id.includes(tier))
-
-  return (set ?? named)?.[0] ?? 'sonnet'
-}
-
 /** Points the session at the variables. Returns why Claude Code refused one, which leaves the address at nowhere. */
 async function point($: EngineInterface, variables: Variables): Promise<string | undefined> {
   const of = (name: string) => (typeof variables[name] === 'string' ? variables[name] : undefined)
@@ -135,7 +121,8 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
     return `${found.error ?? `${PROVIDER_NAMES[to]}: no settings.`} Nothing changed.`
   }
 
-  const tier = await tierNow($)
+  // The tier of the model in force, so the switch keeps it. Sonnet when it is not known.
+  const tier = (await tierOf($, await $.session.model(), null)) ?? 'sonnet'
   // A call that fails half way must say so too: the address is at nowhere then.
   const refused = await point($, found.variables).catch((error: unknown) => String(error))
 

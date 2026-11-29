@@ -242,7 +242,7 @@ class UpdateCheck:
                     NEW_RULE in tools and OLD_RULE not in tools, "mods/push-current-branch no longer matches")
         self.expect("commit credit: the model gets no credit line", CREDIT not in json.dumps(request.body),
                     "see \"attribution\" in the bridge settings files")
-        self.expect("context bar: the mod reads the plan limits", "/quota" in self.server.paths)
+        self.expect("prompt band: the mod reads the plan limits", "/quota" in self.server.paths)
         self.expect("auto mode: checks are not asked of the server", "safeguards" not in request.body)
         if (ROOT / ".fullview").exists():
             print("quiet view: task tools skipped, quiet view is switched off")

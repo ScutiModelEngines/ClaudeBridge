@@ -61,7 +61,7 @@ Router settings live in `%USERPROFILE%\.claude-codex-bridge\routers.json`. Windo
 
 Claude Code connects directly after an authenticated `GET /v1/models` check, which waits up to 30 seconds for the router's model list. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
 
-Router sessions load the mods and bridge settings, including quiet view. The tier picker maps your configured IDs. The context bar shows context use only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
+Router sessions load the mods and bridge settings, including quiet view. The prompt band shows your configured IDs, and of the usage figures the context only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
 
 An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original router or start a new Claude conversation with a summary.
 
@@ -128,7 +128,7 @@ Open the current provider, then pick one, or type `/provider omniroute`. The nex
 - A switch loses the prompt cache, and an earlier long conversation may not fit the new provider's context window.
 - The key of the chosen router sits in the session's environment while the session is on it, as in a session that started there. `tools/switch-provider.ps1` hands it to the mod; a command that Claude runs with your permission could run that script too.
 
-## Context bar
+## Context and plan limits
 
 The band summarizes how full the context window is and how much of the ChatGPT plan is used. **Limits** shows the readings:
 

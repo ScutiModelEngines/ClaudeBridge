@@ -40,7 +40,7 @@ async function tierModels($: EngineInterface): Promise<Record<ModelTier, string 
  * The tier of a model: named in its id, or set for that tier in the environment (a gateway's models).
  * Two tiers can share one model; `prefer`, the tier asked for last, then wins.
  */
-async function tierOf($: EngineInterface, id: string, prefer: string | null): Promise<ModelTier | null> {
+export async function tierOf($: EngineInterface, id: string, prefer: string | null): Promise<ModelTier | null> {
   const name = id.toLowerCase().split('[')[0] ?? ''
   const models = await tierModels($)
 

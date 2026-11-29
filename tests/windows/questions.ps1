@@ -1,4 +1,4 @@
-# What run.bat and setup.bat ask: the default folder, Codex or Claude, and new, continue or pick. A small web server plays the bridge.
+# What run.bat and setup.bat ask: the default folder, the provider, and new, continue or pick. A small web server plays the bridge.
 . (Join-Path $PSScriptRoot 'common.ps1')
 $saved = Join-Path $tool '.defaultfolder'
 function Get-Saved { if (Test-Path $saved) { Get-Content -Encoding UTF8 $saved } else { 'no file' } }

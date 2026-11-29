@@ -21,7 +21,7 @@ function Get-ProviderVariables([string]$url, $models, [string]$router) {
     }
 }
 
-# Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker mod
+# Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the prompt band
 # can put any tier, haiku included, on the conversation. $catalog is the router's model list, nothing for Codex.
 function Get-ProviderWindow($models, [string]$start, [string]$router, $catalog) {
     $start = $start -replace '\[[^\]]*\]$', ''  # "opus[1m]" names the same model

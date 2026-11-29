@@ -31,7 +31,7 @@ Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROF
 
 FreeLLMAPI and OmniRoute expose Anthropic Messages directly. `run.bat` options 3 and 4 bypass bridge startup. The launcher checks the authenticated model catalog, sets the router root as `ANTHROPIC_BASE_URL`, and gives the child Claude process a bearer token with no inherited API key. Setup saves the URL, four tier IDs, context window and Windows DPAPI-encrypted key in the user's `routers.json`. Both default hosts use plain HTTP over the LAN. FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI API](https://github.com/tashfeenahmed/freellmapi/blob/main/docs/en/api/01-rest-api.md#anthropic--claude-clients), [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer), [OmniRoute Claude Code configuration](https://github.com/cheaper-inference/OmniRoute/blob/main/docs/guides/CLAUDE-CODE-CONFIGURATION.md), [OmniRoute routing IDs](https://github.com/cheaper-inference/OmniRoute/blob/main/docs/routing/AUTO-COMBO.md)
 
-Router sessions use permission mode `default` unless the caller gives a permission option. This avoids choosing auto permission checks backed by a router-selected model. The tier picker supports duplicate tier IDs and the context bar skips plan-limit requests and rows.
+Router sessions use permission mode `default` unless the caller gives a permission option. This avoids choosing auto permission checks backed by a router-selected model. The prompt band supports duplicate tier IDs and skips plan-limit requests and rows.
 
 Claude Code's `SessionStart` hook receives the transcript path on startup and after `/clear`. The mod records the router origin there in the same-name session directory, then associates assistant row UUIDs with the router and requested model via `session.append`. This keeps origin distinct from the last answer's provider even when the reply echoes a Claude ID. A `--fork-session` fork gets no origin and no records, but keeps the row UUIDs (checked 2026-11-29 on 2.1.332): answers are looked up in the records of every conversation in the project folder, and the list saves the origin it finds that way, so it survives deleting the parent. A fork that was never listed before its parent is deleted outside the list falls back to the model id. The existing prefix inference still handles legacy Codex and Claude answers. Recycle Bin deletion already includes the same-name directory. [Claude Code hook reference](https://code.claude.com/docs/en/hooks#sessionstart)
 
@@ -126,10 +126,11 @@ Block order stays the same. Pending user text is flushed before a `function_call
 ```
 ClaudeCodexBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  .gitattributes  pyproject.toml
-  setup.bat               menu: start the server, log the bridge in, models, default project folder, quiet view
+  setup.bat               menu: start the server, log the bridge in, models, default folder, quiet view, routers
   run.bat                 one terminal window: a tab asks for a folder and runs Claude Code, a tab runs the server
-  claude-codex.ps1        sets variables, settings and mods for one run, then calls claude; --plain skips the bridge
-  bridge-settings.json    Claude Code settings of a bridge run
+  claude-codex.ps1        sets variables, settings and mods for one run, then calls claude; --plain, --freellmapi
+                          and --omniroute skip the bridge
+  bridge-settings.json    Claude Code settings of a Codex or router run
   bridge-quiet-settings.json  the same in quiet view
   quiet-settings.json     quiet view for a --plain run
   models.default.json     default GPT model per Claude tier

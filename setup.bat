@@ -1,5 +1,5 @@
 @echo off
-rem Menu: start the bridge, log it in to ChatGPT, change the models or the default project folder, switch quiet view.
+rem Menu: start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view, set up routers.
 rem Usage: setup.bat [start|login|models|folder|view|routers]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"

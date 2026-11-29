@@ -169,7 +169,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started})
 
     async def quota(request: Request) -> Response:
-        # The context-bar mod reads this. Empty until the backend has answered once.
+        # The provider-picker mod reads this. Empty until the backend has answered once.
         return JSONResponse({"windows": codex.plan.windows})
 
     async def failure(request: Request, error: BridgeError) -> Response:

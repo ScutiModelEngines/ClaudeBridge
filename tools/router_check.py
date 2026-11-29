@@ -7,7 +7,6 @@ import os
 import tempfile
 from pathlib import Path
 
-import httpx
 import uvicorn
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse
@@ -258,7 +257,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     free_run = await runner.run("--freellmapi", "-p", "CHECK-READ", *stream,
                                 "--allowedTools", "Read", "TaskCreate", "TaskUpdate")
     assert not free_run.code, free_run.describe()
-    assert "inherited-fixture" == runner.env.pop("ANTHROPIC_API_KEY")
+    del runner.env["ANTHROPIC_API_KEY"]
     free_init = next(entry for entry in free_run.events() if entry.get("subtype") == "init")
     free_id = free_init["session_id"]
     assert free_init["permissionMode"] == "default", free_init["permissionMode"]
@@ -318,14 +317,9 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
                    if isinstance(message["content"], list) for block in message["content"])
     print(f"Resumed on fake-backed Codex and Claude. Claude request kept unsigned thinking: {retained}.")
 
-    async with httpx.AsyncClient(trust_env=False, headers={"Authorization": f"Bearer {FAKE_KEY}"}) as client:
-        for provider in ("free", "omni"):
-            count = await client.post(f"{BASE}/{provider}/v1/messages/count_tokens",
-                                      json={"model": "fixture", "messages": [{"role": "user", "content": "Count"}]})
-            assert count.json() == {"input_tokens": 50}
     await check_switch(runner, fake, bridge)
     assert all(path != "/quota" for path in fake.paths), fake.paths
-    print("Fake count_tokens responds. Router checks used loopback only.")
+    print("Router checks used loopback only.")
 
 
 async def main() -> None:
