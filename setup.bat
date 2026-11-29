@@ -1,6 +1,6 @@
 @echo off
 rem Menu: start the bridge, log it in to ChatGPT, change the models or the default project folder, switch quiet view.
-rem Usage: setup.bat [start|login|models|folder|view]
+rem Usage: setup.bat [start|login|models|folder|view|routers]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
@@ -9,6 +9,7 @@ rem run.bat starts the bridge in a tab or minimized window: "start" must never a
 if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
 if /i "%~1"=="view" goto view
+if /i "%~1"=="routers" goto routers
 rem The first interactive setup asks for the default project folder.
 if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
@@ -23,10 +24,12 @@ echo   4  Change the default project folder
 set "VIEW=on"
 if exist "%HERE%.fullview" set "VIEW=off"
 echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
+echo   6  Set up FreeLLMAPI or OmniRoute
 echo   Q  Quit
 echo.
-choice /c 12345Q /n /m "What do you want to do? "
-if errorlevel 6 exit /b 0
+choice /c 123456Q /n /m "What do you want to do? "
+if errorlevel 7 exit /b 0
+if errorlevel 6 goto routers
 if errorlevel 5 goto view
 if errorlevel 4 goto folder
 if errorlevel 3 goto models
@@ -58,6 +61,11 @@ exit /b 0
 :models
 powershell -NoProfile -File "tools\models.ps1" -Edit || goto failed
 pause
+exit /b 0
+
+:routers
+powershell -NoProfile -File "tools\routers.ps1" -Edit || goto failed
+if "%~1"=="" pause
 exit /b 0
 
 :login

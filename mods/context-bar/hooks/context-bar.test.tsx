@@ -25,12 +25,12 @@ const WINDOWS = [
 ]
 
 /** The engine beneath the mod: a context window the test fills, and a bridge that serves plan limits. */
-function engine(on: Parameters<TestBody>[1], base = BRIDGE) {
+function engine(on: Parameters<TestBody>[1], base = BRIDGE, router?: string) {
   const context: { window: number; tokens?: number } = { window: 200_000 }
   const bridge: { windows: unknown; isDown: boolean; asked: string[] } = { windows: [], isDown: false, asked: [] }
   const clock = mock.clock(on, { now: NOW * 1000 })
 
-  mock.env(on, { ANTHROPIC_BASE_URL: base })
+  mock.env(on, { ANTHROPIC_BASE_URL: base, ...(router ? { CLAUDE_CODE_BRIDGE_ROUTER: router } : {}) })
   on('http.fetch', (_, e) => {
     bridge.asked.push(e.url)
 
@@ -145,6 +145,19 @@ test('only the local bridge is ever asked', async ($, on) => {
   await measure($, 4000)
 
   expect(bridge.asked).toEqual([])
+})
+
+test('a loopback router shows context without fetching or displaying plan limits', async ($, on) => {
+  const { bridge, clock } = engine(on, BRIDGE, 'OmniRoute')
+  await $.session.start(START)
+  await measure($, 4000)
+  await clock.advance(60_000)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Text', text: '2% · 4.0k / 200k' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /limits/ })).toBeUndefined()
+  expect(bridge.asked).toEqual([])
+  await ui.unmount()
 })
 
 test('clearing the conversation empties the bar', async ($, on) => {

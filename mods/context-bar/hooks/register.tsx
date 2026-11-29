@@ -83,8 +83,10 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await keep($, (await $.session.usage()).context)
-    await readPlan($)
-    $.clock.every(EVERY, () => void readPlan($))
+    if (!(await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER'))) {
+      await readPlan($)
+      $.clock.every(EVERY, () => void readPlan($))
+    }
 
     return result
   })
@@ -92,7 +94,9 @@ export const register: Register = on => {
   // Raised after a response: the bridge has just heard the plan use.
   on('session.measure', async ($, e, next) => {
     await keep($, e.context)
-    await readPlan($)
+    if (!(await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER'))) {
+      await readPlan($)
+    }
 
     return next(e)
   })
@@ -157,7 +161,7 @@ export const register: Register = on => {
           percent,
           tokens === undefined ? `no reading yet · ${short(window)}` : `${percent}% · ${short(tokens)} / ${short(window)}`,
         )}
-        {reading === null || reading.limits.length === 0 ? (
+        {await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER') ? null : reading === null || reading.limits.length === 0 ? (
           <Text dimColor>limits  shown after the first answer</Text>
         ) : (
           reading.limits.map(limit => limitLine(limit, reading.at))

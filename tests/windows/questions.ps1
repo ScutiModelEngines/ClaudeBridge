@@ -96,7 +96,13 @@ try {
     Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
-    Test-Chat 'another models answer asks again' @('', '3', 'claude', '2', '') ''
+    Test-Chat 'another models answer asks again' @('', '5', 'claude', '2', '') ''
+    Check 'the menu names both routers' ($out -match '3 = FreeLLMAPI, 4 = OmniRoute')
+    Set-Content -Encoding ascii "$tool\tools\routers.ps1" @('param([switch]$Edit)', 'if ($Edit) { "router setup reached" }')
+    Invoke-Bat 'setup.bat' @('6', 'x')
+    Check 'setup option 6 opens router setup' ($out -match 'router setup reached')
+    Invoke-Bat 'setup.bat' @('') 'routers'
+    Check 'setup routers opens router setup' ($out -match 'router setup reached')
     Test-Chat 'Claude in a tab' @('', '2', 'c') '--continue' '--in-tab'
     # The notice when a conversation goes over to the other models. The conversation of "work" is a GPT one.
     $notice = 'The last answer in this conversation came from'

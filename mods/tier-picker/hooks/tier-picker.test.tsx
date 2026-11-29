@@ -165,7 +165,8 @@ test('a typed command moves the rows, a cancelled one does not', async ($, on) =
 })
 
 test('tiers that share a model keep the one asked for', async ($, on) => {
-  const { session } = engine(on, null, { ...ENV, ANTHROPIC_DEFAULT_FABLE_MODEL: 'gpt-o' })
+  const { session } = engine(on, null, { ...ENV, ANTHROPIC_DEFAULT_OPUS_MODEL: 'vendor/sonnet-family',
+    ANTHROPIC_DEFAULT_FABLE_MODEL: 'vendor/sonnet-family' })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
   await ui.press({ key: 'model-fable' })
@@ -178,6 +179,25 @@ test('tiers that share a model keep the one asked for', async ($, on) => {
   await typed($, 'model', 'fable')
   expect(await selected(ui)).toContain('model-fable')
   await ui.unmount()
+})
+
+test('router origin follows the new transcript after clear and survives resume', async ($, on) => {
+  engine(on, null, { ...ENV, CLAUDE_CODE_BRIDGE_ROUTER: 'OmniRoute' })
+  const origins: Record<string, string> = {}
+  on('fs.write', (_, e) => {
+    origins[e.path.replace(/\\/g, '/').replace(/^[a-z]:/i, '')] = e.text
+    return { value: undefined }
+  })
+  on('classic.SessionStart', () => ({}))
+
+  await $.classic.SessionStart({ source: 'startup', transcript_path: '/project/first.jsonl' })
+  await $.classic.SessionStart({ source: 'resume', transcript_path: '/project/another.jsonl' })
+  await $.classic.SessionStart({ source: 'clear', transcript_path: '/project/cleared.jsonl' })
+
+  expect(origins).toEqual({
+    '/project/first/ccb-providers/origin': 'OmniRoute',
+    '/project/cleared/ccb-providers/origin': 'OmniRoute',
+  })
 })
 
 test('auto asks haiku once per prompt, keeps the session model and shows its pick', async ($, on) => {

@@ -1,15 +1,18 @@
-# run.bat's "C" and "R" on Codex: only the conversations of a folder that started on the bridge, which means a GPT
-# model gave the first answer. Writes the id of one: with -Latest the newest, else the one chosen from a list.
-# Writes nothing for a new conversation. Claude Code's own "--continue" and list take every conversation of the
-# folder and no such filter. The list also deletes one ("d2"): no other conversation is listed, so none can be.
-param([Parameter(Mandatory)][string]$Folder, [switch]$Latest)
+# run.bat's "C" and "R" on Codex or a router. Writes the id of the newest (-Latest) or selected conversation
+# that started on that provider. The list allows deletion ("d2") for listed conversations only.
+param([Parameter(Mandatory)][string]$Folder, [switch]$Latest,
+    [ValidateSet('Codex', 'FreeLLMAPI', 'OmniRoute')][string]$Provider = 'Codex')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'conversation-provider.ps1')
 $limit = if ($Latest) { 1 } else { 30 }
+$startedOn = if ($Provider -eq 'Codex') { 'the bridge' } else { $Provider }
 
-# The title of a conversation that started on the bridge; nothing for any other. One pass, line by line, which ends
-# at the first answer of another conversation: a transcript can be many megabytes.
-function Get-BridgeTitle([string]$path) {
-    $started = $false
+# Read the title in one pass. For legacy conversations, the first GPT or Claude answer identifies their origin.
+function Get-ConversationTitle([string]$path) {
+    $recorded = Get-RecordedOrigin $path
+    if ($recorded -and $recorded -ne $Provider) { return }
+    if (-not $recorded -and $Provider -ne 'Codex') { return }
+    $started = [bool]$recorded
     $titles = @{}
     # "ReadWrite": a running session may be writing the file.
     $reader = New-Object IO.StreamReader([IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
@@ -38,13 +41,13 @@ function Get-BridgeTitle([string]$path) {
     '(no title)'
 }
 
-# The newest bridge conversations of the folder, up to the limit.
+# The newest conversations of the selected provider, up to the limit.
 function Find-Conversations {
     $found = @()
     $files = Get-ChildItem (Join-Path $Folder '????????-*.jsonl') -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending
     foreach ($file in $files) {
-        $title = Get-BridgeTitle $file.FullName
+        $title = Get-ConversationTitle $file.FullName
         if ($title) {
             $found += [pscustomobject]@{ Id = $file.BaseName; Path = $file.FullName; Time = $file.LastWriteTime
                 Title = $title }
@@ -88,11 +91,11 @@ function Remove-Conversation($chat) {
 while ($true) {
     $found = @(Find-Conversations)
     if (-not $found.Count) {
-        Write-Host 'No conversation of this folder started on the bridge. Starting a new one.'
+        Write-Host "No conversation of this folder started on $startedOn. Starting a new one."
         return
     }
     if ($Latest) { return $found[0].Id }
-    Write-Host "Conversations of this folder that started on the bridge, newest first (up to $limit):"
+    Write-Host "Conversations of this folder that started on $startedOn, newest first (up to $limit):"
     for ($i = 0; $i -lt $found.Count; $i++) {
         Write-Host ('{0,3}  {1:yyyy-MM-dd HH:mm}  {2}' -f ($i + 1), $found[$i].Time, $found[$i].Title)
     }

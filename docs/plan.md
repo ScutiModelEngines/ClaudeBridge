@@ -27,6 +27,16 @@ claude  ->  POST /v1/messages  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/bac
 
 Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).
 
+## Direct router sessions
+
+FreeLLMAPI and OmniRoute expose Anthropic Messages directly. `run.bat` options 3 and 4 bypass bridge startup. The launcher checks the authenticated model catalog, sets the router root as `ANTHROPIC_BASE_URL`, and gives the child Claude process a bearer token with no inherited API key. Setup saves the URL, four tier IDs, context window and Windows DPAPI-encrypted key in the user's `routers.json`. Both default hosts use plain HTTP over the LAN. FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI API](https://github.com/tashfeenahmed/freellmapi/blob/main/docs/en/api/01-rest-api.md#anthropic--claude-clients), [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer), [OmniRoute Claude Code configuration](https://github.com/cheaper-inference/OmniRoute/blob/main/docs/guides/CLAUDE-CODE-CONFIGURATION.md), [OmniRoute routing IDs](https://github.com/cheaper-inference/OmniRoute/blob/main/docs/routing/AUTO-COMBO.md)
+
+Router sessions use permission mode `default` unless the caller gives a permission option. This avoids choosing auto permission checks backed by a router-selected model. The tier picker supports duplicate tier IDs and the context bar skips plan-limit requests and rows.
+
+Claude Code's `SessionStart` hook receives the transcript path on startup and after `/clear`. The mod records the router origin there in the same-name session directory, then associates assistant row UUIDs with the router and requested model via `session.append`. This keeps origin distinct from the last answer's provider even when the reply echoes a Claude ID. The existing prefix inference still handles legacy Codex and Claude answers. Recycle Bin deletion already includes the same-name directory. [Claude Code hook reference](https://code.claude.com/docs/en/hooks#sessionstart)
+
+Switching keeps transcript contents intact. FreeLLMAPI can return thinking blocks with empty signatures. Claude Code may replay such a block when switching and the destination API may reject it. The Codex mapper drops Anthropic thinking blocks. [FreeLLMAPI Anthropic route](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/routes/anthropic.ts)
+
 ## Out of scope
 
 Server tools other than web search, the model's full reasoning text, `/v1/models`, `/v1/messages/count_tokens` (optional: Claude Code estimates instead), WebSocket transport, an own OAuth login, Docker.
@@ -125,7 +135,10 @@ ClaudeCodexBridge/
   mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
   tools/models.ps1        reads and edits the tier models; context window from Codex's model list
-  tools/pick-conversation.ps1  C and R on Codex: conversations that started on the bridge; deletes one
+  tools/routers.ps1       edits DPAPI-backed router settings, checks catalog and starts the native child
+  tools/conversation-provider.ps1  reads router sidecar metadata and legacy answer model IDs
+  tools/pick-conversation.ps1  filters C and R by starting provider; recycles selected conversations
+  tools/router_check.py   runs the Windows launcher against loopback-only Anthropic fixtures
   tools/stop-bridge.ps1   stops the bridge on the port, for a restart
   tools/probe.py          live check of the backend (costs plan quota)
   tools/update_check.py   checks an updated Claude Code against a fake backend

@@ -1,6 +1,6 @@
 # ClaudeCodexBridge
 
-Runs the Claude Code CLI against a ChatGPT subscription.
+Runs Claude Code with Codex, Claude, FreeLLMAPI or OmniRoute. The Codex choice uses a ChatGPT subscription through the local bridge.
 
 ```
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
@@ -19,16 +19,16 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 
 Needs `uv`, the Codex CLI and Claude Code.
 
-1. Log in once: `setup.bat login`. The login is stored in `%USERPROFILE%\.claude-codex-bridge`.
+1. For Codex, log in once with `setup.bat login`. For FreeLLMAPI or OmniRoute, run `setup.bat routers` and select the router to configure. Claude uses your existing Claude Code login.
 2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
-3. Without arguments, the tab then asks for the models: Enter or `1` takes Codex (the GPT models through the bridge), `2` takes Claude. With Claude, Claude Code runs on your own login and settings: no bridge is started, and no mods or bridge settings are loaded. [Quiet view](#quiet-view) applies to both. With arguments there is no question: Codex is used, unless the first one is `--plain` (`run.bat --plain --continue`), which takes Claude and starts no bridge.
-4. Then it asks about the conversation: Enter starts a new one, `C` continues the folder's last one, `R` opens a list to pick from. On Codex both take only conversations that started on the bridge (below). `C` with nothing to continue says so and starts a new one.
+3. Enter or `1` selects Codex, `2` Claude, `3` FreeLLMAPI, and `4` OmniRoute. With arguments, put `--plain`, `--freellmapi`, or `--omniroute` first to select a provider. Codex is the default. Only Codex starts the local bridge. [Quiet view](#quiet-view) applies to all four.
+4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the selected provider. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
-A running session stays on its side. To switch a conversation, leave it (`/exit`), start `run.bat` again, pick the other models and `C`. `--continue`, `--resume <id>` and the bridge's list then say that the conversation goes over to the other plan; Claude Code's own list does not. On Codex, `C` and `R` leave out a conversation that started on Claude: start a Codex session and pick it with `/resume`, or give its id with `--resume <id>`. Checked live on 2026-11-28 with `claude -p`: Codex, Claude, Codex and Claude, Codex, Claude each went on without an error and kept what was said before (`gpt-6.1-terra` and `claude-sonnet-5-5`).
+A running session stays on its provider. To switch, leave it with `/exit` and supply the session ID to the target launcher, for example `run.bat --omniroute --resume <id>` or `run.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
 
 On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model gave the first answer. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
 
-**Delete a conversation:** in that list type `D` and its number (`d2`), then `y`. Only the listed ones can go, so only conversations that started on the bridge; one that was continued on Claude later still counts. The transcript and the folder of the same name go to the Recycle Bin. A conversation that is open in a running session stays. Your prompt history (up arrow) and the file checkpoints Claude Code keeps elsewhere are not removed. The list shows the newest 30; older ones appear as newer ones go.
+**Delete a conversation** from the Codex or router list by typing `D` and its number (`d2`), then `y`. Only listed conversations are eligible. The transcript and its same-name folder go to the Recycle Bin. Open conversations, prompt history and checkpoints elsewhere stay. The list shows the newest 30.
 
 The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `run.bat` that finds none asks for it; Enter skips, and `run.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
 
@@ -45,6 +45,23 @@ Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (c
 After a Claude Code update, run `uv run python -m tools.update_check`. It runs the installed Claude Code against the bridge with a fake backend, in a new config folder: no plan quota, no login, about half a minute. It checks the mods, the replaced push sentence, the missing commit credit, the context window (also with `[1m]`), the model after `--continue`, the thinking blocks and auto mode's allow and deny. Some of these rest on Claude Code's own wording or on a temporary setting, which an update can change without a message. It does not see the screen: look at the mod rows yourself. It uses port 29901.
 
 Plain `claude` is unchanged.
+
+## FreeLLMAPI and OmniRoute
+
+`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
+
+| Router | Default server URL | Opus and Fable | Sonnet | Haiku |
+|---|---|---|---|---|
+| FreeLLMAPI | `http://scutiserver1.local:29652` | `auto:smart` | `auto` | `auto:fast` |
+| OmniRoute | `http://scutiserver1.local:29651` | `auto/smart` | `auto/coding` | `auto/fast` |
+
+Router settings live in `%USERPROFILE%\.claude-codex-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **The default HTTP URLs send the key in plaintext over the LAN.** FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer)
+
+Claude Code connects directly after an authenticated `GET /v1/models` check. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
+
+Router sessions load the mods and bridge settings, including quiet view. The tier picker maps your configured IDs. The context bar shows context use only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
+
+An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original router or start a new Claude conversation with a summary.
 
 ## Models
 
@@ -65,11 +82,11 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 
 ## Mods
 
-Bridge sessions load every mod in `mods/`. Plain `claude` loads none of them. Their rows are drawn above the prompt, in a terminal only, not in the desktop app or the editors. `ctrl+x ctrl+a` hides or shows those rows.
+Codex and router sessions load every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
 
 ## Quiet view
 
-Sessions started by `run.bat`, Codex or Claude, hide the tool calls. While a turn runs you see your prompt, the current step and the task list; after it, the answer and what the list says is done:
+Quiet view hides tool calls in sessions started by `run.bat`. While a turn runs you see your prompt, the current step and the task list. Afterward, you see the answer and the task status.
 
 ```
 ✻ Report the result… (8s)

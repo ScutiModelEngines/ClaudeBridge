@@ -20,28 +20,32 @@ const ROUTER = [
 
 const asLevel = (value: unknown): EffortLevel | undefined => LEVELS.find(each => each === value)
 
+async function tierModels($: EngineInterface): Promise<Record<ModelTier, string | undefined>> {
+  return {
+    opus: await $.env.get('ANTHROPIC_DEFAULT_OPUS_MODEL'),
+    sonnet: await $.env.get('ANTHROPIC_DEFAULT_SONNET_MODEL'),
+    haiku: await $.env.get('ANTHROPIC_DEFAULT_HAIKU_MODEL'),
+    fable: await $.env.get('ANTHROPIC_DEFAULT_FABLE_MODEL'),
+  }
+}
+
 /**
  * The tier of a model: named in its id, or set for that tier in the environment (a gateway's models).
  * Two tiers can share one model; `prefer`, the tier asked for last, then wins.
  */
 async function tierOf($: EngineInterface, id: string, prefer: string | null): Promise<ModelTier | null> {
   const name = id.toLowerCase().split('[')[0] ?? ''
-  const named = TIERS.find(each => name.includes(each))
-
-  if (named !== undefined) {
-    return named
-  }
-
-  const models: Record<ModelTier, string | undefined> = {
-    opus: await $.env.get('ANTHROPIC_DEFAULT_OPUS_MODEL'),
-    sonnet: await $.env.get('ANTHROPIC_DEFAULT_SONNET_MODEL'),
-    haiku: await $.env.get('ANTHROPIC_DEFAULT_HAIKU_MODEL'),
-    fable: await $.env.get('ANTHROPIC_DEFAULT_FABLE_MODEL'),
-  }
+  const models = await tierModels($)
 
   const matches = TIERS.filter(each => models[each]?.toLowerCase() === name)
 
-  return matches.find(each => each === prefer) ?? matches[0] ?? null
+  return matches.find(each => each === prefer) ?? matches.find(each => each === 'sonnet') ??
+    matches[0] ?? TIERS.find(each => name.includes(each)) ?? null
+}
+
+async function requestModel($: EngineInterface, model: string): Promise<string> {
+  const alias = TIERS.find(each => each === model)
+  return alias === undefined ? model : (await tierModels($))[alias] ?? model
 }
 
 /** Reads the session's model again and marks its tier. `asked` is the argument of a `/model` just run. */
@@ -85,6 +89,34 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
 export const register: Register = on => {
   // The tier `auto` chose for a turn, fixed at its start so one turn never mixes two models.
   const routed = new Map<string, ModelTier>()
+  let sentModel: string | undefined
+
+  // Claude Code runs this hook with the new transcript path after /clear as well as at launch.
+  on('classic.SessionStart', async ($, e, next) => {
+    const provider = await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER')
+    if (provider && e.transcript_path && (e.source === 'startup' || e.source === 'clear')) {
+      await $.fs.write(`${e.transcript_path.replace(/\.jsonl$/, '')}/ccb-providers/origin`, provider)
+    }
+    sentModel = undefined
+    return next(e)
+  })
+
+  // Record by transcript UUID so later resumes on another provider never change an earlier answer's identity.
+  on('session.append', async ($, e, next) => {
+    if (e.agentId === undefined && e.message.type === 'assistant' && e.origin.kind === 'model' &&
+        e.origin.model !== '<synthetic>') {
+      const provider = await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER')
+      if (provider) {
+        const { transcriptPath } = await $.session.info()
+        if (transcriptPath) {
+          const model = sentModel ?? await requestModel($, await $.session.model())
+          await $.fs.write(`${transcriptPath.replace(/\.jsonl$/, '')}/ccb-providers/${e.uuid}.json`,
+            JSON.stringify({ provider, model }))
+        }
+      }
+    }
+    return next(e)
+  })
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -146,6 +178,9 @@ export const register: Register = on => {
     const own = await tierOf($, e.model, await read($, tier))
     await update($, tier, () => own)
     const choice = routed.get(e.turnId)
+    if (await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER')) {
+      sentModel = await requestModel($, choice ?? e.model)
+    }
 
     return yield* next(choice === undefined ? e : { ...e, model: choice })
   })

@@ -1,8 +1,8 @@
 @echo off
-rem Asks for a project folder, then starts Claude Code there, on the bridge unless the Claude models are chosen.
+rem Asks for a project folder and provider, then starts Claude Code there.
 rem Arguments go to claude. With Windows Terminal, everything shares one window named "claude-codex": a tab for the
 rem bridge, started when it is needed and not running yet, and a tab per session. Without arguments that tab also asks
-rem for the folder, the models (Codex or Claude) and whether to start a new conversation or resume one. Without
+rem for the folder, the models and whether to start a new conversation or resume one. Without
 rem Windows Terminal, Claude Code runs in this window and the bridge in its own minimized one.
 setlocal
 rem Read the script folder before any "cd".
@@ -13,7 +13,7 @@ if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 rem "--in-tab" marks the copy of this script that runs inside its tab.
 set "TAB="
 set "CHAT="
-set "PLAIN="
+set "PROVIDER="
 if "%~1"=="--in-tab" (set "TAB=1" & goto main)
 rem With arguments, ask here: they would not survive a second pass through wt and cmd.
 if not "%~1"=="" goto main
@@ -49,17 +49,19 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude): "
+set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
 if "%CHOICE%"=="1" goto askchat
-if "%CHOICE%"=="2" (set "PLAIN=--plain" & goto askchat)
-echo Type 1 or 2, or press Enter.
+if "%CHOICE%"=="2" (set "PROVIDER=--plain" & goto askchat)
+if "%CHOICE%"=="3" (set "PROVIDER=--freellmapi" & goto askchat)
+if "%CHOICE%"=="4" (set "PROVIDER=--omniroute" & goto askchat)
+echo Type 1, 2, 3 or 4, or press Enter.
 goto askmodels
 
 :askchat
 set "CHOICE="
-set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list, on Codex also delete): "
+set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list): "
 if not defined CHOICE goto bridge
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="c" (set "CHAT=--continue" & goto bridge)
@@ -68,9 +70,11 @@ echo Type C or R, or press Enter.
 goto askchat
 
 :bridge
-rem The Claude models need no bridge.
-if defined PLAIN goto session
+rem Only Codex needs the bridge.
+if defined PROVIDER goto session
 if "%~1"=="--plain" goto session
+if "%~1"=="--freellmapi" goto session
+if "%~1"=="--omniroute" goto session
 call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session
@@ -114,11 +118,11 @@ call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
 set "TITLE=%TITLE:;=\;%"
 rem shortcut: a ";" in a claude argument splits it; call claude-codex.ps1 directly for such an argument.
-wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %PLAIN% %CHAT% %* && exit /b 0
+wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT% %* && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :here
-powershell -NoProfile -File "%HERE%claude-codex.ps1" %PLAIN% %CHAT% %*
+powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT% %*
 goto ended
 
 :thistab
@@ -126,7 +130,7 @@ rem Delayed expansion keeps "&" and the like in a folder name away from the comm
 setlocal enabledelayedexpansion
 title !TITLE!
 endlocal
-powershell -NoProfile -File "%HERE%claude-codex.ps1" %PLAIN% %CHAT%
+powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT%
 
 :ended
 set "CODE=%errorlevel%"

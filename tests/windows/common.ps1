@@ -17,7 +17,8 @@ $session = Join-Path $base 'session.log'
 New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
 foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.json', 'bridge-settings.json',
     'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
-Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1" "$tool\tools"
+Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
+    "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1" "$tool\tools"
 Copy-Item "$root\src\*.py" "$tool\src"
 # The stub records where it ran, its arguments without those the script adds on its own (mods, settings, the quiet
 # view instruction), the bridge address with the number of those, and the view: settings file, task tools, whether the
