@@ -46,7 +46,7 @@ After a Claude Code update, run `uv run python -m tools.update_check`. It runs t
 
 Plain `claude` is unchanged.
 
-Every session that `run.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place, and `/effort` or the effort row changes it while the session runs.
+Every session that `run.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place. Use `/effort` or the prompt band's Effort control during a session.
 
 ## FreeLLMAPI and OmniRoute
 
@@ -86,6 +86,10 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 
 Every session that `run.bat` starts, the Claude choice included, loads every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
 
+The bridge band shows the active provider, model, effort and usage in two lines at rest. At 70 columns, a queued provider switch or stopped switch can use a third line. Click the active value or press `ctrl+x tab`, then `Tab` and `Enter` to open its choices. Open **Limits** for token counts, plan bars and reset times. A `*` marks the current choice. Choosing a value closes its section. **Close** or pressing the same trigger again also closes it.
+
+Short terminals use Claude Code's band scrolling. When the host leaves one row and has no space for scrolling, the band shows a summary. Surveys take the slot, and the desktop app and editors use their native controls. If Ponytail is installed, its own controls and metrics stay below the bridge band.
+
 ## Quiet view
 
 Quiet view hides tool calls in sessions started by `run.bat`. While a turn runs you see your prompt, the current step and the task list. Afterward, you see the answer and the task status.
@@ -107,10 +111,10 @@ Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake 
 `mods/provider-picker` moves a running session to another provider and keeps the conversation:
 
 ```
-via    [ codex ] claude freellmapi omniroute
+[ * Codex ] [ Claude ] [ FreeLLMAPI ] [ OmniRoute ] [ Close ]
 ```
 
-Click one, or type `/provider omniroute`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end.
+Open the current provider, then pick one, or type `/provider omniroute`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end. Reopen Provider and pick the current provider to cancel a queued switch. After an incomplete switch the band shows **Switch stopped** and **model unknown**. Pick a provider again to recover.
 
 - The routers need `setup.bat routers` first. Codex needs the bridge login; a bridge that is not running is started. A provider that is not ready says why and nothing changes.
 - The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
@@ -122,17 +126,17 @@ Click one, or type `/provider omniroute`. The next message goes there, on the sa
 
 ## Context bar
 
-`mods/context-bar` shows how full the context window is and how much of the ChatGPT plan is used:
+The band summarizes how full the context window is and how much of the ChatGPT plan is used. **Limits** shows the readings:
 
 ```
-context ██████████░░░░░░░░░░░░░░░░░░░░ 33% · 86k / 258k
-5 hour  █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3% · resets in 2h 14m
-weekly  ██████████░░░░░░░░░░░░░░░░░░░░ 33% · resets in 5d 3h
+Context  [###.....] 33% · 86k / 258k
+5 hour   [######..] 74% WARN · resets in 2h 14m
+weekly   [#######.] 91% CRIT · resets in 5d 3h [ Close ]
 ```
 
-The context figures are Claude Code's own: the input of the last answer against the window of the session's model. A new, cleared or compacted conversation shows "no reading yet" until the next answer. A bar turns yellow from 70% and red from 90%.
+The context figures are Claude Code's own: the input of the last answer against the window of the session's model. A new, cleared or compacted conversation shows "no reading yet" until the next answer. Readings show **WARN** from 70% and **CRIT** from 90%.
 
-The plan limits come from the bridge (`GET /quota`): the numbers the Codex backend sent with its latest answer. The mod reads them after each answer and once a minute. A bridge that has just started has none until the first answer. Use outside this bridge shows only after the next answer.
+The Codex plan limits come from the local bridge (`GET /quota`): the numbers the Codex backend sent with its latest answer. The mod reads them after each answer and once a minute while on Codex. A bridge that has just started has none until the first answer. Other providers show context only.
 
 ## Push to the default branch
 
@@ -144,14 +148,17 @@ Bridge sessions add no credit line to commits and pull requests: their settings 
 
 ## Model and effort row
 
-`mods/tier-picker` draws two rows:
+Open the model or effort control to choose a new value. The model list shows each tier's full configured ID:
 
 ```
-model  auto  light · gpt-6.1-sol  [ standard · gpt-6.1-terra ]  heavy · gpt-6.2-sol  extreme · gpt-6.2-sol
-effort low medium [ high ] xhigh max
+[ Auto ] [ Close ]
+[ Light ]      gpt-5.6-terra
+[ * Standard ] gpt-6.1-sol
+[ Heavy ]      gpt-6.2-sol
+[ Extreme ]    gpt-6.2-sol
 ```
 
-The pressed button is the value in force. Click another one, or press `ctrl+x tab`, then `Tab` and `Enter`. A click runs `/model` or `/effort`, so Claude Code shows the same value, and a command you type moves the rows. As with a typed command, Claude Code decides whether the value is also saved as your default for new sessions, plain `claude` included.
+Selecting a tier or effort runs `/model` or `/effort`. Typing either command updates the band too. Claude Code decides whether the value is saved as your default for new sessions, plain `claude` included.
 
 Tiers that share a model show the one you picked last.
 

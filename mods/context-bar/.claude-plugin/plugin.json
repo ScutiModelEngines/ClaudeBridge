@@ -1,6 +1,0 @@
-{
-  "name": "context-bar",
-  "version": "0.1.0",
-  "description": "Bars above the prompt for the context window and the plan's 5 hour and weekly limits",
-  "types": "./types/index.d.ts"
-}

@@ -19,11 +19,12 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - Bridge only: `setup.bat start`; log in: `setup.bat login`; change the tier models: `setup.bat models`; change the default project folder (`.defaultfolder`, not tracked): `setup.bat folder`; switch quiet view (off while `.fullview` exists, not tracked): `setup.bat view`
 - `bridge-quiet-settings.json` is `bridge-settings.json` plus the keys of `quiet-settings.json`: change them together
 - Tier model defaults live in `models.default.json`; the user's choice in `models.json` (not tracked). `tools/models.ps1` and `src/tiers.py` both read them. The user chose this over a database and web UI.
-- Claude Code mods, loaded by `claude-codex.ps1` only (every folder in `mods/`, on all four choices): `tier-picker`, `context-bar`, `provider-picker`, `push-current-branch`; test: `claude plugin test mods/<name>`; check: `claude plugin validate mods/<name>`
+- Claude Code mods, loaded by `claude-codex.ps1` on all four choices: `provider-picker` owns the prompt band and `push-current-branch` adjusts the push instruction. Run `claude plugin validate mods/<name>` and `claude plugin test mods/<name>`.
+- The band uses `bodyColumns` and the host's scrolling. Keep it above Ponytail by reordering whole rows in `AbovePromptList`. Preserve other plugins' trees and yield the band during surveys and on other surfaces.
 - After a Claude Code update (no quota, port 29901): `uv run python -m tools.update_check`
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
-- The variables of a provider live in `tools/provider-env.ps1`. A new one also goes into `point()` of `mods/provider-picker`, which must keep setting the address to nowhere first and the real one last. The switch script prints the router key to the mod's pipe only.
-- Keep router traffic direct from Claude Code. Router starts default to permission mode `default`, and the context bar skips `/quota`. Preserve conversation provenance in the same-name session directory and keep transcripts intact when switching providers.
+- The variables of a provider live in `tools/provider-env.ps1`. A new one also goes into `point()` in `mods/provider-picker/hooks/provider.ts`, which must keep setting the address to nowhere first and the real one last. The switch script prints the router key to the mod's pipe only.
+- Keep router traffic direct from Claude Code. Routers default to permission mode `default`. Only the local Codex bridge serves `/quota`. Preserve the `SessionStart` and `session.append` conversation records in `mods/provider-picker/hooks/model.ts`.
 
 ## Rules
 

@@ -1,6 +1,0 @@
-{
-  "name": "tier-picker",
-  "version": "0.1.0",
-  "description": "Pick the model tier (or auto) and the effort from a row above the prompt",
-  "types": "./types/index.d.ts"
-}

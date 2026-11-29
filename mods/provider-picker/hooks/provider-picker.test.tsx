@@ -15,7 +15,10 @@ const BAND = {
   },
 } as const
 
-const START = { cwd: '/project', source: 'startup' } as const
+const START = { cwd: '/project', surface: 'terminal', isInteractive: true } as const
+const provider = ($: Parameters<TestBody>[0], args: string) => $.command.run({
+  command: 'provider', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
+})
 const NOWHERE = 'http://127.0.0.1:9'
 
 const ROUTER = {
@@ -54,8 +57,10 @@ function engine(on: Parameters<TestBody>[1], start: Record<string, string>) {
     }
   })
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('command.register', () => ({ value: {} }))
+  on('settings.read', () => ({ value: {} }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('command.run', (_, e) => {
     commands.push(`${e.command} ${e.args}`.trim())
 
@@ -82,10 +87,33 @@ test('a session from elsewhere draws no row', async ($, on) => {
   await ui.unmount()
 })
 
+test('the host scrolls the normal tree until only one row is available, and surveys take over', async ($, on) => {
+  engine(on, CLAUDE)
+  await $.session.start(START)
+  const scrollable = await $.ui.mount({
+    ...BAND, surface: 'terminal', props: { ...BAND.props, maxRows: 2, scroll: { offset: 0, bodyRows: 1 } },
+  })
+  await scrollable.press({ key: 'provider' })
+  expect(await scrollable.find({ key: 'via-omniroute' })).toBeDefined()
+  await scrollable.unmount()
+
+  const summary = await $.ui.mount({
+    ...BAND, surface: 'terminal', props: { ...BAND.props, maxRows: 1, scroll: { offset: 0, bodyRows: 0 } },
+  })
+  expect(await summary.find({ type: 'Text', text: /Claude.*Ctx --/ })).toBeDefined()
+  expect(await summary.find({ type: 'Button' })).toBeUndefined()
+  await summary.unmount()
+
+  const survey = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, hasSurvey: true } })
+  expect(await survey.find({ type: 'Text', text: 'engine' })).toBeDefined()
+  expect(await survey.find({ type: 'Button' })).toBeUndefined()
+  await survey.unmount()
+})
+
 test('a switch sets the address last, keeps the tier and unsets the own key', async ($, on) => {
   const { env, script, sets, commands, clock } = engine(on, CLAUDE)
   await $.session.start(START)
-  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+  const { text } = await provider($, 'omniroute')
 
   expect(text).toBe('The next message goes to OmniRoute.')
   expect(script.runs).toEqual(['omniroute'])
@@ -101,9 +129,9 @@ test('a switch sets the address last, keeps the tier and unsets the own key', as
 test('back on Claude the router key goes before the address and the own key returns', async ($, on) => {
   const { env, sets } = engine(on, CLAUDE)
   await $.session.start(START)
-  await $.command.run({ command: 'provider', args: 'omniroute' })
+  await provider($, 'omniroute')
   sets.length = 0
-  const { text } = await $.command.run({ command: 'provider', args: 'claude' })
+  const { text } = await provider($, 'claude')
 
   expect(text).toMatch(/goes to Claude/)
   expect(sets[0]).toBe(`base=${NOWHERE}`)
@@ -117,7 +145,7 @@ test('back on Claude the router key goes before the address and the own key retu
 test('a context window set by the person stays', async ($, on) => {
   const { env } = engine(on, { ...CLAUDE, CLAUDE_CODE_BRIDGE_FIXED_WINDOW: '1', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' })
   await $.session.start(START)
-  await $.command.run({ command: 'provider', args: 'omniroute' })
+  await provider($, 'omniroute')
 
   expect(env['CLAUDE_CODE_MAX_CONTEXT_TOKENS']).toBe('5')
 })
@@ -126,7 +154,7 @@ test('a provider that is not set up changes nothing', async ($, on) => {
   const { script, sets, commands } = engine(on, CLAUDE)
   script.answer = JSON.stringify({ error: 'OmniRoute: not set up.' })
   await $.session.start(START)
-  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+  const { text } = await provider($, 'omniroute')
 
   expect(text).toBe('OmniRoute: not set up. Nothing changed.')
   expect(sets).toEqual([])
@@ -137,10 +165,13 @@ test('a refused variable leaves the address at nowhere', async ($, on) => {
   const { env, refused } = engine(on, CLAUDE)
   await $.session.start(START)
   refused.name = 'ANTHROPIC_AUTH_TOKEN'
-  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+  const { text } = await provider($, 'omniroute')
 
   expect(text).toMatch(/Switch stopped/)
   expect(env['ANTHROPIC_BASE_URL']).toBe(NOWHERE)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ key: 'model' }))?.props.label).toBe('model unknown')
+  await ui.unmount()
 })
 
 test('a press during a turn waits for its end', async ($, on) => {
@@ -148,12 +179,13 @@ test('a press during a turn waits for its end', async ($, on) => {
   on('turn.complete', () => ({ text: '' }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true }, surface: 'terminal' })
+  await ui.press({ key: 'provider' })
   await ui.press({ key: 'via-omniroute' })
 
   expect(script.runs).toEqual([])
-  expect(await ui.find({ type: 'Text', text: 'omniroute after this answer' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Next: OmniRoute after answer' })).toBeDefined()
 
-  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done' })
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
 
   expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('omniroute')
   await ui.unmount()
@@ -165,11 +197,11 @@ test('on a router the person decides what auto mode would ask a model', async ($
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
 
-  await $.command.run({ command: 'provider', args: 'omniroute' })
+  await provider($, 'omniroute')
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toMatch(/you decide/)
 
-  await $.command.run({ command: 'provider', args: 'claude' })
+  await provider($, 'claude')
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
 })

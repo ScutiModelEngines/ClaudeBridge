@@ -2,28 +2,21 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { EffortLevel, ModelTier } from '../types'
+import { refreshContext } from './limits'
+import { takeWaiting } from './provider'
 
-const auto = atom({ plugin: 'tier-picker', key: 'auto' } as const, false)
-const picked = atom({ plugin: 'tier-picker', key: 'picked' } as const, null)
-const tier = atom({ plugin: 'tier-picker', key: 'tier' } as const, null)
-const level = atom({ plugin: 'tier-picker', key: 'level' } as const, null)
-const models = atom({ plugin: 'tier-picker', key: 'models' } as const, null)
+const auto = atom({ plugin: 'provider-picker', key: 'auto' } as const, false)
+const picked = atom({ plugin: 'provider-picker', key: 'picked' } as const, null)
+const tier = atom({ plugin: 'provider-picker', key: 'tier' } as const, null)
+const level = atom({ plugin: 'provider-picker', key: 'level' } as const, null)
+const models = atom({ plugin: 'provider-picker', key: 'models' } as const, null)
 
 const TIERS: readonly ModelTier[] = ['opus', 'sonnet', 'haiku', 'fable']
-const LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
+export const LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** The row's names of the tiers, from the smallest up. Commands still take Claude Code's own names. */
-const SHOWN: readonly ModelTier[] = ['haiku', 'sonnet', 'opus', 'fable']
-const NAMES: Record<ModelTier, string> = { haiku: 'light', sonnet: 'standard', opus: 'heavy', fable: 'extreme' }
-/** The longest model id the row shows whole; of a longer one it shows the end, which tells models apart. */
-const LONGEST = 26
-
-/** The model of a tier as the row shows it. With none set (the Claude choice) it is Claude's own tier model. */
-function shortId(id: string | undefined, tier: ModelTier): string {
-  const shown = id === undefined || id === '' ? tier : id
-
-  return shown.length > LONGEST ? `…${shown.slice(1 - LONGEST)}` : shown
-}
+export const SHOWN: readonly ModelTier[] = ['haiku', 'sonnet', 'opus', 'fable']
+export const TIER_NAMES: Record<ModelTier, string> = { haiku: 'Light', sonnet: 'Standard', opus: 'Heavy', fable: 'Extreme' }
 
 const ROUTER = [
   'You choose the model for a coding assistant request. Answer with one word only.',
@@ -107,7 +100,32 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
   }
 }
 
-export const register: Register = on => {
+export async function pickModel($: EngineInterface, choice: ModelTier | 'auto'): Promise<void> {
+  if (choice === 'auto') {
+    await update($, auto, value => !value)
+    return
+  }
+
+  await update($, auto, () => false)
+  await $.command.run({ command: 'model', args: choice })
+  await showModel($, choice)
+}
+
+export async function pickEffort($: EngineInterface, choice: EffortLevel): Promise<void> {
+  const { text } = await $.command.run({ command: 'effort', args: choice })
+  await showEffort($, text)
+}
+
+export async function startModel($: EngineInterface): Promise<void> {
+  await showModel($)
+  // The launcher starts a session on its own level, ahead of the saved one.
+  const saved = asLevel(await $.env.get('CLAUDE_CODE_BRIDGE_EFFORT'))
+    ?? asLevel(await $.settings.read({ key: 'effortLevel' }))
+
+  if (saved !== undefined) await update($, level, () => saved)
+}
+
+export const registerModel: Register = on => {
   // The tier `auto` chose for a turn, fixed at its start so one turn never mixes two models.
   const routed = new Map<string, ModelTier>()
   let sentModel: string | undefined
@@ -139,20 +157,6 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('session.start', async ($, e, next) => {
-    const result = await next(e)
-    await showModel($)
-    // The launcher starts a session on its own level, ahead of the saved one.
-    const saved = asLevel(await $.env.get('CLAUDE_CODE_BRIDGE_EFFORT'))
-      ?? asLevel(await $.settings.read({ key: 'effortLevel' }))
-
-    if (saved !== undefined) {
-      await update($, level, () => saved)
-    }
-
-    return result
-  })
-
   // A command the person types moves the rows too.
   on('command.run', { command: 'model' }, async ($, e, next) => {
     const result = await next(e)
@@ -162,6 +166,7 @@ export const register: Register = on => {
     }
 
     await showModel($, e.args)
+    await refreshContext($)
 
     return result
   })
@@ -209,75 +214,11 @@ export const register: Register = on => {
     return yield* next(choice === undefined ? e : { ...e, model: choice })
   })
 
-  on('turn.complete', ($, e, next) => {
+  on('turn.complete', async ($, e, next) => {
     routed.delete(e.turnId)
-
-    return next(e)
-  })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    // Terminal only: the desktop app and the editors have model and effort controls of their own.
-    if (e.props.hasSurvey || e.surface !== 'terminal') {
-      return next(e)
-    }
-
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const isAuto = await read($, auto)
-    const own = await read($, tier)
-    const last = await read($, picked)
-    const effort = await read($, level)
-    const ids = await read($, models)
-
-    /** One labelled line of choices; the one in force is drawn as the pressed button. */
-    const row = <T extends string>(
-      title: string,
-      options: readonly T[],
-      selected: T | null,
-      select: (value: T) => Promise<unknown>,
-      note = '',
-      label: (value: T) => string = value => value,
-      gap = 1,
-    ) => (
-      <Box key={title} flexDirection="row" flexWrap="wrap" columnGap={gap}>
-        {/* The title and the gap after it take seven columns, so the choices of all rows line up. */}
-        <Text dimColor>{title.padEnd(7 - gap)}</Text>
-        {options.map(option =>
-          option === selected ? (
-            <Button key={`${title}-${option}`} label={label(option)} variant="primary" onPress={() => select(option)} />
-          ) : (
-            <Button key={`${title}-${option}`} label={label(option)} plain dimColor onPress={() => select(option)} />
-          ),
-        )}
-        {note === '' ? null : <Text dimColor>{note}</Text>}
-      </Box>
-    )
-
-    return (
-      <Box flexDirection="column">
-        {row(
-          'model',
-          ['auto', ...SHOWN] as const,
-          isAuto ? 'auto' : own,
-          async choice => {
-            if (choice === 'auto') {
-              await update($, auto, value => !value)
-
-              return
-            }
-
-            await update($, auto, () => false)
-            await $.command.run({ command: 'model', args: choice })
-            await showModel($, choice)
-          },
-          isAuto && last !== null ? `last: ${NAMES[last]}` : '',
-          choice => (choice === 'auto' ? choice : `${NAMES[choice]} · ${shortId(ids?.[choice], choice)}`),
-          2,
-        )}
-        {row('effort', LEVELS, effort, async choice => {
-          const { text } = await $.command.run({ command: 'effort', args: choice })
-          await showEffort($, text)
-        })}
-      </Box>
-    )
+    const result = await next(e)
+    // A turn keeps its provider to the end.
+    if (e.agentId === undefined) await takeWaiting($)
+    return result
   })
 }

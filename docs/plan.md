@@ -133,9 +133,7 @@ ClaudeCodexBridge/
   bridge-quiet-settings.json  the same in quiet view
   quiet-settings.json     quiet view for a --plain run
   models.default.json     default GPT model per Claude tier
-  mods/tier-picker/       Claude Code mod: model tier (or auto) and effort rows above the prompt
-  mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
-  mods/provider-picker/   Claude Code mod: moves a running session to another provider
+  mods/provider-picker/   Claude Code mod: prompt band, provider switching, model tiers and usage
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
   tools/models.ps1        reads and edits the tier models; context window from Codex's model list
   tools/provider-env.ps1  the variables and context window of a Codex or router session

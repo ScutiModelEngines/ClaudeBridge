@@ -1,6 +1,15 @@
 /** Where a session's requests go. */
 export type Provider = 'codex' | 'claude' | 'freellmapi' | 'omniroute'
 
+export type Panel = 'provider' | 'model' | 'effort' | 'limits'
+export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+/** Tokens are absent until a response measures the context. */
+export type Fill = { window: number; tokens?: number }
+export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
+export type Plan = { at: number; limits: Limit[] }
+
 declare module 'claude-code' {
   interface PluginState {
     'provider-picker': {
@@ -8,6 +17,14 @@ declare module 'claude-code' {
       current: Provider | 'broken' | null
       /** The provider picked while a turn ran, taken when it ends; null when none waits. */
       waiting: Provider | null
+      panel: Panel | null
+      fill: Fill | null
+      plan: Plan | null
+      auto: boolean
+      picked: ModelTier | null
+      tier: ModelTier | null
+      level: EffortLevel | null
+      models: Record<ModelTier, string | undefined> | null
     }
   }
 }

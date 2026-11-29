@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'tier-picker',
+  plugin: 'provider-picker',
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
@@ -30,11 +30,6 @@ const ENV: Record<string, string> = {
   ANTHROPIC_DEFAULT_FABLE_MODEL: 'gpt-f',
 }
 
-const KEYS = [
-  ...['auto', 'opus', 'sonnet', 'haiku', 'fable'].map(name => `model-${name}`),
-  ...['low', 'medium', 'high', 'xhigh', 'max'].map(name => `effort-${name}`),
-]
-
 /** The engine beneath the mod: a session whose model and effort the two commands change. */
 function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env = ENV) {
   const session = { model: 'gpt-s', effort: 'high' }
@@ -42,7 +37,9 @@ function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env
   const routed: string[] = []
   const commands: string[] = []
 
-  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_BRIDGE_PROVIDER' ? 'claude' : env[e.name] }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
   on('session.model', () => ({ value: session.model }))
   on('settings.read', () => ({ value: { effortLevel: 'medium' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -108,40 +105,36 @@ function typed($: Parameters<TestBody>[0], command: string, args = '') {
   return $.command.run({ command, args, origin: { kind: 'composer' }, presentation })
 }
 
-/** The keys of the buttons drawn as in force. */
-async function selected(ui: { find: (query: { key: string }) => Promise<{ props: unknown } | undefined> }) {
-  const found: string[] = []
-
-  for (const key of KEYS) {
-    const button = await ui.find({ key })
-
-    if ((button?.props as { variant?: string } | undefined)?.variant === 'primary') {
-      found.push(key)
-    }
-  }
-
-  return found
+async function mountBand($: Parameters<TestBody>[0]) {
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  return $.ui.mount({ ...BAND, surface: 'terminal' })
 }
+
+type Band = Awaited<ReturnType<typeof mountBand>>
+const label = async (ui: Band, key: string) => (await ui.find({ key }))?.props.label
 
 test('the rows start on the session model and the saved effort', async ($, on) => {
   engine(on)
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
-  expect(await selected(ui)).toEqual(['model-sonnet', 'effort-medium'])
+  expect(await label(ui, 'model')).toBe('Standard · gpt-s')
+  expect(await label(ui, 'effort')).toBe('Effort medium')
   await ui.unmount()
 })
 
 test('a press runs the real command and the rows follow', async ($, on) => {
   const { session, sent, commands } = engine(on)
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-haiku' })
+  await ui.press({ key: 'effort' })
   await ui.press({ key: 'effort-max' })
 
   expect(commands).toEqual(['model haiku', 'effort max'])
   expect(session).toEqual({ model: 'gpt-h', effort: 'max' })
-  expect(await selected(ui)).toEqual(['model-haiku', 'effort-max'])
+  expect(await label(ui, 'model')).toBe('Light · gpt-h')
+  expect(await label(ui, 'effort')).toBe('Effort max')
 
   await turn($, session, 't1', 'hello')
   expect(sent).toEqual([{ model: 'gpt-h', effort: 'max' }])
@@ -150,61 +143,65 @@ test('a press runs the real command and the rows follow', async ($, on) => {
 
 test('a typed command moves the rows, a cancelled one does not', async ($, on) => {
   engine(on)
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
   await typed($, 'effort', 'low')
   await typed($, 'model', 'fable')
   await typed($, 'effort')
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-auto' })
   await typed($, 'model')
-  expect(await selected(ui)).toEqual(['model-auto', 'effort-low'])
+  expect(await label(ui, 'model')).toMatch(/^Auto/)
+  expect(await label(ui, 'effort')).toBe('Effort low')
 
   await typed($, 'model', 'opus')
-  expect(await selected(ui)).toEqual(['model-opus', 'effort-low'])
+  expect(await label(ui, 'model')).toBe('Heavy · gpt-o')
+  expect(await label(ui, 'effort')).toBe('Effort low')
   await ui.unmount()
 })
 
 test('the row names the tiers and the model of each, and follows a change of provider', async ($, on) => {
   const env: Record<string, string> = { ...ENV }
   engine(on, null, env)
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
+  await ui.press({ key: 'model' })
   const labels = async () => {
     const found = await Promise.all(['haiku', 'sonnet', 'opus', 'fable'].map(each => ui.find({ key: `model-${each}` })))
 
     return found.map(button => button?.props.label)
   }
 
-  expect(await labels()).toEqual(['light · gpt-h', 'standard · gpt-s', 'heavy · gpt-o', 'extreme · gpt-f'])
+  expect(await labels()).toEqual(['Light', '* Standard', 'Heavy', 'Extreme'])
 
   // The provider mod changes the variables, then runs "/model".
   env['ANTHROPIC_DEFAULT_HAIKU_MODEL'] = 'openrouter/vendor/a-very-long-model-name:free'
   delete env['ANTHROPIC_DEFAULT_FABLE_MODEL']
   await typed($, 'model', 'sonnet')
 
-  expect(await labels()).toEqual([
-    'light · …very-long-model-name:free',
-    'standard · gpt-s',
-    'heavy · gpt-o',
-    'extreme · fable',
-  ])
+  expect(await labels()).toEqual(['Light', '* Standard', 'Heavy', 'Extreme'])
+  expect(await ui.find({ type: 'Text', text: env['ANTHROPIC_DEFAULT_HAIKU_MODEL'] })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'fable' })).toBeDefined()
+  await ui.press({ key: 'close' })
+  expect(await ui.find({ key: 'model-haiku' })).toBeUndefined()
   await ui.unmount()
 })
 
 test('tiers that share a model keep the one asked for', async ($, on) => {
   const { session } = engine(on, null, { ...ENV, ANTHROPIC_DEFAULT_OPUS_MODEL: 'vendor/sonnet-family',
     ANTHROPIC_DEFAULT_FABLE_MODEL: 'vendor/sonnet-family' })
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-fable' })
   await turn($, session, 't1', 'hello')
-  expect(await selected(ui)).toContain('model-fable')
+  expect(await label(ui, 'model')).toMatch(/^Extreme · /)
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-opus' })
-  expect(await selected(ui)).toContain('model-opus')
+  expect(await label(ui, 'model')).toMatch(/^Heavy · /)
 
   await typed($, 'model', 'fable')
-  expect(await selected(ui)).toContain('model-fable')
+  expect(await label(ui, 'model')).toMatch(/^Extreme · /)
   await ui.unmount()
 })
 
@@ -229,8 +226,9 @@ test('router origin follows the new transcript after clear and survives resume',
 
 test('auto asks haiku once per prompt, keeps the session model and shows its pick', async ($, on) => {
   const { session, sent, routed, commands } = engine(on, 'Opus.')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-auto' })
   await turn($, session, 't1', 'redesign the storage layer')
   await turn($, session, 't2', '')
@@ -238,8 +236,9 @@ test('auto asks haiku once per prompt, keeps the session model and shows its pic
   expect(routed).toEqual(['haiku'])
   expect(sent.map(request => request.model)).toEqual(['opus', 'opus'])
   expect(commands).toEqual([])
-  expect(await ui.find({ type: 'Text', text: /last: heavy/ })).toBeDefined()
+  expect(await label(ui, 'model')).toBe('Auto · last Heavy: gpt-o')
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-auto' })
   await turn($, session, 't3', 'hello')
   expect(sent[2]?.model).toBe('gpt-s')
@@ -249,8 +248,9 @@ test('auto asks haiku once per prompt, keeps the session model and shows its pic
 for (const answer of [null, 'no idea']) {
   test(`auto falls back to sonnet when the router says ${answer}`, async ($, on) => {
     const { session, sent } = engine(on, answer)
-    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const ui = await mountBand($)
 
+    await ui.press({ key: 'model' })
     await ui.press({ key: 'model-auto' })
     await turn($, session, 't1', 'hello')
 
@@ -261,8 +261,9 @@ for (const answer of [null, 'no idea']) {
 
 test('a subagent keeps its own model', async ($, on) => {
   const { session, sent, routed } = engine(on)
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBand($)
 
+  await ui.press({ key: 'model' })
   await ui.press({ key: 'model-auto' })
   await turn($, session, 't1', 'search the code', 'agent-1')
 
