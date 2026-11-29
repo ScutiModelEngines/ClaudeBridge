@@ -106,6 +106,10 @@ How it works: Claude Code's own focus view and fullscreen renderer (`bridge-quie
 
 Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake model. Not checked: how well a real model keeps the list.
 
+## Another session: /bridge
+
+Type `/bridge` in any session that `run.bat` started to open one more, as if you ran `run.bat` again: a new tab of the `claude-codex` window asks for the folder (Enter takes the default folder, else the current session's), the models and the conversation. The running session goes on, also while it answers. Without Windows Terminal the new session gets a window of its own. It takes none of the old session's variables, so no router key goes with it.
+
 ## Provider row
 
 `mods/provider-picker` moves a running session to another provider and keeps the conversation:

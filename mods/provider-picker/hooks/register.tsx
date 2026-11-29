@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Panel } from '../types'
+import { registerBridge, startBridge } from './bridge'
 import { nameOf, registerLimits, shortTokens, span, startLimits } from './limits'
 import { LEVELS, pickEffort, pickModel, registerModel, SHOWN, startModel, TIER_NAMES } from './model'
 import { pickProvider, PROVIDER_NAMES, PROVIDERS, registerProvider, startProvider } from './provider'
@@ -16,12 +17,14 @@ export const register: Register = (on, options) => {
   registerProvider(on, options)
   registerModel(on, options)
   registerLimits(on, options)
+  registerBridge(on, options)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await startModel($)
     await startProvider($)
     await startLimits($)
+    await startBridge($)
     return result
   })
 

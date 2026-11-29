@@ -20,6 +20,7 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - `bridge-quiet-settings.json` is `bridge-settings.json` plus the keys of `quiet-settings.json`: change them together
 - Tier model defaults live in `models.default.json`; the user's choice in `models.json` (not tracked). `tools/models.ps1` and `src/tiers.py` both read them. The user chose this over a database and web UI.
 - Claude Code mods, loaded by `claude-codex.ps1` on all four choices: `provider-picker` owns the prompt band and `push-current-branch` adjusts the push instruction. Run `claude plugin validate mods/<name>` and `claude plugin test mods/<name>`.
+- `/bridge` (`mods/provider-picker/hooks/bridge.ts`, `tools/new-session.ps1`) opens another `run.bat` tab. The script drops every `ANTHROPIC*` and `CLAUDE*` variable of the session before it starts.
 - The band uses `bodyColumns` and the host's scrolling. Keep it above Ponytail by reordering whole rows in `AbovePromptList`. Preserve other plugins' trees and yield the band during surveys and on other surfaces.
 - After a Claude Code update (no quota, port 29901): `uv run python -m tools.update_check`
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`

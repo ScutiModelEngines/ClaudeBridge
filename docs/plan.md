@@ -138,6 +138,7 @@ ClaudeCodexBridge/
   tools/models.ps1        reads and edits the tier models; context window from Codex's model list
   tools/provider-env.ps1  the variables and context window of a Codex or router session
   tools/switch-provider.ps1  gives the provider mod those variables; starts the bridge if needed
+  tools/new-session.ps1   "/bridge": run.bat once more, in a new tab, with a clean environment
   tools/routers.ps1       edits DPAPI-backed router settings, checks catalog and starts the native child
   tools/conversation-provider.ps1  reads router sidecar metadata and legacy answer model IDs
   tools/pick-conversation.ps1  filters C and R by starting provider; recycles selected conversations

@@ -32,7 +32,7 @@ const ROUTER = {
 /** The engine beneath the mod: an environment, the switch script and the commands it runs. */
 function engine(on: Parameters<TestBody>[1], start: Record<string, string>) {
   const env: Record<string, string | undefined> = { ...start }
-  const script = { answer: JSON.stringify({ variables: ROUTER }), runs: [] as string[] }
+  const script = { answer: JSON.stringify({ variables: ROUTER }), exitCode: 0, runs: [] as string[] }
   const sets: string[] = []
   const commands: string[] = []
   const refused = { name: '' }
@@ -53,7 +53,7 @@ function engine(on: Parameters<TestBody>[1], start: Record<string, string>) {
     script.runs.push(e.argv[e.argv.length - 1] ?? '')
 
     return {
-      value: { exitCode: 0, stdout: script.answer, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+      value: { exitCode: script.exitCode, stdout: script.answer, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
     }
   })
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
@@ -205,3 +205,26 @@ test('on a router the person decides what auto mode would ask a model', async ($
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
 })
+
+const bridge = ($: Parameters<TestBody>[0]) => $.command.run({
+  command: 'bridge', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
+})
+
+test('/bridge runs the script that opens another session', async ($, on) => {
+  const { script } = engine(on, CLAUDE)
+  await $.session.start(START)
+  const { text } = await bridge($)
+
+  expect(script.runs).toEqual(['C:\\bridge\\tools\\new-session.ps1'])
+  expect(text).toMatch(/new bridge session is opening/)
+})
+
+test('/bridge says when no session could be opened', async ($, on) => {
+  const { script } = engine(on, CLAUDE)
+  script.exitCode = 1
+  await $.session.start(START)
+  const { text } = await bridge($)
+
+  expect(text).toMatch(/Start run\.bat by hand/)
+})
+

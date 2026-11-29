@@ -19,7 +19,7 @@ foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.js
     'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
     "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1", "$root\tools\provider-env.ps1",
-    "$root\tools\switch-provider.ps1" "$tool\tools"
+    "$root\tools\switch-provider.ps1", "$root\tools\new-session.ps1" "$tool\tools"
 Copy-Item "$root\src\*.py" "$tool\src"
 # The stub records where it ran, its arguments without those the script adds on its own (mods, settings, the quiet
 # view instruction), the bridge address with the number of those, and the view: settings file, task tools, whether the

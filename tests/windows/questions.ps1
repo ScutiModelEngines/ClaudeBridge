@@ -239,6 +239,41 @@ try {
     $mark = [string](Get-Content "$tool\started.txt" -ErrorAction SilentlyContinue)
     Check 'switching to Codex starts a bridge without the key' ($mark -ceq 'start []') $mark
     Check 'a bridge that stays down is reported' ($answer -match 'the bridge did not start') $answer
+
+    # "/bridge" without Windows Terminal: run.bat, here one that only leaves a mark, in a window of its own.
+    Copy-Item "$tool\run.bat" "$base\run.keep"
+    Set-Content -Encoding ascii "$tool\run.bat" @('@echo off', 'set "TO=%~dp0opened.txt"', 'cd >"%TO%"',
+        'echo args=[%*]>>"%TO%"', 'if "%ANTHROPIC_AUTH_TOKEN%"=="a-router-key" echo leaked key>>"%TO%"',
+        'if defined CLAUDECODE echo leaked session>>"%TO%"',
+        'if defined CLAUDE_CODE_BRIDGE_PROVIDER echo leaked provider>>"%TO%"',
+        'if defined CLAUDE_CONFIG_DIR echo config kept>>"%TO%"', 'echo done>>"%TO%"')
+    $env:ANTHROPIC_AUTH_TOKEN = 'a-router-key'
+    $env:CLAUDECODE = '1'
+    $env:CLAUDE_CODE_BRIDGE_PROVIDER = 'omniroute'
+    Push-Location -LiteralPath $work
+    try { powershell -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\new-session.ps1" } finally { Pop-Location }
+    for ($i = 0; $i -lt 40; $i++) {
+        if ((Get-Content "$tool\opened.txt" -ErrorAction SilentlyContinue | Select-Object -Last 1) -eq 'done') { break }
+        Start-Sleep -Milliseconds 250
+    }
+    $mark = @(Get-Content "$tool\opened.txt" -ErrorAction SilentlyContinue) -join ' | '
+    Check '/bridge starts run.bat in the folder, with a clean start' (
+        $mark -ceq "$work | args=[] | config kept | done") $mark
+
+    # With Windows Terminal: only the command line is recorded, so nothing opens.
+    $odd = (New-Item -ItemType Directory -Path (Join-Path $base 'semi;colon & (5)')).FullName
+    # A file: PowerShell 5.1 would lose the quotes of a "-Command" text.
+    Set-Content -Encoding ascii "$base\fake-wt.ps1" @('function wt {}',
+        'function Start-Process($FilePath, $ArgumentList) { "$FilePath $ArgumentList" }',
+        "Set-Location -LiteralPath '$odd'", "& '$tool\tools\new-session.ps1'")
+    $line = [string](powershell -NoProfile -ExecutionPolicy Bypass -File "$base\fake-wt.ps1")
+    $escaped = $odd.Replace(';', '\;')
+    Check '/bridge opens a tab as run.bat does' ($line -ceq ("wt -w claude-codex new-tab --title ""Claude Code"" " +
+        "-d ""$escaped"" cmd /c call ""$tool\run.bat"" --in-tab")) $line
+    $env:ANTHROPIC_AUTH_TOKEN = $null
+    $env:CLAUDECODE = $null
+    $env:CLAUDE_CODE_BRIDGE_PROVIDER = $null
+    Copy-Item "$base\run.keep" "$tool\run.bat" -Force
 }
 catch { $script:failed++; "FAIL: $_ $($_.ScriptStackTrace)" }
 finally {
