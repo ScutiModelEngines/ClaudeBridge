@@ -126,6 +126,22 @@ test('a switch sets the address last, keeps the tier and unsets the own key', as
   expect(commands).toContain('model opus')
 })
 
+test('a switch keeps the picked tier when two tiers share its model', async ($, on) => {
+  const shared = 'claude-opus-5-5'
+  const { commands, clock } = engine(on, {
+    ...CLAUDE, ANTHROPIC_DEFAULT_OPUS_MODEL: shared, ANTHROPIC_DEFAULT_FABLE_MODEL: shared,
+  })
+  await $.session.start(START)
+  await $.command.run({
+    command: 'model', args: 'fable', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
+  })
+  commands.length = 0
+  await provider($, 'omniroute')
+  await clock.advance(5)
+
+  expect(commands).toContain('model fable')
+})
+
 test('back on Claude the router key goes before the address and the own key returns', async ($, on) => {
   const { env, sets } = engine(on, CLAUDE)
   await $.session.start(START)

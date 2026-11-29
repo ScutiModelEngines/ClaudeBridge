@@ -121,8 +121,10 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
     return `${found.error ?? `${PROVIDER_NAMES[to]}: no settings.`} Nothing changed.`
   }
 
-  // The tier of the model in force, so the switch keeps it. Sonnet when it is not known.
-  const tier = (await tierOf($, await $.session.model(), null)) ?? 'sonnet'
+  // The tier of the model in force, so the switch keeps it: with a shared model, the one picked last. Sonnet when
+  // it is not known.
+  const picked = (await read($, { plugin: 'provider-picker', key: 'tier' })) ?? null
+  const tier = (await tierOf($, await $.session.model(), picked)) ?? 'sonnet'
   // A call that fails half way must say so too: the address is at nowhere then.
   const refused = await point($, found.variables).catch((error: unknown) => String(error))
 
