@@ -16,9 +16,11 @@ const BAND = {
 } as const
 
 const START = { cwd: '/project', surface: 'terminal', isInteractive: true } as const
-const provider = ($: Parameters<TestBody>[0], args: string) => $.command.run({
-  command: 'provider', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
+/** A command as the person types it. */
+const typed = ($: Parameters<TestBody>[0], command: string, args = '') => $.command.run({
+  command, args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
 })
+const provider = ($: Parameters<TestBody>[0], args: string) => typed($, 'provider', args)
 const NOWHERE = 'http://127.0.0.1:9'
 
 const ROUTER = {
@@ -132,9 +134,7 @@ test('a switch keeps the picked tier when two tiers share its model', async ($, 
     ...CLAUDE, ANTHROPIC_DEFAULT_OPUS_MODEL: shared, ANTHROPIC_DEFAULT_FABLE_MODEL: shared,
   })
   await $.session.start(START)
-  await $.command.run({
-    command: 'model', args: 'fable', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
-  })
+  await typed($, 'model', 'fable')
   commands.length = 0
   await provider($, 'omniroute')
   await clock.advance(5)
@@ -222,14 +222,10 @@ test('on a router the person decides what auto mode would ask a model', async ($
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
 })
 
-const bridge = ($: Parameters<TestBody>[0]) => $.command.run({
-  command: 'bridge', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 },
-})
-
 test('/bridge runs the script that opens another session', async ($, on) => {
   const { script } = engine(on, CLAUDE)
   await $.session.start(START)
-  const { text } = await bridge($)
+  const { text } = await typed($, 'bridge')
 
   expect(script.runs).toEqual(['C:\\bridge\\tools\\new-session.ps1'])
   expect(text).toMatch(/new bridge session is opening/)
@@ -239,8 +235,7 @@ test('/bridge says when no session could be opened', async ($, on) => {
   const { script } = engine(on, CLAUDE)
   script.exitCode = 1
   await $.session.start(START)
-  const { text } = await bridge($)
+  const { text } = await typed($, 'bridge')
 
   expect(text).toMatch(/Start run\.bat by hand/)
 })
-
