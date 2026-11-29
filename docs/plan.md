@@ -35,6 +35,8 @@ Router sessions use permission mode `default` unless the caller gives a permissi
 
 Claude Code's `SessionStart` hook receives the transcript path on startup and after `/clear`. The mod records the router origin there in the same-name session directory, then associates assistant row UUIDs with the router and requested model via `session.append`. This keeps origin distinct from the last answer's provider even when the reply echoes a Claude ID. A `--fork-session` fork gets no origin and no records, but keeps the row UUIDs (checked 2026-11-29 on 2.1.332): answers are looked up in the records of every conversation in the project folder, and the list saves the origin it finds that way, so it survives deleting the parent. A fork that was never listed before its parent is deleted outside the list falls back to the model id. The existing prefix inference still handles legacy Codex and Claude answers. Recycle Bin deletion already includes the same-name directory. [Claude Code hook reference](https://code.claude.com/docs/en/hooks#sessionstart)
 
+A running session switches through `mods/provider-picker`: it asks `tools/switch-provider.ps1` for the provider's variables (`tools/provider-env.ps1` builds them for the launcher too), points `ANTHROPIC_BASE_URL` at a dead end, sets the others with `$.env.set`, sets the address last, and runs `/model <tier>` from a timer. Checked 2026-11-29 on 2.1.332 with loopback servers and a made-up login: the next request follows the new address and credentials, a removed token gives back the login, and model and context window follow; a turn that already runs keeps its model and effort. `/model` cannot run inside the hook of another command.
+
 Switching keeps transcript contents intact. FreeLLMAPI can return thinking blocks with empty signatures. Claude Code may replay such a block when switching and the destination API may reject it. The Codex mapper drops Anthropic thinking blocks. [FreeLLMAPI Anthropic route](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/routes/anthropic.ts)
 
 ## Out of scope
@@ -133,8 +135,11 @@ ClaudeCodexBridge/
   models.default.json     default GPT model per Claude tier
   mods/tier-picker/       Claude Code mod: model tier (or auto) and effort rows above the prompt
   mods/context-bar/       Claude Code mod: context window and plan limit bars above the prompt
+  mods/provider-picker/   Claude Code mod: moves a running session to another provider
   mods/push-current-branch/  Claude Code mod: drops the "branch first" sentence of the shell tool
   tools/models.ps1        reads and edits the tier models; context window from Codex's model list
+  tools/provider-env.ps1  the variables and context window of a Codex or router session
+  tools/switch-provider.ps1  gives the provider mod those variables; starts the bridge if needed
   tools/routers.ps1       edits DPAPI-backed router settings, checks catalog and starts the native child
   tools/conversation-provider.ps1  reads router sidecar metadata and legacy answer model IDs
   tools/pick-conversation.ps1  filters C and R by starting provider; recycles selected conversations

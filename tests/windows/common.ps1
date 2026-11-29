@@ -18,14 +18,15 @@ New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", 
 foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.json', 'bridge-settings.json',
     'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
-    "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1" "$tool\tools"
+    "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1", "$root\tools\provider-env.ps1",
+    "$root\tools\switch-provider.ps1" "$tool\tools"
 Copy-Item "$root\src\*.py" "$tool\src"
 # The stub records where it ran, its arguments without those the script adds on its own (mods, settings, the quiet
 # view instruction), the bridge address with the number of those, and the view: settings file, task tools, whether the
 # instruction arrived as one whole argument.
 Set-Content -Encoding utf8 "$stub\claude.ps1" @'
 $kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--settings=*' -and
-    $_ -notlike '--append-system-prompt=*' }
+    $_ -notlike '--append-system-prompt=*' -and $_ -ne '--effort=medium' }
 $bridge = "base=$env:ANTHROPIC_BASE_URL added=$(@($args).Count - @($kept).Count)"
 $settings = $args | Where-Object { $_ -like '--settings=*' } | ForEach-Object { Split-Path -Leaf $_ }
 $told = [bool]($args | Where-Object { $_ -like '--append-system-prompt=Quiet view*in the final answer.' })

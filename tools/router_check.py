@@ -13,11 +13,13 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
+from src.tiers import load_tiers
 from tools.update_check import ROOT, BridgeUnderTest, ClaudeRunner, prepare
 
 PORT = 29903
 BASE = f"http://127.0.0.1:{PORT}"
 FAKE_KEY = "fake-router-key"
+OWN_TOKEN = "own-claude-token"  # the Claude choice's own, never a router's
 
 
 class FakeRouter:
@@ -26,6 +28,7 @@ class FakeRouter:
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict]] = []
         self.paths: list[str] = []
+        self.credentials: list[tuple[str, str]] = []  # where each model request went and what it carried
         app = Starlette(routes=[
             Route("/{provider}/v1/models", self.models),
             Route("/{provider}/v1/messages/count_tokens", self.count, methods=["POST"]),
@@ -63,7 +66,10 @@ class FakeRouter:
 
     async def answer(self, request) -> JSONResponse | StreamingResponse:
         provider = request.path_params["provider"]
-        if request.headers.get("authorization") != f"Bearer {FAKE_KEY}" or request.headers.get("x-api-key"):
+        key = OWN_TOKEN if provider == "claude" else FAKE_KEY
+        self.credentials.append((provider, " ".join(filter(None, (request.headers.get("authorization"),
+                                                                    request.headers.get("x-api-key"))))))
+        if request.headers.get("authorization") != f"Bearer {key}" or request.headers.get("x-api-key"):
             return JSONResponse({"type": "error", "error": {"type": "authentication_error", "message": "refused"}}, 401)
         body = await request.json()
         self.requests.append((provider, body))
@@ -151,6 +157,62 @@ async def pick(runner: ClaudeRunner, project: Path, provider: str, *arguments: s
     output, errors = await asyncio.wait_for(process.communicate(), 10)
     assert process.returncode == 0 and not errors, errors.decode(errors="replace")
     return output.decode(errors="replace").strip()
+
+
+async def converse(runner: ClaudeRunner, lines: list[str], *arguments: str) -> list[dict]:
+    """One running session that gets the lines one by one, as a person types them. Returns each line's result."""
+    process = await asyncio.create_subprocess_exec(
+        "powershell", "-NoProfile", "-File", str(ROOT / "claude-codex.ps1"), *arguments, "-p",
+        "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", cwd=runner.folder,
+        env=runner.env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL, limit=2 ** 24)
+    results = []
+    try:
+        for line in lines:
+            message = {"type": "user", "message": {"role": "user", "content": line}}
+            process.stdin.write(f"{json.dumps(message)}{chr(10)}".encode())
+            await process.stdin.drain()
+            # A switch answers twice: for "/provider" and for the "/model" it runs afterwards.
+            left = 2 if line.startswith("/provider ") else 1
+            while left:
+                answer = await asyncio.wait_for(process.stdout.readline(), 40)
+                assert answer, f"The session ended at {line!r}: {results}"
+                if answer.startswith(b"{") and json.loads(answer).get("type") == "result":
+                    if left == 2 or not line.startswith("/provider "):
+                        results.append(json.loads(answer))
+                    left -= 1
+        process.stdin.close()
+        await asyncio.wait_for(process.wait(), 20)
+    finally:
+        if process.returncode is None:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill", "/t", "/f", "/pid", str(process.pid), stdout=asyncio.subprocess.DEVNULL)
+            await killer.wait()
+    return results
+
+
+async def check_switch(runner: ClaudeRunner, fake: FakeRouter, bridge: BridgeUnderTest) -> None:
+    """One Claude session goes to OmniRoute, to Codex and back."""
+    runner.env.update(ANTHROPIC_BASE_URL=f"{BASE}/claude", ANTHROPIC_AUTH_TOKEN=OWN_TOKEN)
+    fake.requests.clear()
+    fake.credentials.clear()
+    before = len(bridge.requests)
+    results = await converse(runner, ["FIRST", "/provider omniroute", "SECOND", "/provider codex", "THIRD",
+                                      "/provider claude", "FOURTH"], "--plain", "--model", "sonnet")
+    said = [str(result.get("result")) for result in results]
+    assert "goes to OmniRoute" in said[1] and "goes to Codex" in said[3] and "goes to Claude" in said[5], said
+    assert not any(result.get("is_error") for result in results), said
+    main = [(provider, body) for provider, body in fake.requests if len(body.get("tools", [])) > 1]
+    assert [provider for provider, _ in main] == ["claude", "omni", "claude"], said
+    assert main[1][1]["model"] == "auto/coding", main[1][1]["model"]
+    assert main[0][1]["model"].startswith("claude-sonnet") and main[2][1]["model"] == main[0][1]["model"]
+    codex = [request for request in bridge.requests[before:] if request.is_main]
+    assert len(codex) == 1 and codex[0].body["model"] == load_tiers()["sonnet"], [r.body["model"] for r in codex]
+    efforts = [body.get("output_config", {}).get("effort") for _, body in main]
+    assert efforts + [codex[0].payload["reasoning"].get("effort")] == ["medium"] * 4, efforts
+    wanted = {"claude": f"Bearer {OWN_TOKEN}", "omni": f"Bearer {FAKE_KEY}"}
+    assert all(sent == wanted[provider] for provider, sent in fake.credentials), "a key went to the wrong server"
+    print("A running session moves between Claude, OmniRoute and Codex on medium effort; no key crosses over.")
 
 
 async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> None:
@@ -246,7 +308,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert not codex.code and "came from FreeLLMAPI. It continues on Codex." in codex.output, codex.describe()
     assert codex.main, codex.describe()
     assert not any(item.get("type") == "reasoning" for item in codex.main[0].payload["input"])
-    runner.env.update(ANTHROPIC_BASE_URL=f"{BASE}/claude", ANTHROPIC_AUTH_TOKEN=FAKE_KEY)
+    runner.env.update(ANTHROPIC_BASE_URL=f"{BASE}/claude", ANTHROPIC_AUTH_TOKEN=OWN_TOKEN)
     plain = await runner.run("--plain", "-p", "RESUME ON CLAUDE", "--resume", omni_id,
                              "--model", "claude-haiku-5-5", *stream)
     assert not plain.code and "came from OmniRoute. It continues on Claude." in plain.output, plain.describe()
@@ -261,6 +323,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
             count = await client.post(f"{BASE}/{provider}/v1/messages/count_tokens",
                                       json={"model": "fixture", "messages": [{"role": "user", "content": "Count"}]})
             assert count.json() == {"input_tokens": 50}
+    await check_switch(runner, fake, bridge)
     assert all(path != "/quota" for path in fake.paths), fake.paths
     print("Fake count_tokens responds. Router checks used loopback only.")
 
@@ -277,4 +340,4 @@ if __name__ == "__main__":
     # Keep the test inside the Windows check budget even if the CLI stops responding.
     if os.name != "nt":
         raise SystemExit("This check requires Windows PowerShell and DPAPI.")
-    asyncio.run(asyncio.wait_for(main(), 100))
+    asyncio.run(asyncio.wait_for(main(), 140))

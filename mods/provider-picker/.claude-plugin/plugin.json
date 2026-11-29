@@ -1,0 +1,6 @@
+{
+  "name": "provider-picker",
+  "version": "0.1.0",
+  "description": "Move a running session between Codex, Claude, FreeLLMAPI and OmniRoute from a row above the prompt",
+  "types": "./types/index.d.ts"
+}

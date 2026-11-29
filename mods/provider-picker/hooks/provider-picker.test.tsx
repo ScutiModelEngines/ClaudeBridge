@@ -1,0 +1,175 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+const BAND = {
+  plugin: 'provider-picker',
+  component: 'AbovePrompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 10,
+    bodyColumns: 80,
+    scroll: { offset: 0, bodyRows: 9 },
+    view: {},
+  },
+} as const
+
+const START = { cwd: '/project', source: 'startup' } as const
+const NOWHERE = 'http://127.0.0.1:9'
+
+const ROUTER = {
+  ANTHROPIC_BASE_URL: 'http://router',
+  ANTHROPIC_AUTH_TOKEN: 'router-key',
+  ANTHROPIC_DEFAULT_SONNET_MODEL: 'auto/coding',
+  CLAUDE_CODE_BRIDGE_ROUTER: 'OmniRoute',
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
+}
+
+/** The engine beneath the mod: an environment, the switch script and the commands it runs. */
+function engine(on: Parameters<TestBody>[1], start: Record<string, string>) {
+  const env: Record<string, string | undefined> = { ...start }
+  const script = { answer: JSON.stringify({ variables: ROUTER }), runs: [] as string[] }
+  const sets: string[] = []
+  const commands: string[] = []
+  const refused = { name: '' }
+  const clock = mock.clock(on, { now: 0 })
+
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('env.set', (_, e) => {
+    if (e.name === refused.name) {
+      return { value: { deny: 'launch only' } }
+    }
+
+    env[e.name] = e.value
+    sets.push(e.name === 'ANTHROPIC_BASE_URL' ? `base=${e.value ?? ''}` : e.name)
+
+    return { value: {} }
+  })
+  on('process.run', (_, e) => {
+    script.runs.push(e.argv[e.argv.length - 1] ?? '')
+
+    return {
+      value: { exitCode: 0, stdout: script.answer, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: {} }))
+  on('command.run', (_, e) => {
+    commands.push(`${e.command} ${e.args}`.trim())
+
+    return { text: '' }
+  })
+  on('tool.check', () => ({ decision: 'ask' as const, reason: 'mode' }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+
+  return { env, script, sets, commands, refused, clock }
+}
+
+const CLAUDE = { CLAUDE_CODE_BRIDGE_PROVIDER: 'claude', CLAUDE_CODE_BRIDGE_HOME: 'C:\\bridge', ANTHROPIC_API_KEY: 'own' }
+
+test('a session from elsewhere draws no row', async ($, on) => {
+  engine(on, {})
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect(await ui.find({ key: 'via-codex' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a switch sets the address last, keeps the tier and unsets the own key', async ($, on) => {
+  const { env, script, sets, commands, clock } = engine(on, CLAUDE)
+  await $.session.start(START)
+  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+
+  expect(text).toBe('The next message goes to OmniRoute.')
+  expect(script.runs).toEqual(['omniroute'])
+  expect(sets[0]).toBe(`base=${NOWHERE}`)
+  expect(sets.indexOf('ANTHROPIC_AUTH_TOKEN') < sets.indexOf('base=http://router')).toBe(true)
+  expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
+  expect(env['CLAUDE_CODE_MAX_CONTEXT_TOKENS']).toBe('128000')
+  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('omniroute')
+  await clock.advance(5)
+  expect(commands).toContain('model opus')
+})
+
+test('back on Claude the router key goes before the address and the own key returns', async ($, on) => {
+  const { env, sets } = engine(on, CLAUDE)
+  await $.session.start(START)
+  await $.command.run({ command: 'provider', args: 'omniroute' })
+  sets.length = 0
+  const { text } = await $.command.run({ command: 'provider', args: 'claude' })
+
+  expect(text).toMatch(/goes to Claude/)
+  expect(sets[0]).toBe(`base=${NOWHERE}`)
+  expect(sets[sets.length - 2]).toBe('base=')
+  expect(env['ANTHROPIC_AUTH_TOKEN']).toBeUndefined()
+  expect(env['ANTHROPIC_BASE_URL']).toBeUndefined()
+  expect(env['CLAUDE_CODE_BRIDGE_ROUTER']).toBeUndefined()
+  expect(env['ANTHROPIC_API_KEY']).toBe('own')
+})
+
+test('a context window set by the person stays', async ($, on) => {
+  const { env } = engine(on, { ...CLAUDE, CLAUDE_CODE_BRIDGE_FIXED_WINDOW: '1', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' })
+  await $.session.start(START)
+  await $.command.run({ command: 'provider', args: 'omniroute' })
+
+  expect(env['CLAUDE_CODE_MAX_CONTEXT_TOKENS']).toBe('5')
+})
+
+test('a provider that is not set up changes nothing', async ($, on) => {
+  const { script, sets, commands } = engine(on, CLAUDE)
+  script.answer = JSON.stringify({ error: 'OmniRoute: not set up.' })
+  await $.session.start(START)
+  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+
+  expect(text).toBe('OmniRoute: not set up. Nothing changed.')
+  expect(sets).toEqual([])
+  expect(commands.filter(each => each.startsWith('model'))).toEqual([])
+})
+
+test('a refused variable leaves the address at nowhere', async ($, on) => {
+  const { env, refused } = engine(on, CLAUDE)
+  await $.session.start(START)
+  refused.name = 'ANTHROPIC_AUTH_TOKEN'
+  const { text } = await $.command.run({ command: 'provider', args: 'omniroute' })
+
+  expect(text).toMatch(/Switch stopped/)
+  expect(env['ANTHROPIC_BASE_URL']).toBe(NOWHERE)
+})
+
+test('a press during a turn waits for its end', async ($, on) => {
+  const { env, script } = engine(on, CLAUDE)
+  on('turn.complete', () => ({ text: '' }))
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true }, surface: 'terminal' })
+  await ui.press({ key: 'via-omniroute' })
+
+  expect(script.runs).toEqual([])
+  expect(await ui.find({ type: 'Text', text: 'omniroute after this answer' })).toBeDefined()
+
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done' })
+
+  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('omniroute')
+  await ui.unmount()
+})
+
+test('on a router the person decides what auto mode would ask a model', async ($, on) => {
+  engine(on, CLAUDE)
+  await $.session.start(START)
+
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
+
+  await $.command.run({ command: 'provider', args: 'omniroute' })
+
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toMatch(/you decide/)
+
+  await $.command.run({ command: 'provider', args: 'claude' })
+
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
+})

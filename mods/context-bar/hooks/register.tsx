@@ -57,12 +57,19 @@ async function keep($: EngineInterface, context: SessionContextUsage): Promise<v
   await update($, fill, () => next)
 }
 
+/** Whether the session's requests go to the local bridge; the provider mod can change that while it runs. */
+async function isOnBridge($: EngineInterface): Promise<boolean> {
+  const base = await $.env.get('ANTHROPIC_BASE_URL')
+
+  return !(await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER')) && base?.startsWith('http://127.0.0.1:') === true
+}
+
 /** Reads the plan limits from the bridge. A bridge that does not answer leaves the last reading. */
 async function readPlan($: EngineInterface): Promise<void> {
   const base = await $.env.get('ANTHROPIC_BASE_URL')
 
   // Only the local bridge serves this: never ask any other server.
-  if (base === undefined || !base.startsWith('http://127.0.0.1:')) {
+  if (!(await isOnBridge($)) || base === undefined) {
     return
   }
 
@@ -83,10 +90,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await keep($, (await $.session.usage()).context)
-    if (!(await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER'))) {
-      await readPlan($)
-      $.clock.every(EVERY, () => void readPlan($))
-    }
+    await readPlan($)
+    $.clock.every(EVERY, () => void readPlan($))
 
     return result
   })
@@ -94,9 +99,7 @@ export const register: Register = on => {
   // Raised after a response: the bridge has just heard the plan use.
   on('session.measure', async ($, e, next) => {
     await keep($, e.context)
-    if (!(await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER'))) {
-      await readPlan($)
-    }
+    await readPlan($)
 
     return next(e)
   })
@@ -161,7 +164,7 @@ export const register: Register = on => {
           percent,
           tokens === undefined ? `no reading yet · ${short(window)}` : `${percent}% · ${short(tokens)} / ${short(window)}`,
         )}
-        {await $.env.get('CLAUDE_CODE_BRIDGE_ROUTER') ? null : reading === null || reading.limits.length === 0 ? (
+        {!(await isOnBridge($)) ? null : reading === null || reading.limits.length === 0 ? (
           <Text dimColor>limits  shown after the first answer</Text>
         ) : (
           reading.limits.map(limit => limitLine(limit, reading.at))

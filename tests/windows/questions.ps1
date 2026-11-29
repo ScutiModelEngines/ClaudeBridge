@@ -70,7 +70,7 @@ try {
     $first = '11111111-1111-1111-1111-111111111111'
     Test-Chat 'Enter starts a new conversation' @('', '', '') '--model sonnet'
     Check 'both questions are asked' ($out -match 'Models \(' -and $out -match 'Conversation \(')
-    Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=3$')
+    Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=4$')
     Check 'quiet view is on at first, on Codex' ((Get-SessionView) -ceq
         'settings=bridge-quiet-settings.json todo=1 told=True') (Get-SessionView)
     Test-Chat 'no input left starts a new one' @('') '--model sonnet'
@@ -91,7 +91,7 @@ try {
     Test-Chat '--continue with more arguments is kept' @($empty) '--model sonnet --continue --verbose' '--continue --verbose'
     Test-Chat '1 means Codex' @('', '1', '') '--model sonnet'
     Test-Chat '2 means Claude: no model is set' @('', '2', '') ''
-    Check 'Claude gets quiet view, not the bridge' ((Get-SessionBridge) -ceq 'base= added=2' -and
+    Check 'Claude gets quiet view, not the bridge' ((Get-SessionBridge) -ceq 'base= added=4' -and
         (Get-SessionView) -ceq 'settings=quiet-settings.json todo=1 told=True') "$(Get-SessionBridge) $(Get-SessionView)"
     Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
@@ -210,10 +210,10 @@ try {
     Check 'menu option 5 switches quiet view off' ((Test-Path "$tool\.fullview") -and $out -match 'now on' -and
         $out -match 'Quiet view is off')
     Test-Chat 'full view, Codex: arguments unchanged' @('') '--model sonnet'
-    Check 'full view, Codex: only mods and bridge settings' ((Get-SessionBridge) -match ' added=2$' -and
+    Check 'full view, Codex: mods, effort and bridge settings' ((Get-SessionBridge) -match ' added=3$' -and
         (Get-SessionView) -ceq 'settings=bridge-settings.json todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Test-Chat 'full view, Claude: arguments unchanged' @('', '2') ''
-    Check 'full view, Claude gets neither bridge nor settings' ((Get-SessionBridge) -ceq 'base= added=0' -and
+    Check 'full view, Claude gets mods and effort, no settings' ((Get-SessionBridge) -ceq 'base= added=2' -and
         (Get-SessionView) -ceq 'settings= todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Invoke-Bat 'setup.bat' @('Q')
     Check 'menu shows that quiet view is off' ($out -match 'now off')
@@ -222,8 +222,23 @@ try {
         $out -match 'Quiet view is on')
     Test-Chat 'own settings and instruction replace quiet ones' @('') `
         '--model sonnet' '--settings=own.json --append-system-prompt=own'
-    Check 'nothing of quiet view is added over them' ((Get-SessionBridge) -match ' added=3$' -and
+    Check 'nothing of quiet view is added over them' ((Get-SessionBridge) -match ' added=4$' -and
         (Get-SessionView) -ceq 'settings=--settings=own.json todo=1 told=False') "$(Get-SessionBridge) $(Get-SessionView)"
+    Test-Chat 'an own effort replaces the default' @('') '--model sonnet --effort high' '--effort high'
+    Check 'no second effort is added' ((Get-SessionBridge) -match ' added=3$') (Get-SessionBridge)
+
+    # The provider mod's script starts a bridge that is not running: here a setup.bat that only leaves a mark.
+    Copy-Item "$tool\setup.bat" "$base\setup.keep"
+    Set-Content -Encoding ascii "$tool\setup.bat" @('@echo off', 'echo %* [%ANTHROPIC_AUTH_TOKEN%]>"%~dp0started.txt"')
+    $env:ANTHROPIC_AUTH_TOKEN = 'a-router-key'
+    $env:BRIDGE_PORT = '29902'  # nothing answers here: the fake bridge of these checks is on the other port
+    $answer = [string](powershell -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\switch-provider.ps1" codex -Wait 3)
+    $env:BRIDGE_PORT = $port
+    $env:ANTHROPIC_AUTH_TOKEN = $null
+    Copy-Item "$base\setup.keep" "$tool\setup.bat" -Force
+    $mark = [string](Get-Content "$tool\started.txt" -ErrorAction SilentlyContinue)
+    Check 'switching to Codex starts a bridge without the key' ($mark -ceq 'start []') $mark
+    Check 'a bridge that stays down is reported' ($answer -match 'the bridge did not start') $answer
 }
 catch { $script:failed++; "FAIL: $_ $($_.ScriptStackTrace)" }
 finally {

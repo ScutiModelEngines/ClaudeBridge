@@ -121,7 +121,9 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await showModel($)
-    const saved = asLevel(await $.settings.read({ key: 'effortLevel' }))
+    // The launcher starts a session on its own level, ahead of the saved one.
+    const saved = asLevel(await $.env.get('CLAUDE_CODE_BRIDGE_EFFORT'))
+      ?? asLevel(await $.settings.read({ key: 'effortLevel' }))
 
     if (saved !== undefined) {
       await update($, level, () => saved)

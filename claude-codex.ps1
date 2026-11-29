@@ -1,5 +1,6 @@
 # Runs Claude Code on Codex through the running bridge, or directly with --plain, --freellmapi or --omniroute.
 # Quiet view (setup.bat view) applies to all choices until a ".fullview" file exists next to this script.
+# Every choice loads the mods in "mods"; one of them switches the provider of a running session.
 $ErrorActionPreference = 'Stop'
 $claudeArgs = @($args)
 $plain = $claudeArgs.Count -gt 0 -and $claudeArgs[0] -ceq '--plain'
@@ -24,22 +25,7 @@ if ($router) {
     if ($catalog.error) { Write-Host "${provider}: $($catalog.error). Check setup.bat routers."; exit 1 }
 }
 elseif (-not $plain) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
-$variables = [ordered]@{
-    ANTHROPIC_BASE_URL                     = $url
-    ANTHROPIC_AUTH_TOKEN                   = 'local'
-    ANTHROPIC_DEFAULT_OPUS_MODEL           = $models.opus
-    ANTHROPIC_DEFAULT_SONNET_MODEL         = $models.sonnet
-    ANTHROPIC_DEFAULT_HAIKU_MODEL          = $models.haiku
-    ANTHROPIC_DEFAULT_FABLE_MODEL          = $models.fable
-    CLAUDE_CODE_ATTRIBUTION_HEADER         = '0'
-    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
-    # The bridge cannot run auto mode's checks on the server. Claude Code makes its own check requests instead
-    # (it did so already); "0" says so up front, without the notice that holds the first checked action.
-    CLAUDE_CODE_AUTO_MODE_SERVER           = '0'
-    # A "[1m]" model makes Claude Code assume a million tokens and compact far too late for a GPT window.
-    CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
-    CLAUDE_CODE_BRIDGE_ROUTER              = $(if ($router) { $provider })
-}
+. (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
 . (Join-Path $PSScriptRoot 'tools\conversation-provider.ps1')
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 # The folder under "projects" where Claude Code keeps the conversations of the current folder.
@@ -96,39 +82,37 @@ if ($router -and -not ((Test-Option '--permission-mode') -or (Test-Option '--dan
     (Test-Option '--permission-prompt-tool'))) {
     $claudeArgs = @('--permission-mode', 'default') + $claudeArgs
 }
-if ($plain) { $variables = [ordered]@{} }  # no bridge: none of its variables, models or mods
-else {
+$variables = [ordered]@{}  # Claude: Claude Code's own login and models, none of the bridge's variables
+if (-not $plain) {
     if (-not (Test-Option '--model')) {
         # Claude Code resumes on its default model: give it the last model requested from this provider.
         # Without a known one the session starts on sonnet.
         $resumed = ($answers | Where-Object { $_.provider -eq $provider } | Select-Object -Last 1).model
         $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
     }
-    # Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the tier-picker
-    # mod can put any tier, haiku included, on the conversation.
     $start = ''
     for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
         if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
         elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
     }
-    $start = $start -replace '\[[^\]]*\]$', ''  # "opus[1m]" names the same model
-    $window = if ($router) {
-        if ($start -in $routerTiers) { $start = $models.$start }
-        $ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start)
-        $configured = if ($models.window) { [int]$models.window } else { 128000 }
-        [Math]::Min($configured, (Get-RouterMaxContext $catalog.models $ids))
-    } else {
-        if ($models.Contains($start)) { $start = $models[$start] }
-        $ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
-        & (Join-Path $PSScriptRoot 'tools\models.ps1') -WindowFor $ids
-    }
+    $routerName = if ($router) { $provider }
+    $variables = Get-ProviderVariables $url $models $routerName
+    $window = Get-ProviderWindow $models $start $routerName $catalog.models
     if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
         $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
     }
-    # The mods in "mods" load for Codex and router sessions. With "=", the option takes
-    # this one value and never an argument that follows.
-    $claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
 }
+else { $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null }
+# What the provider-picker mod needs to move the running session to another provider.
+$variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($router) { $router } else { 'codex' }
+$variables['CLAUDE_CODE_BRIDGE_HOME'] = $PSScriptRoot
+$variables['CLAUDE_CODE_BRIDGE_FIXED_WINDOW'] = if ($env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) { '1' }
+# Every session starts on medium effort; "--effort" of your own and "/effort" change it.
+$variables['CLAUDE_CODE_BRIDGE_EFFORT'] = if (-not (Test-Option '--effort')) { 'medium' }
+if ($variables['CLAUDE_CODE_BRIDGE_EFFORT']) { $claudeArgs = @('--effort=medium') + $claudeArgs }
+# The mods in "mods": a folder of mods loads each one. With "=", the option takes this one value and never an
+# argument that follows.
+$claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs
 $quiet = -not (Test-Path (Join-Path $PSScriptRoot '.fullview'))
 # Settings for these runs only. Bridge sessions show the reasoning summaries and add no commit credit; quiet view is
 # Claude Code's focus view, which hides tool calls and needs its fullscreen renderer. A "--settings" of your own

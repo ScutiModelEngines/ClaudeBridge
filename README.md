@@ -24,7 +24,7 @@ Needs `uv`, the Codex CLI and Claude Code.
 3. Enter or `1` selects Codex, `2` Claude, `3` FreeLLMAPI, and `4` OmniRoute. With arguments, put `--plain`, `--freellmapi`, or `--omniroute` first to select a provider. Codex is the default. Only Codex starts the local bridge. [Quiet view](#quiet-view) applies to all four.
 4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the selected provider. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
-A running session stays on its provider. To switch, leave it with `/exit` and supply the session ID to the target launcher, for example `run.bat --omniroute --resume <id>` or `run.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
+A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `run.bat --omniroute --resume <id>` or `run.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
 
 On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model gave the first answer. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). A fork (`--fork-session`) counts as started where its parent started. `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
 
@@ -45,6 +45,8 @@ Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (c
 After a Claude Code update, run `uv run python -m tools.update_check`. It runs the installed Claude Code against the bridge with a fake backend, in a new config folder: no plan quota, no login, about half a minute. It checks the mods, the replaced push sentence, the missing commit credit, the context window (also with `[1m]`), the model after `--continue`, the thinking blocks and auto mode's allow and deny. Some of these rest on Claude Code's own wording or on a temporary setting, which an update can change without a message. It does not see the screen: look at the mod rows yourself. It uses port 29901.
 
 Plain `claude` is unchanged.
+
+Every session that `run.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place, and `/effort` or the effort row changes it while the session runs.
 
 ## FreeLLMAPI and OmniRoute
 
@@ -82,7 +84,7 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 
 ## Mods
 
-Codex and router sessions load every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
+Every session that `run.bat` starts, the Claude choice included, loads every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
 
 ## Quiet view
 
@@ -99,6 +101,24 @@ Switch it with `setup.bat view` or menu option 5; the next session uses it. `ctr
 How it works: Claude Code's own focus view and fullscreen renderer (`bridge-quiet-settings.json`, `quiet-settings.json`), its task tools (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: it offers them to a few models only) and one added instruction to keep the task list. The model decides what the tasks are, so a short request may show none. The text the model writes between tool calls is hidden too. A `--settings` option of your own replaces the view settings.
 
 Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake model. Not checked: how well a real model keeps the list.
+
+## Provider row
+
+`mods/provider-picker` moves a running session to another provider and keeps the conversation:
+
+```
+via    [ codex ] claude freellmapi omniroute
+```
+
+Click one, or type `/provider omniroute`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end.
+
+- The routers need `setup.bat routers` first. Codex needs the bridge login; a bridge that is not running is started. A provider that is not ready says why and nothing changes.
+- The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
+- After a switch to a router, a tool call that auto mode would let the model judge asks you instead.
+- Claude may refuse a conversation that holds answers of a router (their thinking blocks are unsigned). Switch back if it does. **Switching to real Claude was checked with a fake server only.**
+- Commit credit, reasoning summaries and the `C` and `R` lists follow the provider the session started on.
+- A switch loses the prompt cache, and an earlier long conversation may not fit the new provider's context window.
+- The key of the chosen router sits in the session's environment while the session is on it, as in a session that started there. `tools/switch-provider.ps1` hands it to the mod; a command that Claude runs with your permission could run that script too.
 
 ## Context bar
 
