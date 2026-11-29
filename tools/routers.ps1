@@ -42,13 +42,14 @@ function Get-RouterToken([Security.SecureString]$key) {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($address) }
 }
 
-function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available) {
+# A router builds its list from every provider, so the answer can take many seconds.
+function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30) {
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
     $handler.UseProxy = $false
     $client = New-Object Net.Http.HttpClient($handler)
-    $client.Timeout = [TimeSpan]::FromSeconds(4)
+    $client.Timeout = [TimeSpan]::FromSeconds($Seconds)
     $client.MaxResponseContentBufferSize = 8MB
     $response = $null
     try {
@@ -64,7 +65,12 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
         if (-not $reply.PSObject.Properties['data']) { return @{ error = 'invalid model catalog' } }
         @{ models = @($reply.data | Where-Object { $_.id -is [string] -and $_.id -match '^[^\s\x00-\x1f\x7f]+$' }) }
     }
-    catch { @{ error = 'unreachable' } }
+    catch {
+        if ($_.Exception.GetBaseException() -is [OperationCanceledException]) {
+            @{ error = "no answer within $Seconds seconds" }
+        }
+        else { @{ error = 'unreachable' } }
+    }
     finally {
         if ($response) { $response.Dispose() }
         $client.Dispose()
@@ -168,9 +174,17 @@ if ($Edit) {
         if ($entered) { $url = $entered }
         $url = ConvertTo-RouterUrl $url
         if ($url.StartsWith('http://')) { Write-Host 'This URL sends the API key over plain HTTP on the LAN.' }
-        $key = Read-Host 'Router API key (Enter = keep saved key)' -AsSecureString
+        # The saved key goes only to the URL it was saved with: a mistyped host never receives it.
+        $keep = $saved.key -and $saved.url -ceq $url
+        $question = if ($keep) { 'Router API key (Enter = keep saved key)' }
+            elseif ($saved.key) { 'Router API key (the URL changed: enter the key again)' }
+            else { 'Router API key' }
+        $key = Read-Host $question -AsSecureString
         if (-not $key.Length) {
-            if (-not $saved.key) { Write-Host 'No key saved. Run setup.bat routers to try again.'; return }
+            if (-not $keep) {
+                Write-Host 'No key for this URL. Nothing changed. Run setup.bat routers to try again.'
+                return
+            }
             $key = ConvertTo-SecureString $saved.key
         }
         $catalog = Get-RouterCatalog $url $key -Available:($id -eq 'freellmapi')

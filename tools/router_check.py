@@ -48,6 +48,8 @@ class FakeRouter:
 
     async def models(self, request) -> JSONResponse:
         self.paths.append(str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
+        if request.path_params["provider"] == "slow":
+            await asyncio.sleep(5)  # longer than a first version waited
         if request.path_params["provider"] == "denied" or request.headers.get("authorization") != f"Bearer {FAKE_KEY}":
             return JSONResponse({}, 401)
         return JSONResponse({"data": [{"id": "vendor/sonnet-family", "context_length": 96000},
@@ -115,25 +117,30 @@ def event(kind: str, **fields) -> str:
     return f"event: {kind}\ndata: {json.dumps(dict(type=kind, **fields))}\n\n"
 
 
-async def setup(runner: ClaudeRunner, answers: list[str]) -> str:
+async def powershell(runner: ClaudeRunner, script: str) -> str:
+    process = await asyncio.create_subprocess_exec(
+        "powershell", "-NoProfile", "-Command", script, cwd=ROOT, env=runner.env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    output, errors = await asyncio.wait_for(process.communicate(), 15)
+    assert process.returncode == 0 and not errors, output.decode(errors="replace") + errors.decode(errors="replace")
+    return output.decode(errors="replace")
+
+
+async def setup(runner: ClaudeRunner, answers: list[str], key: str = FAKE_KEY) -> str:
     """Feed deterministic setup inputs without invoking Read-Host on redirected stdin."""
     lines = ", ".join("'" + answer + "'" for answer in answers)
+    secret = f"ConvertTo-SecureString '{key}' -AsPlainText -Force" if key else "New-Object Security.SecureString"
     script = f"""
     $global:routerFixtureAnswers = New-Object 'Collections.Generic.Queue[string]'
     @({lines}) | ForEach-Object {{ $global:routerFixtureAnswers.Enqueue($_) }}
     function Read-Host($Prompt, [switch]$AsSecureString) {{
-        if ($AsSecureString) {{ return ConvertTo-SecureString '{FAKE_KEY}' -AsPlainText -Force }}
+        if ($AsSecureString) {{ Write-Host $Prompt; return {secret} }}
         $global:routerFixtureAnswers.Dequeue()
     }}
     & './tools/routers.ps1' -Edit
     exit $LASTEXITCODE
 """
-    process = await asyncio.create_subprocess_exec(
-        "powershell", "-NoProfile", "-Command", script, cwd=ROOT, env=runner.env,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    output, errors = await asyncio.wait_for(process.communicate(), 15)
-    assert process.returncode == 0 and not errors, output.decode(errors="replace")
-    return output.decode(errors="replace")
+    return await powershell(runner, script)
 
 
 async def pick(runner: ClaudeRunner, project: Path, provider: str, *arguments: str) -> str:
@@ -165,6 +172,20 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert json.loads(original)["freellmapi"]["window"] == 96000
     assert fake.paths == ["/free/v1/models?available=true", "/omni/v1/models"], fake.paths
     print("Setup filters models, clamps context, and keeps DPAPI-encrypted keys.")
+
+    moved = await setup(runner, ["2", f"{BASE}/elsewhere"], key="")
+    assert "URL changed" in moved and "No key for this URL" in moved, moved
+    assert saved.read_text(encoding="utf-8") == original and len(fake.paths) == 2, fake.paths
+    kept = await setup(runner, ["2", "", "", "", "", "", ""], key="")
+    assert "Enter = keep saved key" in kept and "settings saved" in kept, kept
+    original = saved.read_text(encoding="utf-8")
+    print("A changed URL never gets the saved key; the same URL keeps it.")
+
+    catalog = f". ./tools/routers.ps1; $key = ConvertTo-SecureString '{FAKE_KEY}' -AsPlainText -Force; "
+    slow = await powershell(runner, catalog + f"(Get-RouterCatalog '{BASE}/slow' $key).models.Count; "
+                                              f"(Get-RouterCatalog '{BASE}/slow' $key -Seconds 1).error")
+    assert slow.split()[0] == "2" and "no answer within 1 seconds" in slow, slow
+    print("A slow model list is waited for; a timeout says so.")
 
     stream = ("--output-format", "stream-json", "--verbose")
     saved.write_text(original.replace(f"{BASE}/free", f"{BASE}/denied"), encoding="utf-8")
@@ -210,6 +231,16 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert [body["model"] for provider, body in fake.requests if provider == "omni" and
             len(body.get("tools", [])) > 1][-1] == "auto/coding"
     assert "continues on OmniRoute" not in resumed.output, resumed.describe()
+
+    fork = await runner.run("-p", "FORK ON CODEX", "--resume", omni_id, "--fork-session", *stream)
+    assert not fork.code, fork.describe()
+    fork_id = next(entry for entry in fork.events() if entry.get("subtype") == "init")["session_id"]
+    fork_origin = project / fork_id / "ccb-providers" / "origin"
+    assert fork_id != omni_id and not fork_origin.exists()
+    assert "No conversation" in await pick(runner, project, "Codex", "-Latest")
+    assert await pick(runner, project, "OmniRoute", "-Latest") == fork_id
+    assert fork_origin.read_text(encoding="utf-8") == "OmniRoute"
+    print("A fork keeps the origin of its parent.")
 
     codex = await runner.run("-p", "RESUME ON CODEX", "--resume", free_id, *stream)
     assert not codex.code and "came from FreeLLMAPI. It continues on Codex." in codex.output, codex.describe()

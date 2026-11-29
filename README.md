@@ -26,7 +26,7 @@ Needs `uv`, the Codex CLI and Claude Code.
 
 A running session stays on its provider. To switch, leave it with `/exit` and supply the session ID to the target launcher, for example `run.bat --omniroute --resume <id>` or `run.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
 
-On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model gave the first answer. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
+On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model gave the first answer. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). A fork (`--fork-session`) counts as started where its parent started. `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
 
 **Delete a conversation** from the Codex or router list by typing `D` and its number (`d2`), then `y`. Only listed conversations are eligible. The transcript and its same-name folder go to the Recycle Bin. Open conversations, prompt history and checkpoints elsewhere stay. The list shows the newest 30.
 
@@ -48,7 +48,7 @@ Plain `claude` is unchanged.
 
 ## FreeLLMAPI and OmniRoute
 
-`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
+`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Enter there keeps the saved key only while the URL stays the same; a new URL needs the key typed again. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
 
 | Router | Default server URL | Opus and Fable | Sonnet | Haiku |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Plain `claude` is unchanged.
 
 Router settings live in `%USERPROFILE%\.claude-codex-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **The default HTTP URLs send the key in plaintext over the LAN.** FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer)
 
-Claude Code connects directly after an authenticated `GET /v1/models` check. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
+Claude Code connects directly after an authenticated `GET /v1/models` check, which waits up to 30 seconds for the router's model list. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
 
 Router sessions load the mods and bridge settings, including quiet view. The tier picker maps your configured IDs. The context bar shows context use only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
 

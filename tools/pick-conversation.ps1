@@ -7,20 +7,24 @@ $ErrorActionPreference = 'Stop'
 $limit = if ($Latest) { 1 } else { 30 }
 $startedOn = if ($Provider -eq 'Codex') { 'the bridge' } else { $Provider }
 
-# Read the title in one pass. For legacy conversations, the first GPT or Claude answer identifies their origin.
+# Read the title in one pass. Without a recorded origin, the first answer tells it: a fork and a conversation from
+# before the routers have none.
 function Get-ConversationTitle([string]$path) {
     $recorded = Get-RecordedOrigin $path
     if ($recorded -and $recorded -ne $Provider) { return }
-    if (-not $recorded -and $Provider -ne 'Codex') { return }
     $started = [bool]$recorded
     $titles = @{}
     # "ReadWrite": a running session may be writing the file.
     $reader = New-Object IO.StreamReader([IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
-            if (-not $started -and $line.Contains('"type":"assistant"') -and $line -match '"model":"(gpt|claude)-') {
-                if ($Matches[1] -ne 'gpt') { return }
-                $started = $true
+            if (-not $started -and $line.Contains('"type":"assistant"')) {
+                $answer = Get-LineAnswer $path $line
+                if ($answer) {
+                    if ($answer.provider -cin 'FreeLLMAPI', 'OmniRoute') { Save-RecordedOrigin $path $answer.provider }
+                    if ($answer.provider -cne $Provider) { return }
+                    $started = $true
+                }
             }
             # The last entry of each kind counts. Quotes inside a message are escaped, so only entries match.
             elseif ($line -match '"type":"(custom-title|ai-title|last-prompt)"') { $titles[$Matches[1]] = $line }

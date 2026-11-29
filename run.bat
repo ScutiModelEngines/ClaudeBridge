@@ -60,8 +60,11 @@ echo Type 1, 2, 3 or 4, or press Enter.
 goto askmodels
 
 :askchat
+rem Claude Code's own list, on the Claude choice, cannot delete.
+set "ALSO=, also delete"
+if "%PROVIDER%"=="--plain" set "ALSO="
 set "CHOICE="
-set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list): "
+set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list%ALSO%): "
 if not defined CHOICE goto bridge
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="c" (set "CHAT=--continue" & goto bridge)

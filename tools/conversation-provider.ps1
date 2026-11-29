@@ -11,28 +11,56 @@ function Get-RecordedOrigin([string]$path) {
     }
 }
 
+# Keeps an origin found through another conversation's records, which go when that one is deleted.
+function Save-RecordedOrigin([string]$path, [string]$provider) {
+    try {
+        $folder = Get-ConversationMetadata $path
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $folder 'origin'), $provider)
+    }
+    catch { Write-Verbose 'Origin not saved; it is looked up again next time.' }
+}
+
+# The record files of all conversations in a project folder, by transcript row UUID: a fork copies the rows with
+# their UUIDs, but not their records.
+$recordFiles = @{}
+function Get-AnswerRecord([string]$path, [string]$uuid) {
+    $project = Split-Path $path
+    if (-not $recordFiles.ContainsKey($project)) {
+        $found = @{}
+        Get-ChildItem (Join-Path $project '*\ccb-providers\*.json') -ErrorAction SilentlyContinue |
+            ForEach-Object { $found[$_.BaseName] = $_.FullName }
+        $recordFiles[$project] = $found
+    }
+    $file = $recordFiles[$project][$uuid]
+    if (-not $file) { return }
+    try { $entry = [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { return }
+    if ($entry.provider -cin 'FreeLLMAPI', 'OmniRoute') { $entry }
+}
+
+# The provider and model of the answer in a transcript line; nothing for any other line.
+function Get-LineAnswer([string]$path, [string]$line) {
+    if (-not $line.Contains('"type":"assistant"')) { return }
+    try { $answer = ConvertFrom-Json -InputObject $line }
+    catch {
+        # PowerShell 5.1 cannot parse some lines, such as very long ones: the model id alone still tells.
+        if ($line -notmatch '"model":"((?:gpt|claude)-[^"]+)"') { return }
+        $answer = @{ type = 'assistant'; message = @{ model = $Matches[1] } }
+    }
+    $model = $answer.message.model
+    if ($answer.type -ne 'assistant' -or -not $model -or $model -eq '<synthetic>') { return }
+    if ($answer.uuid -match '^[0-9a-f-]{36}$') {
+        $record = Get-AnswerRecord $path $answer.uuid
+        if ($record) { return $record }
+    }
+    if ($model -like 'gpt-*') { @{ provider = 'Codex'; model = $model } }
+    elseif ($model -like 'claude-*') { @{ provider = 'Claude'; model = $model } }
+}
+
 function Get-ConversationAnswers([IO.FileInfo]$file) {
-    $metadata = Get-ConversationMetadata $file.FullName
     $reader = New-Object IO.StreamReader([IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite'))
     try {
-        while ($null -ne ($line = $reader.ReadLine())) {
-            if (-not $line.Contains('"type":"assistant"')) { continue }
-            try { $answer = ConvertFrom-Json -InputObject $line } catch { continue }
-            $model = $answer.message.model
-            if ($answer.type -ne 'assistant' -or -not $model -or $model -eq '<synthetic>') { continue }
-            if ($answer.uuid -match '^[0-9a-f-]{36}$') {
-                $record = Join-Path $metadata "$($answer.uuid).json"
-                if (Test-Path -LiteralPath $record) {
-                    try { $entry = [IO.File]::ReadAllText($record) | ConvertFrom-Json } catch { $entry = $null }
-                    if ($entry.provider -cin 'FreeLLMAPI', 'OmniRoute') {
-                        $entry
-                        continue
-                    }
-                }
-            }
-            if ($model -like 'gpt-*') { @{ provider = 'Codex'; model = $model } }
-            elseif ($model -like 'claude-*') { @{ provider = 'Claude'; model = $model } }
-        }
+        while ($null -ne ($line = $reader.ReadLine())) { Get-LineAnswer $file.FullName $line }
     }
     finally { $reader.Dispose() }
 }

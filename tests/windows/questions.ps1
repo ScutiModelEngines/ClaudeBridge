@@ -98,6 +98,9 @@ try {
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
     Test-Chat 'another models answer asks again' @('', '5', 'claude', '2', '') ''
     Check 'the menu names both routers' ($out -match '3 = FreeLLMAPI, 4 = OmniRoute')
+    Check 'no delete is offered on Claude' ($out -notmatch 'also delete')
+    Test-Chat 'Codex, new conversation' @('', '1', '') '--model sonnet'
+    Check 'a Codex list offers delete' ($out -match 'pick from a list, also delete')
     Set-Content -Encoding ascii "$tool\tools\routers.ps1" @('param([switch]$Edit)', 'if ($Edit) { "router setup reached" }')
     Invoke-Bat 'setup.bat' @('6', 'x')
     Check 'setup option 6 opens router setup' ($out -match 'router setup reached')
