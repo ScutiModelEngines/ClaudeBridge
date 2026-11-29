@@ -147,7 +147,7 @@ Bridge sessions add no credit line to commits and pull requests: their settings 
 `mods/tier-picker` draws two rows:
 
 ```
-model  auto opus [ sonnet ] haiku fable
+model  auto  light · gpt-6.1-sol  [ standard · gpt-6.1-terra ]  heavy · gpt-6.2-sol  extreme · gpt-6.2-sol
 effort low medium [ high ] xhigh max
 ```
 
@@ -155,7 +155,9 @@ The pressed button is the value in force. Click another one, or press `ctrl+x ta
 
 Tiers that share a model show the one you picked last.
 
-With `auto`, the haiku tier picks `haiku`, `sonnet` or `opus` for each prompt, and the row shows the last pick. It never picks `fable`. This is one small extra request per prompt. Without a usable answer, `sonnet` runs. Click `auto` again, or another tier, to stop.
+The row's names stand for Claude Code's tiers: `light` is haiku, `standard` is sonnet, `heavy` is opus, `extreme` is fable. Each button shows the model that tier means on the provider in force; on Claude it shows Claude's tier name. `/model` and the setup menus keep the Claude Code names.
+
+With `auto`, the light tier picks `light`, `standard` or `heavy` for each prompt, and the row shows the last pick. It never picks `extreme`. This is one small extra request per prompt. Without a usable answer, `standard` runs. Click `auto` again, or another tier, to stop.
 
 - `auto` changes the requests only: `/model` keeps showing the session's model.
 - Subagents keep their own model.

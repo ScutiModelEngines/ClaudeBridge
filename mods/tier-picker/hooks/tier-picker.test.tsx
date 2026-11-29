@@ -164,6 +164,33 @@ test('a typed command moves the rows, a cancelled one does not', async ($, on) =
   await ui.unmount()
 })
 
+test('the row names the tiers and the model of each, and follows a change of provider', async ($, on) => {
+  const env: Record<string, string> = { ...ENV }
+  engine(on, null, env)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const labels = async () => {
+    const found = await Promise.all(['haiku', 'sonnet', 'opus', 'fable'].map(each => ui.find({ key: `model-${each}` })))
+
+    return found.map(button => button?.props.label)
+  }
+
+  expect(await labels()).toEqual(['light · gpt-h', 'standard · gpt-s', 'heavy · gpt-o', 'extreme · gpt-f'])
+
+  // The provider mod changes the variables, then runs "/model".
+  env['ANTHROPIC_DEFAULT_HAIKU_MODEL'] = 'openrouter/vendor/a-very-long-model-name:free'
+  delete env['ANTHROPIC_DEFAULT_FABLE_MODEL']
+  await typed($, 'model', 'sonnet')
+
+  expect(await labels()).toEqual([
+    'light · …very-long-model-name:free',
+    'standard · gpt-s',
+    'heavy · gpt-o',
+    'extreme · fable',
+  ])
+  await ui.unmount()
+})
+
 test('tiers that share a model keep the one asked for', async ($, on) => {
   const { session } = engine(on, null, { ...ENV, ANTHROPIC_DEFAULT_OPUS_MODEL: 'vendor/sonnet-family',
     ANTHROPIC_DEFAULT_FABLE_MODEL: 'vendor/sonnet-family' })
@@ -211,7 +238,7 @@ test('auto asks haiku once per prompt, keeps the session model and shows its pic
   expect(routed).toEqual(['haiku'])
   expect(sent.map(request => request.model)).toEqual(['opus', 'opus'])
   expect(commands).toEqual([])
-  expect(await ui.find({ type: 'Text', text: /last: opus/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /last: heavy/ })).toBeDefined()
 
   await ui.press({ key: 'model-auto' })
   await turn($, session, 't3', 'hello')

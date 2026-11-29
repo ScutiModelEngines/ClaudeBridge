@@ -15,6 +15,8 @@ declare module 'claude-code' {
       tier: ModelTier | null
       /** The session's effort level; null when it is not known. */
       level: EffortLevel | null
+      /** The model id set for each tier, none for Claude's own; null before it is read. */
+      models: Record<ModelTier, string | undefined> | null
     }
   }
 }
