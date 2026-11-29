@@ -125,16 +125,24 @@ function Save-Router([string]$id, $settings) {
     }
 }
 
+# A line break pasted with a URL or key, or an Enter pressed while a list loads, stays in the console's input and
+# would answer the next question: clear it before asking.
+function Read-Answer([string]$question, [switch]$Secret) {
+    try { $Host.UI.RawUI.FlushInputBuffer() }
+    catch { Write-Verbose 'No console input to clear.' }
+    Read-Host $question -AsSecureString:$Secret
+}
+
 function Read-RouterModel([string]$tier, [string]$current, $catalog) {
     while ($true) {
-        $answer = "$(Read-Host "$tier [Enter = $current, ? = filter catalog, or type an id]")".Trim()
+        $answer = "$(Read-Answer "$tier [Enter = $current, ? = filter catalog, or type an id]")".Trim()
         if (-not $answer) { return $current }
         if ($answer -ne '?') {
             if ($answer -match '^[^\s\x00-\x1f\x7f]+$') { return $answer }
             Write-Host 'Model ids cannot contain spaces or control characters.'
             continue
         }
-        $filter = [string](Read-Host 'Model id contains (Enter = all)')
+        $filter = [string](Read-Answer 'Model id contains (Enter = all)')
         $matches = @($catalog | Where-Object { $_.id.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
             Sort-Object id -Unique)
         if (-not $matches.Count) { Write-Host 'No matching model ids.'; continue }
@@ -142,7 +150,7 @@ function Read-RouterModel([string]$tier, [string]$current, $catalog) {
         for ($i = 0; $i -lt $shown; $i++) { Write-Host ('{0,3}  {1}' -f ($i + 1), $matches[$i].id) }
         if ($matches.Count -gt $shown) { Write-Host "Showing $shown of $($matches.Count). Refine the filter with ?." }
         $number = 0
-        if ([int]::TryParse((Read-Host 'Number (Enter = back)'), [ref]$number) -and
+        if ([int]::TryParse((Read-Answer 'Number (Enter = back)'), [ref]$number) -and
             $number -ge 1 -and $number -le $shown) { return $matches[$number - 1].id }
     }
 }
@@ -164,13 +172,13 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
 if ($Edit) {
     $ErrorActionPreference = 'Stop'
     try {
-        $choice = Read-Host 'Router (1 = FreeLLMAPI, 2 = OmniRoute, Enter = back)'
+        $choice = Read-Answer 'Router (1 = FreeLLMAPI, 2 = OmniRoute, Enter = back)'
         $id = switch ($choice) { '1' { 'freellmapi' } '2' { 'omniroute' } default { return } }
         $saved = (Read-Routers)[$id]
         $defaults = $routerDefaults[$id]
         $name = $routerNames[$id]
         $url = if ($saved.url) { $saved.url } else { $defaults.url }
-        $entered = Read-Host "$name server URL (Enter = $url)"
+        $entered = Read-Answer "$name server URL (Enter = $url)"
         if ($entered) { $url = $entered }
         $url = ConvertTo-RouterUrl $url
         if ($url.StartsWith('http://')) { Write-Host 'This URL sends the API key over plain HTTP on the LAN.' }
@@ -179,7 +187,7 @@ if ($Edit) {
         $question = if ($keep) { 'Router API key (Enter = keep saved key)' }
             elseif ($saved.key) { 'Router API key (the URL changed: enter the key again)' }
             else { 'Router API key' }
-        $key = Read-Host $question -AsSecureString
+        $key = Read-Answer $question -Secret
         if (-not $key.Length) {
             if (-not $keep) {
                 Write-Host 'No key for this URL. Nothing changed. Run setup.bat routers to try again.'
@@ -187,6 +195,7 @@ if ($Edit) {
             }
             $key = ConvertTo-SecureString $saved.key
         }
+        Write-Host 'Reading the model list (up to 30 seconds)...'
         $catalog = Get-RouterCatalog $url $key -Available:($id -eq 'freellmapi')
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
@@ -198,7 +207,7 @@ if ($Edit) {
         $maximum = Get-RouterMaxContext $catalog.models @($settings.opus, $settings.sonnet, $settings.haiku, $settings.fable)
         $window = [Math]::Min($window, $maximum)
         while ($true) {
-            $answer = Read-Host "Context window in tokens (Enter = $window)"
+            $answer = Read-Answer "Context window in tokens (Enter = $window)"
             if (-not $answer) { break }
             $size = 0
             if ([int]::TryParse($answer, [ref]$size) -and $size -gt 0 -and $size -le $maximum) {
