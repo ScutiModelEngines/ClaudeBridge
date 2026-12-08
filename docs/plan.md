@@ -1,4 +1,4 @@
-# ClaudeCodexBridge: design
+# ClaudeBridge: design
 
 Written 2026-11-27, built and checked live on 2026-11-28.
 
@@ -14,18 +14,18 @@ claude  ->  POST /v1/messages  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/bac
 
 | Topic | Decision | Reason |
 |---|---|---|
-| Place | `AI/ModelEngines/ClaudeCodexBridge`, own git repo | Chosen by the user. Not part of `ConversationGateway`: that has the opposite shape and byte-parity rules |
+| Place | `AI/ModelEngines/ClaudeBridge`, own git repo | Chosen by the user. Not part of `ConversationGateway`: that has the opposite shape and byte-parity rules |
 | Port | 29654 | Free port in the `29600-29899` block |
 | Runtime | Native Windows, no Docker | Reads a login file of this Windows user |
 | Network | Binds `127.0.0.1` only, hard-coded | It spends the plan quota and needs no remote caller |
 | UI, database | None | No setting changes at run time. The ServiceHub rule exempts a service with no UI; it still has `/health` |
 | Model choice | The client sends GPT model ids (`ANTHROPIC_DEFAULT_*_MODEL`); `setup.bat models` saves the choice per tier in `models.json` | No model map in the bridge. The user chose a file over a database and web UI (2026-11-28) |
-| Login | Its own `CODEX_HOME`: `%USERPROFILE%\.claude-codex-bridge` | The bridge owns that refresh token, so it cannot break the normal Codex CLI login |
+| Login | Its own `CODEX_HOME`: `%USERPROFILE%\.claude-bridge` | The bridge owns that refresh token, so it cannot break the normal Codex CLI login |
 | Client key | None. Requests with an `Origin` header or a non-loopback `Host` get 403 | Blocks browser pages and DNS rebinding. Other processes of this user can read the login file anyway |
-| Identity | `originator: claude-codex-bridge` | Do not pose as the official client |
+| Identity | `originator: claude-bridge` | Do not pose as the official client |
 | Dependencies | `starlette`, `uvicorn`, `httpx`; dev: `pytest` | |
 
-Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).
+Environment (all optional): `BRIDGE_PORT` (29654), `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-bridge`).
 
 ## Direct router sessions
 
@@ -49,7 +49,7 @@ Server tools other than web search, the model's full reasoning text, `/v1/models
 - OpenAI's terms for this use were not read. Read them before daily use.
 - Each Claude Code request, background requests included, counts against the ChatGPT plan.
 - Replayed reasoning is opaque: the bridge cannot check it, and it adds input tokens.
-- Claude Code assumes a Claude context window. `claude-codex.ps1` gives it the GPT one from Codex's model list; with a model that list does not know, a smaller window triggers the "prompt is too long" path.
+- Claude Code assumes a Claude context window. `claude-bridge.ps1` gives it the GPT one from Codex's model list; with a model that list does not know, a smaller window triggers the "prompt is too long" path.
 
 ## Protocol facts
 
@@ -124,11 +124,11 @@ Block order stays the same. Pending user text is flushed before a `function_call
 ## Files
 
 ```
-ClaudeCodexBridge/
+ClaudeBridge/
   AGENTS.md  CLAUDE.md  README.md  .gitignore  .gitattributes  pyproject.toml
   setup.bat               menu: start the server, log the bridge in, models, default folder, quiet view, routers
   run.bat                 one terminal window: a tab asks for a folder and runs Claude Code, a tab runs the server
-  claude-codex.ps1        sets variables, settings and mods for one run, then calls claude; --plain, --freellmapi
+  claude-bridge.ps1        sets variables, settings and mods for one run, then calls claude; --plain, --freellmapi
                           and --omniroute skip the bridge
   bridge-settings.json    Claude Code settings of a Codex or router run
   bridge-quiet-settings.json  the same in quiet view

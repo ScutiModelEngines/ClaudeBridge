@@ -9,7 +9,7 @@ $pattern = '^gpt-[A-Za-z0-9._-]+$'  # the bridge accepts gpt- ids only
 
 # The model list Codex cached for this account: the bridge login's, else the normal Codex one.
 function Get-CodexModels {
-    $authDir = if ($env:BRIDGE_AUTH_DIR) { $env:BRIDGE_AUTH_DIR } else { Join-Path $env:USERPROFILE '.claude-codex-bridge' }
+    $authDir = if ($env:BRIDGE_AUTH_DIR) { $env:BRIDGE_AUTH_DIR } else { Join-Path $env:USERPROFILE '.claude-bridge' }
     foreach ($cache in (Join-Path $authDir 'models_cache.json'), (Join-Path $env:USERPROFILE '.codex\models_cache.json')) {
         if (-not (Test-Path $cache)) { continue }
         try { $list = (Get-Content -Raw -Encoding UTF8 $cache | ConvertFrom-Json).models } catch { continue }

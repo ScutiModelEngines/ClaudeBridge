@@ -268,7 +268,7 @@ try {
         "Set-Location -LiteralPath '$odd'", "& '$tool\tools\new-session.ps1'")
     $line = [string](powershell -NoProfile -ExecutionPolicy Bypass -File "$base\fake-wt.ps1")
     $escaped = $odd.Replace(';', '\;')
-    Check '/bridge opens a tab as run.bat does' ($line -ceq ("wt -w claude-codex new-tab --title ""Claude Code"" " +
+    Check '/bridge opens a tab as run.bat does' ($line -ceq ("wt -w claude-bridge new-tab --title ""Claude Code"" " +
         "-d ""$escaped"" cmd /c call ""$tool\run.bat"" --in-tab")) $line
     $env:ANTHROPIC_AUTH_TOKEN = $null
     $env:CLAUDECODE = $null

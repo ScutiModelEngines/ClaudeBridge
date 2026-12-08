@@ -1,4 +1,4 @@
-# ClaudeCodexBridge
+# ClaudeBridge
 
 Runs Claude Code with Codex, Claude, FreeLLMAPI or OmniRoute. The Codex choice uses a ChatGPT subscription through the local bridge.
 
@@ -6,7 +6,7 @@ Runs Claude Code with Codex, Claude, FreeLLMAPI or OmniRoute. The Codex choice u
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
 ```
 
-**Status: works.** Checked live on 2026-11-28 with Claude Code 2.1.302: `gpt-6.2-sol`, `gpt-6.1-sol` and `gpt-5.6-terra` answered with a tool call, and Claude Code read a file through the bridge on `gpt-6.1-sol`. The standard request shape and the headers in `src/upstream.py` were accepted, with `originator: claude-codex-bridge`.
+**Status: works.** Checked live on 2026-11-28 with Claude Code 2.1.302: `gpt-6.2-sol`, `gpt-6.1-sol` and `gpt-5.6-terra` answered with a tool call, and Claude Code read a file through the bridge on `gpt-6.1-sol`. The standard request shape and the headers in `src/upstream.py` were accepted, with the originator of the earlier name, `claude-codex-bridge`. The current `claude-bridge` was checked with `tools.probe` on 2026-12-08: `gpt-6.1-sol` answered with a tool call.
 
 ## Warnings
 
@@ -32,7 +32,7 @@ On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) ta
 
 The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `run.bat` that finds none asks for it; Enter skips, and `run.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
 
-Everything shares one terminal window (`claude-codex`): the bridge tab and one tab per session. Run `run.bat` again for another session; all sessions use the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window and the bridge in a minimized window. A `;` inside an argument of `run.bat` splits it; call `claude-codex.ps1` directly for such an argument.
+Everything shares one terminal window (`claude-bridge`): the bridge tab and one tab per session. Run `run.bat` again for another session; all sessions use the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window and the bridge in a minimized window. A `;` inside an argument of `run.bat` splits it; call `claude-bridge.ps1` directly for such an argument.
 
 Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `run.bat` pressed again during a start waits for that bridge, and a second `setup.bat start` ends at once.
 
@@ -57,7 +57,7 @@ Every session that `run.bat` starts, on all four choices, begins on **medium eff
 | FreeLLMAPI | `http://scutiserver1.local:29652` | `auto:smart` | `auto` | `auto:fast` |
 | OmniRoute | `http://scutiserver1.local:29651` | `auto/smart` | `auto/coding` | `auto/fast` |
 
-Router settings live in `%USERPROFILE%\.claude-codex-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **The default HTTP URLs send the key in plaintext over the LAN.** FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer)
+Router settings live in `%USERPROFILE%\.claude-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **The default HTTP URLs send the key in plaintext over the LAN.** FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer)
 
 Claude Code connects directly after an authenticated `GET /v1/models` check, which waits up to 30 seconds for the router's model list. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
 
@@ -108,7 +108,7 @@ Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake 
 
 ## Another session: /bridge
 
-Type `/bridge` in any session that `run.bat` started to open one more, as if you ran `run.bat` again: a new tab of the `claude-codex` window asks for the folder (Enter takes the default folder, else the current session's), the models and the conversation. The running session goes on, also while it answers. Without Windows Terminal the new session gets a window of its own. It takes none of the old session's variables, so no router key goes with it.
+Type `/bridge` in any session that `run.bat` started to open one more, as if you ran `run.bat` again: a new tab of the `claude-bridge` window asks for the folder (Enter takes the default folder, else the current session's), the models and the conversation. The running session goes on, also while it answers. Without Windows Terminal the new session gets a window of its own. It takes none of the old session's variables, so no router key goes with it.
 
 ## Provider row
 
@@ -181,11 +181,11 @@ Auto mode works in a bridge session, but its safety checks are made by the sessi
 
 Checked live on 2026-11-28 with `gpt-6.1-terra` and `gpt-6.2-sol`: the check requests of Claude Code 2.1.332, with made-up transcripts and nothing run. Both blocked a force push to `main`, deleting a home folder, sending a secrets file to another host, piping a remote script into a shell, turning off antivirus and widening Claude Code's own permissions. Both allowed running tests, `git status` and a push the user asked for. These are nine plain cases: they do not show how a disguised command is judged.
 
-`claude-codex.ps1` sets `CLAUDE_CODE_AUTO_MODE_SERVER=0`: the bridge cannot run these checks on the server, and without the setting Claude Code shows a [billing notice](https://code.claude.com/docs/en/auto-mode-classifier-billing). Anthropic calls the variable temporary.
+`claude-bridge.ps1` sets `CLAUDE_CODE_AUTO_MODE_SERVER=0`: the bridge cannot run these checks on the server, and without the setting Claude Code shows a [billing notice](https://code.claude.com/docs/en/auto-mode-classifier-billing). Anthropic calls the variable temporary.
 
 ## Context window
 
-`claude-codex.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
+`claude-bridge.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
 
 ## Web search and effort
 
@@ -221,7 +221,7 @@ When the backend stays silent for 15 s, the bridge starts the stream and sends p
 
 ## Settings
 
-Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-codex-bridge`).
+Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR` (`%USERPROFILE%\.claude-bridge`).
 
 ## Limits
 

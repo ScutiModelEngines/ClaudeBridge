@@ -1,4 +1,4 @@
-# For "/bridge" of the provider mod: run.bat once more, in a new tab of the "claude-codex" window, or without Windows
+# For "/bridge" of the provider mod: run.bat once more, in a new tab of the "claude-bridge" window, or without Windows
 # Terminal in a window of its own. The new session asks its questions there and starts in the current folder, unless a
 # default project folder is saved.
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ if (Get-Command wt -ErrorAction SilentlyContinue) {
     # As run.bat does: a final backslash would escape the closing quote, and ";" starts the next command of wt.
     if ($folder.EndsWith('\')) { $folder += '\' }
     $folder = $folder.Replace(';', '\;')
-    Start-Process wt -ArgumentList ("-w claude-codex new-tab --title ""Claude Code"" -d ""$folder"" " +
+    Start-Process wt -ArgumentList ("-w claude-bridge new-tab --title ""Claude Code"" -d ""$folder"" " +
         "cmd /c call ""$run"" --in-tab")
 }
 else { Start-Process cmd -ArgumentList "/c call ""$run""" -WorkingDirectory $folder }

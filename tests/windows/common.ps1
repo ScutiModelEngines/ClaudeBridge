@@ -15,7 +15,7 @@ $tool = Join-Path $base 'tool'
 $stub = Join-Path $base 'stub'
 $session = Join-Path $base 'session.log'
 New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
-foreach ($file in 'run.bat', 'setup.bat', 'claude-codex.ps1', 'models.default.json', 'bridge-settings.json',
+foreach ($file in 'run.bat', 'setup.bat', 'claude-bridge.ps1', 'models.default.json', 'bridge-settings.json',
     'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
     "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1", "$root\tools\provider-env.ps1",

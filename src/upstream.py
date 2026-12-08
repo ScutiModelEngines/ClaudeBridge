@@ -13,7 +13,7 @@ from src.quota import PlanUse
 
 # Not a public API: check with tools/probe.py when requests start to fail.
 CODEX_URL = "https://chatgpt.com/backend-api/codex/responses"
-ORIGINATOR = "claude-codex-bridge"  # an honest identity, not the official client's
+ORIGINATOR = "claude-bridge"  # an honest identity, not the official client's
 Item = TypeVar("Item")
 
 

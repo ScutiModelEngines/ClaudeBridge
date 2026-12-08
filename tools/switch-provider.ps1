@@ -12,7 +12,7 @@ function Test-Bridge([string]$url) {
     catch { $false }
 }
 
-# In a tab of the "claude-codex" window as run.bat does it, else a minimized window.
+# In a tab of the "claude-bridge" window as run.bat does it, else a minimized window.
 function Start-Bridge {
     # The bridge needs none of this session's variables, a router's key least of all.
     foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY') {
@@ -21,7 +21,7 @@ function Start-Bridge {
     $setup = Join-Path $root 'setup.bat'
     if (Get-Command wt -ErrorAction SilentlyContinue) {
         # "focus-tab -p": a new tab takes the focus, which belongs to the tab before it.
-        Start-Process wt -ArgumentList "-w claude-codex new-tab --title Bridge cmd /c call ""$setup"" start ; focus-tab -p"
+        Start-Process wt -ArgumentList "-w claude-bridge new-tab --title Bridge cmd /c call ""$setup"" start ; focus-tab -p"
     }
     else { Start-Process cmd -ArgumentList "/c call ""$setup"" start" -WindowStyle Minimized }
 }

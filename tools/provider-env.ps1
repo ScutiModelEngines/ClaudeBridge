@@ -1,4 +1,4 @@
-# The environment of a Codex or router session, for claude-codex.ps1 (at the start) and switch-provider.ps1 (the
+# The environment of a Codex or router session, for claude-bridge.ps1 (at the start) and switch-provider.ps1 (the
 # provider mod, in a running session). A router call needs tools\routers.ps1 dot-sourced first.
 
 # $router is the router's name, or nothing for Codex. A router's key takes the place of "local".

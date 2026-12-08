@@ -1,1 +1,1 @@
-"""ClaudeCodexBridge."""
+"""ClaudeBridge."""

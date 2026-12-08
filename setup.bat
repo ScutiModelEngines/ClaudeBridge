@@ -15,7 +15,7 @@ if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
 if /i "%~1"=="models" goto models
 
-echo ClaudeCodexBridge
+echo ClaudeBridge
 echo.
 echo   1  Start the bridge
 echo   2  Log in ^(own ChatGPT login, apart from the normal Codex CLI one^)
@@ -70,7 +70,7 @@ exit /b 0
 
 :login
 setlocal
-set "CODEX_HOME=%USERPROFILE%\.claude-codex-bridge"
+set "CODEX_HOME=%USERPROFILE%\.claude-bridge"
 if defined BRIDGE_AUTH_DIR set "CODEX_HOME=%BRIDGE_AUTH_DIR%"
 where codex >nul 2>&1 || (echo Codex CLI not found. Install it first. & goto failed)
 if not exist "%CODEX_HOME%" mkdir "%CODEX_HOME%" || goto failed
@@ -91,7 +91,7 @@ if "%~1"=="" pause
 exit /b 0
 
 :view
-rem The file ".fullview" switches quiet view off; claude-codex.ps1 reads it.
+rem The file ".fullview" switches quiet view off; claude-bridge.ps1 reads it.
 if exist "%HERE%.fullview" goto quieton
 type nul >"%HERE%.fullview" || goto failed
 echo Quiet view is off: sessions show every tool call.

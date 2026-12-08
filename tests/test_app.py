@@ -54,7 +54,7 @@ def test_stream(tmp_path):
                      "message_delta", "message_stop"]
     sent = seen[0]
     assert str(sent.url) == CODEX_URL and sent.headers["session-id"] == "s1"
-    assert sent.headers["chatgpt-account-id"] == "acc" and sent.headers["originator"] == "claude-codex-bridge"
+    assert sent.headers["chatgpt-account-id"] == "acc" and sent.headers["originator"] == "claude-bridge"
 
 
 def test_non_stream(tmp_path):

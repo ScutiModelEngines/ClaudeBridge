@@ -11,7 +11,7 @@ $routerDefaults = @{
         haiku = 'auto/fast'; fable = 'auto/smart' }
 }
 $routerTiers = 'opus', 'sonnet', 'haiku', 'fable'
-$routerPath = Join-Path $env:USERPROFILE '.claude-codex-bridge\routers.json'
+$routerPath = Join-Path $env:USERPROFILE '.claude-bridge\routers.json'
 
 function Read-Routers {
     $settings = @{}
@@ -105,7 +105,7 @@ function Start-RouterClaude([string[]]$arguments, $variables, [Security.SecureSt
 function Save-Router([string]$id, $settings) {
     $folder = Split-Path $routerPath
     [IO.Directory]::CreateDirectory($folder) | Out-Null
-    $lockName = 'Local\ClaudeCodexBridge-routers-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $lockName = 'Local\ClaudeBridge-routers-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $lock = New-Object Threading.Mutex($false, $lockName)
     $held = $false
     $temp = "$routerPath.$([guid]::NewGuid()).tmp"

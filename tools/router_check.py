@@ -161,7 +161,7 @@ async def pick(runner: ClaudeRunner, project: Path, provider: str, *arguments: s
 async def converse(runner: ClaudeRunner, lines: list[str], *arguments: str) -> list[dict]:
     """One running session that gets the lines one by one, as a person types them. Returns each line's result."""
     process = await asyncio.create_subprocess_exec(
-        "powershell", "-NoProfile", "-File", str(ROOT / "claude-codex.ps1"), *arguments, "-p",
+        "powershell", "-NoProfile", "-File", str(ROOT / "claude-bridge.ps1"), *arguments, "-p",
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", cwd=runner.folder,
         env=runner.env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL, limit=2 ** 24)
@@ -227,7 +227,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     free = await setup(runner, ["1", f"{BASE}/free/v1/", "", "?", "sonnet", "1", "", "", ""])
     assert "vendor/sonnet-family" in free and "settings saved" in free, free
     await setup(runner, ["2", f"{BASE}/omni", "", "", "", "", ""])
-    saved = sandbox / ".claude-codex-bridge" / "routers.json"
+    saved = sandbox / ".claude-bridge" / "routers.json"
     original = saved.read_text(encoding="utf-8")
     assert FAKE_KEY not in original
     assert json.loads(original)["freellmapi"]["window"] == 96000

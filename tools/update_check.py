@@ -1,6 +1,6 @@
 """Check what a Claude Code update broke: `uv run python -m tools.update_check`.
 
-Runs the installed Claude Code through `claude-codex.ps1` against the bridge on a test port, with a fake backend in
+Runs the installed Claude Code through `claude-bridge.ps1` against the bridge on a test port, with a fake backend in
 place of Codex: no plan quota, no ChatGPT login. Claude Code gets a new config folder, so your settings, hooks and
 conversations stay untouched. Some of what the bridge relies on is Claude Code's wording or a temporary setting,
 which an update can change without any message. The exit code is 1 when a check fails.
@@ -184,7 +184,7 @@ class ClaudeRunner:
     async def run(self, *arguments: str, folder: Path | None = None) -> Run:
         before = len(self.server.requests)
         process = await asyncio.create_subprocess_exec(
-            "powershell", "-NoProfile", "-File", str(ROOT / "claude-codex.ps1"), *arguments,
+            "powershell", "-NoProfile", "-File", str(ROOT / "claude-bridge.ps1"), *arguments,
             cwd=folder or self.folder, env=self.env, stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
@@ -249,7 +249,7 @@ class UpdateCheck:
         else:
             names = {tool.get("name") for tool in request.body["tools"]}
             self.expect("quiet view: the model has the task tools", {"TaskCreate", "TaskUpdate"} <= names,
-                        f"see CLAUDE_CODE_ENABLE_TODO_TOOLS in claude-codex.ps1. Tools: {sorted(names)}")
+                        f"see CLAUDE_CODE_ENABLE_TODO_TOOLS in claude-bridge.ps1. Tools: {sorted(names)}")
         thoughts = run.blocks("thinking")
         self.expect("reasoning summary arrives as a thinking block",
                     any(block.get("signature") == SUMMARY_SIGNATURE for block in thoughts),

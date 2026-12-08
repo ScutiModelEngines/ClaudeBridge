@@ -1,6 +1,6 @@
 @echo off
 rem Asks for a project folder and provider, then starts Claude Code there.
-rem Arguments go to claude. With Windows Terminal, everything shares one window named "claude-codex": a tab for the
+rem Arguments go to claude. With Windows Terminal, everything shares one window named "claude-bridge": a tab for the
 rem bridge, started when it is needed and not running yet, and a tab per session. Without arguments that tab also asks
 rem for the folder, the models and whether to start a new conversation or resume one. Without
 rem Windows Terminal, Claude Code runs in this window and the bridge in its own minimized one.
@@ -19,7 +19,7 @@ rem With arguments, ask here: they would not survive a second pass through wt an
 if not "%~1"=="" goto main
 where wt >nul 2>&1 || goto main
 call :wtfolder
-wt -w claude-codex new-tab --title "Claude Code" -d "%DIR%" cmd /c call "%HERE%run.bat" --in-tab && exit /b 0
+wt -w claude-bridge new-tab --title "Claude Code" -d "%DIR%" cmd /c call "%HERE%run.bat" --in-tab && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :main
@@ -99,9 +99,9 @@ rem A bridge that is still starting holds .bridge.lock: wait for it, never start
 echo Starting the bridge on port %PORT%...
 where wt >nul 2>&1 || goto ownwindow
 rem A new tab takes the focus: "focus-tab -p" gives it back to the tab before it, which is the waiting one.
-wt -w claude-codex new-tab --title "Bridge" cmd /c call "%HERE%setup.bat" start ; focus-tab -p && goto wait
+wt -w claude-bridge new-tab --title "Bridge" cmd /c call "%HERE%setup.bat" start ; focus-tab -p && goto wait
 :ownwindow
-start "ClaudeCodexBridge" /min cmd /c call "%HERE%setup.bat" start
+start "ClaudeBridge" /min cmd /c call "%HERE%setup.bat" start
 :wait
 rem The first start also installs the packages, so wait up to about two minutes.
 for /l %%i in (1,1,60) do (
@@ -120,12 +120,12 @@ where wt >nul 2>&1 || goto here
 call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
 set "TITLE=%TITLE:;=\;%"
-rem shortcut: a ";" in a claude argument splits it; call claude-codex.ps1 directly for such an argument.
-wt -w claude-codex new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT% %* && exit /b 0
+rem shortcut: a ";" in a claude argument splits it; call claude-bridge.ps1 directly for such an argument.
+wt -w claude-bridge new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %* && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :here
-powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT% %*
+powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %*
 goto ended
 
 :thistab
@@ -133,7 +133,7 @@ rem Delayed expansion keeps "&" and the like in a folder name away from the comm
 setlocal enabledelayedexpansion
 title !TITLE!
 endlocal
-powershell -NoProfile -File "%HERE%claude-codex.ps1" %PROVIDER% %CHAT%
+powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT%
 
 :ended
 set "CODE=%errorlevel%"

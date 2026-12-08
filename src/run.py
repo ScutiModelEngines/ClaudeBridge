@@ -11,7 +11,7 @@ DEFAULT_PORT = 29654
 
 
 def auth_dir() -> Path:
-    return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-codex-bridge")
+    return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
 
 
 if __name__ == "__main__":
