@@ -8,7 +8,32 @@ $ErrorActionPreference = 'Stop'
 $repo = 'ScutiModelEngines/ClaudeBridge'
 $root = Split-Path $PSScriptRoot
 
-# A proxy may refuse one download client and accept another: try Invoke-WebRequest, then BITS, then curl.exe.
+# Last resort: the browser may get through where the scripts do not. Open the link, wait for the file in Downloads.
+function Wait-BrowserDownload([string]$url, [string]$path, [int]$seconds = 180) {
+    $name = ($url -split '/')[-1]
+    # The Downloads folder can be moved: ask Windows where it is.
+    $folder = try { (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path } catch { $null }
+    if (-not $folder) { $folder = Join-Path $env:USERPROFILE 'Downloads' }
+    # A browser renames a repeat download to "name (1).zip": match the new file by pattern.
+    $pattern = [IO.Path]::GetFileNameWithoutExtension($name) + '*.zip'
+    $since = Get-Date
+    Write-Host "Opening your browser to download $name. Save it to Downloads; this waits up to $seconds seconds."
+    Start-Process $url
+    $stop = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $stop) {
+        $found = Get-ChildItem -LiteralPath $folder -Filter $pattern -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -ge $since.AddSeconds(-5) } | Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($found) {
+            Start-Sleep -Seconds 1
+            Copy-Item $found.FullName $path -Force
+            return $true
+        }
+        Start-Sleep -Seconds 1
+    }
+    $false
+}
+
+# A proxy may refuse one download client and accept another: try Invoke-WebRequest, then BITS, then curl.exe, then the browser.
 function Get-File([string]$url, [string]$path) {
     $errors = @()
     # Use the Windows sign-in for a proxy that asks for it.
@@ -23,7 +48,9 @@ function Get-File([string]$url, [string]$path) {
         if ($LASTEXITCODE -eq 0) { return }
         $errors += "curl.exe: exit code $LASTEXITCODE"
     }
-    throw "Could not download the zip. $($errors -join ' | ') A proxy or firewall may block it. Download it in a browser instead: $url"
+    Write-Host "Scripts could not download the zip. $($errors -join ' | ')"
+    if (Wait-BrowserDownload $url $path) { return }
+    throw "Could not download the zip. A proxy or firewall may block scripts. Download it in a browser instead: $url"
 }
 
 function Get-Version([string]$path) {
