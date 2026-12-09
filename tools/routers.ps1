@@ -56,7 +56,13 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
         $client.DefaultRequestHeaders.Authorization =
             New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer', (Get-RouterToken $key))
         $suffix = if ($Available) { '?available=true' } else { '' }
-        $response = $client.GetAsync("$url/v1/models$suffix").GetAwaiter().GetResult()
+        # 503 means the router is still building its list (OmniRoute catalog_build_timeout): wait and retry.
+        for ($try = 1; $try -le 4; $try++) {
+            $response = $client.GetAsync("$url/v1/models$suffix").GetAwaiter().GetResult()
+            if ([int]$response.StatusCode -ne 503 -or $try -eq 4) { break }
+            $response.Dispose()
+            Start-Sleep -Seconds 10
+        }
         $status = [int]$response.StatusCode
         if ($status -in 401, 403) { return @{ error = 'key refused' } }
         if (-not $response.IsSuccessStatusCode) { return @{ error = "model catalog returned HTTP $status" } }
