@@ -15,6 +15,9 @@ class MapState:
     last_total_cost: float = 0.0
     turn_started_at: float | None = None
     now: float = 0.0
+    tasks: list[dict] = field(default_factory=list)  # the task list built by TaskCreate and TaskUpdate
+    model: str = ""  # the model that answered the turn, from its assistant messages
+    task_count: int = 0  # tasks ever created: their numbers are never reused
 
 
 def _tool_use(block: dict, state: MapState) -> list[dict]:
@@ -28,7 +31,30 @@ def _tool_use(block: dict, state: MapState) -> list[dict]:
         items = [{"content": todo["content"], "status": todo["status"]}
                  for todo in tool_input.get("todos", [])]
         events.append({"type": "todos", "items": items})
+    elif name in ("TaskCreate", "TaskUpdate"):
+        _task(name, tool_input, state)
+        events.append({"type": "todos", "items": [{"content": task["content"], "status": task["status"]}
+                                                  for task in state.tasks]})
     return events
+
+
+def _task(name: str, tool_input: dict, state: MapState) -> None:
+    """Claude Code's task tools: TaskCreate numbers tasks 1, 2, 3 in order; TaskUpdate names one by that number."""
+    if name == "TaskCreate":
+        state.task_count += 1
+        state.tasks.append({"id": str(state.task_count), "content": str(tool_input.get("subject") or ""),
+                            "status": "pending"})
+        return
+    task = next((task for task in state.tasks if task["id"] == str(tool_input.get("taskId"))), None)
+    if task is None:
+        return
+    if tool_input.get("status") == "deleted":
+        state.tasks.remove(task)
+    else:
+        if isinstance(tool_input.get("status"), str):
+            task["status"] = tool_input["status"]
+        if tool_input.get("subject"):
+            task["content"] = str(tool_input["subject"])
 
 
 def _stream_event(event: dict, state: MapState) -> list[dict]:
@@ -75,6 +101,8 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
                  "cwd": obj.get("cwd"), "model": obj.get("model")}]
     if kind == "assistant":
         message = obj["message"]
+        if message.get("model") and message["model"] != "<synthetic>":
+            state.model = message["model"]
         blocks = [block for block in message["content"]
                   if block["type"] in ("text", "thinking", "tool_use")]
         events = [{"type": "message", "message_id": message["id"],
@@ -106,13 +134,15 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
         events = [{"type": "usage", "cost_usd": total,
                    "last_cost_usd": max(0.0, round(total - state.last_total_cost, 12)),
                    "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
-                   "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0)},
+                   "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
+                   "started_at": state.turn_started_at, "finished_at": state.now, "model": state.model},
                   {"type": "status", "state": "idle"}]
         state.last_total_cost = total
         state.turn_started_at = None
         state.blocks.clear()
         state.tool_names.clear()
         state.message_id = ""
+        state.model = ""
         return events
     return []
 

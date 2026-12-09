@@ -43,7 +43,7 @@ const todos = [
 ];
 const filePath = "mods/provider-picker/hooks/band.ts";
 const permissionInput = {command: "git diff --check -- " + filePath};
-const usage = {cost_usd: 0.084, last_cost_usd: 0.012, duration_s: 266, input_tokens: 2100, output_tokens: 180};
+const usage = {cost_usd: 0.084, last_cost_usd: 0.012, duration_s: 266, finished_at: Date.now() / 1000, provider: "codex", model: "gpt-6.1-terra", input_tokens: 2100, output_tokens: 180};
 
 const turn = (message_id, role, text, display_time) =>
   ({type: "message", message_id, role, blocks: [{type: "text", text}], display_time});

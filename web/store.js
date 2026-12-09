@@ -164,6 +164,14 @@ export function createStore() {
       case "usage":
         Object.assign(target.usage, data);
         syncRow({id, cost_usd: data.cost_usd});
+        if (data.finished_at != null) {
+          // The turn's closing line goes under its last answer: the last message that is not only tool calls.
+          const lastUser = target.messages.findLastIndex((message) => message.role === "user");
+          const answered = target.messages.findLastIndex((message, at) => at > lastUser && message.role === "assistant"
+            && message.blocks?.some((block) => block?.type === "text"));
+          if (answered >= 0) target.messages[answered] = {...target.messages[answered], done: {
+            duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model}};
+        }
         break;
       case "context":
         Object.assign(target.context, data);
@@ -195,7 +203,8 @@ export function createStore() {
       }
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
-      const message = {message_id: `local-${++localId}`, role: "user", local: true, blocks: [{type: "text", text}]};
+      const message = {message_id: `local-${++localId}`, role: "user", local: true, sent_at: Date.now() / 1000,
+        blocks: [{type: "text", text}]};
       target.messages.push(message);
       notify();
       try {

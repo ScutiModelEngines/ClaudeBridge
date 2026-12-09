@@ -207,6 +207,14 @@ const elapsed = (value) => {
   return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 };
 
+// 266 s reads "4m 26s"; the clock time is the browser's own.
+const spoken = (value) => {
+  const seconds = Math.max(0, Math.round(value ?? 0));
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return hours ? `${hours}h ${minutes}m` : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+};
+const clock = (seconds) => dateOf(seconds).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
+
 export function initChat(store, api, fake) {
   const {state, actions, dispatch} = store;
   const active = () => state.byId[state.activeId];
@@ -445,7 +453,8 @@ export function initChat(store, api, fake) {
           const heading = element("div", "message-heading");
           if (role !== "user") heading.append(icon("bridge", "role-icon"));
           heading.append(role === "user" ? "You" : "ClaudeBridge");
-          if (message.display_time) heading.append(element("time", "small muted", message.display_time));
+          const sent = message.display_time ?? (message.sent_at == null ? "" : clock(message.sent_at));
+          if (sent) heading.append(element("time", "small muted", sent));
           node.append(heading);
         } else node.classList.add(tools ? "tools-only" : "continued");
         const slots = [];
@@ -470,6 +479,12 @@ export function initChat(store, api, fake) {
           } else if (block.type === "text") {
             markdown(node, block.text ?? "");
           }
+        }
+        if (message.done && !caret) {
+          const {duration_s: duration, finished_at: finished, provider, model} = message.done;
+          const parts = ["Completed in " + spoken(duration), "finished " + clock(finished),
+            [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
+          node.append(element("p", "turn-done small muted", parts.filter(Boolean).join(" · ")));
         }
         if (caret) {
           const mark = element("span", "caret");

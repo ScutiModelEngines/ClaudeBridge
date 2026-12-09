@@ -131,6 +131,7 @@ p code, li code { background: var(--hover); border-radius: 4px; padding: 1px 4px
 .activity-group > summary { cursor: pointer; font-size: 12px; color: var(--muted); padding-block: 4px; }
 .activity-group > .activity { margin-block: 8px 0; }
 .message.tools-only { margin: 0; }
+.turn-done { margin-top: 10px; }
 .tool-card, .diff-card, .permission-card, .todo-block {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
 }

@@ -35,6 +35,9 @@ _ROUTER_PROMPT = "\n".join((
 _ROUTERS = ("freellmapi", "omniroute")
 PROVIDERS = ("codex", "claude", *_ROUTERS)
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
+# The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
+_TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
+              "progress when you start it and completed as soon as it is done.")
 
 
 @dataclass
@@ -249,10 +252,11 @@ class SessionManager:
     async def _start(self, active: _ActiveSession) -> None:
         settings = active.session
         env = await self._environment(settings.provider)
+        env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"  # as cli.bat: Claude Code offers its task tools to a few models only
         argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", settings.model, "--effort", settings.effort,
                 "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-                "--settings", '{"disableAllHooks":true}']
+                "--settings", '{"disableAllHooks":true}', "--append-system-prompt", _TASK_HINT]
         if settings.claude_session_id:
             argv.extend(("--resume", settings.claude_session_id))
         process = await self._launcher(argv, env, settings.cwd)
@@ -339,7 +343,7 @@ class SessionManager:
             active.status("requesting")
             # Claude Code does not echo the user turn, so the event stream carries it (replay after a reload).
             active.emit({"type": "message", "message_id": f"user-{active.seq + 1}", "role": "user",
-                         "blocks": [{"type": "text", "text": text}]})
+                         "blocks": [{"type": "text", "text": text}], "sent_at": time()})
             await active.write(user_line(text))
 
     async def stop(self, session_id: str) -> None:
@@ -563,6 +567,8 @@ class SessionManager:
             elif event_type == "usage":
                 active.session.cost_usd = round(active.session.cost_usd + event["last_cost_usd"], 12)
                 event["cost_usd"] = active.session.cost_usd
+                event["provider"] = active.session.provider
+                event["model"] = event["model"] or active.session.model
             elif event_type in ("text_delta", "thinking_delta", "message", "tool_use"):
                 if active.session.state == "requesting":
                     active.status("streaming")

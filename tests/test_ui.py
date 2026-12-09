@@ -397,3 +397,29 @@ def test_update_status_and_log(tmp_path, monkeypatch):
     (tmp_path / ".update.log").write_text("Updated to v9.9.9.", encoding="utf-8")
     assert get("/ui/api/update/log").json() == {"log": "Updated to v9.9.9."}
     assert get("/ui/api/update/log").json() == {"log": ""}
+
+
+def test_task_tools_build_the_task_list():
+    from src.ui.events import MapState, _tool_use
+    state = MapState()
+
+    def call(id, name, **tool_input):
+        return _tool_use({"id": id, "name": name, "input": tool_input}, state)[-1]["items"]
+
+    call("a", "TaskCreate", subject="Read")
+    call("b", "TaskCreate", subject="Write")
+    assert call("c", "TaskUpdate", taskId="1", status="in_progress") == [
+        {"content": "Read", "status": "in_progress"}, {"content": "Write", "status": "pending"}]
+    assert call("d", "TaskUpdate", taskId="1", status="deleted") == [{"content": "Write", "status": "pending"}]
+    assert call("e", "TaskCreate", subject="Test")[-1] == {"content": "Test", "status": "pending"}
+    assert state.tasks[-1]["id"] == "3"
+
+
+def test_usage_event_tells_when_the_turn_ran_and_on_which_model():
+    from src.ui.events import MapState, map_line
+    state = MapState(turn_started_at=100.0, now=0.0)
+    map_line({"type": "assistant", "message": {"id": "m", "role": "assistant", "model": "gpt-x",
+                                               "content": [{"type": "text", "text": "hi"}]}}, state)
+    state.now = 160.0
+    usage = map_line({"type": "result", "total_cost_usd": 0.1, "duration_ms": 59000}, state)[0]
+    assert (usage["started_at"], usage["finished_at"], usage["model"], usage["duration_s"]) == (100.0, 160.0, "gpt-x", 59.0)
