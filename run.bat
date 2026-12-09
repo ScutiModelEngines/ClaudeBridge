@@ -88,7 +88,7 @@ set /p "CHOICE=R = restart it (cuts answers that run in other tabs), Enter = kee
 if not defined CHOICE goto session
 set "CHOICE=%CHOICE:"=%"
 if /i not "%CHOICE%"=="r" goto session
-powershell -NoProfile -File "%HERE%tools\stop-bridge.ps1" %PORT% && goto startbridge
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tools\stop-bridge.ps1" %PORT% && goto startbridge
 echo To update it, close the bridge tab or window and start run.bat again.
 echo Press a key to continue with the running bridge.
 pause >nul
@@ -122,11 +122,11 @@ call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
 set "TITLE=%TITLE:;=\;%"
 rem shortcut: a ";" in a claude argument splits it; call claude-bridge.ps1 directly for such an argument.
-wt -w claude-bridge new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %* && exit /b 0
+wt -w claude-bridge new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %* && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :here
-powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %*
 goto ended
 
 :thistab
@@ -134,7 +134,7 @@ rem Delayed expansion keeps "&" and the like in a folder name away from the comm
 setlocal enabledelayedexpansion
 title !TITLE!
 endlocal
-powershell -NoProfile -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT%
 
 :ended
 set "CODE=%errorlevel%"
@@ -145,7 +145,7 @@ exit /b %CODE%
 rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
 :update
 (
-    powershell -NoProfile -File "%HERE%tools\update.ps1"
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tools\update.ps1"
     echo Start run.bat again to use the new version.
     pause
     exit /b

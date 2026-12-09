@@ -82,18 +82,18 @@ exit /b 1
 rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
 :update
 (
-    powershell -NoProfile -File "tools\update.ps1"
+    powershell -NoProfile -ExecutionPolicy Bypass -File "tools\update.ps1"
     pause
     exit /b 0
 )
 
 :models
-powershell -NoProfile -File "tools\models.ps1" -Edit || goto failed
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\models.ps1" -Edit || goto failed
 pause
 exit /b 0
 
 :routers
-powershell -NoProfile -File "tools\routers.ps1" -Edit || goto failed
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\routers.ps1" -Edit || goto failed
 if "%~1"=="" pause
 exit /b 0
 
