@@ -28,6 +28,6 @@ function Get-ProviderWindow($models, [string]$start, [string]$router, $catalog) 
     if ($start -in 'opus', 'sonnet', 'haiku', 'fable') { $start = $models.$start }
     $ids = @($models.opus, $models.sonnet, $models.haiku, $models.fable, $start) | Where-Object { $_ }
     if (-not $router) { return & (Join-Path $PSScriptRoot 'models.ps1') -WindowFor $ids }
-    $configured = if ($models.window) { [int]$models.window } else { 128000 }
-    [Math]::Min($configured, (Get-RouterMaxContext $catalog $ids))
+    # The window the user saved wins: a router's list can report a small number for a combo whose real window is larger.
+    if ($models.window) { [int]$models.window } else { 128000 }
 }
