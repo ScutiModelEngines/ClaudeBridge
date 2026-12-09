@@ -72,6 +72,7 @@ Everything here is built and working.
 - [x] Update from the web UI: check, confirm, the bridge restarts on the new version and the page reloads (`tools/apply-update.ps1`)
 - [x] Tabs: `Alt+Right` and `Alt+Left` open the next and the previous tab; the first request of a new conversation names the tab
 - [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open
+- [x] While a run goes on, one live line at the end of the conversation shows what runs now ("Running sleep 50s", else "Working") with its time; its chevron opens the task list
 - [x] A Tasks block at the end of the conversation shows the task list (Claude Code's `TaskCreate` and `TaskUpdate`, as in the quiet view of `cli.bat`); web sessions turn the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`) and ask the model to keep the list
 - [x] Each request shows when it was sent; each finished answer ends with "Completed in 4m 26s · finished 9:45 AM · provider · model" (the model that answered, from the usage event)
 - [x] The message box grows with its text, up to about 38% of the window height

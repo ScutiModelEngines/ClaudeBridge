@@ -394,6 +394,38 @@ export function initChat(store, api, fake) {
     return groups.map(({toolId, info, block, repeat}) => cardFor(toolId, info, block, repeat));
   }
 
+  // The line under the conversation while a run goes on: what runs now and for how long. It opens the task list.
+  const live = byId("live");
+  let liveChosen;
+  let liveSince = null;
+  live.querySelector("summary").addEventListener("click", (event) => {
+    if (live.dataset.tasks === "false") event.preventDefault();
+    else liveChosen = !live.open;
+  });
+  const shorten = (text, limit) => text.replace(/\s+/g, " ").trim().slice(0, limit);
+  const toolLabel = ({name, input}) => /^(Bash|PowerShell)$/.test(name)
+    ? "Running " + shorten(input?.command ?? "", 48)
+    : name + " " + shorten((input?.file_path ?? input?.pattern ?? input?.description ?? "").split(/[\\/]/).pop(), 40);
+  function renderLive(session) {
+    const working = busy() || waiting();
+    const tasks = session?.todos ?? [];
+    live.hidden = !working && !tasks.length;
+    if (live.hidden) return;
+    const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete);
+    const finished = tasks.filter(({status}) => status === "completed" || status === "done").length;
+    const label = waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
+      : `Tasks · ${finished} of ${tasks.length} done`;
+    if (byId("live-label").textContent !== label) setText("live-label", label);
+    live.dataset.busy = String(working);
+    live.dataset.tasks = String(tasks.length > 0);
+    live.open = tasks.length > 0 && (liveChosen ?? true);
+    liveSince = working ? (tool?.started ?? startedAt ?? Date.now()) : null;
+    tickLive();
+  }
+  function tickLive() {
+    setText("live-time", liveSince ? spoken((Date.now() - liveSince) / 1000) : "");
+  }
+
   function cardFor(toolId, info, fallback, repeat = 1) {
     const cached = cards.get(toolId);
     if (cached && cached.info === info && cached.fallback === fallback && cached.repeat === repeat) return cached.node;
@@ -801,6 +833,7 @@ export function initChat(store, api, fake) {
     renderBanner();
     renderHistory(session);
     renderTodos(session?.todos);
+    renderLive(session);
     if (!narrow.matches) {
       panel.hidden = !state.panelOpen;
       workspace.dataset.panel = String(state.panelOpen);
@@ -1435,6 +1468,7 @@ export function initChat(store, api, fake) {
   store.subscribe(scheduleRender);
   setInterval(() => {
     if (startedAt) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
+    if (liveSince) tickLive();
   }, 1000);
   // Only the open session streams events; the other tabs learn their state (for the dots) from the list.
   setInterval(async () => {

@@ -139,7 +139,7 @@ export function createStore() {
       case "tool_result": {
         const tools = target.tools ??= new Map();
         const key = data.tool_use_id;
-        tools.set(key, {...tools.get(key), ...data, ...(type === "tool_result" ? {complete: true} : {})});
+        tools.set(key, {started: Date.now(), ...tools.get(key), ...data, ...(type === "tool_result" ? {complete: true} : {})});
         break;
       }
       case "permission_request": {
@@ -222,8 +222,35 @@ export function createStore() {
     stop() {
       if (state.activeId !== null) return api.stop(state.activeId);
     },
-    answerPermission(requestId, behavior, applySuggestion) {
-      if (state.activeId !== null) return api.answerPermission(state.activeId, requestId, behavior, applySuggestion);
+    // Answers at once on screen and tells the server meanwhile; a failed answer brings the request back.
+    async answerPermission(requestId, behavior, applySuggestion) {
+      const id = state.activeId;
+      if (id === null) return;
+      const target = session(id);
+      const pending = permissions.get(id);
+      const request = pending?.get(requestId);
+      const before = target.status;
+      if (request) {
+        pending.delete(requestId);
+        target.pendingPermission = pending.values().next().value ?? null;
+        target.permissionResult = {request_id: requestId, behavior, name: request.name};
+        if (!target.pendingPermission && before === "waiting_permission") target.status = "streaming";
+        syncRow({id, state: target.status});
+        notify();
+      }
+      try {
+        await api.answerPermission(id, requestId, behavior, applySuggestion);
+      } catch (error) {
+        if (request) {
+          pending.set(requestId, request);
+          target.pendingPermission = request;
+          target.permissionResult = null;
+          target.status = before;
+          syncRow({id, state: before});
+          notify();
+        }
+        throw error;
+      }
     },
     select,
     loadProviders() {

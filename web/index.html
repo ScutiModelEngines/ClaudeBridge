@@ -65,10 +65,13 @@
     <main class="conversation" aria-label="Session conversation">
       <section class="thread" id="thread" aria-label="Conversation history" tabindex="0">
         <div id="history"></div>
-        <section class="todo-block" id="todo" aria-labelledby="todo-heading" hidden>
-          <div class="row spread"><h2 id="todo-heading">Tasks</h2><span class="small muted" id="todo-count"></span></div>
-          <ul></ul>
-        </section>
+        <details class="live" id="live" hidden>
+          <summary><span class="live-spinner" aria-hidden="true"></span><span id="live-label"></span><span class="small muted mono" id="live-time"></span><svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <section class="todo-block" id="todo" aria-labelledby="todo-heading" hidden>
+            <div class="row spread"><h2 id="todo-heading">Tasks</h2><span class="small muted" id="todo-count"></span></div>
+            <ul></ul>
+          </section>
+        </details>
         <div id="new-history" class="message" hidden><p class="muted">Start by describing what to work on in this folder.</p></div>
         <section class="permission-card" id="permission" aria-labelledby="permission-heading" hidden>
           <h2 id="permission-heading" tabindex="-1"></h2>
