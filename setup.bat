@@ -11,6 +11,8 @@ if /i "%~1"=="folder" goto folder
 if /i "%~1"=="view" goto view
 if /i "%~1"=="routers" goto routers
 if /i "%~1"=="update" goto update
+rem Interactive setup first checks the programs it needs and offers to install them.
+call :deps || exit /b 0
 rem The first interactive setup asks for the default project folder.
 if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
@@ -60,6 +62,22 @@ rem "call": uv can be a batch file (a shim), which would otherwise not come back
 call uv run --no-dev python -m src.run
 set "CODE=%errorlevel%"
 exit /b 0
+
+:deps
+set "NEED="
+where uv >nul 2>&1 || set "NEED=%NEED% astral-sh.uv"
+where claude >nul 2>&1 || set "NEED=%NEED% Anthropic.ClaudeCode"
+where codex >nul 2>&1 || set "NEED=%NEED% OpenAI.Codex"
+if not defined NEED exit /b 0
+echo Missing programs:%NEED%
+echo ^(uv runs the bridge, Claude Code is the client, Codex CLI does the ChatGPT login^)
+where winget >nul 2>&1 || (echo winget not found. Install them yourself, then run setup.bat again. & pause & exit /b 0)
+choice /c YN /n /m "Install them now with winget? [Y/N] "
+if errorlevel 2 exit /b 0
+for %%P in (%NEED%) do winget install --id %%P -e --accept-package-agreements --accept-source-agreements
+echo Done. Close this window, open a new one and run setup.bat again: new programs reach only new windows.
+pause
+exit /b 1
 
 rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
 :update

@@ -23,7 +23,7 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - `/bridge` (`mods/provider-picker/hooks/bridge.ts`, `tools/new-session.ps1`) opens another `run.bat` tab. The script drops every `ANTHROPIC*` and `CLAUDE*` variable of the session before it starts.
 - The band uses `bodyColumns` and the host's scrolling. Keep it above Ponytail by reordering whole rows in `AbovePromptList`. Preserve other plugins' trees and yield the band during surveys and on other surfaces.
 - Releases: bump `version` in `pyproject.toml`, push, then push a tag `vX.Y.Z` that matches it. `.github/workflows/release.yml` runs the tests and publishes a release with `ClaudeBridge-X.Y.Z.zip` (tracked files, `git archive`). `ci.yml` runs the tests on every push and pull request.
-- `uv-installer.bat` installs uv with winget, then runs `uv sync --no-dev`, for a new device. It does not set `UV_CACHE_DIR`.
+- Interactive `setup.bat` (`:deps`) first checks for uv, Claude Code and Codex CLI, and offers a winget install of the missing ones. `setup.bat start` never asks.
 - Update: `run.bat` (U at the folder prompt), `setup.bat` option 7 or `setup.bat update` run `tools/update.ps1`. It compares `version` with the latest release; a git checkout fast-forwards to the tag, a zip install copies the release zip over the folder. Both scripts end in `exit` inside a block, because the update replaces them while they run. `-Check` only reports (exit 2 = newer release).
 - After a Claude Code update (no quota, port 29901): `uv run python -m tools.update_check`
 - Live check (costs plan quota, ask first): `uv run python -m tools.probe <model>`
