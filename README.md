@@ -83,4 +83,4 @@ uv sync
 uv run pytest -q
 ```
 
-Releases: bump `version` in `pyproject.toml`, push, then push a tag `vX.Y.Z` that matches it. GitHub Actions runs the tests and publishes the zip. Design and protocol facts: [docs/plan.md](docs/plan.md). Rules for agents: [AGENTS.md](AGENTS.md).
+Releases: bump `version` in `pyproject.toml`, push, then push a tag `vX.Y.Z` that matches it. GitHub Actions runs the tests and publishes the zip. Protocol: [docs/protocol.md](docs/protocol.md). Features: [docs/features.md](docs/features.md). Rules for agents: [AGENTS.md](AGENTS.md).

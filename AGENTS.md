@@ -37,4 +37,4 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - Identify as `claude-bridge`. Do not copy the official client's identity without asking the user.
 - `src/request_map.py` and `src/stream_map.py` stay pure (no I/O). All I/O is async.
 - Tests use `httpx.MockTransport`; no network.
-- Design and protocol facts: `docs/plan.md`.
+- Protocol facts: `docs/protocol.md`. Finished features: `docs/features.md`. Do not commit plans or unbuilt designs to this public repo.
