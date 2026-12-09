@@ -36,10 +36,11 @@ if exist "%SAVED%\" (set "DEFAULT=%SAVED%") else echo Default folder not found: 
 
 :ask
 set "FOLDER="
-set /p "FOLDER=Project folder (Enter = %DEFAULT%): "
+set /p "FOLDER=Project folder (Enter = %DEFAULT%, U = update ClaudeBridge): "
 if not defined FOLDER goto usedefault
 rem A dragged or copied path comes with quotes.
 set "FOLDER=%FOLDER:"=%"
+if /i "%FOLDER%"=="u" goto update
 :usedefault
 if not defined FOLDER set "FOLDER=%DEFAULT%"
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
@@ -140,6 +141,15 @@ set "CODE=%errorlevel%"
 rem Keep the window or tab open when claude failed.
 if not "%CODE%"=="0" pause
 exit /b %CODE%
+
+rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
+:update
+(
+    powershell -NoProfile -File "%HERE%tools\update.ps1"
+    echo Start run.bat again to use the new version.
+    pause
+    exit /b
+)
 
 :wtfolder
 rem The current folder as an argument for "wt -d".

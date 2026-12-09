@@ -1,0 +1,31 @@
+name: Release
+
+# Push a tag "vX.Y.Z" that matches `version` in pyproject.toml. tools/update.ps1 reads the release it makes.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest -q
+      - name: Tag must match pyproject version
+        run: |
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' pyproject.toml | head -n 1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - name: Build zip of the tracked files
+        run: git archive --format=zip -o "ClaudeBridge-${GITHUB_REF_NAME#v}.zip" HEAD
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" ClaudeBridge-*.zip --generate-notes

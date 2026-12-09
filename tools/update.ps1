@@ -1,0 +1,61 @@
+# Updates this folder to the latest GitHub release of ClaudeBridge.
+# Git checkout: fast-forward to the release tag (refuses with local changes).
+# Zip install: download the release zip and copy it over this folder; models.json, .defaultfolder and .venv are not in it and stay.
+# -Check only reports. Exit code 0: up to date or updated, 1: failed, 2: -Check found a newer release.
+param([switch]$Check)
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$repo = 'ScutiModelEngines/ClaudeBridge'
+$root = Split-Path $PSScriptRoot
+
+function Get-Version([string]$path) {
+    $match = Select-String -Path $path -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if (-not $match) { throw "No version in $path" }
+    [version]$match.Matches[0].Groups[1].Value
+}
+
+try {
+    $installed = Get-Version (Join-Path $root 'pyproject.toml')
+    $release = Invoke-RestMethod -TimeoutSec 20 -Headers @{ 'User-Agent' = 'claude-bridge-update' } `
+        -Uri "https://api.github.com/repos/$repo/releases/latest"
+    $tag = [string]$release.tag_name
+    if ($tag -notmatch '^v(\d+(\.\d+){1,3})$') { throw "Unexpected release tag: $tag" }
+    $latest = [version]$Matches[1]
+
+    if ($latest -le $installed) { Write-Host "Up to date (version $installed)."; exit 0 }
+    Write-Host "New release $tag (installed: $installed)."
+    if ($Check) { exit 2 }
+
+    if (Test-Path (Join-Path $root '.git')) {
+        if (git -C $root status --porcelain --untracked-files=no) {
+            throw 'This checkout has local changes. Commit or stash them, then update again.'
+        }
+        git -C $root fetch origin "refs/tags/${tag}:refs/tags/${tag}"
+        if ($LASTEXITCODE) { throw 'git fetch failed.' }
+        git -C $root merge --ff-only $tag
+        if ($LASTEXITCODE) { throw "Cannot fast-forward to ${tag}: this branch has its own commits." }
+    }
+    else {
+        $asset = @($release.assets) | Where-Object { $_.name -like 'ClaudeBridge-*.zip' } | Select-Object -First 1
+        if (-not $asset) { throw "Release $tag has no zip." }
+        $url = [string]$asset.browser_download_url
+        if (-not $url.StartsWith("https://github.com/$repo/")) { throw "Unexpected download address: $url" }
+        $work = Join-Path ([IO.Path]::GetTempPath()) ("claude-bridge-update-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory $work | Out-Null
+        try {
+            $zip = Join-Path $work 'release.zip'
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $url -OutFile $zip
+            $files = Join-Path $work 'files'
+            Expand-Archive -LiteralPath $zip -DestinationPath $files
+            if (-not (Test-Path (Join-Path $files 'pyproject.toml'))) { throw 'The zip is not a ClaudeBridge release.' }
+            Copy-Item -Path (Join-Path $files '*') -Destination $root -Recurse -Force
+        }
+        finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+    }
+    Write-Host "Updated to $tag. A running bridge keeps its old code until run.bat restarts it."
+}
+catch {
+    $why = if ($_.Exception.Message -match '404') { 'No release is published yet.' } else { $_.Exception.Message }
+    Write-Host "Update failed: $why"
+    exit 1
+}

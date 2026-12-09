@@ -1,6 +1,6 @@
 @echo off
 rem Menu: start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view, set up routers.
-rem Usage: setup.bat [start|login|models|folder|view|routers]
+rem Usage: setup.bat [start|login|models|folder|view|routers|update]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
@@ -10,6 +10,7 @@ if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
 if /i "%~1"=="view" goto view
 if /i "%~1"=="routers" goto routers
+if /i "%~1"=="update" goto update
 rem The first interactive setup asks for the default project folder.
 if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
@@ -25,10 +26,12 @@ set "VIEW=on"
 if exist "%HERE%.fullview" set "VIEW=off"
 echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
 echo   6  Set up FreeLLMAPI or OmniRoute
+echo   7  Update ClaudeBridge to the latest release
 echo   Q  Quit
 echo.
-choice /c 123456Q /n /m "What do you want to do? "
-if errorlevel 7 exit /b 0
+choice /c 1234567Q /n /m "What do you want to do? "
+if errorlevel 8 exit /b 0
+if errorlevel 7 goto update
 if errorlevel 6 goto routers
 if errorlevel 5 goto view
 if errorlevel 4 goto folder
@@ -57,6 +60,14 @@ rem "call": uv can be a batch file (a shim), which would otherwise not come back
 call uv run --no-dev python -m src.run
 set "CODE=%errorlevel%"
 exit /b 0
+
+rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
+:update
+(
+    powershell -NoProfile -File "tools\update.ps1"
+    pause
+    exit /b 0
+)
 
 :models
 powershell -NoProfile -File "tools\models.ps1" -Edit || goto failed
