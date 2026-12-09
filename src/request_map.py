@@ -55,6 +55,7 @@ def _build(body: dict[str, Any], session_id: str | None,
             items.append(_message("developer", [{"type": "input_text", "text": block["text"]} for block in blocks]))
         else:
             items += _user(blocks)
+    _repeat_note(items)
     output = body.get("output_config") or {}
     effort = output.get("effort")
     # Claude Code's background calls to the haiku tier carry no "thinking" field, yet ask for the session's effort.
@@ -100,6 +101,28 @@ def _build(body: dict[str, Any], session_id: str | None,
     if session_id:
         payload["prompt_cache_key"] = session_id
     return payload, names
+
+
+REPEAT_LIMIT = 3  # failures of one identical call, in a row, before the model is told to stop
+
+
+def _repeat_note(items: list[dict[str, Any]]) -> None:
+    """When the same call has failed REPEAT_LIMIT times in a row, add a note to the newest error. The model
+    sometimes loops on a failing call without changing it, and Claude Code never stops it."""
+    calls = {item["call_id"]: (item["name"], item["arguments"]) for item in items if item["type"] == "function_call"}
+    first, count = None, 0
+    for item in reversed(items):
+        if item["type"] != "function_call_output":
+            continue
+        call = calls.get(item["call_id"])
+        if call is None or not str(item["output"]).startswith("Error: ") or first not in (None, call):
+            break
+        first, count = call, count + 1
+        if count == 1:
+            newest = item
+    if count >= REPEAT_LIMIT:
+        newest["output"] += (f"\n\n[claude-bridge] This exact call has failed {count} times in a row with an error. "
+                             "Do not run it again. Change it, check the path, or tell the user what blocks you.")
 
 
 def _web_search(tool: dict[str, Any]) -> dict[str, Any]:

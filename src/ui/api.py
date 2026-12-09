@@ -455,7 +455,7 @@ class UIApi:
         return session
 
     async def sessions(self, request: Request) -> Response:
-        return JSONResponse([asdict(session) for session in self.manager.list()])
+        return JSONResponse([{**asdict(session), "asking": self.manager.asking(session.id)} for session in self.manager.list()])
 
     async def create(self, request: Request) -> Response:
         body = await _body(request, CREATE_FIELDS | {"resume"})

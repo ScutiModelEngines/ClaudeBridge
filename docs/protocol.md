@@ -45,6 +45,8 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. Th
 
 Block order stays the same. Pending user text is flushed before a `function_call_output`.
 
+When the same call (name and arguments) has failed 3 times in a row, the newest `Error: ` output gets a `[claude-bridge]` note that tells the model to stop repeating it (`_repeat_note` in `src/request_map.py`). The model sometimes loops on a failing call; one real session ran 179 identical `ls` calls.
+
 ## Response mapping (Codex to Anthropic)
 
 | Codex event | Anthropic event |

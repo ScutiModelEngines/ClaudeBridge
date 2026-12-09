@@ -70,3 +70,6 @@ Everything here is built and working.
 - [x] `web.vbs` runs `web.bat` with no console window at all
 - [x] `web.bat` opens a loading page at once (`web/loading.html`) while it starts the bridge in the background (no terminal); a Stop bridge button in the web UI ends it and all sessions
 - [x] Update from the web UI: check, confirm, the bridge restarts on the new version and the page reloads (`tools/apply-update.ps1`)
+- [x] Tabs: `Alt+Right` and `Alt+Left` open the next and the previous tab; the first request of a new conversation names the tab
+- [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open
+- [x] The message box grows with its text, up to about 38% of the window height

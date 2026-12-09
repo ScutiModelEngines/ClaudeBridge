@@ -183,6 +183,16 @@ export function createStore() {
       const target = session(id);
       if (!canSend(target.status) || target.pendingPermission) return;
       sending.add(id);
+      // The first request of a new conversation names the tab, unless the user already did.
+      const folder = (target.meta.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+      if (!target.meta.claude_session_id && !target.messages.some((entry) => entry.role === "user")
+          && [folder, "New session", ""].includes(target.meta.title) && !text.trimStart().startsWith("/")) {
+        const line = text.trim().split(/\r?\n/)[0].replace(/\s+/g, " ");
+        const title = line.length > 40 ? line.slice(0, 39).trimEnd() + "…" : line;
+        target.meta.title = title;
+        syncRow({id, title});
+        api.patchSession(id, {title}).catch(() => {});
+      }
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
       const message = {message_id: `local-${++localId}`, role: "user", local: true, blocks: [{type: "text", text}]};

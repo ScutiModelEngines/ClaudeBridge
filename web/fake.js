@@ -102,9 +102,10 @@ function scriptedHistory(preview) {
     [tool("bash", "Bash", {command: "rg -n 'session\\.append|lastCost' mods/provider-picker/hooks"}),
       result("bash", "mods/provider-picker/hooks/model.ts:91:  session.append(record);\nmods/provider-picker/hooks/band.ts:124:  const lastCost = usage.lastCost;")]
   ];
-  if (preview === "tools") tools.push([
-    tool("bash-error", "Bash", {command: "jq '.usage' samples/session.json"}),
-    result("bash-error", "/usr/bin/bash: line 1: jq: command not found", true)
+  // The model may repeat a failing call; identical calls fold into one card.
+  if (preview === "tools") for (const id of ["bash-error", "bash-error-2", "bash-error-3"]) tools.push([
+    tool(id, "Bash", {command: "jq '.usage' samples/session.json"}),
+    result(id, "/usr/bin/bash: line 1: jq: command not found", true)
   ]);
   tools.push([
     tool("edit", "Edit", {file_path: filePath, old_string: "const model = session.model;\nconst label = model;\nreturn renderFooter(label, usage);",
@@ -117,9 +118,9 @@ function scriptedHistory(preview) {
     result("write", "Created format-cost.ts")
   ]);
   for (const pair of tools) events.push(...pair);
-  // Append tool blocks to the assistant turn so cards stay between the two messages.
-  events[2].blocks.push(...tools.map(([entry]) =>
-    ({type: "tool_use", id: entry.tool_use_id, name: entry.name, input: entry.input})));
+  // Claude Code sends each tool call as its own assistant message, between the two text messages.
+  events.push(...tools.map(([entry], index) => ({type: "message", message_id: "assistant-tool-" + index, role: "assistant",
+    blocks: [{type: "tool_use", id: entry.tool_use_id, name: entry.name, input: entry.input}]})));
   events.push(
     turn("user-2", "user", "When it wraps, keep the model and effort together.", "9:44 AM"),
     turn("assistant-2", "assistant", "Updated the footer to keep **model and effort** together. Provider and last cost can wrap to the next row.", "9:44 AM"),

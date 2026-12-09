@@ -26,6 +26,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
+html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 h1, h2, h3, p { margin: 0; }
 h2 { font-size: 15px; }
 h3 { font-size: 14px; }
@@ -60,7 +61,7 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .app > .welcome, .app > .workspace { grid-row: 2; }
-.app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: var(--visual-height, var(--view-height)); }
+.app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: var(--visual-height, var(--view-height)); }
 .tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .tab-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tab { display: flex; align-items: center; flex: none; max-width: 220px; margin-block: 5px; border-radius: 8px; }
@@ -117,6 +118,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .thread-date::before, .thread-date::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .message { margin: 0 0 20px; min-width: 0; overflow-wrap: anywhere; }
 .message:last-child { margin-bottom: 0; }
+.message.continued { margin-top: -10px; }
 .message.user { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
 .message-heading { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; font-weight: 650; }
 .message-heading time { font-weight: 400; }
@@ -124,7 +126,11 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .message :is(ul, ol) { padding-inline-start: 22px; margin-block: 8px; }
 .message p + p { margin-top: 8px; }
 p code, li code { background: var(--hover); border-radius: 4px; padding: 1px 4px; font-size: .9em; }
-.activity { display: grid; gap: 8px; margin-block: 12px 20px; }
+.activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-block: 12px 20px; }
+.activity-group { margin-block: 12px 20px; }
+.activity-group > summary { cursor: pointer; font-size: 12px; color: var(--muted); padding-block: 4px; }
+.activity-group > .activity { margin-block: 8px 0; }
+.message.tools-only { margin: 0; }
 .tool-card, .diff-card, .permission-card, .todo-block {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
 }
@@ -133,11 +139,17 @@ p code, li code { background: var(--hover); border-radius: 4px; padding: 1px 4px
 .card-toggle[aria-expanded=true] .chevron { transform: rotate(90deg); }
 .card-toggle strong, .card-toggle .card-end { flex: none; }
 .card-input { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); min-width: 0; }
+.card-repeat { flex: none; margin-inline-start: auto; padding: 0 6px; border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 12px; }
+.card-repeat + .card-end { margin-inline-start: 0; }
 .card-end { margin-inline-start: auto; font-size: 12px; }
 .dot { width: 8px; height: 8px; display: inline-block; flex: none; border-radius: 50%; background: var(--muted); }
 .dot.ok { background: var(--positive); }
 .dot.running { background: var(--accent); }
 .dot.fail { background: var(--error); }
+/* Tab dots: what the session waits for. */
+.dot.permission { background: #f0c674; }
+.dot.question { background: #a9b8f5; }
+.dot.done { background: var(--positive); }
 .card-body { border-top: 1px solid var(--line); padding: 10px 12px 12px; }
 .card-body p { margin-bottom: 4px; }
 pre { padding: 8px 10px; background: var(--bg); border-radius: 4px; margin: 0; overflow: auto; font-size: 12px; }
@@ -178,7 +190,7 @@ pre + p { margin-top: 8px; }
 .composer:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
 .composer textarea:focus-visible { outline: none; }
 .composer label { display: block; padding-inline: 6px; color: var(--muted); font-size: 12px; }
-.composer textarea { display: block; width: 100%; height: 38px; min-height: 38px; border: 0; resize: none; padding: 6px; background: transparent; font-size: 15px; }
+.composer textarea { display: block; width: 100%; field-sizing: content; height: auto; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; resize: none; padding: 6px; background: transparent; font-size: 15px; }
 .composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-actions { justify-content: flex-end; }
 .composer-actions > :first-child { margin-inline-end: auto; }
@@ -235,7 +247,7 @@ dialog h2 { margin-bottom: 8px; }
   .icon-button { width: 44px; height: 44px; }
   .card-toggle, .menu button, .switch-row, .session-row, .env-links button, .dialog-actions button, .todo-block summary, .category-group summary { min-height: 44px; }
   textarea, select, input:not([type=checkbox]) { font-size: 16px; }
-  .composer textarea { font-size: 16px; height: 34px; min-height: 34px; }
+  .composer textarea { font-size: 16px; min-height: 34px; }
   .session-list { inset: 0 auto auto 0; height: var(--visual-height, var(--view-height)); max-height: none; width: min(330px, calc(100% - 40px)); border-radius: 0 12px 12px 0; }
   .session-list::backdrop { background: #0e111290; }
   #environment-sheet { inset: auto 0 0; margin: 0; padding: 0; width: 100%; max-width: none; max-height: 82%; border-radius: 14px 14px 0 0; }

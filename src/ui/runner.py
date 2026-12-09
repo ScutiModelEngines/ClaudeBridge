@@ -290,6 +290,11 @@ class SessionManager:
     def list(self) -> list[Session]:
         return [active.session for active in self._sessions.values()]
 
+    def asking(self, session_id: str) -> bool:
+        """Whether a session waits on a question to the user, not on a permission."""
+        active = self._sessions.get(session_id)
+        return active is not None and any(event.get("name") == "AskUserQuestion" for event in active.permissions.values())
+
     def get(self, session_id: str) -> Session | None:
         active = self._sessions.get(session_id)
         return active.session if active is not None else None

@@ -45,6 +45,20 @@ def test_tool_loop_keeps_order():
                                    {"type": "input_text", "text": "after"}]
 
 
+def test_a_call_that_keeps_failing_gets_a_stop_note():
+    def turns(count, last_ok=False):
+        messages = []
+        for n in range(count):
+            messages += [{"role": "assistant", "content": [{"type": "tool_use", "id": f"c{n}", "name": "Bash", "input": {"c": "ls x"}}]},
+                         {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"c{n}", "content": "no such file",
+                                                      "is_error": not (last_ok and n == count - 1)}]}]
+        return [i for i in to_codex({"model": "gpt-x", "messages": messages})[0]["input"] if i["type"] == "function_call_output"]
+
+    assert "[claude-bridge]" not in turns(2)[-1]["output"]
+    assert "failed 3 times" in turns(3)[-1]["output"] and "[claude-bridge]" not in turns(3)[0]["output"]
+    assert "[claude-bridge]" not in turns(4, last_ok=True)[-1]["output"]
+
+
 def test_reasoning_goes_back_in_order_to_its_own_model():
     def history(*assistant):
         return to_codex({"model": "gpt-x", "messages": [{"role": "assistant", "content": list(assistant)}]})[0]["input"]

@@ -148,7 +148,7 @@ function renderDiff(diff) {
   return scroll;
 }
 
-function toolCard(tool, id, open) {
+function toolCard(tool, id, open, repeat = 1) {
   const name = tool.name ?? "Tool";
   const diff = diffFor(name, tool.input);
   const article = element("article", diff ? "diff-card" : "tool-card");
@@ -181,7 +181,9 @@ function toolCard(tool, id, open) {
   const summary = (diff?.path ?? tool.input?.command ?? tool.input?.file_path ?? inputText(tool.input))
     .toString().replace(/\s+/g, " ").trim().slice(0, 80);
   toggle.append(icon("chevron", "chevron"), icon(diff ? "file" : "terminal"), element("strong", "", name),
-    element("span", "card-input mono", summary), state);
+    element("span", "card-input mono", summary));
+  if (repeat > 1) toggle.append(element("span", "card-repeat mono", "×" + repeat));
+  toggle.append(state);
   toggle.setAttribute("aria-expanded", String(open));
   body.hidden = !open;
   article.append(toggle, body);
@@ -229,6 +231,25 @@ export function initChat(store, api, fake) {
   const expanded = new Set();
   const messages = new Map();
   const cards = new Map();
+  // One fold per run of tool-only messages, keyed by the run's first message. `chosen` is the user's open/closed pick.
+  const folds = new Map();
+  const toolOnly = (message) => message?.role === "assistant" && message.blocks?.some(Boolean)
+    && message.blocks.every((block) => !block || block.type === "tool_use");
+
+  function foldFor(key) {
+    let fold = folds.get(key);
+    if (!fold) {
+      const summary = element("summary");
+      const body = element("div", "activity");
+      body.setAttribute("aria-label", "Tool calls and file changes");
+      const node = element("details", "activity-group");
+      node.append(summary, body);
+      fold = {node, summary, body, chosen: undefined};
+      summary.addEventListener("click", () => { fold.chosen = !node.open; });
+      folds.set(key, fold);
+    }
+    return fold;
+  }
   const commandButtons = Array.from(slash.querySelectorAll("button"));
   let currentId;
   let currentSession;
@@ -352,11 +373,24 @@ export function initChat(store, api, fake) {
     byId("todo").querySelector("ul").replaceChildren(...rows);
   }
 
-  function cardFor(toolId, info, fallback) {
+  // One card per run of identical calls (same tool, same input): it shows the last call's result and a ×N count.
+  function cardsFor(calls) {
+    const groups = [];
+    for (const call of calls) {
+      const tool = {...call.block, ...call.info};
+      const key = (tool.name ?? "") + JSON.stringify(tool.input ?? null);
+      const last = groups.at(-1);
+      if (last?.key === key) Object.assign(last, {info: call.info, block: call.block, repeat: last.repeat + 1});
+      else groups.push({key, toolId: call.toolId, info: call.info, block: call.block, repeat: 1});
+    }
+    return groups.map(({toolId, info, block, repeat}) => cardFor(toolId, info, block, repeat));
+  }
+
+  function cardFor(toolId, info, fallback, repeat = 1) {
     const cached = cards.get(toolId);
-    if (cached && cached.info === info && cached.fallback === fallback) return cached.node;
+    if (cached && cached.info === info && cached.fallback === fallback && cached.repeat === repeat) return cached.node;
     const id = cached?.id ?? "tool-" + ++messageIndex;
-    const node = toolCard({...fallback, ...info}, id, expanded.has(toolId));
+    const node = toolCard({...fallback, ...info}, id, expanded.has(toolId), repeat);
     node.querySelector("button").addEventListener("click", (event) => {
       const open = !expanded.has(toolId);
       if (open) expanded.add(toolId);
@@ -365,7 +399,7 @@ export function initChat(store, api, fake) {
       node.querySelector(".card-body").hidden = !open;
     });
     const hadFocus = cached?.node.contains(document.activeElement);
-    cards.set(toolId, {id, info, fallback, node});
+    cards.set(toolId, {id, info, fallback, repeat, node});
     if (hadFocus) queueMicrotask(() => node.querySelector("button").focus({preventScroll: true}));
     return node;
   }
@@ -384,20 +418,36 @@ export function initChat(store, api, fake) {
       }
       nodes.push(dateRow);
     }
-    const workingCards = [];
-    for (const message of entries) {
+    const working = [];
+    let run;
+    // All tool calls of consecutive tool-only messages share one fold: open while they run, closed once done.
+    const flushRun = () => {
+      if (!run) return;
+      const fold = foldFor(run.key);
+      syncChildren(fold.body, cardsFor(run.calls));
+      const label = run.calls.length + (run.calls.length === 1 ? " tool call" : " tool calls");
+      if (fold.summary.textContent !== label) fold.summary.textContent = label;
+      fold.node.open = fold.chosen ?? run.live;
+      nodes.push(fold.node);
+      run = undefined;
+    };
+    for (const [index, message] of entries.entries()) {
       const {message_id: id, blocks = [], role} = message;
+      const tools = toolOnly(message);
+      const named = !tools && (entries[index - 1]?.role !== role || toolOnly(entries[index - 1]));
       const caret = busy() && message === streamingTail && message.partial;
       let cached = messages.get(id);
-      if (cached?.message !== message || cached.caret !== caret) {
+      if (cached?.message !== message || cached.caret !== caret || cached.named !== named) {
         const previous = cached?.node;
         const wasOpen = previous?.querySelector(".thinking-block")?.open;
         const node = element("article", role === "user" ? "message user" : "message assistant");
-        const heading = element("div", "message-heading");
-        if (role !== "user") heading.append(icon("bridge", "role-icon"));
-        heading.append(role === "user" ? "You" : "ClaudeBridge");
-        if (message.display_time) heading.append(element("time", "small muted", message.display_time));
-        node.append(heading);
+        if (named) {
+          const heading = element("div", "message-heading");
+          if (role !== "user") heading.append(icon("bridge", "role-icon"));
+          heading.append(role === "user" ? "You" : "ClaudeBridge");
+          if (message.display_time) heading.append(element("time", "small muted", message.display_time));
+          node.append(heading);
+        } else node.classList.add(tools ? "tools-only" : "continued");
         const slots = [];
         let toolGroup;
         for (const block of blocks) {
@@ -435,24 +485,35 @@ export function initChat(store, api, fake) {
           const index = focusables.indexOf(document.activeElement);
           queueMicrotask(() => node.querySelectorAll("summary, pre")[index]?.focus({preventScroll: true}));
         }
-        cached = {message, caret, node, slots};
+        cached = {message, caret, named, node, slots};
         messages.set(id, cached);
       }
+      const runCalls = [];
       for (const {slot, blocks} of cached.slots) {
-        const group = [];
+        const calls = [];
         for (const block of blocks) {
           const toolId = block.id ?? block.tool_use_id;
           if (toolId == null || used.has(toolId)) continue;
           used.add(toolId);
-          group.push(cardFor(toolId, session.tools?.get(toolId), block));
+          calls.push({toolId, info: session.tools?.get(toolId), block});
         }
-        syncChildren(slot, group);
+        if (tools) runCalls.push(...calls);
+        else syncChildren(slot, cardsFor(calls));
       }
-      nodes.push(cached.node);
+      if (tools) {
+        run ??= {key: id, calls: [], live: false};
+        run.calls.push(...runCalls);
+        run.live ||= busy() && message === streamingTail;
+      } else {
+        flushRun();
+        nodes.push(cached.node);
+      }
     }
+    flushRun();
     for (const [id, info] of session?.tools ?? []) {
-      if (!used.has(id) && info.name) workingCards.push(cardFor(id, info));
+      if (!used.has(id) && info.name) working.push({toolId: id, info});
     }
+    const workingCards = cardsFor(working);
     if (workingCards.length) {
       const group = history.querySelector(":scope > .activity") ?? element("div", "activity");
       group.setAttribute("aria-label", "Tool calls and file changes");
@@ -626,6 +687,25 @@ export function initChat(store, api, fake) {
     tabList.querySelector("[data-active]")?.scrollIntoView({block: "nearest", inline: "nearest"});
   }
 
+  // What a tab asks of the user: a permission, a question, or a finished run nobody has looked at yet.
+  const attentionLabels = {permission: "needs permission", question: "has a question", done: "finished"};
+  const unread = new Set();
+  const lastState = new Map();
+  function attention(session) {
+    if (session.state === "waiting_permission") {
+      const name = state.byId[session.id]?.pendingPermission?.name;
+      return name === "AskUserQuestion" || (!name && session.asking) ? "question" : "permission";
+    }
+    return unread.has(session.id) ? "done" : "";
+  }
+  function trackFinished(list) {
+    for (const {id, state: now} of list) {
+      if (id === state.activeId) unread.delete(id);
+      else if (now === "idle" && ["requesting", "streaming", "waiting_permission"].includes(lastState.get(id))) unread.add(id);
+      lastState.set(id, now);
+    }
+  }
+
   function tabFor(session) {
     const title = state.byId[session.id]?.meta.title ?? session.title ?? "New session";
     const tab = element("div", "tab");
@@ -637,9 +717,11 @@ export function initChat(store, api, fake) {
     select.setAttribute("aria-label", title);
     if (current) select.setAttribute("aria-current", "true");
     const badge = element("span", "tab-badge", (title.match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase());
-    // A dot on the badge: working in the background, or failed.
-    const mark = session.state === "error" ? "fail" : ["idle", "stopped"].includes(session.state) ? "" : "running";
-    if (mark) badge.append(element("span", "dot " + mark));
+    const mark = attention(session);
+    if (mark) {
+      badge.append(element("span", "dot " + mark));
+      select.setAttribute("aria-label", title + ", " + attentionLabels[mark]);
+    }
     select.append(badge, element("span", "tab-title", title));
     select.addEventListener("click", () => actions.select(session.id));
     const close = element("button", "icon-button tab-close");
@@ -658,8 +740,9 @@ export function initChat(store, api, fake) {
   function syncTabs() {
     const list = state.sessions;
     byId("tabs").hidden = !list.length;
-    const signature = JSON.stringify([list.map(({id, title, state: status, cwd}) =>
-      [id, state.byId[id]?.meta.title ?? title, status, cwd]), state.activeId, [...collapsed]]);
+    trackFinished(list);
+    const signature = JSON.stringify([list.map((session) =>
+      [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd]), state.activeId, [...collapsed]]);
     if (signature === lastTabs) return;
     lastTabs = signature;
     const groups = groupByFolder(list);
@@ -1139,6 +1222,17 @@ export function initChat(store, api, fake) {
     }
   });
 
+  // Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
+  document.addEventListener("keydown", (event) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return;
+    const order = [...groupByFolder(state.sessions).values()].flat();
+    const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+    if (!order.length || !step) return;
+    event.preventDefault();
+    const at = order.findIndex(({id}) => id === state.activeId);
+    actions.select(order[(at + step + order.length) % order.length].id);
+  });
+
   byId("new-button").addEventListener("click", openNew);
   byId("tab-new").addEventListener("click", openNew);
   fields.provider.addEventListener("change", () => {
@@ -1327,6 +1421,14 @@ export function initChat(store, api, fake) {
   setInterval(() => {
     if (startedAt) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
   }, 1000);
+  // Only the open session streams events; the other tabs learn their state (for the dots) from the list.
+  setInterval(async () => {
+    if (document.hidden || state.sessions.length < 2) return;
+    try {
+      const rows = await api.listSessions();
+      dispatch({type: "ui:sessions", sessions: rows.filter(({id}) => id !== state.activeId)});
+    } catch { /* the next tick tries again */ }
+  }, 3000);
   syncLayout();
   render();
 
