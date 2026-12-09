@@ -1,5 +1,5 @@
 @echo off
-rem Menu: start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view, set up routers.
+rem Menu (loops until Q): start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view, set up routers.
 rem Usage: setup.bat [start|login|models|folder|view|routers|update]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
@@ -18,6 +18,7 @@ if not exist "%FOLDERFILE%" call :askfolder
 if /i "%~1"=="login" goto login
 if /i "%~1"=="models" goto models
 
+:menu
 echo ClaudeBridge
 echo.
 echo   1  Start the bridge
@@ -34,11 +35,12 @@ echo.
 choice /c 1234567Q /n /m "What do you want to do? "
 if errorlevel 8 exit /b 0
 if errorlevel 7 goto update
-if errorlevel 6 goto routers
-if errorlevel 5 goto view
-if errorlevel 4 goto folder
-if errorlevel 3 goto models
-if errorlevel 2 goto login
+rem Each action comes back to this menu; Q leaves. Update and Start end the script.
+if errorlevel 6 call :routers & goto menu
+if errorlevel 5 call :view & goto menu
+if errorlevel 4 call :folder & goto menu
+if errorlevel 3 call :models & goto menu
+if errorlevel 2 call :login & goto menu
 
 :start
 set "UV_CACHE_DIR=D:/User/.uv-cache"
