@@ -148,10 +148,10 @@ async def setup(runner: ClaudeRunner, answers: list[str], key: str = FAKE_KEY) -
     return await powershell(runner, script)
 
 
-async def pick(runner: ClaudeRunner, project: Path, provider: str, *arguments: str) -> str:
+async def pick(runner: ClaudeRunner, project: Path, *arguments: str) -> str:
     process = await asyncio.create_subprocess_exec(
         "powershell", "-NoProfile", "-File", str(ROOT / "tools" / "pick-conversation.ps1"),
-        "-Folder", str(project), "-Provider", provider, *arguments, env=runner.env,
+        "-Folder", str(project), *arguments, env=runner.env,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     output, errors = await asyncio.wait_for(process.communicate(), 10)
     assert process.returncode == 0 and not errors, errors.decode(errors="replace")
@@ -285,8 +285,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     for session_id, name in ((free_id, "FreeLLMAPI"), (omni_id, "OmniRoute")):
         origin = project / session_id / "ccb-providers" / "origin"
         assert origin.is_file() and origin.read_text(encoding="utf-8") == name, str(origin)
-        assert await pick(runner, project, name, "-Latest") == session_id
-    assert "No conversation" in await pick(runner, project, "Codex", "-Latest")
+    assert await pick(runner, project, "-Latest") == omni_id  # any provider of the bridge counts
     resumed = await runner.run("--omniroute", "-p", "RESUME OMNI", "--resume", omni_id, *stream)
     assert not resumed.code, resumed.describe()
     assert [body["model"] for provider, body in fake.requests if provider == "omni" and
@@ -298,8 +297,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     fork_id = next(entry for entry in fork.events() if entry.get("subtype") == "init")["session_id"]
     fork_origin = project / fork_id / "ccb-providers" / "origin"
     assert fork_id != omni_id and not fork_origin.exists()
-    assert "No conversation" in await pick(runner, project, "Codex", "-Latest")
-    assert await pick(runner, project, "OmniRoute", "-Latest") == fork_id
+    assert await pick(runner, project, "-Latest") == fork_id
     assert fork_origin.read_text(encoding="utf-8") == "OmniRoute"
     print("A fork keeps the origin of its parent.")
 

@@ -15,7 +15,7 @@ $tool = Join-Path $base 'tool'
 $stub = Join-Path $base 'stub'
 $session = Join-Path $base 'session.log'
 New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
-foreach ($file in 'run.bat', 'setup.bat', 'claude-bridge.ps1', 'models.default.json', 'bridge-settings.json',
+foreach ($file in 'cli.bat', 'setup.bat', 'claude-bridge.ps1', 'models.default.json', 'bridge-settings.json',
     'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
 Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
     "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1", "$root\tools\provider-env.ps1",
@@ -57,7 +57,7 @@ function New-Wrapper([string]$name, [string]$line) {
     $path
 }
 
-# Runs "run.bat" or "setup.bat" of the copy from a folder, with the lines a person would type.
+# Runs "cli.bat" or "setup.bat" of the copy from a folder, with the lines a person would type.
 function Invoke-Bat([string]$name, [string[]]$typed, [string]$arguments = '', [string]$from = $base) {
     Remove-Item $session -ErrorAction SilentlyContinue
     [IO.File]::WriteAllText("$base\input.txt", (($typed -join "`r`n") + "`r`n"), $utf8)

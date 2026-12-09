@@ -1,18 +1,16 @@
-# run.bat's "C" and "R" on Codex or a router. Writes the id of the newest (-Latest) or selected conversation
-# that started on that provider. The list allows deletion ("d2") for listed conversations only.
-param([Parameter(Mandatory)][string]$Folder, [switch]$Latest,
-    [ValidateSet('Codex', 'FreeLLMAPI', 'OmniRoute')][string]$Provider = 'Codex')
+# cli.bat's "C" and "R". Writes the id of the newest (-Latest) or selected conversation that started on the bridge,
+# on any provider of it (Codex, FreeLLMAPI, OmniRoute); plain Claude conversations are left out. The list allows
+# deletion ("d2") for listed conversations only.
+param([Parameter(Mandatory)][string]$Folder, [switch]$Latest)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'conversation-provider.ps1')
 $limit = if ($Latest) { 1 } else { 30 }
-$startedOn = if ($Provider -eq 'Codex') { 'the bridge' } else { $Provider }
+$startedOn = 'the bridge'
 
 # Read the title in one pass. Without a recorded origin, the first answer tells it: a fork and a conversation from
 # before the routers have none.
 function Get-ConversationTitle([string]$path) {
-    $recorded = Get-RecordedOrigin $path
-    if ($recorded -and $recorded -ne $Provider) { return }
-    $started = [bool]$recorded
+    $started = [bool](Get-RecordedOrigin $path)
     $titles = @{}
     # "ReadWrite": a running session may be writing the file.
     $reader = New-Object IO.StreamReader([IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
@@ -22,7 +20,7 @@ function Get-ConversationTitle([string]$path) {
                 $answer = Get-LineAnswer $path $line
                 if ($answer) {
                     if ($answer.provider -cin 'FreeLLMAPI', 'OmniRoute') { Save-RecordedOrigin $path $answer.provider }
-                    if ($answer.provider -cne $Provider) { return }
+                    if ($answer.provider -ceq 'Claude') { return }
                     $started = $true
                 }
             }
@@ -45,7 +43,7 @@ function Get-ConversationTitle([string]$path) {
     '(no title)'
 }
 
-# The newest conversations of the selected provider, up to the limit.
+# The newest conversations that started on the bridge, up to the limit.
 function Find-Conversations {
     $found = @()
     $files = Get-ChildItem (Join-Path $Folder '????????-*.jsonl') -ErrorAction SilentlyContinue |
@@ -81,12 +79,7 @@ function Remove-Conversation($chat) {
     # Asked after the answer: a session can open it while the question waits.
     if (Test-Open $chat.Id) { Write-Host 'Not deleted: it is open in a running session. Close that one first.'; return }
     try {
-        Add-Type -AssemblyName Microsoft.VisualBasic
-        $beside = $chat.Path -replace '\.jsonl$', ''
-        if (Test-Path -LiteralPath $beside -PathType Container) {
-            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($beside, 'OnlyErrorDialogs', 'SendToRecycleBin')
-        }
-        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($chat.Path, 'OnlyErrorDialogs', 'SendToRecycleBin')
+        & (Join-Path $PSScriptRoot 'recycle.ps1') -Transcript $chat.Path
         Write-Host 'Deleted.'
     }
     catch { Write-Host "Not deleted: $($_.Exception.Message)" }

@@ -31,3 +31,40 @@ function Get-ProviderWindow($models, [string]$start, [string]$router, $catalog) 
     # The window the user saved wins: a router's list can report a small number for a combo whose real window is larger.
     if ($models.window) { [int]$models.window } else { 128000 }
 }
+
+function Test-Bridge([string]$url) {
+    try { $null = Invoke-WebRequest "$url/health" -UseBasicParsing -TimeoutSec 2; $true }
+    catch { $false }
+}
+
+# Whether the bridge at $url has a Codex login. A bridge too old to say is taken as logged in.
+function Test-BridgeLogin([string]$url) {
+    try { (Invoke-RestMethod "$url/health" -TimeoutSec 2).login -ne $false }
+    catch { $false }
+}
+
+# In a tab of the "claude-bridge" window as cli.bat does it, else a minimized window.
+function Start-Bridge {
+    # The bridge needs none of this session's variables, a router's key least of all.
+    foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY') {
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+    $setup = Join-Path (Split-Path $PSScriptRoot) 'setup.bat'
+    if (Get-Command wt -ErrorAction SilentlyContinue) {
+        # "focus-tab -p": a new tab takes the focus, which belongs to the tab before it.
+        Start-Process wt -ArgumentList "-w claude-bridge new-tab --title Bridge cmd /c call ""$setup"" start ; focus-tab -p"
+    }
+    else { Start-Process cmd -ArgumentList "/c call ""$setup"" start" -WindowStyle Minimized }
+}
+
+# Starts the bridge when it is not running and waits for it. Whether it answers.
+function Wait-Bridge([string]$url, [int]$Seconds = 60) {
+    if (Test-Bridge $url) { return $true }
+    Start-Bridge
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        if (Test-Bridge $url) { return $true }
+        Start-Sleep -Seconds 1
+    }
+    $false
+}

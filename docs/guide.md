@@ -19,28 +19,28 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 
 ## Use
 
-Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version tested; `run.bat` warns about an older one, and the prompt band and `/bridge` may be missing on it).
+Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version tested; `cli.bat` warns about an older one, and the prompt band and `/bridge` may be missing on it).
 
 1. For Codex, log in once with `setup.bat login`. For FreeLLMAPI or OmniRoute, run `setup.bat routers` and select the router to configure. Claude uses your existing Claude Code login.
-2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
+2. Start `cli.bat` (`web.bat` is the web UI, see below; double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `cli.bat` window asks for the folder and the session opens in a new tab.
 3. Enter or `1` selects Codex, `2` Claude, `3` FreeLLMAPI, and `4` OmniRoute. With arguments, put `--plain`, `--freellmapi`, or `--omniroute` first to select a provider. Codex is the default. Only Codex starts the local bridge. [Quiet view](#quiet-view) applies to all four.
-4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the selected provider. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
+4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
-A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `run.bat --omniroute --resume <id>` or `run.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
+A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --omniroute --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
 
-On Codex, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model gave the first answer. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). A fork (`--fork-session`) counts as started where its parent started. `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
+On Codex and the routers, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model or a router gave the first answer, whichever provider is selected now. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). A fork (`--fork-session`) counts as started where its parent started. `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
 
 **Delete a conversation** from the Codex or router list by typing `D` and its number (`d2`), then `y`. Only listed conversations are eligible. The transcript and its same-name folder go to the Recycle Bin. Open conversations, prompt history and checkpoints elsewhere stay. The list shows the newest 30.
 
-The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `run.bat` that finds none asks for it; Enter skips, and `run.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
+The default project folder is saved in `.defaultfolder` (not tracked). The first `setup.bat` or `cli.bat` that finds none asks for it; Enter skips, and `cli.bat` then offers the current folder. Change it with `setup.bat folder` or menu option 4.
 
-Everything shares one terminal window (`claude-bridge`): the bridge tab and one tab per session. Run `run.bat` again for another session; all sessions use the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `run.bat` window and the bridge in a minimized window. A `;` inside an argument of `run.bat` splits it; call `claude-bridge.ps1` directly for such an argument.
+Everything shares one terminal window (`claude-bridge`): the bridge tab and one tab per session. Run `cli.bat` again for another session; all sessions use the one bridge. Without Windows Terminal (`wt`), Claude Code runs in the `cli.bat` window and the bridge in a minimized window. A `;` inside an argument of `cli.bat` splits it; call `claude-bridge.ps1` directly for such an argument.
 
-Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `run.bat` pressed again during a start waits for that bridge, and a second `setup.bat start` ends at once.
+Only one bridge runs. While it lives it holds `.bridge.lock` (not tracked), so `cli.bat` pressed again during a start waits for that bridge, and a second `setup.bat start` ends at once.
 
 Close the bridge tab to stop the bridge. Closing the whole window stops the bridge and every session. `setup.bat start` runs the bridge alone, in its own window.
 
-A running bridge keeps its code. When the source files changed after it started, `run.bat` warns: `R` restarts the bridge, Enter keeps the running one. A restart cuts answers that are running in other tabs. `tools/stop-bridge.ps1` stops only a `python -m src.run` process on the bridge's port; when it cannot, close the bridge tab and run `run.bat` again.
+A running bridge keeps its code. When the source files changed after it started, `cli.bat` warns: `R` restarts the bridge, Enter keeps the running one. A restart cuts answers that are running in other tabs. `tools/stop-bridge.ps1` stops only a `python -m src.run` process on the bridge's port; when it cannot, close the bridge tab and run `cli.bat` again.
 
 Check the backend after a failure: `uv run python -m tools.probe gpt-6.1-sol` (costs a little quota).
 
@@ -48,7 +48,7 @@ After a Claude Code update, run `uv run python -m tools.update_check`. It runs t
 
 Plain `claude` is unchanged.
 
-Every session that `run.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place. Use `/effort` or the prompt band's Effort control during a session.
+Every session that `cli.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place. Use `/effort` or the prompt band's Effort control during a session.
 
 ## FreeLLMAPI and OmniRoute
 
@@ -86,7 +86,7 @@ A new session starts on the sonnet tier unless you give `--model`. With `--conti
 
 ## Mods
 
-Every session that `run.bat` starts, the Claude choice included, loads every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
+Every session that `cli.bat` starts, the Claude choice included, loads every mod in `mods/`. Plain `claude` uses its own installed plugins. Mod rows draw in the terminal above the prompt. `ctrl+x ctrl+a` hides or shows those rows.
 
 The bridge band shows the active provider, model, effort and usage in two lines at rest. At 70 columns, a queued provider switch or stopped switch can use a third line. Click the active value or press `ctrl+x tab`, then `Tab` and `Enter` to open its choices. Open **Limits** for token counts, plan bars and reset times. A `*` marks the current choice. Choosing a value closes its section. **Close** or pressing the same trigger again also closes it.
 
@@ -94,7 +94,7 @@ Short terminals use Claude Code's band scrolling. When the host leaves one row a
 
 ## Quiet view
 
-Quiet view hides tool calls in sessions started by `run.bat`. While a turn runs you see your prompt, the current step and the task list. Afterward, you see the answer and the task status.
+Quiet view hides tool calls in sessions started by `cli.bat`. While a turn runs you see your prompt, the current step and the task list. Afterward, you see the answer and the task status.
 
 ```
 ✻ Report the result… (8s)
@@ -110,7 +110,7 @@ Checked on 2026-11-28 with Claude Code 2.1.332 on a hidden terminal with a fake 
 
 ## Another session: /bridge
 
-Type `/bridge` in any session that `run.bat` started to open one more, as if you ran `run.bat` again: a new tab of the `claude-bridge` window asks for the folder (Enter takes the default folder, else the current session's), the models and the conversation. The running session goes on, also while it answers. Without Windows Terminal the new session gets a window of its own. It takes none of the old session's variables, so no router key goes with it.
+Type `/bridge` in any session that `cli.bat` started to open one more, as if you ran `cli.bat` again: a new tab of the `claude-bridge` window asks for the folder (Enter takes the default folder, else the current session's), the models and the conversation. The running session goes on, also while it answers. Without Windows Terminal the new session gets a window of its own. It takes none of the old session's variables, so no router key goes with it.
 
 ## Provider row
 
@@ -126,7 +126,7 @@ Open the current provider, then pick one, or type `/provider omniroute`. The nex
 - The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
 - After a switch to a router, a tool call that auto mode would let the model judge asks you instead.
 - Claude may refuse a conversation that holds answers of a router (their thinking blocks are unsigned). Switch back if it does. **Switching to real Claude was checked with a fake server only.**
-- Commit credit, reasoning summaries and the `C` and `R` lists follow the provider the session started on.
+- Commit credit and reasoning summaries follow the provider the session started on. The `C` and `R` lists take every bridge conversation.
 - A switch loses the prompt cache, and an earlier long conversation may not fit the new provider's context window.
 - The key of the chosen router sits in the session's environment while the session is on it, as in a session that started there. `tools/switch-provider.ps1` hands it to the mod; a command that Claude runs with your permission could run that script too.
 

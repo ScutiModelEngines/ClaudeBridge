@@ -22,9 +22,9 @@ $holder = $null
 $web = $null
 try {
     Set-Content -Encoding ascii "$tool\.defaultfolder" $base
-    Invoke-Bat 'run.bat' @('', '2', '')
+    Invoke-Bat 'cli.bat' @('', '2', '')
     Check 'Claude starts a session without a bridge' ((Test-Path $session) -and -not (Test-Port) -and $out -notmatch 'Starting the bridge')
-    Invoke-Bat 'run.bat' @('') '--plain'
+    Invoke-Bat 'cli.bat' @('') '--plain'
     Check '--plain as an argument starts no bridge' ((Test-Path $session) -and -not (Test-Port) -and $out -notmatch 'Starting the bridge')
     $first = Start-Hidden (New-Wrapper 'first' "call `"$tool\setup.bat`" start < nul > `"$base\first.out`" 2> `"$base\first.err`"")
     $started += $first
@@ -41,15 +41,15 @@ try {
     Add-Content "$tool\src\version.py" '# changed by the check'
     Check 'changed source: stale' ((Get-Health) -match '"stale":true')
     $old = Get-Owner
-    Invoke-Bat 'run.bat' @('', '', '', '')
+    Invoke-Bat 'cli.bat' @('', '', '', '')
     Check 'Enter keeps the running bridge' ((Get-Owner) -eq $old)
     Check 'Enter: warning shown, session starts' (($out -match 'older code') -and (Test-Path $session))
-    Invoke-Bat 'run.bat' @('', '', '', 'x')
+    Invoke-Bat 'cli.bat' @('', '', '', 'x')
     Check 'another letter keeps it' ((Get-Owner) -eq $old)
 
-    Invoke-Bat 'run.bat' @('', '2', '')
+    Invoke-Bat 'cli.bat' @('', '2', '')
     Check 'Claude ignores a stale bridge' (($out -notmatch 'older code') -and (Get-Owner) -eq $old)
-    Invoke-Bat 'run.bat' @('', '', '', 'R')
+    Invoke-Bat 'cli.bat' @('', '', '', 'R')
     Check 'R: a new bridge process' ((Get-Owner) -and (Get-Owner) -ne $old)
     Check 'R: the new bridge runs the current code' ((Get-Health) -match '"stale":false')
     Check 'R: session starts' (Test-Path $session)
@@ -69,7 +69,7 @@ try {
     Check 'another program: no marker' (-not (Test-Path "$tool\.bridge.restart"))
     Stop-Process -Id $web.Id -Force
 
-    # run.bat while a bridge holds the lock but does not answer yet. A stub setup.bat shows whether one is started.
+    # cli.bat while a bridge holds the lock but does not answer yet. A stub setup.bat shows whether one is started.
     Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like "*$tool\setup.bat*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
@@ -77,17 +77,17 @@ try {
     [IO.File]::WriteAllText("$base\enter.txt", "`r`n`r`n`r`n", $utf8)
     $env:BRIDGE_PORT = '29902'
     $holder = [IO.File]::Open("$tool\.bridge.lock", 'OpenOrCreate', 'Write', 'None')
-    $waiting = Start-Hidden (New-Wrapper 'wait' "call `"$tool\run.bat`" < `"$base\enter.txt`" > `"$base\wait.out`" 2>&1")
+    $waiting = Start-Hidden (New-Wrapper 'wait' "call `"$tool\cli.bat`" < `"$base\enter.txt`" > `"$base\wait.out`" 2>&1")
     $started += $waiting
     Start-Sleep -Seconds 8
-    Check 'run.bat waits for a starting bridge' ([string](Get-Content -Raw "$base\wait.out") -match 'already starting')
-    Check 'run.bat starts no second bridge' (-not (Test-Path "$base\started.log"))
+    Check 'cli.bat waits for a starting bridge' ([string](Get-Content -Raw "$base\wait.out") -match 'already starting')
+    Check 'cli.bat starts no second bridge' (-not (Test-Path "$base\started.log"))
     taskkill /t /f /pid $waiting.Id | Out-Null
     $holder.Close()
-    $free = Start-Hidden (New-Wrapper 'free' "call `"$tool\run.bat`" < `"$base\enter.txt`" > `"$base\free.out`" 2>&1")
+    $free = Start-Hidden (New-Wrapper 'free' "call `"$tool\cli.bat`" < `"$base\enter.txt`" > `"$base\free.out`" 2>&1")
     $started += $free
     Start-Sleep -Seconds 8
-    Check 'run.bat starts the bridge when the lock is free' (Test-Path "$base\started.log")
+    Check 'cli.bat starts the bridge when the lock is free' (Test-Path "$base\started.log")
 }
 catch { $script:failed++; "FAIL: $_ $($_.ScriptStackTrace)" }
 finally {

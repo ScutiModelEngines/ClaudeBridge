@@ -1,4 +1,4 @@
-# Checks run.bat, setup.bat and the bridge process on Windows. Run it after "uv sync":
+# Checks cli.bat, setup.bat and the bridge process on Windows. Run it after "uv sync":
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows\check.ps1
 # Uses no plan quota and opens no Windows Terminal tabs. Needs ports 29901 through 29903.
 param([ValidateSet('questions', 'bridge', 'routers')][string[]]$Checks = @('questions', 'bridge', 'routers'))

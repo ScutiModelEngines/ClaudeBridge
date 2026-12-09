@@ -1,5 +1,5 @@
 @echo off
-rem Asks for a project folder and provider, then starts Claude Code there.
+rem Terminal sessions: asks for a project folder and provider, then starts Claude Code there. web.bat is the web UI, update.bat updates.
 rem Arguments go to claude. With Windows Terminal, everything shares one window named "claude-bridge": a tab for the
 rem bridge, started when it is needed and not running yet, and a tab per session. Without arguments that tab also asks
 rem for the folder, the models and whether to start a new conversation or resume one. Without
@@ -19,7 +19,7 @@ rem With arguments, ask here: they would not survive a second pass through wt an
 if not "%~1"=="" goto main
 where wt >nul 2>&1 || goto main
 call :wtfolder
-wt -w claude-bridge new-tab --title "Claude Code" -d "%DIR%" cmd /c call "%HERE%run.bat" --in-tab && exit /b 0
+wt -w claude-bridge new-tab --title "Claude Code" -d "%DIR%" cmd /c call "%HERE%cli.bat" --in-tab && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :main
@@ -36,11 +36,11 @@ if exist "%SAVED%\" (set "DEFAULT=%SAVED%") else echo Default folder not found: 
 
 :ask
 set "FOLDER="
-set /p "FOLDER=Project folder (Enter = %DEFAULT%, U = update ClaudeBridge): "
+set /p "FOLDER=Project folder (Enter = %DEFAULT%, B = browse): "
 if not defined FOLDER goto usedefault
 rem A dragged or copied path comes with quotes.
 set "FOLDER=%FOLDER:"=%"
-if /i "%FOLDER%"=="u" goto update
+if /i "%FOLDER%"=="b" goto browse
 :usedefault
 if not defined FOLDER set "FOLDER=%DEFAULT%"
 cd /d "%FOLDER%" 2>nul || (echo Folder not found: "%FOLDER%" & goto ask)
@@ -89,10 +89,18 @@ if not defined CHOICE goto session
 set "CHOICE=%CHOICE:"=%"
 if /i not "%CHOICE%"=="r" goto session
 powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tools\stop-bridge.ps1" %PORT% && goto startbridge
-echo To update it, close the bridge tab or window and start run.bat again.
+echo To update it, close the bridge tab or window and start cli.bat again.
 echo Press a key to continue with the running bridge.
 pause >nul
 goto session
+
+:browse
+rem The Windows folder dialog of the web UI. Cancelling it asks again.
+set "BRIDGE_PICK_START=%DEFAULT%"
+set "FOLDER="
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -STA -ExecutionPolicy Bypass -File "%HERE%tools\pick-folder.ps1"`) do set "FOLDER=%%P"
+if not defined FOLDER goto ask
+goto usedefault
 
 :startbridge
 rem A bridge that is still starting holds .bridge.lock: wait for it, never start a second one.
@@ -141,15 +149,6 @@ set "CODE=%errorlevel%"
 rem Keep the window or tab open when claude failed.
 if not "%CODE%"=="0" pause
 exit /b %CODE%
-
-rem Update replaces this file while it runs, so the block is read whole and ends in "exit".
-:update
-(
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tools\update.ps1"
-    echo Start run.bat again to use the new version.
-    pause
-    exit /b
-)
 
 :wtfolder
 rem The current folder as an argument for "wt -d".

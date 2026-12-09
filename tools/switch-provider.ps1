@@ -7,40 +7,14 @@ $root = Split-Path $PSScriptRoot
 
 function Write-Answer($answer) { $answer | ConvertTo-Json -Compress }
 
-function Test-Bridge([string]$url) {
-    try { $null = Invoke-WebRequest "$url/health" -UseBasicParsing -TimeoutSec 2; $true }
-    catch { $false }
-}
-
-# In a tab of the "claude-bridge" window as run.bat does it, else a minimized window.
-function Start-Bridge {
-    # The bridge needs none of this session's variables, a router's key least of all.
-    foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY') {
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
-    }
-    $setup = Join-Path $root 'setup.bat'
-    if (Get-Command wt -ErrorAction SilentlyContinue) {
-        # "focus-tab -p": a new tab takes the focus, which belongs to the tab before it.
-        Start-Process wt -ArgumentList "-w claude-bridge new-tab --title Bridge cmd /c call ""$setup"" start ; focus-tab -p"
-    }
-    else { Start-Process cmd -ArgumentList "/c call ""$setup"" start" -WindowStyle Minimized }
-}
-
 try {
     . (Join-Path $PSScriptRoot 'provider-env.ps1')
     if ($Provider -eq 'codex') {
         $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
         $url = "http://127.0.0.1:$port"
-        if (-not (Test-Bridge $url)) {
-            Start-Bridge
-            $until = (Get-Date).AddSeconds($Wait)
-            while (-not (Test-Bridge $url)) {
-                if ((Get-Date) -gt $until) {
-                    Write-Answer @{ error = 'Codex: the bridge did not start. Its tab or window shows the error.' }
-                    exit 0
-                }
-                Start-Sleep -Seconds 1
-            }
+        if (-not (Wait-Bridge $url $Wait)) {
+            Write-Answer @{ error = 'Codex: the bridge did not start. Its tab or window shows the error.' }
+            exit 0
         }
         $models = & (Join-Path $PSScriptRoot 'models.ps1')
         $variables = Get-ProviderVariables $url $models

@@ -23,7 +23,7 @@ Windows only. No Docker, no database, no UI.
 
 ## Use
 
-Run `run.bat`. A Windows Terminal window named `claude-bridge` opens with a tab for the bridge and one tab per session.
+Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` always flashes a console window; double-click `web.vbs` instead for none at all). `cli.bat` opens a Windows Terminal window named `claude-bridge` with a tab for the bridge and one tab per session. `web.bat` opens the browser at once on a loading page, starts the bridge in the background (no terminal) and moves to `http://127.0.0.1:29654/ui/`; the page has buttons to update ClaudeBridge and to stop the bridge.
 
 1. Pick the project folder (Enter takes the default).
 2. Pick the models: **1** Codex (default), **2** Claude, **3** FreeLLMAPI, **4** OmniRoute.
@@ -35,7 +35,7 @@ In a running session, type `/bridge` to open another session, or use the provide
 
 ## Update
 
-Press **U** at the folder prompt of `run.bat`, or pick option **7** in `setup.bat`. A git checkout fast-forwards to the latest release tag; a zip install copies the release zip over the folder. Your settings stay (`models.json`, `.defaultfolder`).
+Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the update button in the web UI (opened by `web.bat`; it restarts the bridge and reloads the page). A git checkout fast-forwards to the latest release tag; a zip install copies the release zip over the folder. Your settings stay (`models.json`, `.defaultfolder`).
 
 ## Models
 

@@ -1,0 +1,288 @@
+const demoId = "demo";
+const now = () => Date.now() / 1000;
+const rows = new Map([
+  [demoId, {id: demoId, title: "Refine session status and usage", cwd: "D:\\Work\\ClaudeBridge",
+    provider: "codex", model: "sonnet", effort: "medium", permission_mode: "default", state: "idle",
+    branch: "main", display_activity: "Just now", display_date: "Today, Dec 9", cost_usd: 0.084}],
+  ["logs", {id: "logs", title: "Summarize provider fallback logs", cwd: "D:\\Work\\LocalRouter",
+    provider: "claude", model: "sonnet", effort: "medium", permission_mode: "default", state: "streaming",
+    display_activity: "7 min ago"}],
+  ["notes", {id: "notes", title: "Draft local setup notes", cwd: "D:\\Work\\ServiceHub",
+    provider: "claude", model: "haiku", effort: "low", permission_mode: "plan", state: "idle",
+    display_activity: "Yesterday"}],
+  ["reloaded", {id: "reloaded", title: "Continue after bridge restart", cwd: "D:\\Work\\ClaudeBridge",
+    provider: "omniroute", model: "sonnet", effort: "medium", permission_mode: "default", state: "stopped",
+    display_activity: "Yesterday"}]
+]);
+const journals = new Map();
+const listeners = new Map();
+const timers = new Map();
+let nextId = 0;
+let settings = {
+  default_cwd: rows.get(demoId).cwd, default_provider: "codex", default_model: "sonnet",
+  default_effort: "medium", default_permission_mode: "default"
+};
+
+const context = {
+  used: 79400, window: 128000, percent: 62,
+  branch: "main", instructions: ["AGENTS.md"], memory_files: ["session-conventions.md", "provider-routing.md"],
+  tools: ["PowerShell", "Bash", "Edit", "Write"],
+  categories: [
+    {name: "Messages", tokens: 32000, percent: 25},
+    {name: "Tool results", tokens: 20500, percent: 16},
+    {name: "System instructions", tokens: 12800, percent: 10},
+    {name: "Memory", tokens: 7700, percent: 6},
+    {name: "Tools and skills", tokens: 6400, percent: 5},
+    {name: "Available", tokens: 48600, percent: 38}
+  ]
+};
+const todos = [
+  {content: "Trace usage events", status: "completed"},
+  {content: "Update footer layout", status: "in_progress"},
+  {content: "Check narrow widths", status: "pending"}
+];
+const filePath = "mods/provider-picker/hooks/band.ts";
+const permissionInput = {command: "git diff --check -- " + filePath};
+const usage = {cost_usd: 0.084, last_cost_usd: 0.012, duration_s: 266, input_tokens: 2100, output_tokens: 180};
+
+const turn = (message_id, role, text, display_time) =>
+  ({type: "message", message_id, role, blocks: [{type: "text", text}], display_time});
+const tool = (id, name, input) => ({type: "tool_use", tool_use_id: id, name, input});
+const result = (id, content, is_error = false) => ({type: "tool_result", tool_use_id: id, content, is_error});
+const status = (state) => ({type: "status", state});
+
+function emit(id, event) {
+  const row = rows.get(id);
+  const journal = journals.get(id) ?? [];
+  const entry = {...event, session_id: id, seq: (journal.at(-1)?.seq ?? 0) + 1};
+  journal.push(entry);
+  journals.set(id, journal);
+  if (event.type === "status") row.state = event.state;
+  if (event.type === "usage") row.cost_usd = event.cost_usd;
+  for (const listener of listeners.get(id) ?? []) listener(entry);
+}
+
+function cancelTurn(id) {
+  for (const timer of timers.get(id) ?? []) clearTimeout(timer);
+  timers.delete(id);
+}
+
+function streamTurn(id, opening, completion, hold = 2400) {
+  cancelTurn(id);
+  const key = "reply-" + ++nextId;
+  emit(id, status("requesting"));
+  const advance = [
+    setTimeout(() => {
+      emit(id, status("streaming"));
+      emit(id, {type: "thinking_delta", message_id: key, block: 0, text: "Checking session state."});
+      emit(id, {type: "text_delta", message_id: key, block: 1, text: opening});
+    }, 220),
+    setTimeout(() => emit(id, {type: "text_delta", message_id: key, block: 1, text: "…"}), 900),
+    setTimeout(() => {
+      emit(id, {type: "message", message_id: key, role: "assistant", blocks: [
+        {type: "thinking", thinking: "Checking session state."}, {type: "text", text: opening + ". " + completion}
+      ]});
+      emit(id, {type: "usage", ...usage});
+      emit(id, status("idle"));
+      timers.delete(id);
+    }, hold)
+  ];
+  timers.set(id, advance);
+}
+
+function scriptedHistory(preview) {
+  const events = [
+    {type: "session", ...rows.get(demoId)},
+    turn("user-1", "user", "Show the active provider and last request cost in the session footer. Keep the footer readable when the window gets narrow.", "9:41 AM"),
+    turn("assistant-1", "assistant", "I’ll trace where `session.append` records usage, then update the footer from the same session data.\n\n- **Provider** comes from the active session.\n- **Last cost** stays blank until a request reports cost.", "9:41 AM")
+  ];
+  const tools = [
+    [tool("powershell", "PowerShell", {command: "Get-ChildItem .\\mods\\provider-picker\\hooks -Name"}),
+      result("powershell", "band.ts\nbridge.ts\nmodel.ts\nprovider.ts")],
+    [tool("bash", "Bash", {command: "rg -n 'session\\.append|lastCost' mods/provider-picker/hooks"}),
+      result("bash", "mods/provider-picker/hooks/model.ts:91:  session.append(record);\nmods/provider-picker/hooks/band.ts:124:  const lastCost = usage.lastCost;")]
+  ];
+  if (preview === "tools") tools.push([
+    tool("bash-error", "Bash", {command: "jq '.usage' samples/session.json"}),
+    result("bash-error", "/usr/bin/bash: line 1: jq: command not found", true)
+  ]);
+  tools.push([
+    tool("edit", "Edit", {file_path: filePath, old_string: "const model = session.model;\nconst label = model;\nreturn renderFooter(label, usage);",
+      new_string: "const model = session.model;\nconst label = session.provider + ' · ' + model;\nusage.lastCost ??= '—';\nreturn renderFooter(label, usage);"}),
+    result("edit", "Updated band.ts")
+  ]);
+  if (preview === "diffs") tools.push([
+    tool("write", "Write", {file_path: "mods/provider-picker/hooks/format-cost.ts",
+      content: "export function formatCost(value?: number) {\n  return value == null ? '—' : '$' + value.toFixed(3);\n}"}),
+    result("write", "Created format-cost.ts")
+  ]);
+  for (const pair of tools) events.push(...pair);
+  // Append tool blocks to the assistant turn so cards stay between the two messages.
+  events[2].blocks.push(...tools.map(([entry]) =>
+    ({type: "tool_use", id: entry.tool_use_id, name: entry.name, input: entry.input})));
+  events.push(
+    turn("user-2", "user", "When it wraps, keep the model and effort together.", "9:44 AM"),
+    turn("assistant-2", "assistant", "Updated the footer to keep **model and effort** together. Provider and last cost can wrap to the next row.", "9:44 AM"),
+    {type: "usage", ...usage},
+    {type: "context", ...context, compacted_at: now() - 12 * 60},
+    status("idle")
+  );
+  if (preview === "todo") events.push({type: "todos", items: todos});
+  if (preview === "permission") events.push(
+    status("waiting_permission"),
+    {type: "permission_request", request_id: "demo-permission", name: "PowerShell", input: permissionInput,
+      description: "Check the working copy for whitespace errors.", suggestions: [{type: "addRules"}]}
+  );
+  if (preview === "provider") events.push(
+    {type: "error", code: "provider_unavailable", text: "Provider unavailable. Codex is temporarily down."},
+    status("error")
+  );
+  else events.push({type: "notice", level: "limit", text: "Approaching weekly usage limit",
+    resets_at: "2026-12-11T15:00:00+08:00"});
+  return events;
+}
+
+export async function listSessions() {
+  return [...rows.values()].map((row) => ({...row}));
+}
+
+export async function listProviders() {
+  return [
+    {id: "codex", label: "Codex", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
+    {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus"], model_labels: {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus"}},
+    {id: "freellmapi", label: "FreeLLMAPI", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
+    {id: "omniroute", label: "OmniRoute", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}}
+  ];
+}
+
+export async function listHistory() {
+  return [
+    {id: "demo-1", cwd: "D:\\Work\\ClaudeBridge", title: "Fix the context window clamp for routers", modified: Date.now() / 1000 - 3600},
+    {id: "demo-2", cwd: "D:\\Work\\ServiceHub", title: "Add a health check to the hub", modified: Date.now() / 1000 - 86400}
+  ];
+}
+
+export async function deleteHistory() {}
+
+export async function stopBridge() {}
+
+export async function updateStatus() { return {available: false, message: "Up to date (version demo)."}; }
+
+export async function applyUpdate() {}
+
+export async function updateLog() { return {log: ""}; }
+
+export async function pickFolder() {
+  return {path: "D:\Work\ClaudeBridge"};
+}
+
+export async function getSettings() {
+  return {...settings};
+}
+
+export async function putSettings(fields) {
+  settings = {...settings, ...fields};
+  return getSettings();
+}
+
+export async function createSession(fields) {
+  if (fields.provider === "freellmapi") throw new Error("FreeLLMAPI: not set up. Run setup.bat routers.");
+  const id = "session-" + ++nextId;
+  const row = {...fields, id, title: "New session", state: "idle", last_activity: now()};
+  rows.set(id, row);
+  emit(id, {type: "session", ...row});
+  return {...row};
+}
+
+export async function sendMessage(id, text) {
+  const row = rows.get(id);
+  if (row.state === "stopped" || row.state === "error") {
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    if (rows.get(id) !== row) throw new Error("Session not found.");
+  }
+  if (text === "/compact") emit(id, {type: "context", ...context, compacted_at: now()});
+  const replies = {
+    "/help": "Try /context, /compact or /review.",
+    "/context": "Context usage is available in the right panel.",
+    "/compact": "Earlier messages were summarized.",
+    "/review": "Open Review for recorded file changes."
+  };
+  streamTurn(id, "I’ve received your message", replies[text] ?? "The sample response is complete.");
+}
+
+export async function stop(id) {
+  cancelTurn(id);
+  emit(id, status("stopped"));
+  emit(id, status("idle"));
+}
+
+export async function answerPermission(id, requestId, behavior, applySuggestion) {
+  emit(id, {type: "permission_resolved", request_id: requestId, behavior, apply_suggestion: applySuggestion});
+  if (behavior === "allow") {
+    emit(id, status("streaming"));
+    emit(id, tool("permission-tool", "PowerShell", permissionInput));
+    emit(id, result("permission-tool", "No whitespace errors."));
+  }
+  emit(id, status("idle"));
+}
+
+export async function patchSession(id, fields) {
+  const row = rows.get(id);
+  Object.assign(row, fields);
+  emit(id, {type: "session", ...row});
+  return {...row};
+}
+
+export async function deleteSession(id) {
+  cancelTurn(id);
+  rows.delete(id);
+  journals.delete(id);
+}
+
+export function openEvents(id, lastSeq, onEvent, onState) {
+  let closed = false;
+  const group = listeners.get(id) ?? new Set();
+  listeners.set(id, group);
+  queueMicrotask(() => {
+    if (closed) return;
+    onState?.("open");
+    for (const event of journals.get(id) ?? []) {
+      if (event.seq > (lastSeq ?? 0)) onEvent(event);
+    }
+    if (!closed) group.add(onEvent);
+  });
+  return () => {
+    closed = true;
+    group.delete(onEvent);
+    if (!group.size && listeners.get(id) === group) listeners.delete(id);
+  };
+}
+
+export async function initDemo(store, chat) {
+  for (const event of scriptedHistory("idle")) emit(demoId, event);
+  emit("logs", turn("log-reply", "assistant", "I’m searching provider fallback logs."));
+  emit("logs", status("streaming"));
+  emit("notes", turn("notes-reply", "assistant", "Drafted local setup notes."));
+  emit("reloaded", {type: "notice", level: "info", text: "Resumed session. Earlier messages are not shown here."});
+  await chat.ready;
+  if (store.state.activeId === demoId) chat.showPreview("idle");
+
+  const picker = document.getElementById("demo-state");
+  picker.addEventListener("change", () => {
+    const preview = picker.value;
+    cancelTurn(demoId);
+    if (!rows.has(demoId)) {
+      rows.set(demoId, {id: demoId, title: "Refine session status and usage", cwd: settings.default_cwd,
+        provider: "codex", model: "sonnet", effort: "medium", permission_mode: "default", state: "idle"});
+    }
+    store.dispatch({type: "ui:remove", session_id: demoId});
+    journals.delete(demoId);
+    for (const event of scriptedHistory(preview)) emit(demoId, event);
+    store.dispatch({type: "ui:session", session: {...rows.get(demoId)}});
+    store.actions.select(demoId);
+    queueMicrotask(() => chat.showPreview(preview));
+    if (preview === "streaming") {
+      streamTurn(demoId, "I’m checking how the footer wraps with a longer model name", "The footer still fits.", 10000);
+    }
+  });
+}

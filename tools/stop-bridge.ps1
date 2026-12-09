@@ -1,4 +1,4 @@
-# Stops the bridge that listens on the port, so run.bat can start the current code. Exit code 1: nothing stopped.
+# Stops the bridge that listens on the port, so cli.bat can start the current code. Exit code 1: nothing stopped.
 # Only a process started as "python -m src.run" is stopped, never another program that took the port.
 param([Parameter(Mandatory)][int]$Port)
 $ErrorActionPreference = 'Stop'

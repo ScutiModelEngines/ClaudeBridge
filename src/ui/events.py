@@ -1,0 +1,176 @@
+"""Map Claude Code stream-json objects to browser events."""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+
+@dataclass
+class MapState:
+    message_id: str = ""
+    blocks: dict[int, tuple[dict, list[str]]] = field(default_factory=dict)
+    tool_names: dict[str, str] = field(default_factory=dict)
+    last_total_cost: float = 0.0
+    turn_started_at: float | None = None
+    now: float = 0.0
+
+
+def _tool_use(block: dict, state: MapState) -> list[dict]:
+    tool_id, name = block["id"], block["name"]
+    if tool_id in state.tool_names:
+        return []
+    state.tool_names[tool_id] = name
+    tool_input = block.get("input") or {}
+    events = [{"type": "tool_use", "tool_use_id": tool_id, "name": name, "input": tool_input}]
+    if name == "TodoWrite":
+        items = [{"content": todo["content"], "status": todo["status"]}
+                 for todo in tool_input.get("todos", [])]
+        events.append({"type": "todos", "items": items})
+    return events
+
+
+def _stream_event(event: dict, state: MapState) -> list[dict]:
+    kind = event.get("type")
+    if kind == "message_start":
+        state.message_id = event["message"]["id"]
+        state.blocks.clear()
+    elif kind == "content_block_start":
+        index, block = event["index"], event["content_block"]
+        if block["type"] == "tool_use":
+            state.blocks[index] = (block, [])
+    elif kind == "content_block_delta":
+        index, delta = event["index"], event["delta"]
+        delta_type = delta.get("type")
+        if delta_type in ("text_delta", "thinking_delta"):
+            key = "text" if delta_type == "text_delta" else "thinking"
+            return [{"type": delta_type, "message_id": state.message_id,
+                     "block": index, "text": delta[key]}]
+        if delta_type == "input_json_delta" and index in state.blocks:
+            state.blocks[index][1].append(delta["partial_json"])
+    elif kind == "content_block_stop":
+        pending = state.blocks.pop(event["index"], None)
+        if pending is not None:
+            block, parts = pending
+            if parts:
+                try:
+                    tool_input = json.loads("".join(parts))
+                except ValueError:
+                    return []  # The whole assistant message can still supply the completed input.
+                if not isinstance(tool_input, dict):
+                    return []
+                block = {**block, "input": tool_input}
+            return _tool_use(block, state)
+    return []
+
+
+def map_line(obj: dict, state: MapState) -> list[dict]:
+    """Map one line using the runner-supplied timestamp in state.now."""
+    kind = obj.get("type")
+    if kind == "stream_event":
+        return _stream_event(obj.get("event") or {}, state)
+    if kind == "system" and obj.get("subtype") == "init":
+        return [{"type": "session", "claude_session_id": obj["session_id"],
+                 "cwd": obj.get("cwd"), "model": obj.get("model")}]
+    if kind == "assistant":
+        message = obj["message"]
+        blocks = [block for block in message["content"]
+                  if block["type"] in ("text", "thinking", "tool_use")]
+        events = [{"type": "message", "message_id": message["id"],
+                   "role": message.get("role", "assistant"), "blocks": blocks}]
+        for block in blocks:
+            if block["type"] == "tool_use":
+                events.extend(_tool_use(block, state))
+        return events
+    if kind == "user":
+        content = obj["message"].get("content")
+        if isinstance(content, list):
+            return [{"type": "tool_result", "tool_use_id": block["tool_use_id"],
+                     "content": block.get("content", ""), "is_error": block.get("is_error", False)}
+                    for block in content if block.get("type") == "tool_result"]
+    request = obj.get("request") or {}
+    if kind == "control_request" and request.get("subtype") == "can_use_tool":
+        name = request["tool_name"]
+        tool_id = request.get("tool_use_id") or next(
+            (tool_id for tool_id in reversed(state.tool_names) if state.tool_names[tool_id] == name), None
+        )
+        return [{"type": "permission_request", "request_id": obj["request_id"],
+                 "tool_use_id": tool_id, "name": name, "input": request.get("input") or {},
+                 "description": request.get("description"), "suggestions": request.get("permission_suggestions") or []}]
+    if kind == "result":
+        total = float(obj.get("total_cost_usd") or 0)
+        elapsed = state.now - state.turn_started_at if state.turn_started_at is not None else 0.0
+        duration_ms = obj.get("duration_ms")
+        usage = obj.get("usage") or {}
+        events = [{"type": "usage", "cost_usd": total,
+                   "last_cost_usd": max(0.0, round(total - state.last_total_cost, 12)),
+                   "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
+                   "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0)},
+                  {"type": "status", "state": "idle"}]
+        state.last_total_cost = total
+        state.turn_started_at = None
+        state.blocks.clear()
+        state.tool_names.clear()
+        state.message_id = ""
+        return events
+    return []
+
+
+_COUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[kKmM]?"
+_PERCENT = r"\d+(?:\.\d+)?"
+_TOTALS = re.compile(
+    rf"^\s*(?:[-*] )?\*{{0,2}}Tokens:\*{{0,2}}\s*({_COUNT})\s*/\s*({_COUNT})\s*\(({_PERCENT})%\)\s*$",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _tokens(value: str) -> int:
+    multiplier = {"k": 1000, "m": 1_000_000}.get(value[-1].lower())
+    number = value[:-1] if multiplier else value
+    return int(Decimal(number.replace(",", "")) * (multiplier or 1))
+
+
+def parse_context(text: str) -> dict | None:
+    """Extract totals and category rows from Claude Code's context table."""
+    totals = _TOTALS.search(text)
+    if totals is None:
+        return None
+    categories = []
+    in_table = False
+    for line in text[totals.end():].splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            if in_table:
+                break
+            continue
+        cells = [cell.strip().strip("*").strip() for cell in line.strip("|").split("|")]
+        if not in_table:
+            in_table = [cell.casefold() for cell in cells] == ["category", "tokens", "percentage"]
+            continue
+        if len(cells) != 3:
+            continue
+        name, count, percent = cells
+        if name and re.fullmatch(_COUNT, count) and re.fullmatch(rf"{_PERCENT}%", percent):
+            categories.append({"name": name, "tokens": _tokens(count), "percent": float(percent[:-1])})
+    if not in_table:
+        return None
+    used, window, percent = totals.groups()
+    return {"used": _tokens(used), "window": _tokens(window), "percent": float(percent), "categories": categories}
+
+
+def _control_response(request_id: str, response: dict) -> dict:
+    return {"type": "control_response", "response": {
+        "subtype": "success", "request_id": request_id, "response": response}}
+
+
+def control_allow(request_id: str, updated_input: dict) -> dict:
+    return _control_response(request_id, {"behavior": "allow", "updatedInput": updated_input})
+
+
+def control_deny(request_id: str, message: str) -> dict:
+    return _control_response(request_id, {"behavior": "deny", "message": message})
+
+
+def user_line(text: str) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}

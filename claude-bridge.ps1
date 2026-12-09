@@ -11,6 +11,7 @@ if ($plain -or $router) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
 $provider = if ($plain) { 'Claude' } else { 'Codex' }
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $url = "http://127.0.0.1:$port"
+. (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
 if ($router) {
     . (Join-Path $PSScriptRoot 'tools\routers.ps1')
     $provider = $routerNames[$router]
@@ -21,11 +22,24 @@ if ($router) {
         $key = ConvertTo-SecureString $models.key
     }
     catch { Write-Host "${provider}: not set up for this Windows user. Run setup.bat routers."; exit 1 }
-    $catalog = Get-RouterCatalog $url $key
-    if ($catalog.error) { Write-Host "${provider}: $($catalog.error). Check setup.bat routers."; exit 1 }
+    $catalog = Get-RouterCatalog $url $key -Seconds 15
+    if ($catalog.error) {
+        # A router that does not answer gives way to Codex, then to Claude: the order of the web UI.
+        $reason = "${provider}: $($catalog.error)"
+        $router = $null
+        $url = "http://127.0.0.1:$port"
+        if ((Wait-Bridge $url) -and (Test-BridgeLogin $url)) {
+            $provider = 'Codex'
+            Write-Host "$reason. Continuing on Codex."
+        }
+        else {
+            $plain = $true
+            $provider = 'Claude'
+            Write-Host "$reason. Codex cannot be used either. Continuing on Claude."
+        }
+    }
 }
-elseif (-not $plain) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
-. (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
+if (-not $router -and -not $plain) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
 . (Join-Path $PSScriptRoot 'tools\conversation-provider.ps1')
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 # The folder under "projects" where Claude Code keeps the conversations of the current folder.
@@ -38,11 +52,11 @@ if ($claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c' -and $sl
     Write-Host 'No conversation in this folder yet. Starting a new one.'
     $claudeArgs = @()
 }
-# A bare "--continue" or "--resume" (run.bat: C and R) filters by starting provider on Codex and the routers.
+# A bare "--continue" or "--resume" (cli.bat: C and R) takes only conversations that started on the bridge, whatever provider.
 if (-not $plain -and $claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continue', '-c', '--resume', '-r' -and
     $slug.Length -le 200) {
     $chosen = & (Join-Path $PSScriptRoot 'tools\pick-conversation.ps1') -Folder (Join-Path $config "projects\$slug") `
-        -Latest:($claudeArgs[0] -cin '--continue', '-c') -Provider $provider
+        -Latest:($claudeArgs[0] -cin '--continue', '-c')
     $claudeArgs = @()
     if ($chosen) { $claudeArgs = @('--resume', $chosen) }
 }

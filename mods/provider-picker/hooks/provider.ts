@@ -167,7 +167,7 @@ export async function takeWaiting($: EngineInterface): Promise<void> {
 export async function startProvider($: EngineInterface): Promise<void> {
   const at = asProvider(await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER'))
 
-  // Only sessions that run.bat started can switch.
+  // Only sessions that cli.bat started can switch.
   if (at === undefined) return
 
   await keepOwn($, at)

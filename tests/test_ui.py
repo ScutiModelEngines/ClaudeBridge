@@ -1,0 +1,399 @@
+"""Web UI: event mapping, the session runner with a fake `claude` process, and the browser access rules."""
+import asyncio
+import json
+
+import httpx
+
+from src.app import build_app
+from src.ui.events import MapState, map_line, parse_context
+from src.ui.runner import SessionManager
+from src.ui.store import Store
+
+CONTEXT = ("## Context Usage\n\n**Model:** gpt-6.1-terra  \n**Tokens:** 61.5k / 200k (31%)\n\n"
+           "### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n"
+           "| System prompt | 6.1k | 3.0% |\n| Messages | 17,400 | 8.7% |\n")
+PERMISSION = {"type": "control_request", "request_id": "r1", "request": {
+    "subtype": "can_use_tool", "tool_name": "PowerShell", "input": {"command": "echo spike"},
+    "description": "Run it", "permission_suggestions": [{"type": "addRules"}]}}
+
+
+def test_parse_context():
+    context = parse_context(CONTEXT)
+    assert (context["used"], context["window"], context["percent"]) == (61500, 200000, 31.0)
+    assert context["categories"] == [{"name": "System prompt", "tokens": 6100, "percent": 3.0},
+                                     {"name": "Messages", "tokens": 17400, "percent": 8.7}]
+    assert parse_context("Hi! Howdy!") is None
+
+
+def test_map_line_tool_call_and_usage():
+    state = MapState(turn_started_at=1.0, now=3.0)
+    lines = [
+        {"type": "stream_event", "event": {"type": "message_start", "message": {"id": "m1"}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta", "index": 0,
+                                           "delta": {"type": "text_delta", "text": "Hi"}}},
+        {"type": "stream_event", "event": {"type": "content_block_start", "index": 1,
+                                           "content_block": {"type": "tool_use", "id": "t1", "name": "PowerShell"}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta", "index": 1,
+                                           "delta": {"type": "input_json_delta", "partial_json": '{"command":'}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta", "index": 1,
+                                           "delta": {"type": "input_json_delta", "partial_json": '"ls"}'}}},
+        {"type": "stream_event", "event": {"type": "content_block_stop", "index": 1}},
+        {"type": "result", "total_cost_usd": 0.25, "usage": {"input_tokens": 5, "output_tokens": 2}},
+    ]
+    events = [event for line in lines for event in map_line(line, state)]
+    assert [event["type"] for event in events] == ["text_delta", "tool_use", "usage", "status"]
+    assert events[1]["input"] == {"command": "ls"}
+    assert (events[2]["cost_usd"], events[2]["last_cost_usd"], events[2]["duration_s"]) == (0.25, 0.25, 2.0)
+
+
+class FakeStdin:
+    def __init__(self):
+        self.lines = []
+
+    def write(self, data):
+        self.lines.append(json.loads(data))
+
+    async def drain(self):
+        pass
+
+
+class FakeProcess:
+    def __init__(self):
+        self.stdin, self.stdout = FakeStdin(), asyncio.StreamReader()
+        self.returncode, self.done = None, asyncio.Event()
+
+    def feed(self, *objects):
+        for obj in objects:
+            self.stdout.feed_data(json.dumps(obj).encode() + b"\n")
+
+    def kill(self):
+        self.returncode = -9
+        self.stdout.feed_eof()
+        self.done.set()
+
+    async def wait(self):
+        await self.done.wait()
+        return self.returncode
+
+
+def test_session_flow_with_permission_and_context(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-leak")
+
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append((argv, env, cwd))
+            return process
+
+        process = FakeProcess()
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        argv, env, _ = launched[0]
+        assert "--permission-prompt-tool" in argv and "stdio" in argv
+        assert env["ANTHROPIC_BASE_URL"].startswith("http://127.0.0.1:") and env["ANTHROPIC_AUTH_TOKEN"] == "local"
+        assert "ANTHROPIC_API_KEY" not in env
+
+        await manager.send(session.id, "run it")
+        assert process.stdin.lines[0]["message"]["content"] == "run it"
+        try:
+            await manager.send(session.id, "again")
+            raise AssertionError("a busy session must refuse a message")
+        except ValueError:
+            pass
+
+        process.feed({"type": "system", "subtype": "init", "session_id": "c1", "cwd": str(tmp_path), "model": "m"},
+                     PERMISSION)
+        await asyncio.sleep(0.05)
+        assert manager.get(session.id).state == "waiting_permission"
+        await manager.answer(session.id, "r1", "allow", apply_suggestion=True)
+        reply = process.stdin.lines[1]["response"]
+        assert reply["request_id"] == "r1" and reply["response"]["behavior"] == "allow"
+        assert reply["response"]["updatedInput"] == {"command": "echo spike"}
+        assert reply["response"]["updatedPermissions"] == [{"type": "addRules"}]
+
+        process.feed({"type": "result", "total_cost_usd": 0.1, "usage": {}})
+        await asyncio.sleep(0.05)
+        assert process.stdin.lines[2]["message"]["content"] == "/context"
+        process.feed({"type": "assistant", "message": {"id": "x", "content": [{"type": "text", "text": CONTEXT}]}},
+                     {"type": "result", "total_cost_usd": 0.1})
+        await asyncio.sleep(0.05)
+
+        events = list(manager._sessions[session.id].ring)
+        kinds = [event["type"] for event in events]
+        assert kinds.count("message") == 1 and "context" in kinds and kinds.count("usage") == 1
+        assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+        asked = kinds.index("permission_request")
+        assert (events[asked + 1]["type"], events[asked + 1]["state"]) == ("status", "waiting_permission")
+        assert manager.get(session.id).state == "idle" and manager.get(session.id).claude_session_id == "c1"
+
+        replay = manager.subscribe(session.id, events[-3]["seq"])
+        assert [(await anext(replay))["seq"] for _ in range(2)] == [events[-2]["seq"], events[-1]["seq"]]
+        await replay.aclose()
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def ui_request(tmp_path, method, path, **kwargs):
+    app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(run())
+
+
+def test_ui_origin_and_header_rules(tmp_path):
+    same = {"origin": "http://127.0.0.1:29654"}
+    assert ui_request(tmp_path, "GET", "/ui/api/providers", headers=same).status_code == 200
+    assert ui_request(tmp_path, "GET", "/ui/api/providers", headers={"origin": "http://evil.example"}).status_code == 403
+    assert ui_request(tmp_path, "GET", "/health", headers=same).status_code == 403  # only /ui takes an Origin
+    assert ui_request(tmp_path, "POST", "/ui/api/stop-all", headers=same).status_code == 403  # no X-Bridge-UI
+    assert ui_request(tmp_path, "PUT", "/ui/api/settings", json={"default_cwd": "Z:/missing-folder"},
+                      headers={**same, "x-bridge-ui": "1"}).status_code == 400
+    page = ui_request(tmp_path, "GET", "/ui")
+    assert page.status_code == 307 and page.headers["location"] == "/ui/"
+
+
+def test_codex_window_takes_the_smallest_tier_window(tmp_path, monkeypatch):
+    from src.ui.runner import codex_window
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    models = [{"slug": "gpt-a", "context_window": 400000, "effective_context_window_percent": 50},
+              {"slug": "gpt-b", "context_window": 272000}]
+    (tmp_path / "models_cache.json").write_text(json.dumps({"models": models}))
+    assert codex_window({"sonnet": "gpt-a", "opus": "gpt-b"}) == 200000
+    assert codex_window({"sonnet": "gpt-a", "opus": "gpt-unknown"}) is None
+
+
+def test_router_env_comes_from_the_script_and_errors_show_its_message(tmp_path, monkeypatch):
+    from src.ui import runner
+    script = tmp_path / "switch.ps1"
+    monkeypatch.setattr(runner, "_SWITCH_PROVIDER", script)
+    script.write_text('\'{"variables":{"ANTHROPIC_BASE_URL":"http://router","ANTHROPIC_AUTH_TOKEN":"k1",'
+                      '"CLAUDE_CODE_MAX_CONTEXT_TOKENS":null}}\'', encoding="utf-8")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "must-not-leak")
+
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append((argv, env))
+            return FakeProcess()
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        await manager.create(str(tmp_path), "freellmapi", "sonnet", "low", "plan")
+        argv, env = launched[0]
+        assert env["ANTHROPIC_BASE_URL"] == "http://router" and env["ANTHROPIC_AUTH_TOKEN"] == "k1"
+        assert argv[argv.index("--permission-mode") + 1] == "plan"
+        script.write_text('\'{"error":"FreeLLMAPI: not set up. Run setup.bat routers."}\'', encoding="utf-8")
+        try:
+            await manager.create(str(tmp_path), "omniroute", "sonnet", "low", "default")
+            raise AssertionError("an error answer must stop the session")
+        except ValueError as error:
+            assert str(error) == "FreeLLMAPI: not set up. Run setup.bat routers."
+        assert len(manager.list()) == 1
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_reloaded_session_resumes_on_send_and_says_so(tmp_path):
+    async def run():
+        store = Store(tmp_path / "ui")
+        await store.save_session({"id": "s1", "title": "t", "cwd": str(tmp_path), "provider": "claude",
+                                  "model": "sonnet", "effort": "low", "permission_mode": "default",
+                                  "state": "idle", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
+                                  "claude_session_id": "c1"})
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append(argv)
+            return FakeProcess()
+
+        manager = SessionManager(store, launcher)
+        await manager.load()
+        assert [(s.id, s.state) for s in manager.list()] == [("s1", "stopped")] and not launched
+        stream = manager.subscribe("s1", None)
+        assert (await anext(stream))["text"].startswith("Resumed session")
+        await stream.aclose()
+        await manager.send("s1", "hello")
+        assert launched[0][launched[0].index("--resume") + 1] == "c1"
+        assert manager.get("s1").state == "requesting"
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    (tmp_path / "routers.json").write_text(json.dumps({"omniroute": {"key": "secret", "opus": "combo/heavy"}}))
+    rows = {row["id"]: row for row in ui_request(tmp_path, "GET", "/ui/api/providers").json()}
+    assert rows["omniroute"]["model_labels"]["opus"] == "Heavy · combo/heavy"
+    assert rows["omniroute"]["model_labels"]["haiku"] == "Light"
+    assert rows["codex"]["model_labels"]["fable"].startswith("Extreme")
+    assert rows["claude"]["model_labels"] == {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus"}
+    assert "secret" not in json.dumps(rows)
+
+
+def test_default_folder_and_folder_dialog(tmp_path, monkeypatch):
+    from src.ui import api
+    folder = tmp_path / "work"
+    folder.mkdir()
+    monkeypatch.setattr(api, "ROOT", tmp_path)
+    (tmp_path / ".defaultfolder").write_text(str(folder), encoding="utf-8")
+    assert ui_request(tmp_path, "GET", "/ui/api/settings").json()["default_cwd"] == str(folder)
+
+    async def fake_pick(start):
+        return start + "/picked"
+    monkeypatch.setattr(api, "pick_folder", fake_pick)
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+    assert ui_request(tmp_path, "POST", "/ui/api/folder", json={"start": "D:/a"}, headers=same).json() == {"path": "D:/a/picked"}
+
+
+def test_history_lists_terminal_conversations_the_ui_does_not_have(tmp_path, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    folder = tmp_path / "work"
+    folder.mkdir()
+    project = tmp_path / ".claude" / "projects" / "slug"
+    project.mkdir(parents=True)
+    rows = [{"type": "user", "cwd": str(folder), "message": {"content": "<command>x</command>"}},
+            {"type": "user", "cwd": str(folder), "message": {"content": [{"type": "text", "text": "Fix the  bug"}]}}]
+    compact = lambda items: "\n".join(json.dumps(row, separators=(",", ":")) for row in items)
+    (project / "abc-1.jsonl").write_text(compact(rows + [{"type": "assistant", "message": {"model": "gpt-9"}}]))
+    (project / "plain-1.jsonl").write_text(compact(rows + [{"type": "assistant", "message": {"model": "claude-opus-9"}}]))
+    (project / "gone.jsonl").write_text(json.dumps({"type": "user", "cwd": str(tmp_path / "missing"),
+                                                    "message": {"content": "hi"}}))
+    (project / "bad.jsonl").write_text("not json")
+    found = ui_request(tmp_path, "GET", "/ui/api/history").json()
+    assert [(row["id"], row["title"], row["cwd"]) for row in found] == [("abc-1", "Fix the bug", str(folder))]
+
+
+def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.ui import api
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path / "auth"))
+    folder = tmp_path / "work"
+    folder.mkdir()
+    project = tmp_path / ".claude" / "projects" / "slug"
+    project.mkdir(parents=True)
+    rows = [{"type": "user", "cwd": str(folder), "permissionMode": "plan", "message": {"content": "hello"}},
+            {"type": "assistant", "message": {"model": "combo/heavy"}}]
+    (project / "abc-1.jsonl").write_text("\n".join(json.dumps(row) for row in rows))
+    (tmp_path / "auth").mkdir()
+    (tmp_path / "auth" / "routers.json").write_text(json.dumps(
+        {"omniroute": {"key": "k", "url": "http://router.invalid", "opus": "combo/heavy"}}))
+    assert api._resume_info("abc-1") == {"cwd": str(folder), "model": "combo/heavy", "permission_mode": "plan",
+                                         "origin": None}
+    origin = project / "abc-1" / "ccb-providers"
+    origin.mkdir(parents=True)
+    (origin / "origin").write_text("OmniRoute")
+    assert api._infer_provider(api._resume_info("abc-1")) == ("omniroute", "opus")
+    assert api._infer_provider({"origin": "freellmapi", "model": "x"}) == ("freellmapi", None)
+    with (project / "abc-1.jsonl").open("a") as file:
+        file.write(chr(10) + json.dumps({"type": "ai-title", "aiTitle": "AI name"}))
+        file.write(chr(10) + json.dumps({"type": "custom-title", "customTitle": "My name"}))
+    assert api._history(set())[0]["title"] == "My name"
+    assert api._guess_provider("combo/heavy") == ("omniroute", "opus")
+    assert api._guess_provider("gpt-9") == ("codex", None)
+    assert api._guess_provider("claude-opus-9") == ("claude", "opus")
+
+    async def fields(up):
+        async def usable(provider):
+            return provider in up
+        monkeypatch.setattr(api, "_usable", usable)
+        return (await api.UIApi(None, None)._resume_fields("abc-1", {"default_provider": "codex", "default_model": "sonnet"}))[0]
+
+    assert asyncio.run(fields({"omniroute", "codex", "claude"}))["provider"] == "omniroute"
+    down = asyncio.run(fields({"codex", "claude"}))
+    assert (down["provider"], down["model"], down["cwd"], down["permission_mode"]) == ("codex", "opus", str(folder), "plan")
+    assert asyncio.run(fields({"claude"}))["provider"] == "claude"
+
+
+def test_delete_history_guards_and_recycles(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.ui import api
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    project = tmp_path / ".claude" / "projects" / "slug"
+    project.mkdir(parents=True)
+    (project / "abc-1.jsonl").write_text("{}")
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+    delete = lambda name: ui_request(tmp_path, "DELETE", f"/ui/api/history/{name}", headers=same).status_code
+    assert delete("nope") == 404
+    monkeypatch.setattr(api, "_is_open", lambda session_id: True)
+    assert delete("abc-1") == 409
+    monkeypatch.setattr(api, "_is_open", lambda session_id: False)
+    calls = []
+
+    class Done:
+        async def wait(self):
+            return 0
+
+    async def fake_exec(*argv, **kwargs):
+        calls.append(argv)
+        return Done()
+    monkeypatch.setattr(api.asyncio, "create_subprocess_exec", fake_exec)
+    assert delete("abc-1") == 204
+    assert calls[0][-1].endswith("abc-1.jsonl")
+
+
+def test_auto_routing_picks_a_tier_and_falls_back_to_standard(tmp_path):
+    from src.ui.runner import Session, SessionManager
+    from src.ui.store import Store
+
+    class Process:
+        def __init__(self, answer):
+            self.answer, self.returncode = answer, 0
+
+        async def communicate(self, data):
+            self.sent = data
+            return self.answer, b""
+
+    async def run(answer):
+        async def launcher(argv, env, cwd):
+            return Process(answer)
+        manager = SessionManager(Store(tmp_path), launcher)
+        session = Session("s", "t", str(tmp_path), "claude", "sonnet", "medium", "default", "idle", 0, 0, 0.0, None)
+        return await manager._route(session, "rename this variable")
+
+    assert asyncio.run(run(b"Opus.")) == "opus"
+    assert asyncio.run(run(b"unclear")) == "sonnet"
+
+
+def test_stop_bridge_leaves_the_marker_and_exits(tmp_path, monkeypatch):
+    from src.ui import api
+    exits = []
+    monkeypatch.setattr(api, "ROOT", tmp_path)
+    monkeypatch.setattr(api.os, "_exit", exits.append)
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+    assert ui_request(tmp_path, "POST", "/ui/api/stop", headers=same).status_code == 204
+    assert (tmp_path / ".bridge.restart").is_file()
+
+
+def test_update_status_and_log(tmp_path, monkeypatch):
+    from src.ui import api
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+    answers = iter([(2, b"New release v9.9.9 (installed: 0.2.9)."), (0, b"Up to date (version 0.2.9)."), (1, b"Update failed: no.")])
+
+    class Done:
+        def __init__(self, code, text):
+            self.returncode, self.text = code, text
+
+        async def communicate(self):
+            return self.text, b""
+
+    async def fake_exec(*argv, **kwargs):
+        assert argv[-1] == "-Check"
+        return Done(*next(answers))
+    monkeypatch.setattr(api.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(api, "ROOT", tmp_path)
+    get = lambda path: ui_request(tmp_path, "GET", path, headers=same)
+    assert get("/ui/api/update").json() == {"available": True, "message": "New release v9.9.9 (installed: 0.2.9)."}
+    assert get("/ui/api/update").json()["available"] is False
+    assert get("/ui/api/update").status_code == 502
+    (tmp_path / ".update.log").write_text("Updated to v9.9.9.", encoding="utf-8")
+    assert get("/ui/api/update/log").json() == {"log": "Updated to v9.9.9."}
+    assert get("/ui/api/update/log").json() == {"log": ""}

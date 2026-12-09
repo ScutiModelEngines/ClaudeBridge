@@ -58,6 +58,14 @@ class AuthStore:
             tokens = data["tokens"]
             return Credentials(tokens["access_token"], tokens.get("account_id") or "")
 
+    def logged_in(self) -> bool:
+        """Whether auth.json holds tokens. Blocking."""
+        try:
+            self._read()
+        except BridgeError:
+            return False
+        return True
+
     def _read(self) -> dict:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-# What run.bat and setup.bat ask: the default folder, the provider, and new, continue or pick. A small web server plays the bridge.
+# What cli.bat and setup.bat ask: the default folder, the provider, and new, continue or pick. A small web server plays the bridge.
 . (Join-Path $PSScriptRoot 'common.ps1')
 $saved = Join-Path $tool '.defaultfolder'
 function Get-Saved { if (Test-Path $saved) { Get-Content -Encoding UTF8 $saved } else { 'no file' } }
@@ -20,15 +20,15 @@ try {
     $name = "caf$([char]0x00E9) $([char]0x65E5) (x) & y;z 50%"
     $target = (New-Item -ItemType Directory -Path (Join-Path $base $name)).FullName
     $other = (New-Item -ItemType Directory -Path (Join-Path $base 'other (2)')).FullName
-    Invoke-Bat 'run.bat' @('', '') -from $other
+    Invoke-Bat 'cli.bat' @('', '') -from $other
     Check 'not set up, skip: Enter takes the current folder' ((Get-SessionFolder) -ceq $other)
     Check 'skip saves nothing' ((Get-Saved) -ceq 'no file')
-    Invoke-Bat 'run.bat' @("`"$target`"", '') -from $other
+    Invoke-Bat 'cli.bat' @("`"$target`"", '') -from $other
     Check 'not set up: asks and saves' ((Get-Saved) -ceq $target)
     Check 'then Enter takes the default' ((Get-SessionFolder) -ceq $target)
-    Invoke-Bat 'run.bat' @('') -from $other
+    Invoke-Bat 'cli.bat' @('') -from $other
     Check 'from another folder, Enter takes the default' ((Get-SessionFolder) -ceq $target)
-    Invoke-Bat 'run.bat' @($other)
+    Invoke-Bat 'cli.bat' @($other)
     Check 'a typed folder wins' ((Get-SessionFolder) -ceq $other)
     Check 'a typed folder leaves the default' ((Get-Saved) -ceq $target)
     Invoke-Bat 'setup.bat' @('') 'folder'
@@ -38,10 +38,10 @@ try {
     Check 'setup folder: bad path reported' ($out -match 'Folder not found')
     Invoke-Bat 'setup.bat' @('D:\') 'folder'
     Check 'setup folder: drive root' ((Get-Saved) -ceq 'D:\')
-    Invoke-Bat 'run.bat' @('') -from $other
+    Invoke-Bat 'cli.bat' @('') -from $other
     Check 'drive root as the default' ((Get-SessionFolder) -ceq 'D:\')
     Save-Folder "$base\gone"
-    Invoke-Bat 'run.bat' @('') -from $other
+    Invoke-Bat 'cli.bat' @('') -from $other
     Check 'default folder gone: current folder' ((Get-SessionFolder) -ceq $other)
     Check 'default folder gone: reported' ($out -match 'Default folder not found')
     Remove-Item $saved
@@ -64,7 +64,7 @@ try {
     [IO.File]::WriteAllText("$conversations\11111111-1111-1111-1111-111111111111.jsonl",
         '{"type":"assistant","message":{"model":"gpt-last","content":[]}}' + "`n", $utf8)
     function Test-Chat([string]$label, [string[]]$typed, [string]$want, [string]$arguments = '') {
-        Invoke-Bat 'run.bat' $typed $arguments
+        Invoke-Bat 'cli.bat' $typed $arguments
         Check $label ((Get-SessionArgs) -ceq $want) "got [$(Get-SessionArgs)]`n$script:out"
     }
     $first = '11111111-1111-1111-1111-111111111111'
@@ -240,9 +240,9 @@ try {
     Check 'switching to Codex starts a bridge without the key' ($mark -ceq 'start []') $mark
     Check 'a bridge that stays down is reported' ($answer -match 'the bridge did not start') $answer
 
-    # "/bridge" without Windows Terminal: run.bat, here one that only leaves a mark, in a window of its own.
-    Copy-Item "$tool\run.bat" "$base\run.keep"
-    Set-Content -Encoding ascii "$tool\run.bat" @('@echo off', 'set "TO=%~dp0opened.txt"', 'cd >"%TO%"',
+    # "/bridge" without Windows Terminal: cli.bat, here one that only leaves a mark, in a window of its own.
+    Copy-Item "$tool\cli.bat" "$base\cli.keep"
+    Set-Content -Encoding ascii "$tool\cli.bat" @('@echo off', 'set "TO=%~dp0opened.txt"', 'cd >"%TO%"',
         'echo args=[%*]>>"%TO%"', 'if "%ANTHROPIC_AUTH_TOKEN%"=="a-router-key" echo leaked key>>"%TO%"',
         'if defined CLAUDECODE echo leaked session>>"%TO%"',
         'if defined CLAUDE_CODE_BRIDGE_PROVIDER echo leaked provider>>"%TO%"',
@@ -257,7 +257,7 @@ try {
         Start-Sleep -Milliseconds 250
     }
     $mark = @(Get-Content "$tool\opened.txt" -ErrorAction SilentlyContinue) -join ' | '
-    Check '/bridge starts run.bat in the folder, with a clean start' (
+    Check '/bridge starts cli.bat in the folder, with a clean start' (
         $mark -ceq "$work | args=[] | config kept | done") $mark
 
     # With Windows Terminal: only the command line is recorded, so nothing opens.
@@ -268,12 +268,12 @@ try {
         "Set-Location -LiteralPath '$odd'", "& '$tool\tools\new-session.ps1'")
     $line = [string](powershell -NoProfile -ExecutionPolicy Bypass -File "$base\fake-wt.ps1")
     $escaped = $odd.Replace(';', '\;')
-    Check '/bridge opens a tab as run.bat does' ($line -ceq ("wt -w claude-bridge new-tab --title ""Claude Code"" " +
-        "-d ""$escaped"" cmd /c call ""$tool\run.bat"" --in-tab")) $line
+    Check '/bridge opens a tab as cli.bat does' ($line -ceq ("wt -w claude-bridge new-tab --title ""Claude Code"" " +
+        "-d ""$escaped"" cmd /c call ""$tool\cli.bat"" --in-tab")) $line
     $env:ANTHROPIC_AUTH_TOKEN = $null
     $env:CLAUDECODE = $null
     $env:CLAUDE_CODE_BRIDGE_PROVIDER = $null
-    Copy-Item "$base\run.keep" "$tool\run.bat" -Force
+    Copy-Item "$base\cli.keep" "$tool\cli.bat" -Force
 }
 catch { $script:failed++; "FAIL: $_ $($_.ScriptStackTrace)" }
 finally {

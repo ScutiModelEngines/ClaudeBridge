@@ -15,7 +15,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.routing import Route
+from starlette.routing import BaseRoute, Route
 
 from src.auth import AuthStore
 from src.errors import BridgeError
@@ -49,7 +49,7 @@ def log_success(message: dict, upstream: httpx.Response) -> None:
 
 
 class LocalOnly:
-    """Refuse browser pages (Origin header) and DNS rebinding (foreign Host header)."""
+    """Refuse foreign hosts and allow browser origins only for the same-origin UI."""
 
     def __init__(self, app) -> None:
         self.app = app
@@ -57,8 +57,10 @@ class LocalOnly:
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "http":
             headers = dict(scope["headers"])
-            host = headers.get(b"host", b"").decode("latin-1").rsplit(":", 1)[0]
-            if b"origin" in headers or host not in LOCAL_HOSTS:
+            authority = headers.get(b"host", b"")
+            host = authority.decode("latin-1").rsplit(":", 1)[0]
+            same_origin_ui = scope["path"].startswith("/ui") and headers.get(b"origin") == b"http://" + authority
+            if host not in LOCAL_HOSTS or (b"origin" in headers and not same_origin_ui):
                 error = BridgeError(403, "Only local, non-browser clients may use the bridge.")
                 await JSONResponse(error.body(), 403)(scope, receive, send)
                 return
@@ -131,7 +133,8 @@ async def _read_body(request: Request) -> object:
         raise BridgeError(400, "The request body is not valid JSON.") from error
 
 
-def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15) -> Starlette:
+def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15,
+              ui: bool = True, web_dir: Path | None = None) -> Starlette:
     """Create the application. `transport` replaces the network in tests."""
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
@@ -165,8 +168,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse(result)
 
     async def health(request: Request) -> Response:
-        # run.bat reads "stale": the source files changed after this process started.
-        return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started})
+        # cli.bat reads "stale": the source files changed after this process started. "login": Codex can be used.
+        return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started,
+                             "login": await asyncio.to_thread(codex.auth.logged_in)})
 
     async def quota(request: Request) -> Response:
         # The provider-picker mod reads this. Empty until the backend has answered once.
@@ -179,11 +183,30 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             headers["x-should-retry"] = "false"  # the Anthropic SDK obeys it
         return JSONResponse(error.body(), error.status, headers)
 
+    routes: list[BaseRoute] = [Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
+                               Route("/quota", quota)]
+    manager = None
+    if ui:
+        from src.ui.api import ui_routes
+        from src.ui.runner import SessionManager
+        from src.ui.store import Store
+
+        store = Store(auth_dir / "ui")
+        manager = SessionManager(store)
+        if web_dir is None:
+            web_dir = Path(__file__).parents[1] / "web"
+        routes.extend(ui_routes(manager, store, web_dir))
+
     @asynccontextmanager
     async def lifespan(app: Starlette):
         async with http:
-            yield
+            try:
+                if manager is not None:
+                    await manager.load()
+                yield
+            finally:
+                if manager is not None:
+                    await manager.shutdown()
 
-    return Starlette(routes=[Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
-                             Route("/quota", quota)],
+    return Starlette(routes=routes,
                      middleware=[Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)

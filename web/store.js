@@ -1,0 +1,253 @@
+import * as live from "./api.js";
+
+let transport = live;
+export function configureTransport(next) {
+  transport = next;
+}
+
+const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_mode", "claude_session_id", "auto"];
+export const canSend = (status) => ["idle", "stopped", "error"].includes(status);
+const newSession = () => ({
+  meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
+  status: "idle", messages: [], todos: [],
+  usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
+  context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
+  notice: null, pendingPermission: null
+});
+
+export function createStore() {
+  const api = transport;
+  const state = {sessions: [], providers: [], activeId: null, panelOpen: true, byId: Object.create(null)};
+  const subscribers = new Set();
+  const cursors = new Map();
+  const permissions = new Map();
+  const sending = new Set();
+  let stopEvents;
+  let providerRequest;
+  let localId = 0;
+
+  function notify() {
+    for (const subscriber of subscribers) subscriber(state);
+  }
+
+  function session(id) {
+    return state.byId[id] ??= newSession();
+  }
+
+  function syncMeta(target, data) {
+    for (const key of metaFields) {
+      if (data[key] !== undefined) target.meta[key] = data[key];
+    }
+    if (data.display_date !== undefined) target.displayDate = data.display_date;
+    if (data.branch !== undefined) target.meta.branch = data.branch;
+  }
+
+  function syncRow(data) {
+    const index = state.sessions.findIndex(({id}) => id === data.id);
+    if (index === -1) state.sessions.unshift(data);
+    else state.sessions[index] = {...state.sessions[index], ...data};
+  }
+
+  function snapshot(data) {
+    const target = session(data.id);
+    syncMeta(target, data);
+    target.status = data.state ?? target.status;
+    target.usage.cost_usd = data.cost_usd ?? target.usage.cost_usd;
+    syncRow(data);
+  }
+
+  function select(id) {
+    if (id === state.activeId && (id === null || session(id).connection !== "closed")) return;
+    stopEvents?.();
+    stopEvents = undefined;
+    state.activeId = id;
+    if (id !== null) {
+      const target = session(id);
+      target.connection = "connecting";
+      stopEvents = api.openEvents(id, cursors.get(id), dispatch, (connection) => {
+        if (state.activeId !== id || state.byId[id] !== target) return;
+        target.connection = connection;
+        notify();
+      });
+    }
+    notify();
+  }
+
+  function dispatch(event) {
+    const {session_id: id, seq, type, ...data} = event;
+    if (type === "ui:sessions") {
+      for (const item of [...data.sessions].reverse()) snapshot(item);
+      notify();
+      return;
+    }
+    if (type === "ui:session") {
+      snapshot(data.session);
+      notify();
+      return;
+    }
+    if (type === "ui:remove") {
+      state.sessions = state.sessions.filter((row) => row.id !== id);
+      if (state.activeId === id) select(null);
+      delete state.byId[id];
+      cursors.delete(id);
+      permissions.delete(id);
+      notify();
+      return;
+    }
+    if (id == null) return;
+    const target = session(id);
+    if (type === "ui:dismiss") {
+      target.notice = null;
+      notify();
+      return;
+    }
+    if (!Number.isInteger(seq) || seq <= (cursors.get(id) ?? -1)) return;
+    cursors.set(id, seq);
+    switch (type) {
+      case "session":
+        syncMeta(target, data);
+        syncRow({id, ...target.meta});
+        break;
+      case "status":
+        target.status = data.state;
+        if (!["requesting", "streaming", "waiting_permission"].includes(data.state)) {
+          permissions.delete(id);
+          target.pendingPermission = null;
+        }
+        syncRow({id, state: data.state});
+        break;
+      case "text_delta":
+      case "thinking_delta": {
+        const index = target.messages.findLastIndex((message) => message.message_id === data.message_id);
+        const message = target.messages[index] ?? {message_id: data.message_id, role: "assistant", blocks: []};
+        const blocks = message.blocks.slice();
+        const key = type === "text_delta" ? "text" : "thinking";
+        blocks[data.block] = {type: key, [key]: (blocks[data.block]?.[key] ?? "") + data.text};
+        target.messages[index < 0 ? target.messages.length : index] = {...message, blocks, partial: true};
+        break;
+      }
+      case "message": {
+        const index = target.messages.findLastIndex((message) => message.message_id === data.message_id);
+        const lastUser = target.messages.findLastIndex((message) => message.role === "user");
+        const local = target.messages[lastUser];
+        const echoesLocal = local?.local && data.role === "user" && data.blocks?.length === 1
+          && data.blocks[0].text === local.blocks[0].text;
+        target.messages[index >= 0 ? index : echoesLocal ? lastUser : target.messages.length] = data;
+        break;
+      }
+      case "tool_use":
+      case "tool_result": {
+        const tools = target.tools ??= new Map();
+        const key = data.tool_use_id;
+        tools.set(key, {...tools.get(key), ...data, ...(type === "tool_result" ? {complete: true} : {})});
+        break;
+      }
+      case "permission_request": {
+        if (!permissions.has(id)) permissions.set(id, new Map());
+        const pending = permissions.get(id);
+        pending.set(data.request_id, data);
+        target.pendingPermission = pending.values().next().value;
+        target.permissionResult = null;
+        break;
+      }
+      case "permission_resolved": {
+        const pending = permissions.get(id);
+        const resolved = pending?.get(data.request_id);
+        pending?.delete(data.request_id);
+        target.pendingPermission = pending?.values().next().value ?? null;
+        if (resolved) target.permissionResult = {...data, name: resolved.name};
+        break;
+      }
+      case "todos":
+        target.todos = data.items;
+        break;
+      case "usage":
+        Object.assign(target.usage, data);
+        syncRow({id, cost_usd: data.cost_usd});
+        break;
+      case "context":
+        Object.assign(target.context, data);
+        break;
+      case "notice":
+      case "error":
+        target.notice = {...data, type};
+        break;
+    }
+    notify();
+  }
+
+  const actions = {
+    async send(text) {
+      const id = state.activeId;
+      if (id === null || sending.has(id) || !text.trim()) return;
+      const target = session(id);
+      if (!canSend(target.status) || target.pendingPermission) return;
+      sending.add(id);
+      target.starting = target.status !== "idle";
+      // Show the user turn immediately and reconcile it with the streamed message.
+      const message = {message_id: `local-${++localId}`, role: "user", local: true, blocks: [{type: "text", text}]};
+      target.messages.push(message);
+      notify();
+      try {
+        await api.sendMessage(id, text);
+      } catch (error) {
+        const index = target.messages.indexOf(message);
+        if (index >= 0) target.messages.splice(index, 1);
+        throw error;
+      } finally {
+        target.starting = false;
+        sending.delete(id);
+        notify();
+      }
+    },
+    stop() {
+      if (state.activeId !== null) return api.stop(state.activeId);
+    },
+    answerPermission(requestId, behavior, applySuggestion) {
+      if (state.activeId !== null) return api.answerPermission(state.activeId, requestId, behavior, applySuggestion);
+    },
+    select,
+    loadProviders() {
+      return providerRequest ??= api.listProviders().then((providers) => {
+        state.providers = providers;
+        notify();
+        return providers;
+      }).catch((error) => {
+        providerRequest = undefined;
+        throw error;
+      });
+    },
+    async createSession(fields) {
+      const created = await api.createSession(fields);
+      snapshot(created);
+      select(created.id);
+      return created;
+    },
+    async closeSession(id) {
+      await api.deleteSession(id);
+      const wasActive = state.activeId === id;
+      dispatch({type: "ui:remove", session_id: id});
+      if (wasActive) select(state.sessions[0]?.id ?? null);
+    },
+    setPanelOpen(open) {
+      if (state.panelOpen === open) return;
+      state.panelOpen = open;
+      notify();
+    },
+    setAutoCompact(percent) {
+      if (state.activeId === null) return;
+      session(state.activeId).context.auto_compact = percent;
+      notify();
+    }
+  };
+
+  return {
+    state,
+    subscribe(fn) {
+      subscribers.add(fn);
+      return () => subscribers.delete(fn);
+    },
+    dispatch,
+    actions
+  };
+}

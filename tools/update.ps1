@@ -97,7 +97,10 @@ try {
         }
         finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
     }
-    Write-Host "Updated to $tag. A running bridge keeps its old code until run.bat restarts it."
+    # The files of the old layout: run.bat became cli.bat, web.bat and update.bat.
+    $old = Join-Path $root 'run.bat'
+    if ((Test-Path $old) -and (Test-Path (Join-Path $root 'cli.bat'))) { Remove-Item -LiteralPath $old -Force }
+    Write-Host "Updated to $tag. A running bridge keeps its old code until it is restarted (web UI: Stop bridge, then web.bat)."
 }
 catch {
     $why = if ($_.Exception.Message -match '404') { 'No release is published yet.' } else { $_.Exception.Message }

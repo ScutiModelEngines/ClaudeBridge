@@ -1,0 +1,1378 @@
+import {canSend} from "./store.js";
+import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
+
+const byId = (id) => document.getElementById(id);
+const setText = (id, value) => { byId(id).textContent = value; };
+const stateLabels = {
+  idle: "Idle", requesting: "Requesting", streaming: "Streaming",
+  waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error"
+};
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function icon(name, extra = "") {
+  const ns = "http://www.w3.org/2000/svg";
+  const node = document.createElementNS(ns, "svg");
+  const use = document.createElementNS(ns, "use");
+  node.setAttribute("class", ("icon " + extra).trim());
+  node.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-" + name);
+  node.append(use);
+  return node;
+}
+
+function inline(parent, text) {
+  const tokens = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g;
+  let offset = 0;
+  for (const match of text.matchAll(tokens)) {
+    parent.append(text.slice(offset, match.index), match[1] !== undefined
+      ? element("code", "", match[1])
+      : element("strong", "", match[2]));
+    offset = match.index + match[0].length;
+  }
+  parent.append(text.slice(offset));
+}
+
+function preformatted(text, label) {
+  const pre = element("pre", "", text);
+  pre.tabIndex = 0;
+  pre.setAttribute("aria-label", label);
+  return pre;
+}
+
+function markdown(parent, text) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const listItem = /^\s*([-+*]|\d+[.)])\s+(.+)$/;
+  const fence = /^\s*`{3,}/;
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index++;
+    } else if (fence.test(line)) {
+      const code = [];
+      index++;
+      while (index < lines.length && !fence.test(lines[index])) code.push(lines[index++]);
+      if (index < lines.length) index++;
+      parent.append(preformatted(code.join("\n"), "Code block"));
+    } else if (listItem.test(line)) {
+      const ordered = /^\d/.test(line.trim());
+      const list = element(ordered ? "ol" : "ul");
+      if (ordered) list.start = Number.parseInt(line.trim(), 10);
+      let item;
+      while (index < lines.length && (item = listItem.exec(lines[index]))
+        && /^\d/.test(item[1]) === ordered) {
+        const li = element("li");
+        inline(li, item[2]);
+        list.append(li);
+        index++;
+      }
+      parent.append(list);
+    } else {
+      const paragraph = [line];
+      index++;
+      while (index < lines.length && lines[index].trim()
+        && !fence.test(lines[index]) && !listItem.test(lines[index])) paragraph.push(lines[index++]);
+      const p = element("p");
+      inline(p, paragraph.join(" "));
+      parent.append(p);
+    }
+  }
+}
+
+function inputText(value) {
+  if (typeof value === "string") return value;
+  if (typeof value?.command === "string" && Object.keys(value).length === 1) return value.command;
+  return value == null ? "" : JSON.stringify(value, null, 2);
+}
+
+function outputText(value) {
+  if (!Array.isArray(value)) return inputText(value);
+  return value.map((block) => block?.type === "text" ? block.text : inputText(block)).join("\n");
+}
+
+function linesOf(value) {
+  if (!value) return [];
+  const lines = value.replace(/\r\n?/g, "\n").split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+function diffFor(name, input) {
+  if (!["Edit", "Write"].includes(name) || !input?.file_path) return null;
+  if (name === "Edit" && (typeof input.old_string !== "string" || typeof input.new_string !== "string")) return null;
+  if (name === "Write" && typeof input.content !== "string") return null;
+  const before = linesOf(input.old_string);
+  const after = linesOf(name === "Write" ? input.content : input.new_string);
+  let prefix = 0;
+  let suffix = 0;
+  while (prefix < Math.min(before.length, after.length) && before[prefix] === after[prefix]) prefix++;
+  while (suffix < Math.min(before.length, after.length) - prefix
+    && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
+  const removed = before.slice(prefix, before.length - suffix);
+  const added = after.slice(prefix, after.length - suffix);
+  const rows = [];
+  const first = Math.max(0, prefix - 3);
+  const ending = Math.min(3, suffix);
+  const oldCount = prefix - first + removed.length + ending;
+  const newCount = prefix - first + added.length + ending;
+  if (removed.length || added.length) {
+    rows.push(["", "", "@@ -" + (oldCount ? first + 1 : first) + "," + oldCount
+      + " +" + (newCount ? first + 1 : first) + "," + newCount + " @@"]);
+    for (let i = first; i < prefix; i++) rows.push([i + 1, i + 1, "  " + before[i]]);
+    removed.forEach((line, i) => rows.push([prefix + i + 1, "", "- " + line, "diff-del"]));
+    added.forEach((line, i) => rows.push(["", prefix + i + 1, "+ " + line, "diff-add"]));
+    for (let i = 0; i < ending; i++) {
+      rows.push([prefix + removed.length + i + 1, prefix + added.length + i + 1,
+        "  " + after[prefix + added.length + i]]);
+    }
+  }
+  return {path: input.file_path, added: added.length, removed: removed.length, rows};
+}
+
+function renderDiff(diff) {
+  const scroll = element("div", "diff-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Unified diff for " + diff.path);
+  for (const [before, after, line, kind = ""] of diff.rows) {
+    const row = element("div", ("diff-row " + kind).trim());
+    row.append(element("span", "", before), element("span", "", after), element("code", "", line));
+    scroll.append(row);
+  }
+  return scroll;
+}
+
+function toolCard(tool, id, open) {
+  const name = tool.name ?? "Tool";
+  const diff = diffFor(name, tool.input);
+  const article = element("article", diff ? "diff-card" : "tool-card");
+  const toggle = element("button", "card-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-controls", id);
+  const body = element("div", "card-body");
+  body.id = id;
+  const state = element("span", "card-end row");
+  const status = tool.is_error ? "Failed" : tool.complete ? "Complete" : "Running";
+  const dot = element("span", "dot " + (tool.is_error ? "fail" : tool.complete ? "ok" : "running"));
+  dot.setAttribute("aria-hidden", "true");
+  if (diff) {
+    const added = element("span", "positive mono", "+" + diff.added);
+    const removed = element("span", "error mono", "−" + diff.removed);
+    added.setAttribute("aria-label", diff.added + " additions");
+    removed.setAttribute("aria-label", diff.removed + " deletions");
+    state.append(added, removed);
+    if (tool.is_error) state.append(dot);
+    body.append(diff.rows.length ? renderDiff(diff) : element("p", "small muted", "No line changes."));
+  } else {
+    state.append(dot);
+    body.append(element("p", "small muted", "Input"), preformatted(inputText(tool.input), name + " input"));
+  }
+  state.append(element("span", "sr-only", status));
+  if (tool.complete && (!diff || tool.is_error)) {
+    body.append(element("p", "small " + (tool.is_error ? "error" : "muted"), "Output"),
+      preformatted(outputText(tool.content), name + " output"));
+  }
+  const summary = (diff?.path ?? tool.input?.command ?? tool.input?.file_path ?? inputText(tool.input))
+    .toString().replace(/\s+/g, " ").trim().slice(0, 80);
+  toggle.append(icon("chevron", "chevron"), icon(diff ? "file" : "terminal"), element("strong", "", name),
+    element("span", "card-input mono", summary), state);
+  toggle.setAttribute("aria-expanded", String(open));
+  body.hidden = !open;
+  article.append(toggle, body);
+  return article;
+}
+
+function syncChildren(parent, nodes) {
+  for (const [index, node] of nodes.entries()) {
+    if (node !== parent.children[index]) parent.insertBefore(node, parent.children[index] ?? null);
+  }
+  while (parent.children.length > nodes.length) parent.lastElementChild.remove();
+}
+
+function dateOf(value) {
+  return new Date(typeof value === "number" ? value * 1000 : value);
+}
+
+const money = (value) => value == null ? "—" : "$" + Number(value).toFixed(3);
+const elapsed = (value) => {
+  const seconds = Math.max(0, Math.floor(value ?? 0));
+  return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
+};
+
+export function initChat(store, api, fake) {
+  const {state, actions, dispatch} = store;
+  const active = () => state.byId[state.activeId];
+  const labelProvider = (id) => providerLabel(id, state.providers);
+  const workspace = document.querySelector(".workspace");
+  const panel = byId("side-panel");
+  const sheet = byId("environment-sheet");
+  panel.setAttribute("aria-label", "Environment and context");
+  const narrow = matchMedia("(width < 700px)");
+  const thread = byId("thread");
+  const history = byId("history");
+  const prompt = byId("prompt");
+  const send = byId("send");
+  const slash = byId("slash-menu");
+  const sessions = byId("sessions");
+  const newDialog = byId("new-session");
+  const form = byId("new-form");
+  const fields = form.elements;
+  const settings = initSettings({store, api, dialog: byId("settings-dialog")});
+  const drafts = new Map();
+  const pending = new Map();
+  const expanded = new Set();
+  const messages = new Map();
+  const cards = new Map();
+  const commandButtons = Array.from(slash.querySelectorAll("button"));
+  let currentId;
+  let currentSession;
+  let permission;
+  let lastTodos;
+  let lastRows;
+  let lastChoices;
+  let messageIndex = 0;
+  let startedAt;
+  let initialViewport = innerHeight;
+  let viewportFrame;
+  let renderFrame;
+  let initialError = "";
+  let sessionLoading = true;
+
+  const busy = () => ["requesting", "streaming"].includes(active()?.status);
+  const waiting = () => active()?.status === "waiting_permission" || Boolean(active()?.pendingPermission);
+  const actionPending = (kind) => pending.get(state.activeId)?.has(kind);
+
+  function alertFailure(error, id = state.activeId) {
+    if (id !== null && state.byId[id]) {
+      state.byId[id].notice = {type: "error", text: error.message};
+    } else {
+      initialError = error.message;
+    }
+    scheduleRender();
+  }
+
+  function syncComposer() {
+    const lock = !active() || waiting();
+    const name = busy() ? "Stop response" : "Send message";
+    const spinner = active()?.starting || actionPending("send") || actionPending("stop");
+    prompt.disabled = lock;
+    byId("composer").setAttribute("aria-disabled", String(lock));
+    prompt.placeholder = waiting() ? "Answer the permission request to continue" : "Type / for commands";
+    for (const id of ["add-button", "mic", "attachment"]) byId(id).disabled = lock;
+    send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
+    send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
+    send.toggleAttribute("aria-busy", Boolean(spinner));
+    send.querySelector("svg").toggleAttribute("hidden", Boolean(spinner));
+    byId("send-spinner").hidden = !spinner;
+    send.querySelector("use").setAttribute("href", busy() ? "#i-stop" : "#i-send");
+    send.setAttribute("aria-label", name);
+    send.title = name;
+    if (lock && slash.matches(":popover-open")) slash.hidePopover();
+  }
+
+  function setStatus() {
+    const session = active();
+    const usage = session?.usage;
+    setText("band-mode", labelProvider(session?.meta.provider) || "—");
+    setText("total-cost", money(usage?.cost_usd));
+    setText("last-cost", money(usage?.last_cost_usd));
+    startedAt = session?.starting || busy() || waiting() ? startedAt ?? Date.now() : null;
+    setText("elapsed", session ? elapsed(startedAt ? (Date.now() - startedAt) / 1000 : usage.duration_s) : "—");
+    byId("run-spinner").hidden = !(busy() && !actionPending("send") && !actionPending("stop"));
+    const connection = session?.connection;
+    const label = sessionLoading ? "Loading sessions" : !session ? "No session"
+      : session.starting ? "Starting" : waiting() ? "Awaiting permission" : busy() ? "Working" : connection === "closed" ? "Disconnected"
+      : connection === "reconnecting" ? "Reconnecting" : connection === "connecting" ? "Connecting"
+      : session.status === "idle" ? "Ready" : stateLabels[session.status];
+    if (byId("run-label").textContent !== label) setText("run-label", label);
+  }
+
+  function renderBanner() {
+    const notice = active()?.notice ?? (initialError ? {type: "error", text: initialError} : null);
+    const banner = byId("banner");
+    banner.hidden = !notice;
+    if (!notice) return;
+    banner.dataset.kind = notice.type === "error" ? "provider" : "usage";
+    if (byId("banner-title").textContent !== notice.text) setText("banner-title", notice.text);
+    const reset = notice.resets_at == null ? null : dateOf(notice.resets_at);
+    const copy = reset && !Number.isNaN(+reset)
+      ? "Resets " + reset.toLocaleString(undefined, {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})
+      : "";
+    if (byId("banner-copy").textContent !== copy) setText("banner-copy", copy);
+  }
+
+  function renderPermission(next, result) {
+    const card = byId("permission");
+    card.hidden = !next;
+    if (next !== permission) {
+      permission = next;
+      if (next) {
+        setText("permission-heading", next.name + " needs permission");
+        setText("permission-description", next.description ?? "");
+        card.querySelector("pre").textContent = next.input?.command ?? next.input?.file_path ?? inputText(next.input);
+        const suggestions = Boolean(next.suggestions?.length);
+        card.querySelector('[data-permission="always"]').hidden = !suggestions;
+        byId("permission-suggestion").hidden = !suggestions;
+        byId("allow").focus();
+      } else if (card.contains(document.activeElement) || document.activeElement === document.body) {
+        if (!prompt.disabled && !document.querySelector("dialog:modal")) prompt.focus({preventScroll: true});
+      }
+    }
+    for (const option of card.querySelectorAll("button")) option.disabled = Boolean(actionPending("permission"));
+    const note = byId("permission-result");
+    note.hidden = !result;
+    if (result) {
+      const text = (result.behavior === "allow" ? "Allowed" : "Denied") + " · " + result.name;
+      if (note.textContent !== text) note.textContent = text;
+    }
+  }
+
+  function renderTodos(items) {
+    if (items === lastTodos) return;
+    lastTodos = items;
+    byId("todo").hidden = !items?.length;
+    if (!items?.length) return;
+    let done = 0;
+    const rows = items.map(({content, status}) => {
+      const complete = status === "completed" || status === "done";
+      const working = status === "in_progress";
+      if (complete) done++;
+      const li = element("li");
+      li.append(icon(complete ? "check" : working ? "clock" : "circle", complete ? "positive" : working ? "role-icon" : "muted"),
+        element("span", "", content), element("span", "todo-state", complete ? "Done" : working ? "In progress" : "Pending"));
+      return li;
+    });
+    setText("todo-count", done + " of " + items.length + " done");
+    byId("todo").querySelector("ul").replaceChildren(...rows);
+  }
+
+  function cardFor(toolId, info, fallback) {
+    const cached = cards.get(toolId);
+    if (cached && cached.info === info && cached.fallback === fallback) return cached.node;
+    const id = cached?.id ?? "tool-" + ++messageIndex;
+    const node = toolCard({...fallback, ...info}, id, expanded.has(toolId));
+    node.querySelector("button").addEventListener("click", (event) => {
+      const open = !expanded.has(toolId);
+      if (open) expanded.add(toolId);
+      else expanded.delete(toolId);
+      event.currentTarget.setAttribute("aria-expanded", String(open));
+      node.querySelector(".card-body").hidden = !open;
+    });
+    const hadFocus = cached?.node.contains(document.activeElement);
+    cards.set(toolId, {id, info, fallback, node});
+    if (hadFocus) queueMicrotask(() => node.querySelector("button").focus({preventScroll: true}));
+    return node;
+  }
+
+  function renderHistory(session) {
+    const entries = session?.messages ?? [];
+    const used = new Set();
+    const streamingTail = entries.findLast((message) => message.role === "assistant");
+    const nodes = [];
+    const firstDate = session?.displayDate;
+    if (firstDate) {
+      let dateRow = history.querySelector(".thread-date");
+      if (!dateRow) {
+        dateRow = element("div", "thread-date");
+        dateRow.append(element("time", "", firstDate));
+      }
+      nodes.push(dateRow);
+    }
+    const workingCards = [];
+    for (const message of entries) {
+      const {message_id: id, blocks = [], role} = message;
+      const caret = busy() && message === streamingTail && message.partial;
+      let cached = messages.get(id);
+      if (cached?.message !== message || cached.caret !== caret) {
+        const previous = cached?.node;
+        const wasOpen = previous?.querySelector(".thinking-block")?.open;
+        const node = element("article", role === "user" ? "message user" : "message assistant");
+        const heading = element("div", "message-heading");
+        if (role !== "user") heading.append(icon("bridge", "role-icon"));
+        heading.append(role === "user" ? "You" : "ClaudeBridge");
+        if (message.display_time) heading.append(element("time", "small muted", message.display_time));
+        node.append(heading);
+        const slots = [];
+        let toolGroup;
+        for (const block of blocks) {
+          if (!block) continue;
+          if (block.type !== "tool_use") toolGroup = undefined;
+          if (block.type === "thinking") {
+            const thinking = element("details", "thinking-block");
+            thinking.open = wasOpen ?? false;
+            thinking.append(element("summary", "", "Thinking"), element("p", "", block.thinking ?? block.text));
+            node.append(thinking);
+          } else if (block.type === "tool_use") {
+            if (!toolGroup) {
+              const slot = element("div", "activity");
+              slot.setAttribute("aria-label", "Tool calls and file changes");
+              node.append(slot);
+              toolGroup = {slot, blocks: []};
+              slots.push(toolGroup);
+            }
+            toolGroup.blocks.push(block);
+          } else if (block.type === "text") {
+            markdown(node, block.text ?? "");
+          }
+        }
+        if (caret) {
+          const mark = element("span", "caret");
+          mark.setAttribute("aria-hidden", "true");
+          const tail = node.lastElementChild;
+          if (tail?.tagName === "P") tail.append(mark);
+          else node.append(mark);
+        }
+        const focusedThinking = previous?.contains(document.activeElement)
+          && document.activeElement.matches("summary, pre");
+        if (focusedThinking) {
+          const focusables = [...previous.querySelectorAll("summary, pre")];
+          const index = focusables.indexOf(document.activeElement);
+          queueMicrotask(() => node.querySelectorAll("summary, pre")[index]?.focus({preventScroll: true}));
+        }
+        cached = {message, caret, node, slots};
+        messages.set(id, cached);
+      }
+      for (const {slot, blocks} of cached.slots) {
+        const group = [];
+        for (const block of blocks) {
+          const toolId = block.id ?? block.tool_use_id;
+          if (toolId == null || used.has(toolId)) continue;
+          used.add(toolId);
+          group.push(cardFor(toolId, session.tools?.get(toolId), block));
+        }
+        syncChildren(slot, group);
+      }
+      nodes.push(cached.node);
+    }
+    for (const [id, info] of session?.tools ?? []) {
+      if (!used.has(id) && info.name) workingCards.push(cardFor(id, info));
+    }
+    if (workingCards.length) {
+      const group = history.querySelector(":scope > .activity") ?? element("div", "activity");
+      group.setAttribute("aria-label", "Tool calls and file changes");
+      syncChildren(group, workingCards);
+      nodes.push(group);
+    }
+    syncChildren(history, nodes);
+    if (messages.size > entries.length) {
+      const ids = new Set(entries.map((entry) => entry.message_id));
+      for (const id of messages.keys()) if (!ids.has(id)) messages.delete(id);
+    }
+    byId("new-history").hidden = Boolean(entries.length || workingCards.length || waiting());
+    byId("new-history").firstElementChild.textContent = session ? "Start by describing what to work on in this folder."
+      : sessionLoading ? "Loading sessions…" : "Start a new session to begin.";
+  }
+
+  function syncChoices() {
+    const meta = active()?.meta;
+    const {providers} = state;
+    const signature = JSON.stringify([state.activeId, meta?.provider, meta?.model, meta?.effort, meta?.permission_mode, meta?.auto, providers]);
+    const options = [
+      ["provider", "provider", providers.map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider"],
+      ["model", "model", providers.find(({id}) => id === meta?.provider)?.models ?? [],
+        (v) => v ? (meta?.auto ? "Auto · " : "") + modelLabel(providers, meta?.provider, v) : "Model"],
+      ["effort", "effort", effortOptions, (v) => v ? titleCase(v) + " effort" : "Effort"],
+      ["mode", "permission_mode", Object.keys(modeLabels), (v) => modeLabels[v] ?? (v || "Permission mode")]
+    ];
+    for (const [name, key, values, label] of options) {
+      const opener = byId(name + "-button");
+      const menu = byId(name + "-menu");
+      opener.disabled = !meta || waiting() || busy() || Boolean(active()?.starting || actionPending("patch"));
+      if (opener.disabled && menu.matches(":popover-open")) menu.hidePopover();
+      if (signature === lastChoices) continue;
+      opener.firstElementChild.textContent = label(meta?.[key]);
+      const choices = [...new Set([meta?.[key], ...values].filter(Boolean))];
+      // "Auto" is the terminal band's: the Light tier picks the tier of each prompt, never Extreme.
+      const auto = key !== "model" || !meta ? [] : [(() => {
+        const option = element("button", "", "Auto");
+        option.type = "button";
+        option.setAttribute("aria-pressed", String(Boolean(meta.auto)));
+        option.addEventListener("click", async () => {
+          menu.hidePopover();
+          opener.focus();
+          await runAction("patch", async (id) => {
+            dispatch({type: "ui:session", session: await api.patchSession(id, {auto: !meta.auto})});
+          });
+        });
+        return option;
+      })()];
+      menu.replaceChildren(...auto, ...choices.map((value) => {
+        const option = element("button", "", label(value));
+        option.type = "button";
+        option.setAttribute("aria-pressed", String(value === meta?.[key]));
+        option.addEventListener("click", async () => {
+          menu.hidePopover();
+          opener.focus();
+          if (value === meta?.[key]) return;
+          await runAction("patch", async (id) => {
+            const session = await api.patchSession(id, {[key]: value});
+            dispatch({type: "ui:session", session});
+          });
+          if (document.activeElement === document.body && !opener.disabled) opener.focus();
+        });
+        return option;
+      }));
+    }
+    lastChoices = signature;
+  }
+
+  function syncRows() {
+    if (!sessions.open) return;
+    const query = byId("session-search").value.trim().toLowerCase();
+    const signature = JSON.stringify([state.sessions, state.providers, state.activeId, sessionLoading, initialError, query, [...collapsed]]);
+    if (signature === lastRows) return;
+    lastRows = signature;
+    const rows = byId("session-rows");
+    const activeRowId = document.activeElement?.dataset.session;
+    const shown = state.sessions.filter((session) => !query
+      || [session.title, session.cwd, labelProvider(session.provider)].some((text) => text?.toLowerCase().includes(query)));
+    const groups = groupByFolder(shown);
+    const nodes = [];
+    for (const [cwd, items] of groups) {
+      // A search opens every group, so a match is never hidden.
+      const shut = groups.size > 1 && !query && collapsed.has(cwd);
+      if (groups.size > 1) nodes.push(groupHeader(cwd, items.length, shut, "tab-group row-group"));
+      if (!shut) nodes.push(...items.map(sessionRow));
+    }
+    rows.replaceChildren(...nodes);
+    if (activeRowId) [...rows.querySelectorAll("[data-session]")].find((row) => row.dataset.session === activeRowId)?.focus();
+    const empty = byId("sessions-empty");
+    empty.hidden = shown.length > 0;
+    empty.textContent = sessionLoading ? "Loading sessions…" : initialError || (query ? "No matching sessions." : "No sessions yet.");
+  }
+
+  function sessionRow(session) {
+    const row = byId("session-row").content.firstElementChild.cloneNode(true);
+    row.dataset.session = session.id;
+    row.querySelector("[data-title]").textContent = session.title || "New session";
+    row.querySelector("[data-provider]").textContent = labelProvider(session.provider) ?? "—";
+    row.querySelector("[data-folder]").textContent = session.cwd ?? "";
+    row.querySelector("[data-state]").textContent = stateLabels[session.state] ?? session.state ?? "Idle";
+    row.querySelector("[data-activity]").textContent = session.display_activity
+      ?? (session.last_activity == null ? "—" : dateOf(session.last_activity).toLocaleString());
+    if (session.id === state.activeId) row.setAttribute("aria-current", "true");
+    row.querySelector(".dot").classList.add(session.state === "error" ? "fail"
+      : session.state === "idle" ? "ok" : session.state === "stopped" ? "stopped" : "running");
+    row.addEventListener("click", () => {
+      sessions.close();
+      actions.select(session.id);
+      byId("sessions-button").focus();
+    });
+    return row;
+  }
+
+  // The new-session form is one element: a dialog while sessions exist, the welcome screen while none do.
+  const welcome = byId("welcome");
+  let welcomeShown = false;
+  function syncWelcome() {
+    const empty = !sessionLoading && !state.sessions.length && !initialError;
+    if (empty === welcomeShown) return;
+    welcomeShown = empty;
+    welcome.hidden = !empty;
+    workspace.hidden = empty;
+    byId("panel-button").hidden = empty;
+    document.querySelector(".topbar").hidden = empty;
+    if (empty) {
+      if (newDialog.open) newDialog.close();
+      byId("welcome-form").append(form);
+      openNew();
+    } else {
+      newDialog.append(form);
+    }
+  }
+
+  // Tabs share the strip. When they do not fit, the tabs that are not open shrink to a badge. With more than one
+  // folder in use, tabs sit in a group per folder that can be collapsed.
+  let lastTabs = "";
+  const tabList = byId("tab-list");
+  const collapsed = new Set();
+  try { for (const cwd of JSON.parse(localStorage.getItem("bridge-ui-collapsed") ?? "[]")) collapsed.add(cwd); } catch { /* none saved */ }
+  const folderName = (cwd) => (cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "No folder";
+  const groupByFolder = (list) => {
+    const groups = new Map();
+    for (const session of list) groups.set(session.cwd, [...(groups.get(session.cwd) ?? []), session]);
+    return groups;
+  };
+  // The button that folds one folder's sessions, in the tab strip and in the session list.
+  function groupHeader(cwd, count, shut, className) {
+    const header = element("button", className);
+    header.type = "button";
+    header.title = cwd ?? "";
+    header.setAttribute("aria-expanded", String(!shut));
+    header.setAttribute("aria-label", folderName(cwd) + ", " + count + " sessions");
+    header.append(icon("chevron", "chevron"), element("span", "tab-group-name", folderName(cwd)), element("span", "tab-group-count", String(count)));
+    header.addEventListener("click", () => toggleGroup(cwd));
+    return header;
+  }
+
+  function toggleGroup(cwd) {
+    if (!collapsed.delete(cwd)) collapsed.add(cwd);
+    try { localStorage.setItem("bridge-ui-collapsed", JSON.stringify([...collapsed])); } catch { /* private mode */ }
+    lastTabs = "";
+    lastRows = "";
+    syncTabs();
+    syncRows();
+  }
+
+  function fitTabs() {
+    delete tabList.dataset.compact;
+    if (tabList.scrollWidth > tabList.clientWidth) tabList.dataset.compact = "";
+    tabList.querySelector("[data-active]")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  }
+
+  function tabFor(session) {
+    const title = state.byId[session.id]?.meta.title ?? session.title ?? "New session";
+    const tab = element("div", "tab");
+    const current = session.id === state.activeId;
+    if (current) tab.dataset.active = "true";
+    const select = element("button", "tab-select");
+    select.type = "button";
+    select.title = title + (session.cwd ? " · " + session.cwd : "");
+    select.setAttribute("aria-label", title);
+    if (current) select.setAttribute("aria-current", "true");
+    const badge = element("span", "tab-badge", (title.match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase());
+    // A dot on the badge: working in the background, or failed.
+    const mark = session.state === "error" ? "fail" : ["idle", "stopped"].includes(session.state) ? "" : "running";
+    if (mark) badge.append(element("span", "dot " + mark));
+    select.append(badge, element("span", "tab-title", title));
+    select.addEventListener("click", () => actions.select(session.id));
+    const close = element("button", "icon-button tab-close");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close session " + title);
+    close.title = "Close session";
+    close.append(icon("close"));
+    close.addEventListener("click", () => {
+      if (!current) actions.select(session.id);
+      byId("action-end").click();
+    });
+    tab.append(select, close);
+    return tab;
+  }
+
+  function syncTabs() {
+    const list = state.sessions;
+    byId("tabs").hidden = !list.length;
+    const signature = JSON.stringify([list.map(({id, title, state: status, cwd}) =>
+      [id, state.byId[id]?.meta.title ?? title, status, cwd]), state.activeId, [...collapsed]]);
+    if (signature === lastTabs) return;
+    lastTabs = signature;
+    const groups = groupByFolder(list);
+    const nodes = [];
+    for (const [cwd, items] of groups) {
+      const shut = groups.size > 1 && collapsed.has(cwd);
+      if (groups.size > 1) nodes.push(groupHeader(cwd, items.length, shut, "tab-group"));
+      // The open session stays visible even when its group is collapsed.
+      for (const session of items) if (!shut || session.id === state.activeId) nodes.push(tabFor(session));
+    }
+    tabList.replaceChildren(...nodes);
+    fitTabs();
+  }
+  new ResizeObserver(fitTabs).observe(tabList);
+
+  function render() {
+    const session = active();
+    const changed = currentId !== state.activeId || currentSession !== session;
+    const nearEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
+    if (changed) {
+      if (currentId != null) drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop, attached: !byId("attachment").hidden});
+      currentId = state.activeId;
+      currentSession = session;
+      const draft = drafts.get(currentId);
+      prompt.value = draft?.text ?? "";
+      byId("attachment").hidden = !draft?.attached;
+      startedAt = null;
+      permission = undefined;
+      expanded.clear();
+      messages.clear();
+      cards.clear();
+      history.replaceChildren();
+      if (slash.matches(":popover-open")) slash.hidePopover();
+    }
+    byId("share-button").disabled = !session;
+    byId("action-details").disabled = !session;
+    byId("action-rename").disabled = !session || Boolean(actionPending("patch"));
+    byId("action-end").disabled = !session;
+    syncComposer();
+    setStatus();
+    renderBanner();
+    renderHistory(session);
+    renderTodos(session?.todos);
+    if (!narrow.matches) {
+      panel.hidden = !state.panelOpen;
+      workspace.dataset.panel = String(state.panelOpen);
+      byId("panel-button").setAttribute("aria-expanded", String(state.panelOpen));
+    }
+    syncChoices();
+    syncRows();
+    syncTabs();
+    syncWelcome();
+    if (changed) thread.scrollTop = drafts.get(currentId)?.scroll ?? thread.scrollHeight;
+    else if (nearEnd) thread.scrollTop = thread.scrollHeight;
+    renderPermission(session?.pendingPermission, session?.permissionResult);
+  }
+
+  function scheduleRender() {
+    if (renderFrame) return;
+    renderFrame = requestAnimationFrame(() => {
+      renderFrame = 0;
+      render();
+    });
+  }
+
+  async function runAction(kind, operation, onError = alertFailure) {
+    const id = state.activeId;
+    if (id === null || actionPending(kind)) return false;
+    if (!pending.has(id)) pending.set(id, new Set());
+    const operations = pending.get(id);
+    operations.add(kind);
+    render();
+    try {
+      await operation(id);
+      return true;
+    } catch (error) {
+      onError(error, id);
+      return false;
+    } finally {
+      operations.delete(kind);
+      if (!operations.size) pending.delete(id);
+      render();
+    }
+  }
+
+  function showSessions() {
+    if (sessions.open) return;
+    if (narrow.matches) sessions.showModal();
+    else sessions.show();
+    byId("sessions-button").setAttribute("aria-expanded", "true");
+    byId("session-search").focus();
+    syncRows();
+  }
+
+  function showPanel(open) {
+    if (narrow.matches) {
+      if (open && !sheet.open) {
+        const panelClose = panel.querySelector("button.sheet-close");
+        sheet.querySelector(".sheet-heading").hidden = Boolean(panelClose);
+        sheet.showModal();
+        panelClose?.focus();
+      }
+      else if (!open && sheet.open) sheet.close();
+      byId("panel-button").setAttribute("aria-expanded", String(sheet.open));
+    } else {
+      actions.setPanelOpen(open);
+    }
+  }
+
+  function syncLayout() {
+    const drawerOpen = sessions.open;
+    if (drawerOpen) sessions.close();
+    if (sheet.open) sheet.close();
+    if (narrow.matches) {
+      sheet.append(panel);
+      panel.hidden = false;
+      workspace.dataset.panel = "false";
+      byId("panel-button").setAttribute("aria-expanded", "false");
+    } else {
+      workspace.append(panel);
+    }
+    if (drawerOpen) showSessions();
+    scheduleRender();
+    scheduleViewport();
+  }
+
+  function scheduleViewport() {
+    if (viewportFrame) return;
+    viewportFrame = requestAnimationFrame(() => {
+      viewportFrame = 0;
+      const viewport = window.visualViewport;
+      const focused = document.activeElement?.matches("textarea, input:not([type=checkbox])");
+      const root = document.documentElement;
+      if (!focused && initialViewport - (viewport?.height ?? innerHeight) < 120) initialViewport = innerHeight;
+      const keyboard = narrow.matches && focused && initialViewport - (viewport?.height ?? innerHeight) > 120
+        && (viewport?.scale ?? 1) === 1;
+      root.dataset.keyboard = String(Boolean(keyboard));
+      if (keyboard) root.style.setProperty("--visual-height", Math.round(viewport?.height ?? innerHeight) + "px");
+      else root.style.removeProperty("--visual-height");
+      for (const menu of document.querySelectorAll(".menu:popover-open")) positionMenu(menu);
+    });
+  }
+
+  const menuAnchors = {
+    "add-menu": "add-button", "slash-menu": "prompt",
+    "provider-menu": "provider-button", "model-menu": "model-button", "effort-menu": "effort-button", "mode-menu": "mode-button"
+  };
+
+  function positionMenu(menu) {
+    const anchor = byId(menuAnchors[menu.id]);
+    if (!anchor) return;
+    const bounds = anchor.getBoundingClientRect();
+    const height = window.visualViewport?.height ?? innerHeight;
+    const above = bounds.top - menu.offsetHeight - 6;
+    const below = bounds.bottom + 6;
+    const top = above < 8 && below + menu.offsetHeight <= height ? below : above;
+    menu.style.left = Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, top) + "px";
+  }
+
+  function showSlash(filter = "/", moveFocus = true) {
+    if (prompt.disabled) return;
+    for (const option of commandButtons) option.hidden = !option.dataset.command.startsWith(filter.toLowerCase());
+    const first = commandButtons.find((option) => !option.hidden);
+    if (!first) {
+      if (slash.matches(":popover-open")) slash.hidePopover();
+      return;
+    }
+    if (!slash.matches(":popover-open")) slash.showPopover({source: prompt});
+    positionMenu(slash);
+    if (moveFocus) first.focus();
+  }
+
+  async function sendText(value) {
+    const copy = value.trim();
+    if (!copy || waiting() || !canSend(active()?.status) || active()?.starting || actionPending("send")) return;
+    const id = state.activeId;
+    if (slash.matches(":popover-open")) slash.hidePopover();
+    const previous = prompt.value;
+    const attachment = byId("attachment");
+    const attached = !attachment.hidden;
+    attachment.hidden = true;
+    prompt.value = "";
+    const success = await runAction("send", () => actions.send(copy + (attached ? " (Attached: session-notes.md)" : "")));
+    if (!success) {
+      const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);
+      const next = [previous || value, draft?.text].filter(Boolean).join("\n");
+      if (state.activeId === id) {
+        prompt.value = next;
+        attachment.hidden = !attached;
+      } else {
+        drafts.set(id, {...draft, text: next, attached: attached || draft?.attached});
+      }
+      syncComposer();
+    }
+  }
+
+  // "New session" asks for a folder; "Continue a conversation" picks one of the saved terminal conversations.
+  function setMode(mode) {
+    form.dataset.mode = mode;
+    for (const button of form.querySelectorAll("[data-mode]")) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  }
+  for (const button of form.querySelectorAll("button[data-mode]")) button.addEventListener("click", () => setMode(button.dataset.mode));
+
+  function renderCliHistory(list) {
+    byId("cli-empty").hidden = list.length > 0;
+    byId("cli-list").replaceChildren(...list.map((entry) => {
+      const item = element("div", "history-item");
+      const row = element("button", "history-row");
+      row.type = "button";
+      row.append(element("span", "", entry.title), element("span", "small muted mono", entry.cwd));
+      row.addEventListener("click", () => {
+        if (dialogBusy) return;
+        form.dataset.resume = entry.id;
+        form.requestSubmit();
+      });
+      // As "D and a number" in cli.bat: to the Recycle Bin, after a second click.
+      const remove = element("button", "icon-button history-delete");
+      remove.type = "button";
+      remove.title = "Move to the Recycle Bin";
+      remove.setAttribute("aria-label", "Delete conversation: " + entry.title);
+      remove.append(icon("close"));
+      remove.addEventListener("click", () => askConfirm({
+        title: "Delete conversation?",
+        text: entry.title + " moves to the Recycle Bin.",
+        label: "Delete",
+        run: async () => {
+          await api.deleteHistory(entry.id);
+          item.remove();
+          byId("cli-empty").hidden = byId("cli-list").children.length > 0;
+        }
+      }));
+      item.append(row, remove);
+      return item;
+    }));
+  }
+
+  function syncNewModels(selected) {
+    fillModels(fields.model, state.providers, fields.provider.value, selected);
+  }
+
+  async function openNew() {
+    const inline = form.parentElement.id === "welcome-form";
+    if ((!inline && newDialog.open) || dialogBusy) return;
+    if (sessions.open) sessions.close();
+    const error = byId("new-error");
+    error.hidden = true;
+    setMode("new");
+    fields.cwd.removeAttribute("aria-invalid");
+    fields.cwd.value = "";
+    fields.cwd.readOnly = true;
+    for (const select of form.querySelectorAll("select")) select.replaceChildren();
+    if (!inline) newDialog.showModal();
+    setNewBusy(true);
+    try {
+      const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders()]);
+      if (!inline && !newDialog.open) return;
+      fillProviders(fields.provider, providers, defaults.default_provider);
+      syncNewModels(fields.provider.value === defaults.default_provider ? defaults.default_model : undefined);
+      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value)]), defaults.default_effort);
+      fillSelect(fields.permission_mode, Object.entries(modeLabels), defaults.default_permission_mode);
+      fields.cwd.value = defaults.default_cwd ?? "";
+      api.listHistory().then((list) => { if (!inline ? newDialog.open : true) renderCliHistory(list); }).catch(() => {});
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally {
+      fields.cwd.readOnly = false;
+      setNewBusy(false);
+    }
+  }
+
+  let dialogBusy = false;
+  function setNewBusy(busy) {
+    dialogBusy = busy;
+    const button = byId("start-session");
+    button.disabled = busy || !fields.model.value;
+    button.setAttribute("aria-busy", String(busy));
+    button.querySelector(".spinner").hidden = !busy;
+  }
+
+  function openReport(key) {
+    const session = active();
+    const meta = session?.meta;
+    const tools = [...(session?.tools?.values() ?? [])];
+    const edits = tools.filter(({name}) => name === "Edit" || name === "Write");
+    const report = {
+      review: ["Review", edits.map(({name, input}) => name + " · " + (input?.file_path ?? "File change")).join("\n") || "No file changes recorded."],
+      audit: ["Audit", tools.filter(({name}) => name).map(({name, complete, is_error: failed}) =>
+        name + " · " + (failed ? "Failed" : complete ? "Complete" : "Running")).join("\n") || "No tool calls recorded."],
+      board: ["Board", session?.todos.map(({content, status}) => titleCase(status.replaceAll("_", " ")) + " · " + content).join("\n")
+        || "No tasks recorded."],
+      details: ["Session details", meta ? [labelProvider(meta.provider), modelLabel(state.providers, meta.provider, meta.model),
+        meta.effort ? titleCase(meta.effort) + " effort" : "", modeLabels[meta.permission_mode], meta.cwd].filter(Boolean).join(" · ")
+        : "Select a session for details."],
+      share: ["Share session", "Copy this link to reopen this session in ClaudeBridge."]
+    }[key];
+    if (!report) return;
+    const link = byId("info-link");
+    link.hidden = key !== "share";
+    if (!link.hidden) {
+      const url = new URL(location.href);
+      url.searchParams.set("session", state.activeId);
+      link.value = url.href;
+    }
+    setText("info-title", report[0]);
+    setText("info-copy", report[1]);
+    const dialog = byId("info-dialog");
+    if (!dialog.open) dialog.showModal();
+  }
+
+  for (const menu of document.querySelectorAll(".menu")) {
+    menu.addEventListener("toggle", (event) => {
+      if (event.newState === "open") positionMenu(menu);
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      const options = [...menu.querySelectorAll("button:not([hidden]):not(:disabled)")];
+      if (!options.length) return;
+      event.preventDefault();
+      const index = options.indexOf(document.activeElement);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      options[index < 0 ? (step === 1 ? 0 : options.length - 1) : (index + step + options.length) % options.length].focus();
+    });
+  }
+
+  for (const [menuId, anchorId] of Object.entries(menuAnchors)) {
+    if (menuId === "slash-menu") continue;
+    byId(anchorId).addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown") return;
+      const menu = byId(menuId);
+      event.preventDefault();
+      if (!menu.matches(":popover-open")) menu.showPopover({source: event.currentTarget});
+      positionMenu(menu);
+      menu.querySelector("button:not(:disabled)")?.focus();
+    });
+  }
+
+  document.addEventListener("click", (event) => {
+    const report = event.target.closest("[data-report]");
+    if (report) openReport(report.dataset.report);
+    const close = event.target.closest("[data-close]");
+    if (close) byId(close.dataset.close).close();
+    if (sessions.open && !narrow.matches && !event.target.closest("#sessions, #sessions-button")) sessions.close();
+  });
+
+  for (const dialog of [sheet, sessions]) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog || !dialog.matches(":modal")) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right
+        || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    });
+  }
+
+  // A click on the backdrop closes a form dialog. Both press and release must land there, so that
+  // selecting text in a field and letting go outside does not close it.
+  for (const dialog of [newDialog, byId("settings-dialog"), byId("confirm-action")]) {
+    let pressedBackdrop = false;
+    dialog.addEventListener("pointerdown", (event) => { pressedBackdrop = event.target === dialog; });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog && pressedBackdrop && !(dialog === newDialog && creating)) dialog.close();
+    });
+  }
+
+  panel.addEventListener("click", (event) => {
+    if (event.target.closest("#close-sheet")) sheet.close();
+  });
+  byId("panel-button").addEventListener("click", () => showPanel(narrow.matches ? !sheet.open : !state.panelOpen));
+  byId("close-environment-sheet").addEventListener("click", () => sheet.close());
+  sheet.addEventListener("close", () => {
+    if (narrow.matches && !sheet.open) {
+      byId("panel-button").setAttribute("aria-expanded", "false");
+      if (!document.querySelector("dialog:modal")) byId("panel-button").focus();
+    }
+  });
+
+  // A confirmation is a modal; Cancel has the focus. `run` throws to show its message in the dialog.
+  const confirmDialog = byId("confirm-action");
+  let confirmRun = null;
+  function askConfirm({title, text, label, run, danger = true}) {
+    byId("confirm-heading").textContent = title;
+    byId("confirm-copy").textContent = text;
+    byId("confirm-yes").textContent = label;
+    byId("confirm-yes").classList.toggle("error", danger);
+    byId("confirm-error").hidden = true;
+    confirmRun = run;
+    confirmDialog.showModal();
+  }
+  confirmDialog.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const yes = byId("confirm-yes");
+    yes.disabled = true;
+    try {
+      await confirmRun();
+      confirmDialog.close();
+    } catch (failure) {
+      byId("confirm-error").textContent = failure.message;
+      byId("confirm-error").hidden = false;
+    } finally {
+      yes.disabled = false;
+    }
+  });
+
+  // Updates ClaudeBridge from its latest release: the bridge stops, a script updates the files and starts it again.
+  const notice = (title, text) => askConfirm({title, text, label: "OK", danger: false, run: async () => {}});
+  function waitForUpdate() {
+    const note = element("p", "muted", "Updating ClaudeBridge. This page reloads when the bridge is back.");
+    note.style.padding = "24px";
+    document.body.replaceChildren(note);
+    let down = false;
+    const poll = setInterval(async () => {
+      try {
+        await fetch("/health", {cache: "no-store"});
+        if (!down) return;
+        clearInterval(poll);
+        const {log} = await api.updateLog().catch(() => ({log: ""}));
+        if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
+        else location.reload();
+      } catch { down = true; }
+    }, 2000);
+  }
+  for (const update of document.querySelectorAll(".update-bridge")) {
+    update.addEventListener("click", async () => {
+      update.disabled = true;
+      let status;
+      try {
+        status = await api.updateStatus();
+      } catch (failure) {
+        notice("Could not check for an update", failure.message);
+        return;
+      } finally {
+        update.disabled = false;
+      }
+      if (!status.available) return notice("ClaudeBridge is up to date", status.message);
+      askConfirm({
+        title: "Update ClaudeBridge?",
+        text: status.message + " The bridge restarts, which ends every session here and the terminal sessions that use it.",
+        label: "Update",
+        danger: false,
+        run: async () => {
+          await api.applyUpdate();
+          confirmDialog.close();
+          waitForUpdate();
+        }
+      });
+    });
+  }
+
+  // Ends the bridge and every session, as Ctrl+C in its terminal does.
+  for (const stop of document.querySelectorAll(".stop-bridge")) {
+    stop.addEventListener("click", () => askConfirm({
+      title: "Stop the bridge?",
+      text: "This ends every session here, and the terminal sessions that use the bridge. Start it again with web.bat or cli.bat.",
+      label: "Stop bridge",
+      run: async () => {
+        await api.stopBridge();
+        const note = element("p", "muted", "The bridge is stopped. Start it again with web.bat to use the web UI.");
+        note.style.padding = "24px";
+        document.body.replaceChildren(note);
+      }
+    }));
+  }
+  byId("session-search").addEventListener("input", syncRows);
+  byId("sessions-button").addEventListener("click", () => sessions.open ? sessions.close() : showSessions());
+  byId("close-sessions").addEventListener("click", () => sessions.close());
+  sessions.addEventListener("close", () => {
+    if (!sessions.open) {
+      byId("sessions-button").setAttribute("aria-expanded", "false");
+      if (!document.querySelector("dialog:modal") && document.activeElement === document.body) byId("sessions-button").focus();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && sessions.open && !narrow.matches && !document.querySelector("dialog:modal")) {
+      sessions.close();
+      byId("sessions-button").focus();
+    }
+  });
+
+  byId("new-button").addEventListener("click", openNew);
+  byId("tab-new").addEventListener("click", openNew);
+  fields.provider.addEventListener("change", () => {
+    syncNewModels();
+    setNewBusy(false);
+  });
+  newDialog.addEventListener("close", () => {
+    if (document.activeElement === document.body) byId("sessions-button").focus();
+  });
+  newDialog.addEventListener("cancel", (event) => {
+    if (creating) event.preventDefault();
+  });
+  let creating = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (dialogBusy) return;
+    const resume = form.dataset.resume;
+    delete form.dataset.resume;
+    // A resumed conversation brings its own folder and settings: the server reads them from the conversation.
+    const values = resume ? {resume} : Object.fromEntries(new FormData(form));
+    const error = byId("new-error");
+    if (!resume) values.cwd = values.cwd.trim();
+    if (!resume && !values.cwd) {
+      error.textContent = "Enter a folder path.";
+      error.hidden = false;
+      fields.cwd.setAttribute("aria-invalid", "true");
+      fields.cwd.focus();
+      return;
+    }
+    creating = true;
+    const cancel = form.querySelector('[data-close="new-session"]');
+    cancel.disabled = true;
+    error.hidden = true;
+    setNewBusy(true);
+    try {
+      await actions.createSession(values);
+      if (newDialog.open) newDialog.close();
+      render();
+      prompt.focus();
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally {
+      creating = false;
+      cancel.disabled = false;
+      setNewBusy(false);
+      if (newDialog.open && document.activeElement === document.body) byId("start-session").focus();
+    }
+  });
+  fields.cwd.addEventListener("input", () => fields.cwd.removeAttribute("aria-invalid"));
+  bindBrowse(form.querySelector("[data-browse]"), fields.cwd, api);
+
+  byId("share-button").addEventListener("click", () => openReport("share"));
+  byId("action-settings").addEventListener("click", () => settings.open());
+
+  function bindSessionDialog(dialogId, triggerId, kind, operation) {
+    const dialog = byId(dialogId);
+    const form = dialog.querySelector("form");
+    const input = form.elements.namedItem("title");
+    const error = form.querySelector('[role="alert"]');
+    const cancel = form.querySelector('[data-close]');
+    const submit = form.querySelector('[type="submit"]');
+    let sessionId;
+    byId(triggerId).addEventListener("click", () => {
+      if (!active()) return;
+      sessionId = state.activeId;
+      error.hidden = true;
+      if (input) input.value = active().meta.title;
+      dialog.showModal();
+      input?.select();
+    });
+    dialog.addEventListener("cancel", (event) => {
+      if (submit.disabled) event.preventDefault();
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submit.disabled || state.activeId !== sessionId) return;
+      const title = input?.value.trim();
+      if (input && !title) {
+        error.textContent = "Enter a session title.";
+        error.hidden = false;
+        input.focus();
+        return;
+      }
+      error.hidden = true;
+      submit.disabled = cancel.disabled = true;
+      if (input) input.readOnly = true;
+      const success = await runAction(kind, (id) => operation(id, title), (failure) => {
+        error.textContent = failure.message;
+        error.hidden = false;
+      });
+      submit.disabled = cancel.disabled = false;
+      if (input) input.readOnly = false;
+      if (success) dialog.close();
+      else (input ?? cancel).focus();
+    });
+  }
+
+  bindSessionDialog("rename-session", "action-rename", "patch", async (id, title) => {
+    const session = await api.patchSession(id, {title});
+    dispatch({type: "ui:session", session});
+  });
+  bindSessionDialog("end-session", "action-end", "delete", actions.closeSession);
+  byId("dismiss-banner").addEventListener("click", () => {
+    if (active()?.notice) dispatch({type: "ui:dismiss", session_id: state.activeId});
+    else initialError = "";
+    render();
+    const target = waiting() && !byId("permission").hidden ? byId("allow")
+      : prompt.disabled ? byId("sessions-button") : byId("add-button");
+    target.focus();
+  });
+  byId("permission").addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-permission]")?.dataset.permission;
+    const request = active()?.pendingPermission;
+    if (!action || !request) return;
+    const id = state.activeId;
+    const success = await runAction("permission", () => actions.answerPermission(request.request_id,
+      action === "deny" ? "deny" : "allow", action === "always"));
+    if (!success && state.activeId === id && active()?.pendingPermission === request) byId("allow").focus();
+  });
+
+  const attach = byId("attach-example");
+  if (!fake) {
+    attach.textContent = "Attach file (unavailable)";
+    attach.disabled = true;
+  } else {
+    attach.textContent = "Attach sample file";
+    document.querySelector(".app").setAttribute("data-fake", "");
+    document.querySelector(".demo-switcher").hidden = false;
+  }
+  attach.addEventListener("click", () => {
+    byId("add-menu").hidePopover();
+    byId("attachment").hidden = false;
+    byId("attachment").focus();
+  });
+  byId("attachment").addEventListener("click", () => {
+    byId("attachment").hidden = true;
+    byId("add-button").focus();
+  });
+  byId("show-slash").addEventListener("click", () => {
+    byId("add-menu").hidePopover();
+    showSlash();
+  });
+  for (const command of commandButtons) command.addEventListener("click", () => {
+    sendText(command.dataset.command);
+    if (!prompt.disabled) prompt.focus();
+  });
+
+  function filterSlash() {
+    syncComposer();
+    const value = prompt.value.trimStart();
+    if (/^\/\S*$/.test(value)) showSlash(value, false);
+    else if (slash.matches(":popover-open")) slash.hidePopover();
+  }
+  prompt.addEventListener("compositionend", filterSlash);
+  prompt.addEventListener("input", (event) => {
+    if (!event.isComposing) filterSlash();
+  });
+  prompt.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "ArrowDown" && slash.matches(":popover-open")) {
+      event.preventDefault();
+      commandButtons.find((option) => !option.hidden)?.focus();
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      if (!busy() && !send.disabled) byId("composer").requestSubmit();
+    }
+  });
+  byId("composer").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (send.getAttribute("aria-disabled") === "true") return;
+    if (busy()) runAction("stop", () => actions.stop());
+    else sendText(prompt.value);
+  });
+
+  narrow.addEventListener("change", () => {
+    initialViewport = Math.max(innerHeight, window.visualViewport?.height ?? 0);
+    syncLayout();
+  });
+  window.addEventListener("resize", scheduleViewport);
+  window.visualViewport?.addEventListener("resize", scheduleViewport);
+  document.addEventListener("focusin", scheduleViewport);
+  document.addEventListener("focusout", scheduleViewport);
+  store.subscribe(scheduleRender);
+  setInterval(() => {
+    if (startedAt) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
+  }, 1000);
+  syncLayout();
+  render();
+
+  const ready = (async () => {
+    const [list, catalog] = await Promise.allSettled([api.listSessions(), actions.loadProviders()]);
+    sessionLoading = false;
+    if (catalog.status === "rejected") alertFailure(catalog.reason);
+    if (list.status === "fulfilled") {
+      dispatch({type: "ui:sessions", sessions: list.value});
+      const requested = new URLSearchParams(location.search).get("session");
+      const initial = list.value.find(({id}) => id === requested) ?? list.value[0];
+      if (state.activeId === null && initial) actions.select(initial.id);
+    } else {
+      alertFailure(list.reason);
+    }
+    scheduleRender();
+  })();
+
+  return {
+    ready,
+    showPreview(name) {
+      if (sessions.open) sessions.close();
+      if (sheet.open) sheet.close();
+      if (slash.matches(":popover-open")) slash.hidePopover();
+      render();
+      if (name === "tools" || name === "diffs") {
+        for (const id of name === "tools" ? ["bash", "bash-error"] : ["edit", "write"]) {
+          expanded.add(id);
+          cards.delete(id);
+        }
+      }
+      render();
+      if (name === "idle") thread.scrollTop = 0;
+      if (name === "commands") showSlash();
+      if (name === "sessions") showSessions();
+      if (name === "new") openNew();
+      if (name === "environment" || name === "context") {
+        showPanel(true);
+        requestAnimationFrame(() => panel.querySelector(name === "context" ? ".context-section" : ".env-section")
+          ?.scrollIntoView({block: "start"}));
+      }
+      if (name === "tools" || name === "diffs") {
+        const card = cards.get(name === "tools" ? "powershell" : "edit")?.node;
+        card?.scrollIntoView({block: "nearest"});
+      }
+      if (name === "todo") thread.scrollTop = thread.scrollHeight;
+    }
+  };
+}

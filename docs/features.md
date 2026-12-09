@@ -18,7 +18,7 @@ Everything here is built and working.
 
 ## Providers
 
-- [x] Codex, Claude, FreeLLMAPI and OmniRoute choices in `run.bat`
+- [x] Codex, Claude, FreeLLMAPI and OmniRoute choices in `cli.bat`
 - [x] Router setup with DPAPI-encrypted keys, catalog search and context window
 - [x] Switch provider in a running session and keep the conversation
 - [x] Per-tier model choice (`setup.bat` option 3), full Claude model ids mapped to their tier
@@ -46,8 +46,27 @@ Everything here is built and working.
 
 - [x] `setup.bat` menu: login, models, folder, quiet view, routers, update
 - [x] Dependency check for uv, Claude Code and Codex CLI, with a winget install offer
-- [x] Update from the latest GitHub release (`run.bat` U, `setup.bat` option 7)
+- [x] Update from the latest GitHub release (`update.bat`, `setup.bat` option 7, the update button of the web UI)
 - [x] CI: tests on every push and pull request
 - [x] Release workflow: tag `vX.Y.Z` publishes `ClaudeBridge-X.Y.Z.zip`
 - [x] `tools.update_check` verifies a new Claude Code version against a fake backend (no quota)
 - [x] `tools.probe` live check of the backend
+
+## Web UI (`/ui`)
+
+- [x] Browser sessions: one headless Claude Code process each, streamed over SSE with resume from the last event
+- [x] Chat with markdown, tool cards, diff cards, todo list, notices and a status band
+- [x] Permission cards: allow, allow always, deny
+- [x] Right panel with Environment and the Context breakdown (`/context`)
+- [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
+- [x] Settings dialog, rename and close session; sessions reload as stopped and resume on the next message
+- [x] Same-origin only: loopback `Host`, same-origin `Origin`, `X-Bridge-UI` header on changes
+- [x] `web.bat` and `setup.bat` (option 8) open the page
+- [x] A router that does not answer at launch gives way to Codex, then Claude (`cli.bat` and the web UI resume); `/health` reports `login`
+- [x] `cli.bat` folder prompt: B opens the Windows folder dialog
+- [x] Switch provider in a running session (like `/bridge` in the terminal); a provider that cannot be reached is an error
+- [x] Auto model: the Light tier picks the tier of each prompt, never Extreme (like the terminal band)
+- [x] Saved terminal conversations: continue one with the folder, provider, tier and permission mode it used; delete one to the Recycle Bin (`tools/recycle.ps1`, shared with `cli.bat`); a notice when the provider changed
+- [x] `web.vbs` runs `web.bat` with no console window at all
+- [x] `web.bat` opens a loading page at once (`web/loading.html`) while it starts the bridge in the background (no terminal); a Stop bridge button in the web UI ends it and all sessions
+- [x] Update from the web UI: check, confirm, the bridge restarts on the new version and the page reloads (`tools/apply-update.ps1`)

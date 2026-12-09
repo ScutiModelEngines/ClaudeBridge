@@ -198,7 +198,8 @@ def test_health_reports_changed_code(tmp_path, monkeypatch):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
             return [(await client.get("/health")).text for _ in range(2)]
 
-    assert asyncio.run(run()) == ['{"status":"ok","stale":false}', '{"status":"ok","stale":true}']
+    assert asyncio.run(run()) == ['{"status":"ok","stale":false,"login":false}',
+                                  '{"status":"ok","stale":true,"login":false}']
 
 
 def test_fingerprint_follows_file_contents(tmp_path):

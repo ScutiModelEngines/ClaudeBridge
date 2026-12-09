@@ -1,12 +1,12 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-/** Offers "/bridge" in sessions that run.bat started. */
+/** Offers "/bridge" in sessions that cli.bat started. */
 export async function startBridge($: EngineInterface): Promise<void> {
   if ((await $.env.get('CLAUDE_CODE_BRIDGE_HOME')) === undefined) return
 
   await $.command.register({
     name: 'bridge',
-    description: 'Open another bridge session (run.bat) in a new terminal tab',
+    description: 'Open another bridge session (cli.bat) in a new terminal tab',
     // Another session is wanted while this one still answers, too.
     immediate: true,
   })
@@ -25,7 +25,7 @@ export const registerBridge: Register = on => {
     return {
       text: run?.exitCode === 0
         ? 'A new bridge session is opening. Answer its questions there.'
-        : 'Could not open a new bridge session. Start run.bat by hand.',
+        : 'Could not open a new bridge session. Start cli.bat by hand.',
     }
   })
 }

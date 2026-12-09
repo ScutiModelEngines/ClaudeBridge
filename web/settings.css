@@ -1,0 +1,10 @@
+#settings-heading, #rename-heading { font-size: 18px; line-height: 1.3; }
+#save-settings { display: inline-grid; place-items: center; }
+#save-settings > span { grid-area: 1 / 1; }
+#save-settings[aria-busy=true] > :first-child { visibility: hidden; }
+#save-settings .spinner { border-color: var(--muted); border-top-color: var(--accent); }
+#settings-dialog .fields > *, #rename-session .fields > * { min-width: 0; }
+#settings-warning, #settings-error, #rename-error, #end-error, #new-error {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}

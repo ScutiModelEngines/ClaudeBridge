@@ -1,0 +1,570 @@
+"""Own headless Claude Code processes and their browser event streams."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+import os
+import re
+import shutil
+from collections import deque
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+from time import time
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+from src.tiers import ROOT, load_tiers
+from src.ui.events import MapState, control_allow, control_deny, map_line, parse_context, user_line
+
+if TYPE_CHECKING:
+    from src.ui.store import Store
+
+Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
+_LOG = logging.getLogger(__name__)
+_PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
+# As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
+_ROUTER_PROMPT = "\n".join((
+    "You choose the model for a coding assistant request. Answer with one word only.",
+    "haiku: a lookup, a short question, a rename or another trivial step.",
+    "sonnet: ordinary coding, a normal bug fix, tests, documentation.",
+    "opus: architecture, hard debugging, a large change across files, or high risk.",
+))
+_ROUTERS = ("freellmapi", "omniroute")
+PROVIDERS = ("codex", "claude", *_ROUTERS)
+_SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
+
+
+@dataclass
+class Session:
+    id: str
+    title: str
+    cwd: str
+    provider: str
+    model: str
+    effort: str
+    permission_mode: str
+    state: str
+    created: float
+    last_activity: float
+    cost_usd: float
+    claude_session_id: str | None
+    auto: bool = False  # the Light tier picks the tier of each prompt
+
+
+@dataclass
+class _ActiveSession:
+    session: Session
+    ring: deque[dict]
+    process: asyncio.subprocess.Process | None = None
+    reader: asyncio.Task[None] | None = None
+    mapping: MapState = field(default_factory=MapState)
+    operations: asyncio.Lock = field(default_factory=asyncio.Lock)
+    writer: asyncio.Lock = field(default_factory=asyncio.Lock)
+    persistence: asyncio.Lock = field(default_factory=asyncio.Lock)
+    finished: asyncio.Event = field(default_factory=asyncio.Event)
+    subscribers: set[asyncio.Queue[dict | None]] = field(default_factory=set)
+    permissions: dict[str, dict] = field(default_factory=dict)
+    refreshing_context: bool = False
+    compacted_at: float | None = None
+    seq: int = 0
+    closed: bool = False
+    reload_notice: bool = False
+
+    def emit(self, event: dict) -> None:
+        self.seq += 1
+        self.session.last_activity = time()
+        event = {**event, "session_id": self.session.id, "seq": self.seq}
+        self.ring.append(event)
+        for subscriber in self.subscribers:
+            subscriber.put_nowait(event)
+
+    def status(self, state: str, *, force: bool = False) -> None:
+        if self.session.state == state and not force:
+            return
+        self.session.state = state
+        if state in ("idle", "stopped", "error"):
+            self.finished.set()
+        else:
+            self.finished.clear()
+        _LOG.info("session %s state %s", self.session.id, state)
+        self.emit({"type": "status", "state": state})
+
+    def metadata(self) -> None:
+        session = self.session
+        self.emit({"type": "session", "title": session.title, "cwd": session.cwd,
+                   "provider": session.provider, "model": session.model, "effort": session.effort,
+                   "permission_mode": session.permission_mode, "claude_session_id": session.claude_session_id,
+                   "auto": session.auto})
+
+    async def write(self, line: dict) -> None:
+        async with self.writer:
+            process = self.process
+            if process is None or process.stdin is None:
+                raise ValueError("Session process is unavailable")
+            process.stdin.write(json.dumps(line).encode("utf-8") + b"\n")
+            await process.stdin.drain()
+
+
+async def _launch(argv: list[str], env: dict[str, str], cwd: str) -> asyncio.subprocess.Process:
+    executable = "claude.exe" if os.name == "nt" else "claude"
+    path = await asyncio.to_thread(shutil.which, executable)
+    if path is None:
+        raise FileNotFoundError("Claude Code executable was not found")
+    return await asyncio.create_subprocess_exec(
+        path, *argv[1:], env=env, cwd=cwd, stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=16 * 1024 * 1024,
+    )
+
+
+def codex_window(tiers: dict[str, str]) -> int | None:
+    """Smallest usable context window of the tier models, from the model list Codex cached; None if one is unknown."""
+    auth_dir = Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
+    for cache in (auth_dir / "models_cache.json", Path.home() / ".codex" / "models_cache.json"):
+        try:
+            known = {entry["slug"]: entry for entry in json.loads(cache.read_bytes())["models"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        sizes = []
+        for model in set(tiers.values()):
+            entry = known.get(model)
+            if not entry or not entry.get("context_window"):
+                return None
+            sizes.append(int(entry["context_window"] * (entry.get("effective_context_window_percent") or 100) / 100))
+        return min(sizes) if sizes else None
+    return None
+
+
+def _kill(process: asyncio.subprocess.Process) -> None:
+    if process.returncode is None:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+
+
+async def _router_variables(provider: str) -> dict[str, str | None]:
+    if not await asyncio.to_thread(_SWITCH_PROVIDER.is_file):
+        raise ValueError("Router provider script is missing.")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_SWITCH_PROVIDER),
+            "-Provider", provider, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError:
+        raise ValueError("Unable to run the router provider script.") from None
+    output = asyncio.create_task(process.communicate())
+    try:
+        stdout, _ = await asyncio.wait_for(asyncio.shield(output), timeout=90)
+    except (TimeoutError, asyncio.CancelledError) as error:
+        _kill(process)
+        await asyncio.gather(output, return_exceptions=True)
+        if isinstance(error, TimeoutError):
+            raise ValueError("Router provider script timed out.") from None
+        raise
+    try:
+        answer = json.loads(stdout)
+    except (ValueError, RecursionError):
+        answer = None
+    if isinstance(answer, dict):
+        error = answer.get("error")
+        if isinstance(error, str):
+            raise ValueError(error)
+        variables = answer.get("variables")
+        if isinstance(variables, dict) and all(
+            name and "=" not in name and "\0" not in name
+            and (value is None or isinstance(value, str) and "\0" not in value)
+            for name, value in variables.items()
+        ):
+            return variables
+    raise ValueError("Invalid response from the router provider script.")
+
+
+class SessionManager:
+    def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000):
+        self._store = store
+        self._launcher = launcher if launcher is not None else _launch
+        self._ring_size = ring_size
+        self._sessions: dict[str, _ActiveSession] = {}
+        self._lifecycle = asyncio.Lock()
+        self._shutting_down = False
+
+    async def load(self) -> None:
+        async with self._lifecycle:
+            if self._shutting_down:
+                return
+            for entry in await self._store.sessions():
+                try:
+                    session = Session(**{**entry, "state": "stopped"})
+                    strings = (session.id, session.title, session.cwd, session.provider, session.model,
+                               session.effort, session.permission_mode)
+                    if session.claude_session_id is not None:
+                        strings += (session.claude_session_id,)
+                    numbers = (session.created, session.last_activity, session.cost_usd)
+                    if (not session.id or session.provider not in PROVIDERS
+                            or any(not isinstance(value, str) for value in strings)
+                            or any(type(value) not in (int, float) or not math.isfinite(value) for value in numbers)):
+                        continue
+                    for value in strings:
+                        value.encode("utf-8")
+                except (TypeError, UnicodeError, OverflowError):
+                    continue
+                if session.id not in self._sessions:
+                    active = _ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True)
+                    active.finished.set()
+                    self._sessions[session.id] = active
+
+    async def _environment(self, provider: str) -> dict[str, str]:
+        """The environment of a Claude Code process on one provider."""
+        env = {key: value for key, value in os.environ.copy().items()
+               if not key.upper().startswith(("ANTHROPIC", "CLAUDE_CODE_"))}
+        if provider == "codex":
+            tiers = await asyncio.to_thread(load_tiers)
+            env.update(
+                ANTHROPIC_BASE_URL=f"http://127.0.0.1:{env.get('BRIDGE_PORT') or '29654'}",
+                ANTHROPIC_AUTH_TOKEN="local",
+                CLAUDE_CODE_ATTRIBUTION_HEADER="0",
+                CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS="1",
+                CLAUDE_CODE_DISABLE_1M_CONTEXT="1",
+            )
+            for tier in ("opus", "sonnet", "haiku", "fable"):
+                if tier in tiers:
+                    env[f"ANTHROPIC_DEFAULT_{tier.upper()}_MODEL"] = tiers[tier]
+            # Like cli.bat: without it Claude Code assumes a 200k window and compacts at the wrong size.
+            window = os.environ.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") or await asyncio.to_thread(codex_window, tiers)
+            if window:
+                env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(window)
+        elif provider in _ROUTERS:
+            for name, value in (await _router_variables(provider)).items():
+                if os.name == "nt":
+                    name = name.upper()
+                if value is None:
+                    env.pop(name, None)
+                else:
+                    env[name] = value
+        return env
+
+    async def _start(self, active: _ActiveSession) -> None:
+        settings = active.session
+        env = await self._environment(settings.provider)
+        argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+                "--verbose", "--include-partial-messages", "--model", settings.model, "--effort", settings.effort,
+                "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
+                "--settings", '{"disableAllHooks":true}']
+        if settings.claude_session_id:
+            argv.extend(("--resume", settings.claude_session_id))
+        process = await self._launcher(argv, env, settings.cwd)
+        active.process = process
+        active.reload_notice = False
+        active.mapping = MapState()
+        active.refreshing_context = False
+        active.reader = asyncio.create_task(self._read(active, process))
+        active.status("idle", force=True)
+
+    async def _save(self, active: _ActiveSession) -> None:
+        async with active.persistence:
+            await self._store.save_session(asdict(active.session))
+
+    async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None) -> Session:
+        if provider not in PROVIDERS:
+            raise ValueError("Unknown provider")
+        cwd = str(cwd)
+        now = time()
+        session = Session(uuid4().hex, Path(cwd).name or cwd, cwd, provider, model, effort,
+                          permission_mode, "idle", now, now, 0.0, resume)
+        active = _ActiveSession(session, deque(maxlen=self._ring_size))
+        async with self._lifecycle:
+            if self._shutting_down:
+                raise ValueError("Session manager is shutting down")
+            try:
+                await self._start(active)
+                await self._save(active)
+            except BaseException:
+                await self._terminate(active)
+                raise
+            self._sessions[session.id] = active
+        return session
+
+    def list(self) -> list[Session]:
+        return [active.session for active in self._sessions.values()]
+
+    def get(self, session_id: str) -> Session | None:
+        active = self._sessions.get(session_id)
+        return active.session if active is not None else None
+
+    async def _route(self, session: Session, text: str) -> str:
+        """The tier that fits a prompt, asked of the Light tier on the session's provider. Standard when unclear."""
+        try:
+            env = await self._environment(session.provider)
+            argv = ["claude", "-p", "--model", "haiku", "--effort", "low", "--output-format", "text",
+                    "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
+            process = await self._launcher(argv, env, session.cwd)
+            try:
+                async with asyncio.timeout(20):
+                    stdout, _ = await process.communicate((_ROUTER_PROMPT + "\n\nRequest:\n" + text[:4000]).encode("utf-8"))
+            finally:
+                _kill(process)
+            word = re.search(r"\b(haiku|sonnet|opus)\b", stdout.decode("utf-8", "replace"), re.IGNORECASE)
+            return word.group(1).lower() if word else "sonnet"
+        except (OSError, ValueError, TimeoutError):
+            return "sonnet"
+
+    def notify(self, session_id: str, text: str) -> None:
+        """Show a notice at the top of a session."""
+        self._sessions[session_id].emit({"type": "notice", "level": "info", "text": text})
+
+    async def send(self, session_id: str, text: str) -> None:
+        active = self._sessions[session_id]
+        if active.session.state not in ("idle", "stopped", "error"):
+            raise ValueError("Session is not idle")
+        if active.session.auto:
+            tier = await self._route(active.session, text)
+            if tier != active.session.model:
+                await self.update(session_id, model=tier)
+        async with active.operations:
+            if active.closed or self._shutting_down:
+                raise KeyError(session_id)
+            if active.process is None and active.session.state in ("stopped", "error"):
+                await self._restart(active)
+            if active.session.state != "idle":
+                raise ValueError("Session is not idle")
+            active.mapping.turn_started_at = time()
+            active.status("requesting")
+            # Claude Code does not echo the user turn, so the event stream carries it (replay after a reload).
+            active.emit({"type": "message", "message_id": f"user-{active.seq + 1}", "role": "user",
+                         "blocks": [{"type": "text", "text": text}]})
+            await active.write(user_line(text))
+
+    async def stop(self, session_id: str) -> None:
+        active = self._sessions[session_id]
+        async with active.operations:
+            if active.process is None or active.finished.is_set():
+                return
+            interrupt = {"type": "control_request", "request_id": uuid4().hex,
+                         "request": {"subtype": "interrupt"}}
+            try:
+                async with asyncio.timeout(5):
+                    try:
+                        await active.write(interrupt)
+                    except ConnectionError:
+                        pass  # The reader owns the exit status.
+                    await active.finished.wait()
+            except TimeoutError:
+                if active.finished.is_set():
+                    return
+                await self._terminate(active)
+                active.status("stopped")
+                await self._restart(active)
+
+    async def answer(self, session_id: str, request_id: str, behavior: str, message: str | None = None,
+                     apply_suggestion: bool = False) -> None:
+        active = self._sessions[session_id]
+        async with active.operations:
+            request = active.permissions[request_id]
+            if behavior == "allow":
+                line = control_allow(request_id, request["input"])
+                suggestions = request["suggestions"]
+                if apply_suggestion and suggestions:
+                    line["response"]["response"]["updatedPermissions"] = [suggestions[0]]
+            elif behavior == "deny":
+                line = control_deny(request_id, message or "Denied in the web UI")
+            else:
+                raise ValueError("Unknown permission behavior")
+            await active.write(line)
+            active.permissions.pop(request_id, None)
+            active.emit({"type": "permission_resolved", "request_id": request_id, "behavior": behavior})
+            if active.session.state == "waiting_permission" and not active.permissions:
+                active.status("streaming")
+
+    async def update(self, session_id: str, **fields) -> Session:
+        if fields.keys() - (_PROCESS_FIELDS | {"title", "auto"}):
+            raise ValueError("Unknown session field")
+        active = self._sessions[session_id]
+        async with active.operations:
+            if active.closed:
+                raise KeyError(session_id)
+            session = active.session
+            restart = active.process is not None and any(
+                getattr(session, name) != fields[name] for name in fields.keys() & _PROCESS_FIELDS
+            )
+            if restart and not active.finished.is_set():
+                raise ValueError("Session is busy")
+            if restart:
+                await self._terminate(active)
+                active.status("stopped")
+            async with active.persistence:
+                updated = replace(session, **fields)
+                if restart:
+                    updated.state = "idle"
+                await self._store.save_session(asdict(updated))
+                for name, value in fields.items():
+                    setattr(session, name, value)
+            active.metadata()
+            if restart:
+                try:
+                    await self._restart(active)
+                except Exception:
+                    await self._save(active)
+                    raise
+            return session
+
+    async def _restart(self, active: _ActiveSession) -> None:
+        try:
+            await self._start(active)
+        except Exception:
+            active.status("error")
+            raise
+
+    async def _terminate(self, active: _ActiveSession) -> None:
+        process, reader = active.process, active.reader
+        active.process = None
+        active.reader = None
+        active.permissions.clear()
+        if process is not None:
+            _kill(process)
+            if reader is not None:
+                await asyncio.shield(reader)
+
+    async def close(self, session_id: str) -> None:
+        await self._close(self._sessions[session_id], remove=True)
+
+    async def _close(self, active: _ActiveSession, *, remove: bool) -> None:
+        async with active.operations:
+            if active.closed:
+                return
+            await self._terminate(active)
+            active.status("stopped")
+            if remove:
+                async with active.persistence:
+                    await self._store.remove_session(active.session.id)
+            active.closed = True
+            del self._sessions[active.session.id]
+            for subscriber in active.subscribers:
+                subscriber.put_nowait(None)
+            if not remove:
+                await self._save(active)
+
+    def subscribe(self, session_id: str, last_seq: int | None) -> AsyncIterator[dict]:
+        active = self._sessions[session_id]
+
+        async def events() -> AsyncIterator[dict]:
+            queue: asyncio.Queue[dict | None] = asyncio.Queue()
+            cursor = 0 if last_seq is None else last_seq
+            notice = None
+            # No await between the replay snapshot and subscribing to new events.
+            if not active.closed and active.reload_notice:
+                if cursor > active.seq:
+                    cursor = 0  # The previous server's cursor can outlive its ring.
+                active.reload_notice = False
+                active.seq += 1
+                notice = {"type": "notice", "level": "info", "session_id": active.session.id, "seq": active.seq,
+                          "text": "Resumed session. Earlier messages are not shown here."}
+            replay = [event for event in active.ring if event["seq"] > cursor]
+            if not active.closed:
+                active.subscribers.add(queue)
+            else:
+                queue.put_nowait(None)
+            try:
+                for event in replay:
+                    yield event
+                if notice is not None:
+                    yield notice
+                while (event := await queue.get()) is not None:
+                    if event["seq"] > cursor:
+                        yield event
+            finally:
+                active.subscribers.discard(queue)
+
+        return events()
+
+    async def shutdown(self) -> None:
+        async with self._lifecycle:
+            self._shutting_down = True
+            await asyncio.gather(*(self._close(active, remove=False) for active in self._sessions.values()))
+
+    async def _read(self, active: _ActiveSession, process: asyncio.subprocess.Process) -> None:
+        stdout = process.stdout
+        try:
+            if stdout is not None:
+                while True:
+                    try:
+                        line = await stdout.readline()
+                    except ValueError:
+                        continue  # StreamReader has discarded the oversized line or prefix.
+                    if not line:
+                        break
+                    if active.process is not process:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(obj, dict):
+                        await self._receive(active, obj)
+        except (ValueError, TypeError, KeyError, AttributeError, OSError):
+            _kill(process)
+            # Keep draining stdout so process.wait can finish even if its pipe was full.
+            if stdout is not None:
+                while await stdout.read(65536):
+                    pass
+        code = await process.wait()
+        if active.process is process:
+            active.process = None
+            active.reader = None
+            active.permissions.clear()
+            _LOG.info("session %s exit %s", active.session.id, code)
+            active.status("error")
+            active.emit({"type": "error", "code": code})
+
+    async def _receive(self, active: _ActiveSession, obj: dict) -> None:
+        kind, subtype = obj.get("type"), obj.get("subtype")
+        if kind == "system" and subtype == "compact_boundary":
+            active.compacted_at = time()
+        if active.refreshing_context and not (kind == "system" and subtype == "init"):
+            if kind == "assistant":
+                text = "\n".join(block["text"] for block in obj["message"]["content"]
+                                 if block.get("type") == "text")
+                context = parse_context(text)
+                if context is not None:
+                    active.emit({"type": "context", **context, "compacted_at": active.compacted_at})
+            elif kind == "result":
+                total = float(obj.get("total_cost_usd") or 0)
+                active.mapping.last_total_cost = max(active.mapping.last_total_cost, total)
+                active.refreshing_context = False
+            return
+
+        active.mapping.now = time()
+        for event in map_line(obj, active.mapping):
+            event_type = event["type"]
+            if event_type == "session":
+                session = active.session
+                session.claude_session_id = event["claude_session_id"]
+                session.cwd = event["cwd"] or session.cwd
+                session.model = event["model"] or session.model
+                active.metadata()
+                await self._save(active)
+                continue
+            if event_type == "status":
+                active.permissions.clear()
+                active.status(event["state"], force=True)
+                continue
+            if event_type == "permission_request":
+                active.permissions[event["request_id"]] = event
+                active.emit(event)  # before the status, so a client that sees the state finds the request
+                active.status("waiting_permission")
+                continue
+            elif event_type == "usage":
+                active.session.cost_usd = round(active.session.cost_usd + event["last_cost_usd"], 12)
+                event["cost_usd"] = active.session.cost_usd
+            elif event_type in ("text_delta", "thinking_delta", "message", "tool_use"):
+                if active.session.state == "requesting":
+                    active.status("streaming")
+            active.emit(event)
+        if kind == "result":
+            active.refreshing_context = True
+            try:
+                await active.write(user_line("/context"))
+            except ConnectionError:
+                pass  # An exit is reported once by the reader.

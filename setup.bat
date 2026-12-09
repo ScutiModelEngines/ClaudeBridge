@@ -5,7 +5,7 @@ rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
 cd /d "%HERE%"
-rem run.bat starts the bridge in a tab or minimized window: "start" must never ask a question.
+rem cli.bat and web.bat start the bridge in a tab, a minimized window or none: "start" must never ask a question.
 if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
 if /i "%~1"=="view" goto view
@@ -30,10 +30,12 @@ if exist "%HERE%.fullview" set "VIEW=off"
 echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
 echo   6  Set up FreeLLMAPI or OmniRoute
 echo   7  Update ClaudeBridge to the latest release
+echo   8  Open the web UI ^(starts the bridge in the background if needed^)
 echo   Q  Quit
 echo.
-choice /c 1234567Q /n /m "What do you want to do? "
-if errorlevel 8 exit /b 0
+choice /c 12345678Q /n /m "What do you want to do? "
+if errorlevel 9 exit /b 0
+if errorlevel 8 (call :openwebui & goto menu)
 if errorlevel 7 goto update
 rem Each action comes back to this menu; Q leaves. Update and Start end the script.
 if errorlevel 6 call :routers & goto menu
@@ -51,9 +53,11 @@ set "HELD="
 set "CODE=0"
 8>&2 2>nul (9>>"%HERE%.bridge.lock" (call :serve 2>&8))
 if not defined HELD (echo A bridge is already running or starting. & exit /b 0)
-rem run.bat stopped this bridge to start a new one: close without a message.
+rem Stopped on purpose (a restart, the web UI's stop or update button): close without a message.
 if exist "%HERE%.bridge.restart" (del "%HERE%.bridge.restart" & exit /b 0)
 if not "%CODE%"=="0" (echo The bridge stopped with an error. If uv is missing: winget install astral-sh.uv & goto failed)
+rem A hidden bridge (web.bat, or started again after a web update) has no one to press a key.
+if defined BRIDGE_HIDDEN exit /b 0
 pause
 exit /b 0
 
@@ -88,6 +92,10 @@ rem Update replaces this file while it runs, so the block is read whole and ends
     pause
     exit /b 0
 )
+
+:openwebui
+call "%HERE%web.bat"
+exit /b 0
 
 :models
 powershell -NoProfile -ExecutionPolicy Bypass -File "tools\models.ps1" -Edit || goto failed
@@ -137,6 +145,7 @@ if "%~1"=="" pause
 exit /b 0
 
 :failed
+if defined BRIDGE_HIDDEN exit /b 1
 pause
 exit /b 1
 
