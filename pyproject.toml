@@ -1,6 +1,6 @@
 [project]
 name = "claude-bridge"
-version = "0.2.7"
+version = "0.2.8"
 description = "Runs the Claude Code CLI against a ChatGPT subscription through a local bridge."
 requires-python = ">=3.12"
 dependencies = ["httpx>=0.28", "starlette>=0.47", "uvicorn>=0.35"]
