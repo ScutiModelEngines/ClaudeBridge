@@ -52,7 +52,7 @@ Every session that `run.bat` starts, on all four choices, begins on **medium eff
 
 ## FreeLLMAPI and OmniRoute
 
-`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Enter there keeps the saved key only while the URL stays the same; a new URL needs the key typed again. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
+`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Enter there keeps the saved key only while the URL stays the same; a new URL needs the key typed again. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less (sizes below 8,000 are ignored as not real). You can type a larger window than the catalog reports; the setup then prints a note. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
 
 | Router | Default server URL | Opus and Fable | Sonnet | Haiku |
 |---|---|---|---|---|

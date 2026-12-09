@@ -161,7 +161,8 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
         if ($row.id -cnotin $ids) { continue }
         foreach ($value in @($row.context_window, $row.context_length, $row.top_provider.context_length)) {
             $size = 0
-            if ([int]::TryParse([string]$value, [ref]$size) -and $size -gt 0) {
+            # Below 8,000 is not a real window (an OmniRoute combo reports 600): ignore it.
+            if ([int]::TryParse([string]$value, [ref]$size) -and $size -ge 8000) {
                 $maximum = [Math]::Min($maximum, $size)
             }
         }
@@ -210,11 +211,12 @@ if ($Edit) {
             $answer = Read-Answer "Context window in tokens (Enter = $window)"
             if (-not $answer) { break }
             $size = 0
-            if ([int]::TryParse($answer, [ref]$size) -and $size -gt 0 -and $size -le $maximum) {
+            if ([int]::TryParse($answer, [ref]$size) -and $size -gt 0) {
+                if ($size -gt $maximum) { Write-Host "Note: the router's list says $maximum at most. Using $size as you typed." }
                 $window = $size
                 break
             }
-            Write-Host "Enter a whole number from 1 to $maximum."
+            Write-Host 'Enter a whole number above 0.'
         }
         $settings.window = $window
         Save-Router $id $settings
