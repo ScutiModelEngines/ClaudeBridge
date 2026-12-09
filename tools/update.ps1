@@ -8,6 +8,24 @@ $ErrorActionPreference = 'Stop'
 $repo = 'ScutiModelEngines/ClaudeBridge'
 $root = Split-Path $PSScriptRoot
 
+# A proxy may refuse one download client and accept another: try Invoke-WebRequest, then BITS, then curl.exe.
+function Get-File([string]$url, [string]$path) {
+    $errors = @()
+    # Use the Windows sign-in for a proxy that asks for it.
+    try { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultCredentials } catch { }
+    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -UserAgent 'claude-bridge-update' -Uri $url -OutFile $path; return }
+    catch { $errors += "Invoke-WebRequest: $($_.Exception.Message)" }
+    try { Start-BitsTransfer -Source $url -Destination $path -ErrorAction Stop; return }
+    catch { $errors += "BITS: $($_.Exception.Message)" }
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    if ($curl) {
+        & $curl.Source -fsSL --max-time 120 -o $path $url
+        if ($LASTEXITCODE -eq 0) { return }
+        $errors += "curl.exe: exit code $LASTEXITCODE"
+    }
+    throw "Could not download the zip. $($errors -join ' | ') A proxy or firewall may block it. Download it in a browser instead: $url"
+}
+
 function Get-Version([string]$path) {
     $match = Select-String -Path $path -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
     if (-not $match) { throw "No version in $path" }
@@ -44,8 +62,7 @@ try {
         New-Item -ItemType Directory $work | Out-Null
         try {
             $zip = Join-Path $work 'release.zip'
-            try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -UserAgent 'claude-bridge-update' -Uri $url -OutFile $zip }
-            catch { throw "Could not download the zip ($($_.Exception.Message)). A proxy or firewall may block it. Download it in a browser instead: $url" }
+            Get-File $url $zip
             $files = Join-Path $work 'files'
             Expand-Archive -LiteralPath $zip -DestinationPath $files
             if (-not (Test-Path (Join-Path $files 'pyproject.toml'))) { throw 'The zip is not a ClaudeBridge release.' }
