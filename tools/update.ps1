@@ -44,7 +44,8 @@ try {
         New-Item -ItemType Directory $work | Out-Null
         try {
             $zip = Join-Path $work 'release.zip'
-            Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $url -OutFile $zip
+            try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -UserAgent 'claude-bridge-update' -Uri $url -OutFile $zip }
+            catch { throw "Could not download the zip ($($_.Exception.Message)). A proxy or firewall may block it. Download it in a browser instead: $url" }
             $files = Join-Path $work 'files'
             Expand-Archive -LiteralPath $zip -DestinationPath $files
             if (-not (Test-Path (Join-Path $files 'pyproject.toml'))) { throw 'The zip is not a ClaudeBridge release.' }
