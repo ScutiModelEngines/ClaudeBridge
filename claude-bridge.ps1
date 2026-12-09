@@ -110,6 +110,12 @@ $variables['CLAUDE_CODE_BRIDGE_FIXED_WINDOW'] = if ($env:CLAUDE_CODE_MAX_CONTEXT
 # Every session starts on medium effort; "--effort" of your own and "/effort" change it.
 $variables['CLAUDE_CODE_BRIDGE_EFFORT'] = if (-not (Test-Option '--effort')) { 'medium' }
 if ($variables['CLAUDE_CODE_BRIDGE_EFFORT']) { $claudeArgs = @('--effort=medium') + $claudeArgs }
+# The mods need the plugin API of a recent Claude Code. 2.1.302 is the oldest version tested: warn, never block.
+$seen = (& claude --version 2>$null) -join ' '
+if ($seen -match '(\d+\.\d+\.\d+)' -and [version]$Matches[1] -lt [version]'2.1.302') {
+    Write-Host "Claude Code $($Matches[1]) is older than 2.1.302, the oldest version tested. The prompt band and /bridge may be missing. Update with: claude update" -ForegroundColor Yellow
+    Start-Sleep -Seconds 4
+}
 # The mods in "mods": a folder of mods loads each one. With "=", the option takes this one value and never an
 # argument that follows.
 $claudeArgs = @("--plugin-dir=$(Join-Path $PSScriptRoot 'mods')") + $claudeArgs

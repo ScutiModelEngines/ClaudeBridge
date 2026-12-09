@@ -19,7 +19,7 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 
 ## Use
 
-Needs `uv`, the Codex CLI and Claude Code.
+Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version tested; `run.bat` warns about an older one, and the prompt band and `/bridge` may be missing on it).
 
 1. For Codex, log in once with `setup.bat login`. For FreeLLMAPI or OmniRoute, run `setup.bat routers` and select the router to configure. Claude uses your existing Claude Code login.
 2. Start `run.bat` (double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `run.bat` window asks for the folder and the session opens in a new tab.
