@@ -412,3 +412,12 @@ dialog h2 { margin-bottom: 8px; }
   50% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
   100% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
 }
+.permission-head { align-items: flex-start; }
+.permission-pager { flex: none; gap: 2px; }
+#permission-prev .icon { transform: rotate(180deg); }
+#permission-prev:disabled, #permission-next:disabled { opacity: .35; }
+.permission-result { display: inline-flex; align-items: center; gap: 6px; margin-block: 8px 0; padding: 4px 10px 4px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.permission-result[hidden] { display: none; }
+.permission-result .icon { width: 13px; height: 13px; }
+.slow-toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; box-shadow: 0 6px 18px #0008; }
+.slow-toast[hidden] { display: none; }

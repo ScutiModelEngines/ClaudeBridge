@@ -109,7 +109,14 @@
         </details>
         <div id="new-history" class="message" hidden><p class="muted">Start by describing what to work on in this folder.</p></div>
         <section class="permission-card" id="permission" aria-labelledby="permission-heading" hidden>
-          <h2 id="permission-heading" tabindex="-1"></h2>
+          <div class="row spread permission-head">
+            <h2 id="permission-heading" tabindex="-1"></h2>
+            <div class="row permission-pager" id="permission-pager" hidden>
+              <button type="button" class="icon-button" id="permission-prev" aria-label="Previous request" title="Previous request"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <span class="small muted number" id="permission-page" role="status"></span>
+              <button type="button" class="icon-button" id="permission-next" aria-label="Next request" title="Next request"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            </div>
+          </div>
           <p class="small muted" id="permission-description"></p>
           <pre tabindex="0" aria-label="Command awaiting permission"></pre>
           <div class="row wrap">
@@ -119,7 +126,7 @@
             <span class="small muted" id="permission-suggestion">Suggested for this command</span>
           </div>
         </section>
-        <p class="result-note" id="permission-result" role="status" hidden></p>
+        <p class="result-note permission-result" id="permission-result" role="status" hidden></p>
       </section>
       <button type="button" class="jump-latest row" id="jump-latest" aria-controls="thread" hidden>Jump to latest <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
 
@@ -273,6 +280,7 @@
   <button type="button" data-command="/compact">/compact <span class="muted">· Summarize conversation</span></button>
   <button type="button" data-command="/review">/review <span class="muted">· Review session changes</span></button>
 </div>
+<div class="slow-toast row" id="slow-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>Loading your session. This might take a while.</span></div>
 <div class="menu" popover id="provider-menu" aria-label="Provider options"></div>
 <div class="menu" popover id="model-menu" aria-label="Model options"></div>
 <div class="menu" popover id="effort-menu" aria-label="Effort options"></div>

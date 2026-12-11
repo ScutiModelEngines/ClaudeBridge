@@ -470,3 +470,12 @@ def test_web_ui_has_its_flicker_guards():
     colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
                re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
     assert len(colours) == 1
+
+
+def test_task_titles_lose_a_model_placeholder():
+    state = MapState()
+    block = {"id": "t1", "name": "TodoWrite", "input": {"todos": [
+        {"content": "<value#851b90a7> Read the plan", "status": "pending"}, {"content": "Plain", "status": "pending"}]}}
+    events = map_line({"type": "assistant", "message": {"id": "m1", "content": [dict(block, type="tool_use")]}}, state)
+    todos = next(event for event in events if event["type"] == "todos")
+    assert [item["content"] for item in todos["items"]] == ["Read the plan", "Plain"]

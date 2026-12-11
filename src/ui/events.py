@@ -7,6 +7,14 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 
+# Some models put a placeholder such as <value#851b90a7> in front of a task title; it means nothing to the reader.
+_PLACEHOLDER = re.compile(r"<value#[0-9a-f]{4,}>\s*")
+
+
+def _clean(text) -> str:
+    return _PLACEHOLDER.sub("", str(text)).strip()
+
+
 @dataclass
 class MapState:
     message_id: str = ""
@@ -28,7 +36,7 @@ def _tool_use(block: dict, state: MapState) -> list[dict]:
     tool_input = block.get("input") or {}
     events = [{"type": "tool_use", "tool_use_id": tool_id, "name": name, "input": tool_input}]
     if name == "TodoWrite":
-        items = [{"content": todo["content"], "status": todo["status"]}
+        items = [{"content": _clean(todo["content"]), "status": todo["status"]}
                  for todo in tool_input.get("todos", [])]
         events.append({"type": "todos", "items": items})
     elif name in ("TaskCreate", "TaskUpdate"):
@@ -42,7 +50,7 @@ def _task(name: str, tool_input: dict, state: MapState) -> None:
     """Claude Code's task tools: TaskCreate numbers tasks 1, 2, 3 in order; TaskUpdate names one by that number."""
     if name == "TaskCreate":
         state.task_count += 1
-        state.tasks.append({"id": str(state.task_count), "content": str(tool_input.get("subject") or ""),
+        state.tasks.append({"id": str(state.task_count), "content": _clean(tool_input.get("subject") or ""),
                             "status": "pending"})
         return
     task = next((task for task in state.tasks if task["id"] == str(tool_input.get("taskId"))), None)
@@ -54,7 +62,7 @@ def _task(name: str, tool_input: dict, state: MapState) -> None:
         if isinstance(tool_input.get("status"), str):
             task["status"] = tool_input["status"]
         if tool_input.get("subject"):
-            task["content"] = str(tool_input["subject"])
+            task["content"] = _clean(tool_input["subject"])
 
 
 def _stream_event(event: dict, state: MapState) -> list[dict]:

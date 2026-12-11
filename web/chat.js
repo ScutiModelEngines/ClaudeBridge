@@ -258,6 +258,9 @@ export function initChat(store, api, fake) {
   let currentId;
   let currentSession;
   let permission;
+  let shownResult;
+  let resultTimer;
+  let resultGone = false;
   let lastTodos;
   let lastRows;
   let lastChoices;
@@ -332,9 +335,16 @@ export function initChat(store, api, fake) {
     if (byId("banner-copy").textContent !== copy) setText("banner-copy", copy);
   }
 
-  function renderPermission(next, result) {
+  function renderPermission(next, result, queue = [], page = 0) {
     const card = byId("permission");
     card.hidden = !next;
+    const pager = byId("permission-pager");
+    pager.hidden = queue.length < 2;
+    if (queue.length > 1) {
+      setText("permission-page", (page + 1) + " of " + queue.length);
+      byId("permission-prev").disabled = page === 0 || Boolean(actionPending("permission"));
+      byId("permission-next").disabled = page === queue.length - 1 || Boolean(actionPending("permission"));
+    }
     if (next !== permission) {
       permission = next;
       if (next) {
@@ -350,12 +360,20 @@ export function initChat(store, api, fake) {
       }
     }
     for (const option of card.querySelectorAll("button")) option.disabled = Boolean(actionPending("permission"));
+    // The answer shows as a small chip for a few seconds, then goes.
     const note = byId("permission-result");
-    note.hidden = !result;
-    if (result) {
-      const text = (result.behavior === "allow" ? "Allowed" : "Denied") + " · " + result.name;
-      if (note.textContent !== text) note.textContent = text;
+    if (result !== shownResult) {
+      shownResult = result;
+      resultGone = false;
+      clearTimeout(resultTimer);
+      if (result) {
+        const allowed = result.behavior === "allow";
+        note.replaceChildren(icon(allowed ? "check" : "close", allowed ? "positive" : "error"),
+          (allowed ? "Allowed " : "Denied ") + result.name);
+        resultTimer = setTimeout(() => { resultGone = true; note.hidden = true; }, 4000);
+      }
     }
+    note.hidden = !result || resultGone;
   }
 
   function renderTodos(items) {
@@ -554,23 +572,22 @@ export function initChat(store, api, fake) {
         nodes.push(cached.node);
       }
     }
-    flushRun();
     for (const [id, info] of session?.tools ?? []) {
       if (!used.has(id) && info.name) working.push({toolId: id, info});
     }
-    const workingCards = cardsFor(working);
-    if (workingCards.length) {
-      const group = history.querySelector(":scope > .activity") ?? element("div", "activity");
-      group.setAttribute("aria-label", "Tool calls and file changes");
-      syncChildren(group, workingCards);
-      nodes.push(group);
+    // Calls no message holds yet join the fold of the last tool run (or start one) instead of standing loose.
+    if (working.length) {
+      run ??= {key: "working", calls: [], live: true};
+      run.calls.push(...working);
+      run.live = true;
     }
+    flushRun();
     syncChildren(history, nodes);
     if (messages.size > entries.length) {
       const ids = new Set(entries.map((entry) => entry.message_id));
       for (const id of messages.keys()) if (!ids.has(id)) messages.delete(id);
     }
-    byId("new-history").hidden = Boolean(entries.length || workingCards.length || waiting());
+    byId("new-history").hidden = Boolean(entries.length || working.length || waiting());
     byId("new-history").firstElementChild.textContent = session ? "Start by describing what to work on in this folder."
       : sessionLoading ? "Loading sessions…" : "Start a new session to begin.";
   }
@@ -677,11 +694,14 @@ export function initChat(store, api, fake) {
   const welcome = byId("welcome");
   let welcomeShown = false;
   let firstSync = true;
+  let holdWelcome = false; // while a session opens from the welcome card, the card stays (switched off) until it is loaded
   function syncWelcome() {
+    if (holdWelcome) return;
     const empty = !sessionLoading && !state.sessions.length && !initialError;
     if (empty === welcomeShown) return;
     welcomeShown = empty;
     const swap = () => {
+      welcome.querySelector(".welcome-card").style.animation = "";
       welcome.hidden = !empty;
       workspace.hidden = empty;
       byId("panel-button").hidden = empty;
@@ -750,12 +770,50 @@ export function initChat(store, api, fake) {
     }
     return unread.has(session.id) ? "done" : "";
   }
+  const running = ["requesting", "streaming", "waiting_permission"];
   function trackFinished(list) {
-    for (const {id, state: now} of list) {
+    for (const session of list) {
+      const {id, state: now} = session;
+      const before = lastState.get(id);
       if (id === state.activeId) unread.delete(id);
-      else if (now === "idle" && ["requesting", "streaming", "waiting_permission"].includes(lastState.get(id))) unread.add(id);
+      else if (now === "idle" && running.includes(before)) unread.add(id);
+      if (before !== undefined) announce(session, now, before);
       lastState.set(id, now);
     }
+  }
+
+  // Desktop notifications for an approval, a question and a finished run, when the user is not looking at that session.
+  const announced = new Map();
+  function announce(session, now, before) {
+    let kind = "";
+    let key = "";
+    if (now === "waiting_permission") {
+      kind = attention(session);
+      key = kind + ":" + (state.byId[session.id]?.pendingPermission?.request_id ?? "");
+    } else if (now === "idle" && running.includes(before)) {
+      kind = "done";
+      key = "done:" + Date.now();
+    }
+    if (!kind || announced.get(session.id) === key) return;
+    announced.set(session.id, key);
+    if (fake || !("Notification" in window) || Notification.permission !== "granted") return;
+    if (session.id === state.activeId && document.hasFocus() && !document.hidden) return;
+    const title = state.byId[session.id]?.meta.title ?? session.title ?? "ClaudeBridge";
+    const note = new Notification(title, {
+      body: {permission: "Needs your approval", question: "Has a question for you", done: "Finished"}[kind],
+      tag: session.id + ":" + kind
+    });
+    note.addEventListener("click", () => {
+      window.focus();
+      actions.select(session.id);
+      note.close();
+    });
+  }
+  // Browsers only allow the permission prompt after a click or key press.
+  if ("Notification" in window && Notification.permission === "default" && !fake) {
+    const ask = () => Notification.requestPermission();
+    document.addEventListener("pointerdown", ask, {once: true});
+    document.addEventListener("keydown", ask, {once: true});
   }
 
   function tabFor(session) {
@@ -888,7 +946,7 @@ export function initChat(store, api, fake) {
     syncWelcome();
     if (changed) thread.scrollTop = drafts.get(currentId)?.scroll ?? thread.scrollHeight;
     else if (nearEnd && !search.hasMatch()) thread.scrollTop = thread.scrollHeight;
-    renderPermission(session?.pendingPermission, session?.permissionResult);
+    renderPermission(session?.pendingPermission, session?.permissionResult, session?.permissionQueue, session?.permissionPage);
     syncJump();
   }
 
@@ -1343,6 +1401,20 @@ export function initChat(store, api, fake) {
   newDialog.addEventListener("cancel", (event) => {
     if (creating) event.preventDefault();
   });
+  // Resolves once a session's event stream is open and has stopped delivering its history (or after a long wait).
+  function sessionLoaded(id, cap = 30000) {
+    return new Promise((resolve) => {
+      let quiet;
+      const done = () => { clearTimeout(quiet); clearTimeout(limit); off(); resolve(); };
+      const check = () => {
+        clearTimeout(quiet);
+        if (state.byId[id]?.connection === "open") quiet = setTimeout(done, 300);
+      };
+      const off = store.subscribe(check);
+      const limit = setTimeout(done, cap);
+      check();
+    });
+  }
   let creating = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1361,19 +1433,34 @@ export function initChat(store, api, fake) {
       return;
     }
     creating = true;
+    const inline = form.parentElement.id === "welcome-form";
+    const card = welcome.querySelector(".welcome-card");
+    let slowTimer;
+    if (inline) {
+      // The card switches off at once; the chat appears only when the session and its history are loaded.
+      holdWelcome = true;
+      card.style.animation = "vt-crt-off 460ms cubic-bezier(.55, 0, .35, 1) both";
+      slowTimer = setTimeout(() => { byId("slow-toast").hidden = false; }, 1500);
+    }
     const cancel = form.querySelector('[data-close="new-session"]');
     cancel.disabled = true;
     error.hidden = true;
     setNewBusy(true);
     try {
-      await actions.createSession(values);
+      const created = await actions.createSession(values);
+      if (inline) await sessionLoaded(created.id);
+      holdWelcome = false;
       if (newDialog.open) newDialog.close();
       render();
       prompt.focus();
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
+      if (inline) card.style.animation = "vt-crt-on 460ms cubic-bezier(.2, .6, .3, 1) both"; // the card switches back on
     } finally {
+      holdWelcome = false;
+      clearTimeout(slowTimer);
+      byId("slow-toast").hidden = true;
       creating = false;
       cancel.disabled = false;
       setNewBusy(false);
@@ -1485,6 +1572,8 @@ export function initChat(store, api, fake) {
       : prompt.disabled ? byId("sessions-button") : byId("add-button");
     target.focus();
   });
+  byId("permission-prev").addEventListener("click", () => actions.setPermissionPage((active()?.permissionPage ?? 0) - 1));
+  byId("permission-next").addEventListener("click", () => actions.setPermissionPage((active()?.permissionPage ?? 0) + 1));
   byId("permission").addEventListener("click", async (event) => {
     const action = event.target.closest("[data-permission]")?.dataset.permission;
     const request = active()?.pendingPermission;

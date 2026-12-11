@@ -12,7 +12,7 @@ const newSession = () => ({
   status: "idle", messages: [], todos: [],
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
-  notice: null, pendingPermission: null
+  notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
 });
 
 export function createStore() {
@@ -21,6 +21,13 @@ export function createStore() {
   const subscribers = new Set();
   const cursors = new Map();
   const permissions = new Map();
+  // Every request waiting for an answer, in order; permissionPage picks the one the card shows.
+  function syncPermissions(target, id) {
+    const queue = [...(permissions.get(id)?.values() ?? [])];
+    target.permissionQueue = queue;
+    target.permissionPage = Math.min(target.permissionPage ?? 0, Math.max(0, queue.length - 1));
+    target.pendingPermission = queue[target.permissionPage] ?? null;
+  }
   const sending = new Set();
   let stopEvents;
   let providerRequest;
@@ -112,7 +119,7 @@ export function createStore() {
         target.status = data.state;
         if (!["requesting", "streaming", "waiting_permission"].includes(data.state)) {
           permissions.delete(id);
-          target.pendingPermission = null;
+          syncPermissions(target, id);
         }
         syncRow({id, state: data.state});
         break;
@@ -146,7 +153,7 @@ export function createStore() {
         if (!permissions.has(id)) permissions.set(id, new Map());
         const pending = permissions.get(id);
         pending.set(data.request_id, data);
-        target.pendingPermission = pending.values().next().value;
+        syncPermissions(target, id);
         target.permissionResult = null;
         break;
       }
@@ -154,7 +161,7 @@ export function createStore() {
         const pending = permissions.get(id);
         const resolved = pending?.get(data.request_id);
         pending?.delete(data.request_id);
-        target.pendingPermission = pending?.values().next().value ?? null;
+        syncPermissions(target, id);
         if (resolved) target.permissionResult = {...data, name: resolved.name};
         break;
       }
@@ -232,7 +239,7 @@ export function createStore() {
       const before = target.status;
       if (request) {
         pending.delete(requestId);
-        target.pendingPermission = pending.values().next().value ?? null;
+        syncPermissions(target, id);
         target.permissionResult = {request_id: requestId, behavior, name: request.name};
         if (!target.pendingPermission && before === "waiting_permission") target.status = "streaming";
         syncRow({id, state: target.status});
@@ -243,6 +250,8 @@ export function createStore() {
       } catch (error) {
         if (request) {
           pending.set(requestId, request);
+          syncPermissions(target, id);
+          target.permissionPage = target.permissionQueue.indexOf(request);
           target.pendingPermission = request;
           target.permissionResult = null;
           target.status = before;
@@ -251,6 +260,13 @@ export function createStore() {
         }
         throw error;
       }
+    },
+    setPermissionPage(page) {
+      const target = state.activeId === null ? null : session(state.activeId);
+      if (!target || !target.permissionQueue.length) return;
+      target.permissionPage = Math.min(Math.max(0, page), target.permissionQueue.length - 1);
+      target.pendingPermission = target.permissionQueue[target.permissionPage];
+      notify();
     },
     select,
     loadProviders() {
