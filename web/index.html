@@ -13,6 +13,11 @@
   }
 </script>
 <script>
+  // Nothing of the app is painted until its first real render (chat.js reveals it); see AGENTS.md "No flicker".
+  document.documentElement.classList.add('hydrating');
+  setTimeout(() => document.documentElement.classList.remove('hydrating'), 5000); // never stay blank if the script fails
+</script>
+<script>
   // Coming from loading.html (?boot=1): the screen starts on the finished bridge icon (#boot), see boot.mjs.
   if (new URLSearchParams(location.search).has('boot')) {
     document.documentElement.classList.add('booting');
@@ -20,6 +25,8 @@
   }
 </script>
 <style>
+  html.hydrating .app { opacity: 0; pointer-events: none; }
+  .app { transition: opacity .18s ease-out; }
   #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
   html.booting #boot { display: block; }
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);

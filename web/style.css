@@ -286,6 +286,7 @@ dialog h2 { margin-bottom: 8px; }
 .session-row[aria-current=true] { background: #263934; }
 .provider { border: 1px solid var(--edge); padding: 0 5px; border-radius: 4px; font-size: 11px; }
 .menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 148px; max-width: calc(100vw - 16px); max-height: min(300px, 55vh); overflow: auto; }
+.menu:popover-open:not([data-placed]) { visibility: hidden; }
 .menu button { display: block; text-align: left; width: 100%; }
 .menu button[aria-pressed=true] { color: var(--accent); }
 .demo-switcher { position: fixed; z-index: 2; right: 12px; bottom: 12px; border: 1px solid var(--edge); border-radius: 7px; padding: 3px 4px 3px 8px; background: var(--panel); display: flex; gap: 7px; align-items: center; font-size: 11px; }

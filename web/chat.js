@@ -993,6 +993,7 @@ export function initChat(store, api, fake) {
     const top = above < 8 && below + menu.offsetHeight <= height ? below : above;
     menu.style.left = Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = Math.max(8, top) + "px";
+    menu.dataset.placed = ""; // style.css keeps an open menu invisible until it has its place
   }
 
   function showSlash(filter = "/", moveFocus = true) {
@@ -1153,6 +1154,7 @@ export function initChat(store, api, fake) {
   for (const menu of document.querySelectorAll(".menu")) {
     menu.addEventListener("toggle", (event) => {
       if (event.newState === "open") positionMenu(menu);
+      else delete menu.dataset.placed;
     });
     menu.addEventListener("keydown", (event) => {
       if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -1588,6 +1590,8 @@ export function initChat(store, api, fake) {
       alertFailure(list.reason);
     }
     scheduleRender();
+    // Show the app only once its first real layout exists: no placeholder labels or wrong screen flash first.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove("hydrating")));
     if (document.documentElement.classList.contains("booting")) bootIntoView();
   })();
 

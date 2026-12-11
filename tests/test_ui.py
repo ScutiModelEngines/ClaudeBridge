@@ -1,6 +1,7 @@
 """Web UI: event mapping, the session runner with a fake `claude` process, and the browser access rules."""
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 
@@ -455,3 +456,11 @@ def test_usage_event_tells_when_the_turn_ran_and_on_which_model():
     state.now = 160.0
     usage = map_line({"type": "result", "total_cost_usd": 0.1, "duration_ms": 59000}, state)[0]
     assert (usage["started_at"], usage["finished_at"], usage["model"], usage["duration_s"]) == (100.0, 160.0, "gpt-x", 59.0)
+
+
+def test_web_ui_has_its_flicker_guards():
+    web = Path(__file__).resolve().parent.parent / "web"
+    index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))
+    assert "classList.add('hydrating')" in index and "html.hydrating .app" in index
+    assert 'classList.remove("hydrating")' in chat
+    assert 'menu.dataset.placed = ""' in chat and ".menu:popover-open:not([data-placed])" in style
