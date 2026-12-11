@@ -1082,6 +1082,7 @@ export function initChat(store, api, fake) {
     fields.cwd.value = "";
     fields.cwd.readOnly = true;
     for (const select of form.querySelectorAll("select")) select.replaceChildren();
+    resetTests("provider", "model");
     if (!inline) newDialog.showModal();
     setNewBusy(true);
     try {
@@ -1373,28 +1374,46 @@ export function initChat(store, api, fake) {
   bindBrowse(form.querySelector("[data-browse]"), fields.cwd, api);
 
   // Test buttons: the provider (is it reachable) or the chosen model (a one-word answer; costs a few tokens).
+  // A button shows idle, busy (disabled), then ok or bad; hover or focus on a result shows the test icon again.
   const testResult = byId("test-result");
-  const clearTest = () => { testResult.hidden = true; };
-  fields.provider.addEventListener("change", clearTest);
-  fields.model.addEventListener("change", clearTest);
-  for (const button of form.querySelectorAll("[data-test]")) {
+  const testButtons = {provider: form.querySelector('[data-test="provider"]'), model: form.querySelector('[data-test="model"]')};
+  const testRuns = {provider: 0, model: 0};
+  const testLabels = {provider: "Test provider", model: "Test model (uses a few tokens)"};
+  function setTest(kind, state, text) {
+    const button = testButtons[kind];
+    button.dataset.state = state;
+    button.disabled = state === "busy";
+    button.setAttribute("aria-busy", String(state === "busy"));
+    button.title = state === "ok" || state === "bad" ? text + " Click to test again." : testLabels[kind];
+  }
+  function resetTests(...kinds) {
+    for (const kind of kinds) {
+      testRuns[kind]++;
+      setTest(kind, "idle");
+    }
+    testResult.hidden = true;
+  }
+  fields.provider.addEventListener("change", () => resetTests("provider", "model"));
+  fields.model.addEventListener("change", () => resetTests("model"));
+  for (const [kind, button] of Object.entries(testButtons)) {
     button.addEventListener("click", async () => {
-      const model = button.dataset.test === "model";
-      if (!fields.provider.value || (model && !fields.model.value)) return;
-      button.disabled = true;
-      testResult.className = "small muted result-note";
-      testResult.textContent = "Testing…";
-      testResult.hidden = false;
+      const model = kind === "model";
+      if (button.disabled || !fields.provider.value || (model && !fields.model.value)) return;
+      const run = ++testRuns[kind];
+      setTest(kind, "busy");
+      testResult.hidden = true;
+      let ok = false;
+      let message;
       try {
-        const {ok, message} = await api.testRoute(fields.provider.value, model ? fields.model.value : undefined);
-        testResult.className = "small result-note" + (ok ? "" : " error");
-        testResult.textContent = (ok ? "Works. " : "Failed. ") + message;
+        ({ok, message} = await api.testRoute(fields.provider.value, model ? fields.model.value : undefined));
       } catch (failure) {
-        testResult.className = "small error result-note";
-        testResult.textContent = failure.message;
-      } finally {
-        button.disabled = false;
+        message = failure.message;
       }
+      if (run !== testRuns[kind]) return; // the choice changed while testing
+      setTest(kind, ok ? "ok" : "bad", message);
+      testResult.className = "small result-note" + (ok ? "" : " error");
+      testResult.textContent = (ok ? "Works. " : "Failed. ") + message;
+      testResult.hidden = false;
     });
   }
 

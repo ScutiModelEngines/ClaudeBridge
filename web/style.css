@@ -360,3 +360,13 @@ dialog h2 { margin-bottom: 8px; }
 #new-form .history { order: 2; margin-block: 12px 0; }
 #new-form #new-error { order: 3; }
 #new-form .dialog-actions { order: 4; }
+.test-button .t-busy, .test-button .t-ok, .test-button .t-bad { display: none; }
+.test-button[data-state=busy] .t-idle, .test-button[data-state=ok] .t-idle, .test-button[data-state=bad] .t-idle { display: none; }
+.test-button[data-state=busy] .t-busy { display: block; }
+.test-button[data-state=ok] { color: var(--accent); }
+.test-button[data-state=bad] { color: var(--error); }
+.test-button[data-state=ok] .t-ok, .test-button[data-state=bad] .t-bad { display: block; }
+.test-button:is([data-state=ok], [data-state=bad]):is(:hover, :focus-visible) { color: var(--muted); }
+.test-button:is([data-state=ok], [data-state=bad]):is(:hover, :focus-visible) :is(.t-ok, .t-bad) { display: none; }
+.test-button:is([data-state=ok], [data-state=bad]):is(:hover, :focus-visible) .t-idle { display: block; }
+.test-button:disabled { cursor: progress; }

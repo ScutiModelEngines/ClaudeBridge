@@ -39,4 +39,5 @@ Set `UV_CACHE_DIR=D:/User/.uv-cache` and `UV_LINK_MODE=copy` before every uv com
 - `src/request_map.py` and `src/stream_map.py` stay pure (no I/O). All I/O is async.
 - Tests use `httpx.MockTransport`; no network.
 - Protocol facts: `docs/protocol.md`. Finished features: `docs/features.md`. Do not commit plans or unbuilt designs to this public repo.
+- Exception to the workspace "page content uses the whole space" ruling: the web UI chat column (thread, composer, footer line, search bar, jump button) is capped at 880px and centred, like Claude Code, through `--side` in `web/style.css`. The user asked for it.
 - The web UI and the `cli.bat` sessions stay in step: a fix or feature in one goes into the other too, unless it only makes sense there (tabs and the welcome screen are UI only; the prompt band and `/bridge` are CLI only). Where both read the same files (conversation titles and `ccb-providers` origin records, tier lists, the default folder, `pick-folder.ps1`), they apply the same rules. When you change one side, say what you did about the other.
