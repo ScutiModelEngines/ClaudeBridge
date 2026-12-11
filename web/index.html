@@ -208,6 +208,11 @@
     </div>
     <section class="history" id="cli-history" aria-label="Earlier conversations">
       <p class="small muted">Pick a conversation saved by the terminal. It continues with the folder, provider and model it used; if that provider is down, Codex or Claude takes over. Close its terminal tab first: two sessions on one conversation overwrite each other.</p>
+      <div class="history-bar row" id="cli-bar" hidden>
+        <span class="small muted" id="cli-hint">Ctrl-click picks several, Ctrl+Shift-click a range.</span>
+        <button type="button" id="cli-all">Select all</button>
+        <button type="button" class="error" id="cli-delete" hidden>Delete selected</button>
+      </div>
       <div id="cli-list"></div>
       <p class="small muted" id="cli-empty" hidden>No earlier conversations found.</p>
     </section>
@@ -280,6 +285,7 @@
   <button type="button" data-command="/compact">/compact <span class="muted">· Summarize conversation</span></button>
   <button type="button" data-command="/review">/review <span class="muted">· Review session changes</span></button>
 </div>
+<div class="slow-toast row task-toast" id="task-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
 <div class="slow-toast row" id="slow-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>Loading your session. This might take a while.</span></div>
 <div class="menu" popover id="provider-menu" aria-label="Provider options"></div>
 <div class="menu" popover id="model-menu" aria-label="Model options"></div>

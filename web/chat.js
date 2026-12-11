@@ -237,8 +237,8 @@ export function initChat(store, api, fake) {
   const cards = new Map();
   // One fold per run of tool-only messages, keyed by the run's first message. `chosen` is the user's open/closed pick.
   const folds = new Map();
-  const toolOnly = (message) => message?.role === "assistant" && message.blocks?.some(Boolean)
-    && message.blocks.every((block) => !block || block.type === "tool_use");
+  const toolOnly = (message) => message?.role === "assistant" && message.blocks?.some((block) => block?.type === "tool_use")
+    && message.blocks.every((block) => !block || block.type === "tool_use" || block.type === "thinking");
 
   function foldFor(key) {
     let fold = folds.get(key);
@@ -478,7 +478,8 @@ export function initChat(store, api, fake) {
     const flushRun = () => {
       if (!run) return;
       const fold = foldFor(run.key);
-      syncChildren(fold.body, cardsFor(run.calls));
+      // Thinking that comes with a call sits in the fold too, before that message's calls.
+      syncChildren(fold.body, run.parts.flatMap(({thinking, calls}) => [...thinking, ...cardsFor(calls)]));
       const label = run.calls.length + (run.calls.length === 1 ? " tool call" : " tool calls");
       if (fold.summary.textContent !== label) fold.summary.textContent = label;
       fold.node.open = fold.chosen ?? run.live;
@@ -564,8 +565,9 @@ export function initChat(store, api, fake) {
         else syncChildren(slot, cardsFor(calls));
       }
       if (tools) {
-        run ??= {key: id, calls: [], live: false};
+        run ??= {key: id, calls: [], parts: [], live: false};
         run.calls.push(...runCalls);
+        run.parts.push({thinking: [...cached.node.querySelectorAll(".thinking-block")], calls: runCalls});
         run.live ||= busy() && message === streamingTail;
       } else {
         flushRun();
@@ -577,8 +579,9 @@ export function initChat(store, api, fake) {
     }
     // Calls no message holds yet join the fold of the last tool run (or start one) instead of standing loose.
     if (working.length) {
-      run ??= {key: "working", calls: [], live: true};
+      run ??= {key: "working", calls: [], parts: [], live: true};
       run.calls.push(...working);
+      run.parts.push({thinking: [], calls: working});
       run.live = true;
     }
     flushRun();
@@ -1101,15 +1104,103 @@ export function initChat(store, api, fake) {
   }
   for (const button of form.querySelectorAll("button[data-mode]")) button.addEventListener("click", () => setMode(button.dataset.mode));
 
+  // The saved conversations, newest first. Ctrl-click picks one at a time, Ctrl+Shift-click (or Shift-click) a range,
+  // and the bar deletes the picked ones, or all of them, after one confirmation.
+  const picked = new Set();
+  let historyRows = [];
+  let anchor = -1;
+  function syncPicked() {
+    historyRows.forEach(({entry, item, row}) => {
+      const on = picked.has(entry.id);
+      item.toggleAttribute("data-selected", on);
+      row.setAttribute("aria-pressed", String(on));
+    });
+    const count = picked.size;
+    byId("cli-bar").hidden = !historyRows.length;
+    byId("cli-hint").textContent = count ? count + (count === 1 ? " conversation selected" : " conversations selected")
+      : "Ctrl-click picks several, Ctrl+Shift-click a range.";
+    byId("cli-all").textContent = count === historyRows.length ? "Select none" : "Select all";
+    byId("cli-delete").hidden = !count;
+    byId("cli-delete").textContent = "Delete " + count;
+  }
+  // As in Windows Explorer: click selects only that row; Ctrl-click toggles it; Shift-click selects the range from the
+  // anchor (replacing the selection); Ctrl+Shift-click adds that range to the selection. The anchor moves on a click
+  // without Shift.
+  function pick(index, event) {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const id = historyRows[index].entry.id;
+    if (event.shiftKey) {
+      const from = Math.min(anchor < 0 ? index : anchor, index);
+      const to = Math.max(anchor < 0 ? index : anchor, index);
+      if (!ctrl) picked.clear();
+      for (let i = from; i <= to; i++) picked.add(historyRows[i].entry.id);
+      if (anchor < 0) anchor = index;
+    } else if (ctrl) {
+      if (picked.has(id)) picked.delete(id); else picked.add(id);
+      anchor = index;
+    } else {
+      picked.clear();
+      picked.add(id);
+      anchor = index;
+    }
+    syncPicked();
+  }
+  function removeFromList(ids) {
+    for (const id of ids) picked.delete(id);
+    historyRows = historyRows.filter(({entry, item}) => {
+      if (!ids.includes(entry.id)) return true;
+      item.remove();
+      return false;
+    });
+    anchor = -1;
+    byId("cli-empty").hidden = historyRows.length > 0;
+    syncPicked();
+  }
+  // Deleting is instant on screen: the rows go at once and the Recycle Bin work queues in the background. A corner
+  // note shows what is still running; a refused one comes back when the list is read again.
+  let queued = 0;
+  let deleteChain = Promise.resolve();
+  let noteTimer;
+  function taskNote(text, busy) {
+    const note = byId("task-toast");
+    clearTimeout(noteTimer);
+    note.hidden = !text;
+    note.querySelector(".spinner").hidden = !busy;
+    note.lastElementChild.textContent = text;
+    if (text && !busy) noteTimer = setTimeout(() => { note.hidden = true; }, 6000);
+  }
+  function queueDelete(ids) {
+    removeFromList(ids);
+    queued += ids.length;
+    taskNote("Deleting " + queued + (queued === 1 ? " conversation…" : " conversations…"), true);
+    deleteChain = deleteChain.then(async () => {
+      let failed = 0;
+      for (const id of ids) {
+        try { await api.deleteHistory(id); } catch { failed++; }
+        queued--;
+        if (queued > 0) taskNote("Deleting " + queued + (queued === 1 ? " conversation…" : " conversations…"), true);
+      }
+      if (failed) {
+        taskNote(failed + (failed === 1 ? " conversation was" : " conversations were") + " not deleted (open in a session, or the Recycle Bin refused).", false);
+        api.listHistory().then(renderCliHistory).catch(() => {});
+      } else if (queued === 0) taskNote("", false);
+    });
+  }
   function renderCliHistory(list) {
+    picked.clear();
+    anchor = -1;
     byId("cli-empty").hidden = list.length > 0;
-    byId("cli-list").replaceChildren(...list.map((entry) => {
+    historyRows = [...list].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((entry, index) => {
       const item = element("div", "history-item");
       const row = element("button", "history-row");
       row.type = "button";
       row.append(element("span", "", entry.title), element("span", "small muted mono", entry.cwd));
-      row.addEventListener("click", () => {
+      row.addEventListener("click", (event) => {
         if (dialogBusy) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || picked.size) {
+          pick(index, event);
+          return;
+        }
         form.dataset.resume = entry.id;
         form.requestSubmit();
       });
@@ -1123,16 +1214,35 @@ export function initChat(store, api, fake) {
         title: "Delete conversation?",
         text: entry.title + " moves to the Recycle Bin.",
         label: "Delete",
-        run: async () => {
-          await api.deleteHistory(entry.id);
-          item.remove();
-          byId("cli-empty").hidden = byId("cli-list").children.length > 0;
-        }
+        run: async () => queueDelete([entry.id])
       }));
       item.append(row, remove);
-      return item;
-    }));
+      return {entry, item, row};
+    });
+    byId("cli-list").replaceChildren(...historyRows.map(({item}) => item));
+    syncPicked();
   }
+  byId("cli-list").addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      for (const {entry} of historyRows) picked.add(entry.id);
+      syncPicked();
+    }
+  });
+  byId("cli-all").addEventListener("click", () => {
+    if (picked.size === historyRows.length) picked.clear();
+    else for (const {entry} of historyRows) picked.add(entry.id);
+    syncPicked();
+  });
+  byId("cli-delete").addEventListener("click", () => {
+    const ids = [...picked];
+    askConfirm({
+      title: ids.length === 1 ? "Delete conversation?" : "Delete " + ids.length + " conversations?",
+      text: ids.length === 1 ? "It moves to the Recycle Bin." : "They move to the Recycle Bin.",
+      label: "Delete",
+      run: async () => queueDelete(ids)
+    });
+  });
 
   function syncNewModels(selected) {
     fillModels(fields.model, state.providers, fields.provider.value, selected);

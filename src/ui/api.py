@@ -6,6 +6,7 @@ import json
 import os
 import re
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, AsyncIterator, Awaitable, TypeVar
 
@@ -379,6 +380,18 @@ def _bridge_started(path: Path) -> bool:
     return False
 
 
+def _last_message_time(rows: list[dict], fallback: float) -> float:
+    """When the newest request or response of a conversation was written. Claude Code also rewrites titles and
+    other rows on open, which touch the file without anyone talking, so the file time alone misleads."""
+    for row in rows:  # newest first
+        if row.get("type") in ("user", "assistant") and isinstance(row.get("timestamp"), str):
+            try:
+                return datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+    return fallback
+
+
 def _history(known: set[str], limit: int = 30) -> list[dict]:
     """The newest bridge conversations Claude Code saved on disk (cli.bat tabs), minus those the UI already has.
     Blocking."""
@@ -390,18 +403,19 @@ def _history(known: set[str], limit: int = 30) -> list[dict]:
             continue
     rows = []
     for modified, path in sorted(files, key=lambda item: item[0], reverse=True):
-        if len(rows) >= limit:
+        if len(rows) >= limit * 2:  # newest by file time; the real order is decided below
             break
         if path.stem in known or not _SESSION_ID.fullmatch(path.stem):
             continue
         try:
             cwd, title = _head(path)
-            title = _tail_title(_tail_rows(path)) or title
+            tail = _tail_rows(path)
+            title = _tail_title(tail) or title
             if cwd and title and Path(cwd).is_dir() and _bridge_started(path):
-                rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": modified})
+                rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": _last_message_time(tail, modified)})
         except OSError:
             continue
-    return rows
+    return sorted(rows, key=lambda row: row["modified"], reverse=True)[:limit]
 
 
 def _pid_alive(pid: int) -> bool:
