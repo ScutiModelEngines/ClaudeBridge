@@ -38,21 +38,13 @@ const panelMarkup = `
     <div class="env-links">
       <div class="row">
         <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
-        Instructions <span class="small muted end">AGENTS.md</span>
+        Instructions <span class="small muted end" data-field="instructionCount"></span>
       </div>
       <div class="row">
         <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
-        Memory <span class="small muted end">2 files</span>
+        Memory <span class="small muted end" data-field="memoryCount"></span>
       </div>
     </div>
-    <label class="switch-row">
-      <span>Remote Control <small class="muted" id="remote-hint">Not available yet</small></span>
-      <input type="checkbox" role="switch" aria-label="Remote Control" aria-describedby="remote-hint" disabled>
-    </label>
-    <label class="switch-row">
-      <span>Approve apps from phone <small class="muted" id="phone-hint">Not available yet</small></span>
-      <input type="checkbox" role="switch" aria-label="Approve apps from phone" aria-describedby="phone-hint" disabled>
-    </label>
   </section>
   <section class="context-section" id="context" aria-labelledby="context-heading">
     <h2 class="context-heading" id="context-heading">Context</h2>
@@ -76,6 +68,9 @@ const panelMarkup = `
     </div>
     <p class="small muted" id="compact-help"></p>
     <ul class="categories" aria-label="Context breakdown" hidden></ul>
+    <details class="category-group" data-field="instructions" hidden>
+      <summary>Instruction files <span class="muted"></span></summary><ul></ul>
+    </details>
     <details class="category-group" data-field="memory" hidden>
       <summary>Memory files <span class="muted"></span></summary><ul></ul>
     </details>
@@ -102,6 +97,10 @@ function tokenCount(tokens, decimals = 1) {
   return `${decimals ? kilo : Number(kilo)}k`;
 }
 
+function fileCount(items) {
+  return items ? `${items.length} ${items.length === 1 ? "file" : "files"}` : "Not reported";
+}
+
 function updateGroup(group, items, resetOpen) {
   if (resetOpen) group.open = false;
   group.hidden = !items?.length;
@@ -117,7 +116,8 @@ export function initPanel(root, store) {
   root.innerHTML = panelMarkup;
   const get = (selector) => root.querySelector(selector);
   const fields = Object.fromEntries(Array.from(root.querySelectorAll("[data-field]"), (node) => [node.dataset.field, node]));
-  const {folder, provider, model, mode, empty, usage, percent, totals, memory, tools, compacted} = fields;
+  const {folder, provider, model, mode, empty, usage, percent, totals, instructionCount, memoryCount,
+    instructions, memory, tools, compacted} = fields;
   const meter = get(".context-meter");
   const categories = get(".categories");
   const compact = get("#compact");
@@ -125,6 +125,7 @@ export function initPanel(root, store) {
   const document = root.ownerDocument;
   let previousSession;
   let previousCategories;
+  let previousInstructions;
   let previousMemory;
   let previousTools;
 
@@ -163,6 +164,8 @@ export function initPanel(root, store) {
     provider.textContent = meta?.provider ? providerLabel(meta.provider, providers) : "—";
     model.textContent = meta?.model ? modelLabel(providers, meta.provider, meta.model) : "—";
     mode.textContent = meta?.permission_mode || "—";
+    instructionCount.textContent = fileCount(context?.instructions);
+    memoryCount.textContent = fileCount(context?.memory_files);
 
     const hasContext = context?.window > 0;
     empty.hidden = hasContext;
@@ -187,6 +190,10 @@ export function initPanel(root, store) {
       previousCategories = items;
     }
     const sessionChanged = activeId !== previousSession;
+    if (sessionChanged || context?.instructions !== previousInstructions) {
+      previousInstructions = context?.instructions;
+      updateGroup(instructions, previousInstructions, sessionChanged);
+    }
     if (sessionChanged || context?.memory_files !== previousMemory) {
       previousMemory = context?.memory_files;
       updateGroup(memory, previousMemory, sessionChanged);

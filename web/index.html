@@ -38,7 +38,9 @@
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-9"/></symbol>
-  <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-circle"viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
 </svg>
 
 <div class="app">
@@ -48,6 +50,7 @@
       <div class="tab-list" id="tab-list"></div>
       <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
     </nav>
+    <button type="button" class="icon-button" aria-label="Search this chat" title="Search this chat" id="chat-search-button" aria-controls="chat-search" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
     <button type="button" class="icon-button" aria-label="Activity panel" title="Activity panel" id="panel-button" aria-controls="side-panel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
   </header>
 
@@ -63,6 +66,13 @@
 
   <div class="workspace" data-panel="true">
     <main class="conversation" aria-label="Session conversation">
+      <form class="chat-search row wrap" id="chat-search" role="search" aria-label="Search this chat" hidden>
+        <input type="search" id="chat-query" aria-label="Find in this chat" autocomplete="off" placeholder="Find in this chat">
+        <span class="small muted" id="chat-match-count" role="status"></span>
+        <button type="button" class="icon-button" id="chat-match-previous" aria-label="Previous match" title="Previous match" disabled><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button type="button" class="icon-button" id="chat-match-next" aria-label="Next match" title="Next match" disabled><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button type="button" class="icon-button" id="chat-search-close" aria-label="Close search" title="Close search"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </form>
       <section class="thread" id="thread" aria-label="Conversation history" tabindex="0">
         <div id="history"></div>
         <details class="live" id="live" hidden>
@@ -86,13 +96,17 @@
         </section>
         <p class="result-note" id="permission-result" role="status" hidden></p>
       </section>
+      <button type="button" class="jump-latest row" id="jump-latest" aria-controls="thread" hidden>Jump to latest <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
 
       <div class="dock">
         <section class="banner row spread" id="banner" hidden data-kind="usage" aria-label="Session notice" aria-live="polite">
           <div class="row"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><div class="row wrap banner-copy"><strong id="banner-title"></strong><span class="small muted" id="banner-copy"></span></div></div>
           <button type="button" class="icon-button" aria-label="Dismiss banner" title="Dismiss banner" id="dismiss-banner"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
         </section>
-        <section class="status-band" aria-label="Session status">
+        <button type="button" class="session-status-toggle row" id="session-status-toggle" aria-expanded="false" aria-controls="session-status">
+          Session details <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
+        </button>
+        <section class="status-band" id="session-status" aria-label="Session status">
           <div class="row wrap">
             <span class="status-mode" id="band-mode">—</span>
             <span>Cost <strong class="number" id="total-cost">—</strong></span>
@@ -108,7 +122,7 @@
         </section>
         <form class="composer" id="composer" aria-label="Message composer">
           <label for="prompt">Message</label>
-          <textarea id="prompt" rows="1" placeholder="Type / for commands" aria-controls="slash-menu"></textarea>
+          <textarea id="prompt" rows="1" placeholder="Write a message or type / for commands" aria-controls="slash-menu"></textarea>
           <div class="row composer-actions">
             <button type="button" class="icon-button" aria-label="Add to message" title="Add to message" id="add-button" popovertarget="add-menu"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
             <button class="attachment" id="attachment" type="button" hidden aria-label="Remove attachment">session-notes.md ×</button>
@@ -166,12 +180,13 @@
       <p class="small muted" id="cli-empty" hidden>No earlier conversations found.</p>
     </section>
     <div class="fields">
-      <label class="folder-field">Folder <span class="row"><input name="cwd" required autofocus aria-describedby="new-error"><button type="button" data-browse>Browse</button></span></label>
-      <label>Provider <select name="provider"></select></label>
-      <label>Model <select name="model"></select></label>
+      <label class="folder-field">Folder <span class="row"><input name="cwd" required autofocus aria-describedby="new-error"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
+      <label class="folder-field">Provider <span class="row"><select name="provider"></select><button type="button" class="icon-button" data-test="provider" aria-label="Test provider" title="Test provider"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg></button></span></label>
+      <label class="folder-field">Model <span class="row"><select name="model"></select><button type="button" class="icon-button" data-test="model" aria-label="Test model" title="Test model (uses a few tokens)"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg></button></span></label>
       <label>Effort <select name="effort"></select></label>
       <label>Permission mode <select name="permission_mode"></select></label>
     </div>
+    <p class="small result-note" id="test-result" role="status" hidden></p>
     <p class="small error result-note" id="new-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>

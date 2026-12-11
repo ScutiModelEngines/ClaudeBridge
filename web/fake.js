@@ -173,6 +173,10 @@ export async function applyUpdate() {}
 
 export async function updateLog() { return {log: ""}; }
 
+export async function testRoute() {
+  return {ok: true, message: "Demo data."};
+}
+
 export async function pickFolder() {
   return {path: "D:\Work\ClaudeBridge"};
 }

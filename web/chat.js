@@ -1,4 +1,6 @@
 import {canSend} from "./store.js";
+import {initChatSearch} from "./chat-search.mjs";
+import {renderMarkdown} from "./markdown.mjs";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
 
 const byId = (id) => document.getElementById(id);
@@ -7,6 +9,7 @@ const stateLabels = {
   idle: "Idle", requesting: "Requesting", streaming: "Streaming",
   waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error"
 };
+const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -26,18 +29,6 @@ function icon(name, extra = "") {
   return node;
 }
 
-function inline(parent, text) {
-  const tokens = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g;
-  let offset = 0;
-  for (const match of text.matchAll(tokens)) {
-    parent.append(text.slice(offset, match.index), match[1] !== undefined
-      ? element("code", "", match[1])
-      : element("strong", "", match[2]));
-    offset = match.index + match[0].length;
-  }
-  parent.append(text.slice(offset));
-}
-
 function preformatted(text, label) {
   const pre = element("pre", "", text);
   pre.tabIndex = 0;
@@ -45,44 +36,44 @@ function preformatted(text, label) {
   return pre;
 }
 
-function markdown(parent, text) {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  const listItem = /^\s*([-+*]|\d+[.)])\s+(.+)$/;
-  const fence = /^\s*`{3,}/;
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
-    if (!line.trim()) {
-      index++;
-    } else if (fence.test(line)) {
-      const code = [];
-      index++;
-      while (index < lines.length && !fence.test(lines[index])) code.push(lines[index++]);
-      if (index < lines.length) index++;
-      parent.append(preformatted(code.join("\n"), "Code block"));
-    } else if (listItem.test(line)) {
-      const ordered = /^\d/.test(line.trim());
-      const list = element(ordered ? "ol" : "ul");
-      if (ordered) list.start = Number.parseInt(line.trim(), 10);
-      let item;
-      while (index < lines.length && (item = listItem.exec(lines[index]))
-        && /^\d/.test(item[1]) === ordered) {
-        const li = element("li");
-        inline(li, item[2]);
-        list.append(li);
-        index++;
+function markdownBlock(text) {
+  const body = element("div", "message-markdown");
+  body.innerHTML = renderMarkdown(text);
+  for (const pre of body.querySelectorAll("pre")) {
+    pre.tabIndex = 0;
+    pre.setAttribute("aria-label", "Code block");
+    const block = element("div", "markdown-code");
+    const toolbar = element("div", "row spread code-toolbar");
+    const feedback = element("span", "small muted");
+    feedback.setAttribute("role", "status");
+    const copy = element("button", "code-copy", "Copy code");
+    copy.type = "button";
+    let clearFeedback;
+    copy.addEventListener("click", async () => {
+      let message;
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        message = "Copied";
+      } catch {
+        message = "Copy failed";
       }
-      parent.append(list);
-    } else {
-      const paragraph = [line];
-      index++;
-      while (index < lines.length && lines[index].trim()
-        && !fence.test(lines[index]) && !listItem.test(lines[index])) paragraph.push(lines[index++]);
-      const p = element("p");
-      inline(p, paragraph.join(" "));
-      parent.append(p);
-    }
+      clearTimeout(clearFeedback);
+      feedback.textContent = message;
+      clearFeedback = setTimeout(() => { feedback.textContent = ""; }, 2500);
+    });
+    toolbar.append(feedback, copy);
+    pre.replaceWith(block);
+    block.append(toolbar, pre);
   }
+  for (const table of body.querySelectorAll("table")) {
+    const scroller = element("div", "markdown-table");
+    scroller.tabIndex = 0;
+    scroller.setAttribute("role", "region");
+    scroller.setAttribute("aria-label", "Table");
+    table.replaceWith(scroller);
+    scroller.append(table);
+  }
+  return body;
 }
 
 function inputText(value) {
@@ -226,7 +217,10 @@ export function initChat(store, api, fake) {
   const narrow = matchMedia("(width < 700px)");
   const thread = byId("thread");
   const history = byId("history");
+  const search = initChatSearch(thread, history);
+  const jump = byId("jump-latest");
   const prompt = byId("prompt");
+  const promptHint = prompt.placeholder;
   const send = byId("send");
   const slash = byId("slash-menu");
   const sessions = byId("sessions");
@@ -235,6 +229,7 @@ export function initChat(store, api, fake) {
   const fields = form.elements;
   const settings = initSettings({store, api, dialog: byId("settings-dialog")});
   const drafts = new Map();
+  const sendingDrafts = new Map();
   const pending = new Map();
   const expanded = new Set();
   const messages = new Map();
@@ -292,7 +287,7 @@ export function initChat(store, api, fake) {
     const spinner = active()?.starting || actionPending("send") || actionPending("stop");
     prompt.disabled = lock;
     byId("composer").setAttribute("aria-disabled", String(lock));
-    prompt.placeholder = waiting() ? "Answer the permission request to continue" : "Type / for commands";
+    prompt.placeholder = waiting() ? "Answer the permission request to continue" : promptHint;
     for (const id of ["add-button", "mic", "attachment"]) byId(id).disabled = lock;
     send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
     send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
@@ -509,7 +504,8 @@ export function initChat(store, api, fake) {
             }
             toolGroup.blocks.push(block);
           } else if (block.type === "text") {
-            markdown(node, block.text ?? "");
+            const body = markdownBlock(block.text ?? "");
+            if (body.firstElementChild) node.append(body);
           }
         }
         if (message.done && !caret) {
@@ -521,16 +517,17 @@ export function initChat(store, api, fake) {
         if (caret) {
           const mark = element("span", "caret");
           mark.setAttribute("aria-hidden", "true");
-          const tail = node.lastElementChild;
+          const body = node.lastElementChild;
+          const tail = body?.classList.contains("message-markdown") ? body.lastElementChild : body;
           if (tail?.tagName === "P") tail.append(mark);
           else node.append(mark);
         }
-        const focusedThinking = previous?.contains(document.activeElement)
-          && document.activeElement.matches("summary, pre");
-        if (focusedThinking) {
-          const focusables = [...previous.querySelectorAll("summary, pre")];
+        const focusedMessage = previous?.contains(document.activeElement)
+          && document.activeElement.matches(messageFocusSelector);
+        if (focusedMessage) {
+          const focusables = [...previous.querySelectorAll(messageFocusSelector)];
           const index = focusables.indexOf(document.activeElement);
-          queueMicrotask(() => node.querySelectorAll("summary, pre")[index]?.focus({preventScroll: true}));
+          queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[index]?.focus({preventScroll: true}));
         }
         cached = {message, caret, named, node, slots};
         messages.set(id, cached);
@@ -805,16 +802,53 @@ export function initChat(store, api, fake) {
   }
   new ResizeObserver(fitTabs).observe(tabList);
 
+  const draftPrefix = fake ? "bridge-demo-draft:" : "bridge-draft:";
+  function readDraft(id) {
+    if (id == null) return "";
+    try { return sessionStorage.getItem(draftPrefix + id) ?? ""; }
+    catch { return ""; }
+  }
+
+  function persistDraft(id, text) {
+    if (id == null) return;
+    const value = [sendingDrafts.get(id), text].filter(Boolean).join("\n");
+    try {
+      if (value) sessionStorage.setItem(draftPrefix + id, value);
+      else sessionStorage.removeItem(draftPrefix + id);
+    } catch { /* The in-memory draft still works if storage is unavailable. */ }
+  }
+
+  function nearLatest() {
+    return thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
+  }
+
+  function syncJump() {
+    jump.hidden = !active() || nearLatest();
+  }
+
+  thread.addEventListener("scroll", syncJump, {passive: true});
+  new ResizeObserver(syncJump).observe(thread);
+  jump.addEventListener("click", () => {
+    thread.focus({preventScroll: true});
+    thread.scrollTop = thread.scrollHeight;
+    syncJump();
+  });
+  window.addEventListener("pagehide", () => persistDraft(currentId, prompt.value));
+
   function render() {
     const session = active();
     const changed = currentId !== state.activeId || currentSession !== session;
-    const nearEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
+    const nearEnd = nearLatest();
     if (changed) {
-      if (currentId != null) drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop, attached: !byId("attachment").hidden});
+      if (currentId != null && state.byId[currentId]) {
+        drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop, attached: !byId("attachment").hidden});
+        persistDraft(currentId, prompt.value);
+      }
+      search.close();
       currentId = state.activeId;
       currentSession = session;
       const draft = drafts.get(currentId);
-      prompt.value = draft?.text ?? "";
+      prompt.value = draft?.text ?? readDraft(currentId);
       byId("attachment").hidden = !draft?.attached;
       startedAt = null;
       permission = undefined;
@@ -825,6 +859,7 @@ export function initChat(store, api, fake) {
       if (slash.matches(":popover-open")) slash.hidePopover();
     }
     byId("share-button").disabled = !session;
+    byId("chat-search-button").hidden = !session;
     byId("action-details").disabled = !session;
     byId("action-rename").disabled = !session || Boolean(actionPending("patch"));
     byId("action-end").disabled = !session;
@@ -844,8 +879,9 @@ export function initChat(store, api, fake) {
     syncTabs();
     syncWelcome();
     if (changed) thread.scrollTop = drafts.get(currentId)?.scroll ?? thread.scrollHeight;
-    else if (nearEnd) thread.scrollTop = thread.scrollHeight;
+    else if (nearEnd && !search.hasMatch()) thread.scrollTop = thread.scrollHeight;
     renderPermission(session?.pendingPermission, session?.permissionResult);
+    syncJump();
   }
 
   function scheduleRender() {
@@ -970,11 +1006,13 @@ export function initChat(store, api, fake) {
     const id = state.activeId;
     if (slash.matches(":popover-open")) slash.hidePopover();
     const previous = prompt.value;
+    sendingDrafts.set(id, previous || value);
     const attachment = byId("attachment");
     const attached = !attachment.hidden;
     attachment.hidden = true;
     prompt.value = "";
     const success = await runAction("send", () => actions.send(copy + (attached ? " (Attached: session-notes.md)" : "")));
+    sendingDrafts.delete(id);
     if (!success) {
       const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);
       const next = [previous || value, draft?.text].filter(Boolean).join("\n");
@@ -986,6 +1024,7 @@ export function initChat(store, api, fake) {
       }
       syncComposer();
     }
+    if (state.byId[id]) persistDraft(id, state.activeId === id ? prompt.value : drafts.get(id)?.text);
   }
 
   // "New session" asks for a folder; "Continue a conversation" picks one of the saved terminal conversations.
@@ -1333,6 +1372,32 @@ export function initChat(store, api, fake) {
   fields.cwd.addEventListener("input", () => fields.cwd.removeAttribute("aria-invalid"));
   bindBrowse(form.querySelector("[data-browse]"), fields.cwd, api);
 
+  // Test buttons: the provider (is it reachable) or the chosen model (a one-word answer; costs a few tokens).
+  const testResult = byId("test-result");
+  const clearTest = () => { testResult.hidden = true; };
+  fields.provider.addEventListener("change", clearTest);
+  fields.model.addEventListener("change", clearTest);
+  for (const button of form.querySelectorAll("[data-test]")) {
+    button.addEventListener("click", async () => {
+      const model = button.dataset.test === "model";
+      if (!fields.provider.value || (model && !fields.model.value)) return;
+      button.disabled = true;
+      testResult.className = "small muted result-note";
+      testResult.textContent = "Testing…";
+      testResult.hidden = false;
+      try {
+        const {ok, message} = await api.testRoute(fields.provider.value, model ? fields.model.value : undefined);
+        testResult.className = "small result-note" + (ok ? "" : " error");
+        testResult.textContent = (ok ? "Works. " : "Failed. ") + message;
+      } catch (failure) {
+        testResult.className = "small error result-note";
+        testResult.textContent = failure.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   byId("share-button").addEventListener("click", () => openReport("share"));
   byId("action-settings").addEventListener("click", () => settings.open());
 
@@ -1383,7 +1448,12 @@ export function initChat(store, api, fake) {
     const session = await api.patchSession(id, {title});
     dispatch({type: "ui:session", session});
   });
-  bindSessionDialog("end-session", "action-end", "delete", actions.closeSession);
+  bindSessionDialog("end-session", "action-end", "delete", async (id) => {
+    await actions.closeSession(id);
+    drafts.delete(id);
+    sendingDrafts.delete(id);
+    persistDraft(id, "");
+  });
   byId("dismiss-banner").addEventListener("click", () => {
     if (active()?.notice) dispatch({type: "ui:dismiss", session_id: state.activeId});
     else initialError = "";
@@ -1457,6 +1527,9 @@ export function initChat(store, api, fake) {
     else sendText(prompt.value);
   });
 
+  byId("session-status-toggle").addEventListener("click", ({currentTarget}) => {
+    currentTarget.ariaExpanded = String(currentTarget.ariaExpanded !== "true");
+  });
   narrow.addEventListener("change", () => {
     initialViewport = Math.max(innerHeight, window.visualViewport?.height ?? 0);
     syncLayout();

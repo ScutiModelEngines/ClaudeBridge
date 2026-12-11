@@ -161,14 +161,9 @@ def _tokens(value: str) -> int:
     return int(Decimal(number.replace(",", "")) * (multiplier or 1))
 
 
-def parse_context(text: str) -> dict | None:
-    """Extract totals and category rows from Claude Code's context table."""
-    totals = _TOTALS.search(text)
-    if totals is None:
-        return None
-    categories = []
+def _context_rows(lines: list[str], columns: tuple[str, ...]):
     in_table = False
-    for line in text[totals.end():].splitlines():
+    for line in lines:
         line = line.strip()
         if not line.startswith("|"):
             if in_table:
@@ -176,17 +171,38 @@ def parse_context(text: str) -> dict | None:
             continue
         cells = [cell.strip().strip("*").strip() for cell in line.strip("|").split("|")]
         if not in_table:
-            in_table = [cell.casefold() for cell in cells] == ["category", "tokens", "percentage"]
-            continue
-        if len(cells) != 3:
-            continue
-        name, count, percent = cells
+            in_table = tuple(cell.casefold() for cell in cells) == columns
+            if in_table:
+                yield cells
+        elif len(cells) == len(columns):
+            yield cells
+
+
+def parse_context(text: str) -> dict | None:
+    """Extract totals, category rows and reported files from Claude Code's context report."""
+    totals = _TOTALS.search(text)
+    if totals is None:
+        return None
+    lines = text[totals.end():].splitlines()
+    category_rows = _context_rows(lines, ("category", "tokens", "percentage"))
+    if next(category_rows, None) is None:
+        return None
+    categories = []
+    for name, count, percent in category_rows:
         if name and re.fullmatch(_COUNT, count) and re.fullmatch(rf"{_PERCENT}%", percent):
             categories.append({"name": name, "tokens": _tokens(count), "percent": float(percent[:-1])})
-    if not in_table:
-        return None
     used, window, percent = totals.groups()
-    return {"used": _tokens(used), "window": _tokens(window), "percent": float(percent), "categories": categories}
+    context = {"used": _tokens(used), "window": _tokens(window), "percent": float(percent), "categories": categories}
+    file_rows = _context_rows(lines, ("type", "path", "tokens"))
+    if next(file_rows, None) is not None:
+        instructions = []
+        memory = []
+        for kind, path, count in file_rows:
+            if kind and path and re.fullmatch(_COUNT, count):
+                files = memory if kind.casefold() in {"automem", "teammem"} else instructions
+                files.append(path.strip("`"))
+        context.update(instructions=list(dict.fromkeys(instructions)), memory_files=list(dict.fromkeys(memory)))
+    return context
 
 
 def _control_response(request_id: str, response: dict) -> dict:

@@ -25,6 +25,18 @@ def test_parse_context():
     assert parse_context("Hi! Howdy!") is None
 
 
+def test_parse_context_reported_files():
+    context = parse_context(CONTEXT + (
+        "\n### Memory Files\n\n| Type | Path | Tokens |\n| --- | --- | --- |\n"
+        "| Project | `CLAUDE.md` | 1k |\n| AutoMem | memory/MEMORY.md | 20 |\n"
+        "| TeamMem | team/MEMORY.md | 10 |\n| Project | `CLAUDE.md` | 1k |\n"
+        "| malformed | ignored | unknown |\n"
+    ))
+    assert context["instructions"] == ["CLAUDE.md"]
+    assert context["memory_files"] == ["memory/MEMORY.md", "team/MEMORY.md"]
+    assert "memory_files" not in parse_context(CONTEXT)
+
+
 def test_map_line_tool_call_and_usage():
     state = MapState(turn_started_at=1.0, now=3.0)
     lines = [
@@ -235,6 +247,26 @@ def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch)
     assert rows["codex"]["model_labels"]["fable"].startswith("Extreme")
     assert rows["claude"]["model_labels"] == {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus"}
     assert "secret" not in json.dumps(rows)
+
+
+def test_test_route_checks_provider_and_model(tmp_path, monkeypatch):
+    from src.ui import api, runner
+
+    async def usable(provider):
+        return provider == "claude"
+
+    async def probe(self, provider, model):
+        return model == "opus", "Answered." if model == "opus" else "No key."
+    monkeypatch.setattr(api, "_usable", usable)
+    monkeypatch.setattr(runner.SessionManager, "probe", probe)
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+
+    def call(**body):
+        return ui_request(tmp_path, "POST", "/ui/api/test", json=body, headers=same).json()
+    assert call(provider="claude") == {"ok": True, "message": "Claude is available."}
+    assert call(provider="omniroute")["ok"] is False
+    assert call(provider="omniroute", model="opus")["ok"] is True
+    assert call(provider="omniroute", model="haiku") == {"ok": False, "message": "No key."}
 
 
 def test_default_folder_and_folder_dialog(tmp_path, monkeypatch):

@@ -32,7 +32,8 @@ export const stopBridge = () => request("stop", "POST");
 export const updateStatus = () => request("update");
 export const applyUpdate = () => request("update", "POST");
 export const updateLog = () => request("update/log");
-export const pickFolder = (start) => request("folder", "POST", {start});
+export const testRoute = (provider, model) => request("test", "POST", model ? {provider, model} : {provider});
+export const pickFolder =(start) => request("folder", "POST", {start});
 export const putSettings = (fields) => request("settings", "PUT", fields);
 
 export function openEvents(sessionId, lastSeq, onEvent, onState) {

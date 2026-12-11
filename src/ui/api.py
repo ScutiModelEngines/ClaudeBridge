@@ -669,6 +669,16 @@ class UIApi:
         path = await pick_folder(start if isinstance(start, str) and "\0" not in start else "")
         return JSONResponse({"path": path})
 
+    async def test(self, request: Request) -> Response:
+        """Check a provider (no model: is it reachable) or one of its models (a one-word answer through Claude Code)."""
+        body = await _body(request, {"provider", "model"})
+        provider = _text("provider", body.get("provider"))
+        if "model" not in body:
+            ok = await _usable(provider)
+            return JSONResponse({"ok": ok, "message": f"{PROVIDER_LABELS[provider]} is " + ("available." if ok else "not available.")})
+        ok, message = await self.manager.probe(provider, _text("model", body["model"]))
+        return JSONResponse({"ok": ok, "message": message})
+
     async def save_settings(self, request: Request) -> Response:
         body = await _body(request, set(DEFAULT_SETTINGS))
         for name, value in body.items():
@@ -704,6 +714,7 @@ def ui_routes(manager: SessionManager, store: Store, web_dir: Path) -> list[Base
             Route("/settings", api.settings),
             Route("/settings", api.save_settings, methods=["PUT"]),
             Route("/folder", api.folder, methods=["POST"]),
+            Route("/test", api.test, methods=["POST"]),
             Route("/history", api.history),
             Route("/stop", api.stop_bridge, methods=["POST"]),
             Route("/update", api.update_status),

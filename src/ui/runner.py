@@ -320,6 +320,27 @@ class SessionManager:
         except (OSError, ValueError, TimeoutError):
             return "sonnet"
 
+    async def probe(self, provider: str, model: str) -> tuple[bool, str]:
+        """Ask a model for one word through Claude Code on a provider, to see that the route works. Costs a few tokens."""
+        try:
+            env = await self._environment(provider)
+            argv = ["claude", "-p", "--model", model, "--effort", "low", "--output-format", "text",
+                    "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
+            process = await self._launcher(argv, env, str(Path.home()))
+            try:
+                async with asyncio.timeout(45):
+                    stdout, stderr = await process.communicate(b"Reply with the single word OK.")
+            finally:
+                _kill(process)
+        except TimeoutError:
+            return False, "No answer within 45 seconds."
+        except (OSError, ValueError):
+            return False, "Claude Code could not start."
+        text = (stdout or stderr).decode("utf-8", "replace").strip()
+        if process.returncode == 0 and text:
+            return True, "Answered."
+        return False, (text.splitlines() or ["Failed."])[-1][:200]
+
     def notify(self, session_id: str, text: str) -> None:
         """Show a notice at the top of a session."""
         self._sessions[session_id].emit({"type": "notice", "level": "info", "text": text})

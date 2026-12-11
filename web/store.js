@@ -174,7 +174,7 @@ export function createStore() {
         }
         break;
       case "context":
-        Object.assign(target.context, data);
+        Object.assign(target.context, {instructions: undefined, memory_files: undefined}, data);
         break;
       case "notice":
       case "error":
