@@ -271,7 +271,8 @@ class SessionManager:
         async with active.persistence:
             await self._store.save_session(asdict(active.session))
 
-    async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None) -> Session:
+    async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None,
+                     history: list[dict] | None = None) -> Session:
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
         cwd = str(cwd)
@@ -284,6 +285,8 @@ class SessionManager:
                 raise ValueError("Session manager is shutting down")
             try:
                 await self._start(active)
+                for event in history or ():  # what a resumed conversation said before
+                    active.emit(event)
                 await self._save(active)
             except BaseException:
                 await self._terminate(active)

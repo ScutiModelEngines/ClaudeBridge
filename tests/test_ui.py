@@ -479,3 +479,20 @@ def test_task_titles_lose_a_model_placeholder():
     events = map_line({"type": "assistant", "message": {"id": "m1", "content": [dict(block, type="tool_use")]}}, state)
     todos = next(event for event in events if event["type"] == "todos")
     assert [item["content"] for item in todos["items"]] == ["Read the plan", "Plain"]
+
+
+def test_saved_conversation_becomes_events():
+    from src.ui.events import history_events
+    rows = [
+        {"type": "user", "message": {"role": "user", "content": "hello"}},
+        {"type": "user", "isMeta": True, "message": {"role": "user", "content": "meta"}},
+        {"type": "user", "message": {"role": "user", "content": "<command-name>/x</command-name>"}},
+        {"type": "assistant", "message": {"id": "m1", "role": "assistant", "content": [{"type": "text", "text": "hi"}]}},
+        {"type": "assistant", "message": {"id": "m1", "role": "assistant",
+         "content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "a"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}},
+        {"type": "assistant", "isSidechain": True, "message": {"id": "m2", "role": "assistant", "content": [{"type": "text", "text": "x"}]}},
+    ]
+    events = history_events(rows)
+    assert [event["type"] for event in events] == ["message", "message", "tool_use", "tool_result"]
+    assert events[0]["role"] == "user" and [block["type"] for block in events[1]["blocks"]] == ["text", "tool_use"]

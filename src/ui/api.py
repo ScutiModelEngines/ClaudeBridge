@@ -22,6 +22,7 @@ from src.app import _read_body
 from src.errors import BridgeError
 from src.tiers import ROOT, load_tiers
 from src.auth import AuthStore
+from src.ui.events import history_events
 from src.ui.runner import _ROUTERS, PROVIDERS
 from src.ui.store import DEFAULT_SETTINGS, Store
 
@@ -296,6 +297,25 @@ def _resume_info(session_id: str) -> dict | None:
     return None
 
 
+def _history_rows(session_id: str, limit: int = 4_000_000) -> list[dict]:
+    """The saved rows of a conversation, oldest first; only its last few MB when it is long. Blocking."""
+    for path in _claude("projects").glob(f"*/{session_id}.jsonl"):
+        with path.open("rb") as file:
+            end = file.seek(0, 2)
+            file.seek(max(0, end - limit))
+            lines = file.read().split(b"\n")
+        rows = []
+        for line in lines[1:] if end > limit else lines:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return rows
+    return []
+
+
 def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
     """Provider and tier that a model id belongs to, from the saved tier lists. (None, None) when unknown."""
     if not model:
@@ -470,7 +490,8 @@ class UIApi:
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await _cwd(fields.pop("cwd"))
         fields = {name: _text(name, value) for name, value in fields.items()}
-        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume), show_message=True)
+        past = history_events(await asyncio.to_thread(_history_rows, resume)) if resume is not None else []
+        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past), show_message=True)
         if notice:
             self.manager.notify(session.id, notice)
         return JSONResponse(asdict(session), status_code=201)

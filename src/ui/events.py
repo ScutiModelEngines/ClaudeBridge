@@ -155,6 +155,46 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
     return []
 
 
+def history_events(rows: list[dict]) -> list[dict]:
+    """Browser events for the saved rows of a Claude Code conversation, oldest first, so a resumed session shows
+    what was said before. Claude Code keeps one row per content block; rows of one assistant message are merged."""
+    state = MapState()
+    events: list[dict] = []
+    messages: dict[str, dict] = {}
+    count = 0
+    for row in rows:
+        message = row.get("message")
+        if not isinstance(message, dict) or row.get("isSidechain") or row.get("isMeta"):
+            continue
+        content = message.get("content")
+        if row.get("type") == "assistant" and isinstance(content, list) and isinstance(message.get("id"), str):
+            blocks = [block for block in content if isinstance(block, dict) and block.get("type") in ("text", "thinking", "tool_use")]
+            known = messages.get(message["id"])
+            if known is not None:
+                known["blocks"].extend(blocks)
+            else:
+                known = {"type": "message", "message_id": message["id"], "role": "assistant", "blocks": list(blocks)}
+                messages[message["id"]] = known
+                events.append(known)
+            for block in blocks:
+                if block["type"] == "tool_use":
+                    events.extend(_tool_use(block, state))
+        elif row.get("type") == "user":
+            if isinstance(content, str):
+                content = [{"type": "text", "text": content}]
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_result" and isinstance(block.get("tool_use_id"), str):
+                    events.append({"type": "tool_result", "tool_use_id": block["tool_use_id"],
+                                   "content": block.get("content", ""), "is_error": block.get("is_error", False)})
+                elif block.get("type") == "text" and str(block.get("text", "")).strip() and not str(block["text"]).lstrip().startswith("<"):
+                    count += 1
+                    events.append({"type": "message", "message_id": f"past-user-{count}", "role": "user",
+                                   "blocks": [{"type": "text", "text": block["text"]}]})
+    return events
+
+
 _COUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[kKmM]?"
 _PERCENT = r"\d+(?:\.\d+)?"
 _TOTALS = re.compile(
