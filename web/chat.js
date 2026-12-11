@@ -676,7 +676,6 @@ export function initChat(store, api, fake) {
   const welcome = byId("welcome");
   let welcomeShown = false;
   let firstSync = true;
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   function syncWelcome() {
     const empty = !sessionLoading && !state.sessions.length && !initialError;
     if (empty === welcomeShown) return;
@@ -694,8 +693,8 @@ export function initChat(store, api, fake) {
         newDialog.append(form);
       }
     };
-    // Fade between the welcome screen and the workspace; no animation on first paint or with reduced motion.
-    if (document.startViewTransition && !reducedMotion.matches && !document.hidden && !firstSync) document.startViewTransition(swap);
+    // CRT switch-off of the old screen, switch-on of the new one (see "view transition" in style.css); none on first paint.
+    if (document.startViewTransition && !document.hidden && !firstSync) document.startViewTransition(swap);
     else swap();
     firstSync = false;
   }

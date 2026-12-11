@@ -263,7 +263,6 @@ pre + p { margin-top: 8px; }
 .attachment { margin: 0 auto 0 0; color: var(--accent); overflow-wrap: anywhere; }
 .footer-line { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12px; color: var(--muted); }
 .footer-line button { display: inline-flex; gap: 5px; align-items: center; min-height: 29px; color: var(--muted); padding-inline: 6px; }
-.footer-line button:first-child { padding-inline-start: 0; }
 .footer-line .icon { width: 13px; height: 13px; }
 .run-state { margin-inline-start: auto; }
 .spinner { width: 13px; height: 13px; border: 2px solid #596963; border-top-color: var(--accent); border-radius: 50%; animation: spin .85s linear infinite; }
@@ -372,8 +371,21 @@ dialog h2 { margin-bottom: 8px; }
 .test-button:disabled { cursor: progress; }
 [data-browse][data-busy] > :not(.spinner) { display: none; }
 [data-browse]:disabled { cursor: progress; }
-::view-transition-old(root) { animation: 160ms ease-out both view-out; }
-::view-transition-new(root) { animation: 260ms ease-out 60ms both view-in; }
-@keyframes view-out { to { opacity: 0; transform: scale(.985); } }
-@keyframes view-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
+/* view transition, both ways: the old screen switches off like a CRT (squashes to a bright line, the line shrinks to
+   a dot), then the new screen switches on (dot, line, opens). Plays under reduced motion too: the user asked for it. */
+::view-transition { background: #050606; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; transform-origin: 50% 50%; }
+::view-transition-old(root) { z-index: 1; animation: vt-crt-off 460ms cubic-bezier(.55, 0, .35, 1) both; }
+::view-transition-new(root) { z-index: 2; animation: vt-crt-on 460ms cubic-bezier(.2, .6, .3, 1) 420ms both; }
+@keyframes vt-crt-off {
+  0% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+  55% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  85% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  100% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+}
+@keyframes vt-crt-on {
+  0% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+  15% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  50% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  100% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+}
