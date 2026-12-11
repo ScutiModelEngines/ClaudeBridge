@@ -1375,7 +1375,6 @@ export function initChat(store, api, fake) {
 
   // Test buttons: the provider (is it reachable) or the chosen model (a one-word answer; costs a few tokens).
   // A button shows idle, busy (disabled), then ok or bad; hover or focus on a result shows the test icon again.
-  const testResult = byId("test-result");
   const testButtons = {provider: form.querySelector('[data-test="provider"]'), model: form.querySelector('[data-test="model"]')};
   const testRuns = {provider: 0, model: 0};
   const testLabels = {provider: "Test provider", model: "Test model (uses a few tokens)"};
@@ -1391,7 +1390,6 @@ export function initChat(store, api, fake) {
       testRuns[kind]++;
       setTest(kind, "idle");
     }
-    testResult.hidden = true;
   }
   fields.provider.addEventListener("change", () => resetTests("provider", "model"));
   fields.model.addEventListener("change", () => resetTests("model"));
@@ -1401,7 +1399,6 @@ export function initChat(store, api, fake) {
       if (button.disabled || !fields.provider.value || (model && !fields.model.value)) return;
       const run = ++testRuns[kind];
       setTest(kind, "busy");
-      testResult.hidden = true;
       let ok = false;
       let message;
       try {
@@ -1411,9 +1408,6 @@ export function initChat(store, api, fake) {
       }
       if (run !== testRuns[kind]) return; // the choice changed while testing
       setTest(kind, ok ? "ok" : "bad", message);
-      testResult.className = "small result-note" + (ok ? "" : " error");
-      testResult.textContent = (ok ? "Works. " : "Failed. ") + message;
-      testResult.hidden = false;
     });
   }
 

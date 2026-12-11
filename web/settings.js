@@ -40,6 +40,9 @@ export function fillModels(select, providers, provider, selected) {
 export function bindBrowse(button, input, api) {
   button.addEventListener("click", async () => {
     button.disabled = true;
+    button.dataset.busy = "";
+    const spinner = button.appendChild(document.createElement("span"));
+    spinner.className = "spinner";
     try {
       const {path} = await api.pickFolder(input.value);
       if (path) {
@@ -51,6 +54,8 @@ export function bindBrowse(button, input, api) {
       input.reportValidity();
       input.setCustomValidity("");
     } finally {
+      spinner.remove();
+      delete button.dataset.busy;
       button.disabled = false;
     }
   });

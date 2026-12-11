@@ -370,3 +370,5 @@ dialog h2 { margin-bottom: 8px; }
 .test-button:is([data-state=ok], [data-state=bad]):is(:hover, :focus-visible) :is(.t-ok, .t-bad) { display: none; }
 .test-button:is([data-state=ok], [data-state=bad]):is(:hover, :focus-visible) .t-idle { display: block; }
 .test-button:disabled { cursor: progress; }
+[data-browse][data-busy] > :not(.spinner) { display: none; }
+[data-browse]:disabled { cursor: progress; }

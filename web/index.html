@@ -186,7 +186,6 @@
       <label>Effort <select name="effort"></select></label>
       <label>Permission mode <select name="permission_mode"></select></label>
     </div>
-    <p class="small result-note" id="test-result" role="status" hidden></p>
     <p class="small error result-note" id="new-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>
@@ -209,7 +208,7 @@
       <label>Default effort <select name="default_effort" required></select></label>
       <label>Default permission mode <select name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
       <p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p>
-      <label>Default folder <span class="row"><input name="default_cwd"><button type="button" data-browse>Browse</button></span></label>
+      <label>Default folder <span class="row"><input name="default_cwd"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
     </div>
     <p class="small error result-note" id="settings-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" data-close="settings-dialog">Cancel</button><button type="submit" class="primary" id="save-settings" aria-label="Save"><span>Save</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
