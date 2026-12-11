@@ -25,12 +25,16 @@
   }
 </script>
 <style>
+  html { background: #191a1b; } /* the same colour as --bg in style.css and loading.html (a test checks it) */
   html.hydrating .app { opacity: 0; pointer-events: none; }
   .app { transition: opacity .18s ease-out; }
   #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
   html.booting #boot { display: block; }
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  /* the loading page fades its bridge out; this identical bridge fades in, then boot.mjs turns its lines into an outline */
+  #boot svg:not([data-live]) { animation: boot-in 280ms ease-out both; }
+  @keyframes boot-in { from { opacity: 0; } }
 </style>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">

@@ -59,12 +59,13 @@ function targets({x, y, width: w, height: h}, r) {
 const toPath = (points) => "M" + points.map(([px, py]) => px.toFixed(1) + " " + py.toFixed(1)).join("L");
 
 // target: the element whose outline the lines become. Resolves when the overlay is gone.
-export function playBoot(target) {
+export async function playBoot(target) {
   const root = document.documentElement;
   const overlay = document.getElementById("boot");
   const done = () => { overlay?.remove(); root.classList.remove("booting"); };
-  if (!overlay || !target) return Promise.resolve(done());
+  if (!overlay || !target) return done();
   const icon = overlay.querySelector("svg");
+  await Promise.all(icon.getAnimations().map((animation) => animation.finished.catch(() => {}))); // the fade-in ends first
   const box = icon.getBoundingClientRect();
   const k = box.width / 24;
   const rect = target.getBoundingClientRect();

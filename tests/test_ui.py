@@ -1,6 +1,7 @@
 """Web UI: event mapping, the session runner with a fake `claude` process, and the browser access rules."""
 import asyncio
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -464,3 +465,8 @@ def test_web_ui_has_its_flicker_guards():
     assert "classList.add('hydrating')" in index and "html.hydrating .app" in index
     assert 'classList.remove("hydrating")' in chat
     assert 'menu.dataset.placed = ""' in chat and ".menu:popover-open:not([data-placed])" in style
+    # the loading page (a file: page) and the web UI fade into each other, so their backgrounds must be the same colour
+    loading = (web / "loading.html").read_text(encoding="utf-8")
+    colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
+               re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
+    assert len(colours) == 1

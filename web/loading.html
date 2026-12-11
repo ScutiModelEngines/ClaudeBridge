@@ -33,9 +33,9 @@
   @keyframes draw { to { stroke-dashoffset: 0; } }
   @keyframes cross { 0% { stroke-dashoffset: .16; opacity: 1; } 92% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-  /* Hand-off: the words fade, the lit bridge stays exactly where the web UI's first frame draws it. */
-  .words { transition: opacity .15s ease-out; }
-  .leaving .words { opacity: 0; }
+  /* Hand-off: everything fades out; the web UI fades in on the same background (--bg of style.css). */
+  main, .words { transition: opacity .25s ease-out; }
+  .leaving main, .leaving .words { opacity: 0; }
 </style>
 </head>
 <body>
@@ -65,10 +65,10 @@
     try {
       // "no-cors": the bridge answers a page of another origin only without a body; any answer means it is up.
       await fetch(base + "/health", {mode: "no-cors", cache: "no-store"});
-      page.classList.add("ready"); // the bridge lights up for a moment before the page moves on
-      document.getElementById("note").textContent = "Connected.";
-      setTimeout(() => document.documentElement.classList.add("leaving"), 400);
-      setTimeout(() => location.replace(base + "/ui/?boot=1"), 400 + 180);
+      // Fade the bridge out and move to the web UI, which fades in on the same background.
+      page.classList.add("ready");
+      document.documentElement.classList.add("leaving");
+      setTimeout(() => location.replace(base + "/ui/?boot=1"), 260);
       return;
     } catch { /* not up yet */ }
     if (Date.now() - started > 180000) {
