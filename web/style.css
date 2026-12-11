@@ -19,6 +19,7 @@
   --five: #656a6d;
   --free: #383c3e;
   --gutter: clamp(16px, 3.2vw, 48px);
+  --side: max(var(--gutter), calc((100% - 880px) / 2)); /* chat column: at most 880px, centred */
   --view-height: 100vh;
   font: 14px/1.55 system-ui, "Segoe UI", sans-serif;
 }
@@ -114,7 +115,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .workspace[data-panel=false] { grid-template-columns: minmax(0, 1fr); }
 .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .chat-search {
-  grid-row: 1; padding: 6px var(--gutter); border-block-end: 1px solid var(--line);
+  grid-row: 1; padding: 6px var(--side); border-block-end: 1px solid var(--line);
   background: var(--panel);
 }
 .chat-search input { flex: 1 1 120px; min-width: 0; }
@@ -122,10 +123,10 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 ::highlight(chat-match) { color: var(--accent-ink); background: var(--accent); text-decoration: underline; }
 .chat-match-current { outline: 1px solid var(--accent); outline-offset: 2px; }
 .thread, .dock { scrollbar-gutter: stable; scrollbar-width: thin; }
-.thread { grid-area: 2 / 1; overflow: auto; padding: 24px var(--gutter) 20px; min-height: 0; }
+.thread { grid-area: 2 / 1; overflow: auto; padding: 24px var(--side) 20px; min-height: 0; }
 .jump-latest {
   grid-area: 2 / 1; align-self: end; justify-self: end; z-index: 1;
-  margin: 0 calc(var(--gutter) + 12px) 8px 0; min-height: 34px; padding-inline: 10px;
+  margin: 0 calc(var(--side) + 12px) 8px 0; min-height: 34px; padding-inline: 10px;
   border: 1px solid var(--edge); background: var(--panel); color: var(--accent);
 }
 .jump-latest .icon { width: 14px; height: 14px; }
@@ -231,7 +232,7 @@ pre + p { margin-top: 8px; }
 .permission-card { border-color: var(--accent); }
 .permission-card pre { margin-block: 8px; }
 .caret { display: inline-block; width: 2px; height: 1em; margin-inline-start: 4px; vertical-align: -.13em; background: var(--accent); }
-.dock { grid-row: 3; display: grid; gap: 6px; padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom)); overflow: hidden; background: var(--bg); }
+.dock { grid-row: 3; display: grid; gap: 6px; padding: 8px var(--side) max(8px, env(safe-area-inset-bottom)); overflow: hidden; background: var(--bg); }
 .banner { min-height: 42px; padding: 8px 8px 8px 12px; border: 1px solid #52665f; border-radius: 7px; background: #232e2b; }
 .banner[data-kind=provider] { background: #342728; border-color: #865d5e; }
 .banner strong { font-size: 13px; }
