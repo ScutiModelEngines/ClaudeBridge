@@ -675,21 +675,29 @@ export function initChat(store, api, fake) {
   // The new-session form is one element: a dialog while sessions exist, the welcome screen while none do.
   const welcome = byId("welcome");
   let welcomeShown = false;
+  let firstSync = true;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   function syncWelcome() {
     const empty = !sessionLoading && !state.sessions.length && !initialError;
     if (empty === welcomeShown) return;
     welcomeShown = empty;
-    welcome.hidden = !empty;
-    workspace.hidden = empty;
-    byId("panel-button").hidden = empty;
-    document.querySelector(".topbar").hidden = empty;
-    if (empty) {
-      if (newDialog.open) newDialog.close();
-      byId("welcome-form").append(form);
-      openNew();
-    } else {
-      newDialog.append(form);
-    }
+    const swap = () => {
+      welcome.hidden = !empty;
+      workspace.hidden = empty;
+      byId("panel-button").hidden = empty;
+      document.querySelector(".topbar").hidden = empty;
+      if (empty) {
+        if (newDialog.open) newDialog.close();
+        byId("welcome-form").append(form);
+        openNew();
+      } else {
+        newDialog.append(form);
+      }
+    };
+    // Fade between the welcome screen and the workspace; no animation on first paint or with reduced motion.
+    if (document.startViewTransition && !reducedMotion.matches && !document.hidden && !firstSync) document.startViewTransition(swap);
+    else swap();
+    firstSync = false;
   }
 
   // Tabs share the strip. When they do not fit, the tabs that are not open shrink to a badge. With more than one

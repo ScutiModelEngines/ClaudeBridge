@@ -17,7 +17,7 @@ const newSession = () => ({
 
 export function createStore() {
   const api = transport;
-  const state = {sessions: [], providers: [], activeId: null, panelOpen: true, byId: Object.create(null)};
+  const state = {sessions: [], providers: [], activeId: null, panelOpen: false, byId: Object.create(null)};
   const subscribers = new Set();
   const cursors = new Map();
   const permissions = new Map();
