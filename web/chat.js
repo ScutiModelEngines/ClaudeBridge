@@ -1,6 +1,7 @@
 import {canSend} from "./store.js";
 import {initChatSearch} from "./chat-search.mjs";
 import {renderMarkdown} from "./markdown.mjs";
+import {playBoot} from "./boot.mjs";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
 
 const byId = (id) => document.getElementById(id);
@@ -1587,7 +1588,17 @@ export function initChat(store, api, fake) {
       alertFailure(list.reason);
     }
     scheduleRender();
+    if (document.documentElement.classList.contains("booting")) bootIntoView();
   })();
+
+  // Arriving from loading.html: once the first screen is laid out, the bridge lines become its outline.
+  async function bootIntoView() {
+    const frames = (n) => new Promise((done) => { const step = () => (--n ? requestAnimationFrame(step) : done()); requestAnimationFrame(step); });
+    await frames(3);
+    for (let waited = 0; welcomeShown && !fields.provider.options.length && waited < 1500; waited += 50) await new Promise((r) => setTimeout(r, 50));
+    await frames(3);
+    playBoot(document.querySelector(welcomeShown ? ".welcome-card" : ".composer"));
+  }
 
   return {
     ready,

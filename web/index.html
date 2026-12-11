@@ -12,11 +12,25 @@
     document.head.append(base);
   }
 </script>
+<script>
+  // Coming from loading.html (?boot=1): the screen starts on the finished bridge icon (#boot), see boot.mjs.
+  if (new URLSearchParams(location.search).has('boot')) {
+    document.documentElement.classList.add('booting');
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+</script>
+<style>
+  #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
+  html.booting #boot { display: block; }
+  #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);
+    fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+</style>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
+<div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V6"/><path d="M19 20V6"/><path d="M3 16h18"/><path d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path d="M9 13v3"/><path d="M15 13v3"/></svg></div>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 16h18M5 20V6m14 14V6M5 9c4 0 3 5 7 5s3-5 7-5M9 13v3m6-3v3"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4m-9 4H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2"/></symbol>
