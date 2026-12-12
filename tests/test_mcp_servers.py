@@ -25,10 +25,12 @@ def run_search(handler, routers=ROUTERS, topic="general"):
 
 @pytest.mark.skipif(os.name != "nt", reason="DPAPI is Windows only")
 def test_load_decrypts_a_key_saved_by_powershell(bridge_home):
+    # CI runs tests from PowerShell 7, whose module path stops Windows PowerShell loading these cmdlets.
+    environment = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
     blob = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
          "ConvertFrom-SecureString (ConvertTo-SecureString 'sk-test' -AsPlainText -Force)"],
-        capture_output=True, text=True, check=True).stdout.strip()
+        capture_output=True, text=True, check=True, env=environment).stdout.strip()
     save(bridge_home, omniroute={"url": "http://omni:1/v1/", "key": blob},
          freellmapi={"url": "http://user:pw@free", "key": blob})
     routers = router_settings.load()
