@@ -35,6 +35,8 @@ Everything here is built and working.
 ## MCP servers
 
 - [x] `web_search` over OmniRoute and FreeLLMAPI `/v1/search`, with fallback, in router sessions
+- [x] `rerank`, `decide`, `embed_texts`, `speak`, `transcribe`, `generate_image` and `generate_video` over the same routers, off until switched on
+- [x] Generated images, audio and video shown in the web UI chat
 - [x] MCP servers page in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
 
 ## Claude Code mods

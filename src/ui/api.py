@@ -15,7 +15,7 @@ import httpx
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -27,6 +27,7 @@ from src.ui.events import history_events
 from src.ui.runner import _ROUTERS, PROVIDERS
 from src.ui.store import DEFAULT_SETTINGS, Store
 from src.mcp_servers.catalog import set_enabled, states
+from src.mcp_servers.router_settings import bridge_dir
 
 if TYPE_CHECKING:
     from src.ui.runner import Session, SessionManager
@@ -302,6 +303,28 @@ def _origin(path: Path) -> str | None:
     except OSError:
         return None
     return {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute"}.get(name)
+
+
+_MEDIA_SUFFIXES = {"png", "jpg", "jpeg", "webp", "gif", "wav", "mp3", "ogg", "flac", "m4a", "aac", "mp4", "webm"}
+_MEDIA_TYPES = {
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+    "webp": "image/webp", "gif": "image/gif",
+    "wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg",
+    "flac": "audio/flac", "m4a": "audio/mp4", "aac": "audio/aac",
+    "mp4": "video/mp4", "webm": "video/webm",
+}
+
+
+def _media_file(name: str) -> Path | None:
+    """A plain file name with an allowed media suffix under the bridge dir; None when it is unsafe to serve."""
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        return None
+    if "." not in name:
+        return None
+    suffix = name.rsplit(".", 1)[-1].lower()
+    if suffix not in _MEDIA_SUFFIXES:
+        return None
+    return bridge_dir() / "media" / name
 
 
 _SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -767,6 +790,16 @@ class UIApi:
         servers = await asyncio.to_thread(states)
         return JSONResponse({"servers": servers})
 
+    async def media(self, request: Request) -> Response:
+        """Serve one file from <bridge dir>/media: a plain file name, an allowed suffix,
+        matching content type, nosniff and range requests. Anything else is 404."""
+        name = request.path_params["name"]
+        file = _media_file(name)
+        if file is None or not await asyncio.to_thread(file.is_file):
+            raise BridgeError(404, "Media file not found.")
+        return FileResponse(file, media_type=_MEDIA_TYPES[file.suffix[1:].lower()],
+                            headers={"x-content-type-options": "nosniff"})
+
     async def mcp_switch(self, request: Request) -> Response:
         body = await _body(request, {"enabled"})
         enabled = body.get("enabled")
@@ -808,6 +841,7 @@ def ui_routes(manager: SessionManager, store: Store, web_dir: Path) -> list[Base
             Route("/mcp/{id}", api.mcp_switch, methods=["PUT"]),
             Route("/folder", api.folder, methods=["POST"]),
             Route("/test", api.test, methods=["POST"]),
+            Route("/media/{name}", api.media),
             Route("/history", api.history),
             Route("/stop", api.stop_bridge, methods=["POST"]),
             Route("/update", api.update_status),

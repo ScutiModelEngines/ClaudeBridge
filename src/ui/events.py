@@ -10,6 +10,65 @@ from decimal import Decimal
 # Some models put a placeholder such as <value#851b90a7> in front of a task title; it means nothing to the reader.
 _PLACEHOLDER = re.compile(r"<value#[0-9a-f]{4,}>\s*")
 
+_MEDIA_TOOLS = frozenset({
+    "mcp__claudebridge-image__generate_image",
+    "mcp__claudebridge-tts__speak",
+    "mcp__claudebridge-video__generate_video",
+})
+_MEDIA_SUFFIXES = {"png", "jpg", "jpeg", "webp", "gif", "wav", "mp3", "ogg", "flac", "m4a", "aac", "mp4", "webm"}
+_MEDIA_LINE = re.compile(r"^Saved:[ \t]*([^\r\n]+)", re.MULTILINE)
+
+
+def _media_file_name(content: object) -> str | None:
+    """Extract a media basename from a Saved line in a string or MCP text block."""
+    if isinstance(content, str):
+        texts = [content]
+    elif isinstance(content, list):
+        texts = [block["text"] for block in content if isinstance(block, dict)
+                 and block.get("type") == "text" and isinstance(block.get("text"), str)]
+    else:
+        return None
+    for text in texts:
+        for match in _MEDIA_LINE.finditer(text):
+            name = re.split(r"[/\\]", match[1].strip().strip('"'))[-1]
+            suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+            if suffix in _MEDIA_SUFFIXES:
+                return name
+    return None
+
+
+def _media_event(tool_use_id: str, content: object, state: MapState) -> dict | None:
+    """A media event for one of the three media tools when its result names a media file;
+    None when there is nothing to show."""
+    name = state.tool_names.get(tool_use_id)
+    if name not in _MEDIA_TOOLS:
+        return None
+    file_name = _media_file_name(content)
+    if file_name is None:
+        return None
+    return {"type": "media", "tool_use_id": tool_use_id, "name": name, "file": file_name}
+
+
+def _tool_results(blocks: object, state: MapState) -> list[dict]:
+    events: list[dict] = []
+    if not isinstance(blocks, list):
+        return events
+    for block in blocks:
+        if not isinstance(block, dict) or block.get("type") != "tool_result":
+            continue
+        tool_use_id = block.get("tool_use_id")
+        if not isinstance(tool_use_id, str):
+            continue
+        content = block.get("content", "")
+        is_error = block.get("is_error", False)
+        events.append({"type": "tool_result", "tool_use_id": tool_use_id,
+                       "content": content, "is_error": is_error})
+        if not is_error:
+            media = _media_event(tool_use_id, content, state)
+            if media is not None:
+                events.append(media)
+    return events
+
 
 def _clean(text) -> str:
     return _PLACEHOLDER.sub("", str(text)).strip()
@@ -122,9 +181,7 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
     if kind == "user":
         content = obj["message"].get("content")
         if isinstance(content, list):
-            return [{"type": "tool_result", "tool_use_id": block["tool_use_id"],
-                     "content": block.get("content", ""), "is_error": block.get("is_error", False)}
-                    for block in content if block.get("type") == "tool_result"]
+            return _tool_results(content, state)
     request = obj.get("request") or {}
     if kind == "control_request" and request.get("subtype") == "can_use_tool":
         name = request["tool_name"]
@@ -192,13 +249,11 @@ def history_events(rows: list[dict]) -> list[dict]:
             after_assistant = False
             if isinstance(content, str):
                 content = [{"type": "text", "text": content}]
+            events.extend(_tool_results(content if isinstance(content, list) else [], state))
             for block in content if isinstance(content, list) else []:
                 if not isinstance(block, dict):
                     continue
-                if block.get("type") == "tool_result" and isinstance(block.get("tool_use_id"), str):
-                    events.append({"type": "tool_result", "tool_use_id": block["tool_use_id"],
-                                   "content": block.get("content", ""), "is_error": block.get("is_error", False)})
-                elif block.get("type") == "text" and str(block.get("text", "")).strip() and not str(block["text"]).lstrip().startswith("<"):
+                if block.get("type") == "text" and str(block.get("text", "")).strip() and not str(block["text"]).lstrip().startswith("<"):
                     count += 1
                     events.append({"type": "message", "message_id": f"past-user-{count}", "role": "user",
                                    "blocks": [{"type": "text", "text": block["text"]}]})

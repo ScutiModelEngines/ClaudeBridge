@@ -23,12 +23,34 @@ class Server:
     module: str
     providers: tuple[str, ...]
     replaces: tuple[str, ...]
+    default_on: bool = True
 
 
 SERVERS: tuple[Server, ...] = (
     Server("search", "Web search",
            "Search the web through FreeLLMAPI or OmniRoute.",
-           "src.mcp_servers.search", ("freellmapi", "omniroute"), ("WebSearch",)),
+           "src.mcp_servers.search", ("freellmapi", "omniroute"), ("WebSearch",), True),
+    Server("rerank", "Rerank",
+           "Order texts by how relevant they are to a query.",
+           "src.mcp_servers.rerank", ("freellmapi", "omniroute"), (), False),
+    Server("decision", "Decisions",
+           "Answer yes/no, choice and score questions with probabilities.",
+           "src.mcp_servers.decision", ("freellmapi", "omniroute"), (), False),
+    Server("embeddings", "Text embeddings",
+           "Turn text into embedding vectors for search and comparison.",
+           "src.mcp_servers.embeddings", ("freellmapi", "omniroute"), (), False),
+    Server("tts", "Text to speech",
+           "Speak text aloud as audio.",
+           "src.mcp_servers.tts", ("freellmapi", "omniroute"), (), False),
+    Server("stt", "Speech to text",
+           "Transcribe audio into text.",
+           "src.mcp_servers.stt", ("freellmapi", "omniroute"), (), False),
+    Server("image", "Generate images",
+           "Create an image from a text description.",
+           "src.mcp_servers.image", ("freellmapi", "omniroute"), (), False),
+    Server("video", "Generate video",
+           "Create a video from a text description.",
+           "src.mcp_servers.video", ("freellmapi", "omniroute"), (), False),
 )
 
 
@@ -56,7 +78,7 @@ def _write_switches(switches: dict[str, bool]) -> None:
 
 
 def _server_enabled(server: Server) -> bool:
-    return _load_switches().get(server.id, True)
+    return _load_switches().get(server.id, server.default_on)
 
 
 def states() -> list[dict]:

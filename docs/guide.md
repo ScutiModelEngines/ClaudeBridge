@@ -69,11 +69,27 @@ An unsigned thinking block in saved history may survive a switch to Claude and c
 
 ## MCP servers
 
-The web UI has an **MCP servers** page (button in the side panel, or `/ui/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json`, apply to new sessions from both the web UI and `cli.bat`, and start as on.
+The web UI has an **MCP servers** page (button in the side panel, or `/ui/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each router request larger.
 
 **Web search** gives FreeLLMAPI and OmniRoute sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` with the address and key saved by `setup.bat routers`: OmniRoute first, then FreeLLMAPI if that fails or finds nothing. Codex and Claude sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
 
-The server also works in other MCP clients on this PC, such as the Claude and Codex desktop apps. Add a stdio server there with command `<ClaudeBridge folder>\.venv\Scripts\python.exe`, arguments `-m src.mcp_servers.search` and the environment variable `PYTHONPATH=<ClaudeBridge folder>`. The page's switches do not control those apps.
+The other servers, all for FreeLLMAPI and OmniRoute sessions:
+
+| Server | Tool | What it does |
+|---|---|---|
+| Rerank | `rerank` | Orders up to 100 texts by relevance to a query |
+| Decisions | `decide` | Answers `choice`, `noul` (yes/no) and `score` questions about a text |
+| Embeddings | `embed_texts` | Saves the vectors of up to 32 texts to a JSON file |
+| Text to speech | `speak` | Saves spoken audio |
+| Speech to text | `transcribe` | Transcribes a `wav`, `mp3`, `m4a`, `ogg`, `flac` or `webm` file up to 25 MB. The file is uploaded to the router |
+| Images | `generate_image` | Saves a generated image |
+| Video | `generate_video` | Saves a generated video |
+
+Saved files go to `~/.claude-bridge/media/`. The web UI shows images and plays audio and video under the tool call. Nothing deletes these files.
+
+Each tool tries OmniRoute first, then FreeLLMAPI. For OmniRoute it picks one model from each of up to three providers, so a provider without credit or a key is skipped. Image, video and speech generation are not retried after a timeout, which would spend quota twice. A tool works only when the router has a usable provider of that kind: check the router's dashboard if every attempt fails.
+
+Each server also works in other MCP clients on this PC, such as the Claude and Codex desktop apps. Add a stdio server there with command `<ClaudeBridge folder>\.venv\Scripts\python.exe`, arguments `-m src.mcp_servers.search` (or `rerank`, `decision`, `embeddings`, `tts`, `stt`, `image`, `video`) and the environment variable `PYTHONPATH=<ClaudeBridge folder>`. The page's switches do not control those apps.
 
 ## Models
 

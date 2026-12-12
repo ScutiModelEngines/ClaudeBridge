@@ -142,6 +142,27 @@ function renderDiff(diff) {
   return scroll;
 }
 
+function renderMedia(file, demoMediaUrl) {
+  const tag = /\.(png|jpe?g|webp|gif)$/i.test(file) ? "img"
+    : /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file) ? "audio"
+      : /\.(mp4|webm)$/i.test(file) ? "video" : null;
+  if (!tag) return null;
+  // `file` comes only from the media event. Demo URLs are fixed fixtures, never event-supplied URLs.
+  const src = demoMediaUrl ? demoMediaUrl(file) : "api/media/" + encodeURIComponent(file);
+  if (!src) return null;
+  const frame = element("div", "media-card");
+  const media = element(tag, "media-preview");
+  if (tag === "img") media.alt = "Generated image: " + file;
+  else {
+    media.controls = true;
+    media.preload = "metadata";
+    media.setAttribute("aria-label", `Generated ${tag}: ${file}`);
+  }
+  media.src = src;
+  frame.append(media);
+  return frame;
+}
+
 function toolCard(tool, id, open, repeat = 1) {
   const name = tool.name ?? "Tool";
   const diff = diffFor(name, tool.input);
@@ -424,6 +445,21 @@ export function initChat(store, api, fake) {
   const expanded = new Set();
   const messages = new Map();
   const cards = new Map();
+  const mediaPreviews = new Map();
+  function previewsFor(calls) {
+    const nodes = [];
+    for (const {toolId, info} of calls) {
+      const file = info?.media?.file;
+      if (!file) continue;
+      let preview = mediaPreviews.get(toolId);
+      if (preview?.file !== file) {
+        preview = {file, node: renderMedia(file, fake ? api.demoMediaUrl : undefined)};
+        mediaPreviews.set(toolId, preview);
+      }
+      if (preview.node) nodes.push(preview.node);
+    }
+    return nodes;
+  }
   // One fold per run of tool-only messages, keyed by the run's first message. `chosen` is the user's open/closed pick.
   const folds = new Map();
   const toolOnly = (message) => message?.role === "assistant" && message.blocks?.some((block) => block?.type === "tool_use")
@@ -737,7 +773,9 @@ export function initChat(store, api, fake) {
       const closer = segment[at];
       const owner = [...messages.values()].find((entry) => entry.node === closer);
       const own = [...(owner?.thinking ?? []), ...(owner?.slots.map(({slot}) => slot) ?? [])];
-      const body = [...segment.filter((node, index) => index !== at), ...own];
+      // Generated files are turn outputs, not process details. Keep the same players outside closed folds.
+      const previews = segment.filter((node) => node.classList.contains("media-card"));
+      const body = [...segment.filter((node, index) => index !== at && !node.classList.contains("media-card")), ...own];
       const filled = body.filter((node) => !node.classList.contains("activity") || node.childElementCount);
       // A lone tool fold already is one line; wrapping it would show the same summary twice.
       if (filled.length === 1 && filled[0].classList.contains("activity-group")) out.push(filled[0]);
@@ -752,7 +790,7 @@ export function initChat(store, api, fake) {
         fold.node.open = fold.chosen ?? false;
         out.push(fold.node);
       }
-      out.push(closer);
+      out.push(...previews, closer);
       segment = [];
     };
     for (const node of nodes) {
@@ -792,13 +830,13 @@ export function initChat(store, api, fake) {
       const label = runSummary(target.calls.map(({info, block}) => info?.name ?? block?.name));
       if (fold.summary.textContent !== label) fold.summary.textContent = label;
       fold.node.open = fold.chosen ?? (busy() && target.calls.some(({info}) => info && !info.complete));
-      return {fold, latest};
+      return [fold.node, ...previewsFor(target.calls), ...latest];
     };
     const flushRun = () => {
       if (!run) return;
-      const {fold, latest} = paintFold(run);
-      lastFlush = {run, at: nodes.length, count: 1 + latest.length};
-      nodes.push(fold.node, ...latest);
+      const group = paintFold(run);
+      lastFlush = {run, at: nodes.length, count: group.length};
+      nodes.push(...group);
       run = undefined;
     };
     for (const [index, message] of entries.entries()) {
@@ -899,8 +937,8 @@ export function initChat(store, api, fake) {
           used.add(toolId);
           calls.push({toolId, info: session.tools?.get(toolId), block});
         }
-        if (tools) runCalls.push(...calls);
-        else syncChildren(slot, cardsFor(calls));
+        runCalls.push(...calls);
+        if (!tools) syncChildren(slot, cardsFor(calls));
       }
       if (tools) {
         run ??= {key: id, calls: [], parts: []};
@@ -908,7 +946,7 @@ export function initChat(store, api, fake) {
         run.parts.push({thinking: cached.thinking, calls: runCalls});
       } else {
         flushRun();
-        nodes.push(cached.node);
+        nodes.push(cached.node, ...previewsFor(runCalls));
       }
     }
     for (const [id, info] of session?.tools ?? []) {
@@ -923,8 +961,7 @@ export function initChat(store, api, fake) {
     if (!run && working.length && lastFlush && lastReply && nodes[lastFlush.at + lastFlush.count] === lastReply) {
       lastFlush.run.calls.push(...working);
       lastFlush.run.parts.push({thinking: [], calls: working.splice(0)});
-      const {fold, latest} = paintFold(lastFlush.run);
-      nodes.splice(lastFlush.at, lastFlush.count, fold.node, ...latest);
+      nodes.splice(lastFlush.at, lastFlush.count, ...paintFold(lastFlush.run));
     }
     const streamingAt = !run && working.length ? nodes.indexOf(lastReply) : -1;
     if (working.length) {
@@ -1304,6 +1341,7 @@ export function initChat(store, api, fake) {
       expanded.clear();
       messages.clear();
       cards.clear();
+      mediaPreviews.clear();
       history.replaceChildren();
       if (slash.matches(":popover-open")) slash.hidePopover();
     }

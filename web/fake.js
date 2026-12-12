@@ -1,4 +1,13 @@
 const demoId = "demo";
+const demoImage = "bridge-preview.png";
+const demoImageTool = "mcp__claudebridge-image__generate_image";
+const demoImageUrlValue = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270">'
+  + '<path fill="#18222d" d="M0 0h480v270H0z"/><circle fill="#ffc67a" cx="350" cy="73" r="28"/>'
+  + '<path fill="#40566b" d="M0 210 130 78l82 87 50-50 158 155H0z"/>'
+  + '<path fill="#293b4b" d="M0 245 90 160l66 54 179-84 145 91v49H0z"/></svg>'
+);
+export const demoMediaUrl = (file) => file === demoImage ? demoImageUrlValue : null;
 const now = () => Date.now() / 1000;
 const rows = new Map([
   [demoId, {id: demoId, title: "Refine session status and usage", cwd: "D:\\Work\\ClaudeBridge",
@@ -117,10 +126,15 @@ function scriptedHistory(preview) {
       content: "export function formatCost(value?: number) {\n  return value == null ? '—' : '$' + value.toFixed(3);\n}"}),
     result("write", "Created format-cost.ts")
   ]);
-  for (const pair of tools) events.push(...pair);
-  // Claude Code sends each tool call as its own assistant message, between the two text messages.
-  events.push(...tools.map(([entry], index) => ({type: "message", message_id: "assistant-tool-" + index, role: "assistant",
-    blocks: [{type: "tool_use", id: entry.tool_use_id, name: entry.name, input: entry.input}]})));
+  tools.push([
+    tool("demo-image", demoImageTool, {prompt: "An illustrated mountain landscape at sunset"}),
+    result("demo-image", [{type: "text", text: "Image generated for the demo."}])
+  ]);
+  for (const [entry, output] of tools) {
+    events.push({type: "message", message_id: "assistant-tool-" + entry.tool_use_id, role: "assistant",
+      blocks: [{type: "tool_use", id: entry.tool_use_id, name: entry.name, input: entry.input}]}, entry, output);
+  }
+  events.push({type: "media", tool_use_id: "demo-image", name: demoImageTool, file: demoImage});
   events.push(
     turn("user-2", "user", "When it wraps, keep the model and effort together.", "9:44 AM"),
     turn("assistant-2", "assistant", "Updated the footer to keep **model and effort** together. Provider and last cost can wrap to the next row.", "9:44 AM"),

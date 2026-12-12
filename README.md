@@ -62,7 +62,7 @@ Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the upd
 
 Details of each: [docs/guide.md](docs/guide.md).
 
-The web UI's **MCP servers** page switches ClaudeBridge's own MCP servers on or off. The first gives FreeLLMAPI and OmniRoute sessions web search through the router. [Details](docs/guide.md#mcp-servers)
+The web UI's **MCP servers** page switches ClaudeBridge's own MCP servers on or off. They give FreeLLMAPI and OmniRoute sessions web search, rerank, decisions, embeddings, speech, images and video through the router; all but search start off. [Details](docs/guide.md#mcp-servers)
 
 ## Safety
 

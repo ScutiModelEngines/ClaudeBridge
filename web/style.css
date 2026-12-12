@@ -492,6 +492,14 @@ html.vt .thread { view-transition-name: vt-thread; }
 #history [data-status=running] .card-status { color: var(--accent); }
 #history [data-status=failed] .card-status { color: var(--error); }
 #history .card-body { margin: 4px 0 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.media-card { min-width: 0; margin: 8px 0 14px; }
+.media-preview { display: block; max-width: 100%; border-radius: 8px; }
+/* Reserve the same space before and after the image or video metadata loads. */
+.media-preview:is(img, video) {
+  width: 480px; aspect-ratio: 16 / 9; max-height: 40vh; object-fit: contain;
+  border: 1px solid var(--line); background: var(--panel);
+}
+.media-preview:is(audio) { width: 320px; height: 54px; }
 @media (max-width: 699px), (pointer: coarse) {
   #history .msg-action { width: 44px; height: 44px; }
   #history .code-copy { min-height: 44px; }

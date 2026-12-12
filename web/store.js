@@ -185,6 +185,17 @@ export function createStore() {
         tools.set(key, {...previous, ...data, started, ...(type === "tool_result" ? {complete: true} : {})});
         break;
       }
+      case "media": {
+        const {tool_use_id: key, file, name} = data;
+        if (typeof key !== "string" || typeof file !== "string" || !file || /[/\\]/.test(file)) break;
+        const tools = target.tools ??= new Map();
+        const previous = tools.get(key);
+        // Replace the record so the tool-card cache sees the media event as an update.
+        if (previous?.media?.file !== file) {
+          tools.set(key, {...previous, name: previous?.name ?? name, complete: true, media: {file}});
+        }
+        break;
+      }
       case "permission_request": {
         if (!permissions.has(id)) permissions.set(id, new Map());
         const pending = permissions.get(id);
