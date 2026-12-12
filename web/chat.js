@@ -324,7 +324,8 @@ export function initChat(store, api, fake) {
   // One fold per run of tool-only messages, keyed by the run's first message. `chosen` is the user's open/closed pick.
   const folds = new Map();
   const toolOnly = (message) => message?.role === "assistant" && message.blocks?.some((block) => block?.type === "tool_use")
-    && message.blocks.every((block) => !block || block.type === "tool_use" || block.type === "thinking");
+    && message.blocks.every((block) => !block || block.type === "tool_use" || block.type === "thinking"
+      || (block.type === "text" && !(block.text ?? "").trim()));
 
   function foldFor(key) {
     let fold = folds.get(key);
@@ -564,9 +565,8 @@ export function initChat(store, api, fake) {
     button.addEventListener("click", () => onClick(button));
     return button;
   }
-  function messageActions(message, role) {
+  function messageActions(message, role, text = textOf(message)) {
     const bar = element("div", "msg-actions row");
-    const text = textOf(message);
     const copy = actionButton("copy", "Copy", async (button) => {
       try { await navigator.clipboard.writeText(text); } catch { return; }
       button.replaceChildren(icon("check"));
@@ -658,8 +658,11 @@ export function initChat(store, api, fake) {
       let named = !tools;
       for (let back = index - 1; named && back >= 0 && entries[back].role === role; back--) named = toolOnly(entries[back]);
       const caret = busy() && message === streamingTail && message.partial;
+      // One set of buttons per turn: under a request, and under the last reply before the next request.
+      let final = true; // the last reply of its turn: no later reply with text before the next request
+      for (let next = index + 1; role === "assistant" && final && entries[next]?.role === "assistant"; next++) final = toolOnly(entries[next]);
       let cached = messages.get(id);
-      if (cached?.message !== message || cached.caret !== caret || cached.named !== named) {
+      if (cached?.message !== message || cached.caret !== caret || cached.named !== named || cached.final !== final) {
         const previous = cached?.node;
         const wasOpen = cached?.thinking?.[0]?.open;
         const node = element("article", role === "user" ? "message user" : "message assistant");
@@ -707,7 +710,15 @@ export function initChat(store, api, fake) {
             [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
           node.append(element("p", "turn-done small muted", parts.filter(Boolean).join(" · ")));
         }
-        if (!caret && !tools && !message.partial) node.append(messageActions(message, role));
+        if (final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {
+          let turn = textOf(message);
+          if (role === "assistant") {
+            const texts = [];
+            for (let back = index; back >= 0 && entries[back].role === "assistant"; back--) texts.unshift(textOf(entries[back]));
+            turn = texts.filter(Boolean).join("\n\n");
+          }
+          node.append(messageActions(message, role, turn));
+        }
         if (caret) {
           const mark = element("span", "caret");
           mark.setAttribute("aria-hidden", "true");
@@ -723,7 +734,7 @@ export function initChat(store, api, fake) {
           const index = focusables.indexOf(document.activeElement);
           queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[index]?.focus({preventScroll: true}));
         }
-        cached = {message, caret, named, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
+        cached = {message, caret, named, final, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
         messages.set(id, cached);
       }
       const runCalls = [];

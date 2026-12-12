@@ -15,6 +15,30 @@ const newSession = () => ({
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
 });
 
+// Adds the blocks of one line to the blocks a message already has. Positions stay as they are (streamed text sits at
+// its block index, the tool blocks it lacks are holes): a block equal to one already there replaces it, a tool call
+// with the same id replaces its call, any other fills the first hole or goes at the end.
+function mergeBlocks(have = [], incoming = []) {
+  const blocks = have.slice();
+  for (const block of incoming) {
+    if (!block || (block.type !== "tool_use" && !(block.text ?? block.thinking))) continue;
+    let at = blocks.findIndex((known) => known && known.type === block.type
+      && (block.type === "tool_use" ? known.id === block.id : (known.text ?? known.thinking) === (block.text ?? block.thinking)));
+    if (at < 0 && block.type !== "tool_use") {
+      // Streamed text that is still shorter than the finished block (or the reverse) is the same block.
+      at = blocks.findIndex((known) => known && known.type === block.type
+        && ((block.text ?? block.thinking ?? "").startsWith(known.text ?? known.thinking ?? "\u0000")
+          || (known.text ?? known.thinking ?? "").startsWith(block.text ?? block.thinking ?? "\u0000")));
+    }
+    if (at < 0) {
+      at = Array.from(blocks, (known) => known).findIndex((known) => !known);
+      if (at < 0) at = blocks.length;
+    }
+    blocks[at] = block;
+  }
+  return blocks;
+}
+
 export function createStore() {
   const api = transport;
   const state = {sessions: [], providers: [], activeId: null, panelOpen: false, byId: Object.create(null)};
@@ -139,7 +163,10 @@ export function createStore() {
         const local = target.messages[lastUser];
         const echoesLocal = local?.local && data.role === "user" && data.blocks?.length === 1
           && data.blocks[0].text === local.blocks[0].text;
-        target.messages[index >= 0 ? index : echoesLocal ? lastUser : target.messages.length] = data;
+        // Claude Code sends one line per content block of an assistant message, all with the same id. They add up,
+        // as they do when a saved conversation is read back; a later line must not wipe the blocks before it.
+        const merged = index >= 0 && data.role === "assistant" ? {...data, blocks: mergeBlocks(target.messages[index].blocks, data.blocks)} : data;
+        target.messages[index >= 0 ? index : echoesLocal ? lastUser : target.messages.length] = merged;
         break;
       }
       case "tool_use":
