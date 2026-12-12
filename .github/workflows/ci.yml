@@ -10,8 +10,8 @@ jobs:
     # The bridge is native Windows (PowerShell tools, DPAPI keys).
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync
       - run: uv run pytest -q
       # The web UI is plain JavaScript with no build step: a syntax slip would only show in the browser.
