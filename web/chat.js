@@ -2047,7 +2047,7 @@ export function initChat(store, api, fake) {
 
   byId("share-button").addEventListener("click", () => openReport("share"));
   byId("action-settings").addEventListener("click", () => settings.open());
-  byId("action-mcp").addEventListener("click", () => { location.hash = "#mcp"; });
+  for (const id of ["action-mcp", "welcome-mcp"]) byId(id).addEventListener("click", () => { location.hash = "#mcp"; });
 
   function bindSessionDialog(dialogId, triggerId, kind, operation) {
     const dialog = byId(dialogId);
