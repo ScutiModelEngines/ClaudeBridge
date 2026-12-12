@@ -624,6 +624,38 @@ export function initChat(store, api, fake) {
     return bar;
   }
 
+  // Of a finished turn, everything but your request and the closing reply (thinking, short notes, tool calls and the
+  // closing reply's own thinking and calls) goes into one fold, "Thinking process", closed by default. A turn that
+  // still runs shows everything as it happens.
+  function wrapProcess(nodes, closers) {
+    const out = [];
+    let segment = [];
+    const flush = (last) => {
+      const at = segment.findLastIndex((node) => closers.has(node));
+      if (at < 0 || (last && !canSend(active()?.status))) { out.push(...segment); segment = []; return; }
+      const closer = segment[at];
+      const owner = [...messages.values()].find((entry) => entry.node === closer);
+      const own = [...(owner?.thinking ?? []), ...(owner?.slots.map(({slot}) => slot) ?? [])];
+      const body = [...segment.filter((node, index) => index !== at), ...own];
+      if (body.length) {
+        const fold = foldFor("process:" + owner.message.message_id);
+        syncChildren(fold.body, body);
+        fold.body.removeAttribute("aria-label");
+        if (fold.summary.textContent !== "Thinking process") fold.summary.textContent = "Thinking process";
+        fold.node.classList.add("process");
+        fold.node.open = fold.chosen ?? false;
+        out.push(fold.node);
+      }
+      out.push(closer);
+      segment = [];
+    };
+    for (const node of nodes) {
+      if (node.classList.contains("user")) { flush(false); out.push(node); } else segment.push(node);
+    }
+    flush(true);
+    return out;
+  }
+
   function renderHistory(session) {
     const entries = session?.messages ?? [];
     const used = new Set();
@@ -639,6 +671,8 @@ export function initChat(store, api, fake) {
       nodes.push(dateRow);
     }
     const working = [];
+    const lastUserIndex = entries.findLastIndex((entry) => entry.role === "user");
+    const closers = new Set(); // the nodes of the closing replies
     let run;
     // All tool calls of consecutive tool-only messages share one fold: closed unless the user opens it.
     let lastFlush; // the last fold written to nodes: its run, where it sits and how many nodes it took
@@ -671,6 +705,9 @@ export function initChat(store, api, fake) {
       // One set of buttons per turn: under a request, and under the last reply before the next request.
       let final = true; // the last reply of its turn: no later reply with text before the next request
       for (let next = index + 1; role === "assistant" && final && entries[next]?.role === "assistant"; next++) final = toolOnly(entries[next]);
+      // The closing reply of a finished turn: everything before it goes in one "Thinking process" fold.
+      const closing = role === "assistant" && final && !tools && (index < lastUserIndex || canSend(active()?.status)) && textOf(message).trim() !== "";
+      if (closing) named = true;
       let cached = messages.get(id);
       if (cached?.message !== message || cached.caret !== caret || cached.named !== named || cached.final !== final) {
         const previous = cached?.node;
@@ -747,6 +784,7 @@ export function initChat(store, api, fake) {
         cached = {message, caret, named, final, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
         messages.set(id, cached);
       }
+      if (closing) closers.add(cached.node);
       const runCalls = [];
       for (const {slot, blocks} of cached.slots) {
         const calls = [];
@@ -794,7 +832,7 @@ export function initChat(store, api, fake) {
     const before = nodes.length;
     flushRun();
     if (streamingAt >= 0) nodes.splice(streamingAt, 0, ...nodes.splice(before));
-    syncChildren(history, nodes);
+    syncChildren(history, wrapProcess(nodes, closers));
     if (messages.size > entries.length) {
       const ids = new Set(entries.map((entry) => entry.message_id));
       for (const id of messages.keys()) if (!ids.has(id)) messages.delete(id);
