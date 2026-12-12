@@ -6,7 +6,7 @@ Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
 ```
 
-Windows only. No Docker, no database, no UI.
+Windows only. No Docker, no database. The web UI (`/ui`) is served by the bridge itself.
 
 ## Warnings
 

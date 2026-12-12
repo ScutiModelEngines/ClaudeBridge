@@ -80,7 +80,6 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 .tab-group .chevron { width: 14px; height: 14px; }
 .tab-group[aria-expanded=true] .chevron { transform: rotate(90deg); }
 .tab-group-count { padding-inline: 5px; border-radius: 8px; background: var(--surface); font-variant-numeric: tabular-nums; }
-.tab-list[data-compact] .tab-group-name { display: none; }
 .welcome { display: grid; place-items: center; overflow: auto; padding: 24px var(--gutter); }
 .welcome-card { width: min(520px, 100%); display: grid; gap: 10px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
 .welcome-card h2 { font-size: 22px; line-height: 1.25; }

@@ -76,3 +76,10 @@ Everything here is built and working.
 - [x] A Tasks block at the end of the conversation shows the task list (Claude Code's `TaskCreate` and `TaskUpdate`, as in the quiet view of `cli.bat`); web sessions turn the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`) and ask the model to keep the list
 - [x] Each request shows when it was sent; each finished answer ends with "Completed in 4m 26s · finished 9:45 AM · provider · model" (the model that answered, from the usage event)
 - [x] The message box grows with its text, up to about 38% of the window height
+- [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
+- [x] Attach files: pictures (png, jpeg, gif, webp, 5 MB) and text files (200 KB), up to 5, as tiles above the box (button, paste or drag); pictures go to Claude as image data, text files are written into the message
+- [x] Buttons under a request (send again, edit, copy, fork) and under the last reply of a turn (copy, fork, pin, read aloud); fork copies the whole conversation with `--fork-session`
+- [x] A finished turn folds its thinking and tool calls into one closed "Thinking process"; a running turn shows them as they happen; a session restored after a bridge restart replays its saved conversation, as does resuming one
+- [x] Several waiting approvals or questions page as "1 of 3"; the tab dot, a desktop notification (else a beep and the tab title) tell of an approval, a question or a finished run
+- [x] The saved conversations list is newest first by the last request or response, with Ctrl, Shift and Ctrl+Shift selection as in Explorer and one background delete to the Recycle Bin; sessions on a router get a `ccb-providers/origin` record so they show in the list
+- [x] The welcome card switches off like a CRT while a session opens, the bridge icon of `web/loading.html` morphs into the first screen, and the page stays hidden until its first render (no flicker)
