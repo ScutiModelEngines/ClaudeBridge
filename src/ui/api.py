@@ -44,6 +44,7 @@ CHOICES = {
 CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
 UPDATE_FIELDS = {"title", "provider", "model", "effort", "permission_mode", "auto"}
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # the bridge is hidden: a child console would flash
 NO_STORE = {"cache-control": "no-store"}
 T = TypeVar("T")
 
@@ -142,6 +143,33 @@ async def _body(request: Request, allowed: set[str]) -> dict:
     if not isinstance(body, dict) or body.keys() - allowed:
         raise BridgeError(400, "Expected a JSON object with supported fields.")
     return body
+
+
+_IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+_MAX_ATTACHMENTS, _MAX_IMAGE, _MAX_TEXT = 5, 5_000_000, 200_000
+
+
+def _attachments(items: object) -> list[dict]:
+    """Content blocks for what the user attached: a picture as base64 data, a text file written out in a code fence.
+    Each item is {name, type, data} (a picture) or {name, text}."""
+    if not isinstance(items, list) or len(items) > _MAX_ATTACHMENTS:
+        raise BridgeError(400, f"Expected at most {_MAX_ATTACHMENTS} attachments.")
+    result = []
+    for item in items:
+        if not isinstance(item, dict) or item.keys() - {"name", "type", "data", "text"}:
+            raise BridgeError(400, "Invalid attachment.")
+        name = _text("name", item.get("name"))[:200] or "file"
+        if "data" in item:
+            kind, data = _text("type", item.get("type")), _text("data", item["data"])
+            if kind not in _IMAGE_TYPES or len(data) > _MAX_IMAGE * 4 // 3 + 4:
+                raise BridgeError(400, f"{name}: unsupported or too large picture.")
+            result.append({"name": name, "block": {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}})
+        else:
+            text = _text("text", item.get("text"))
+            if len(text) > _MAX_TEXT:
+                raise BridgeError(400, f"{name}: the file is too large.")
+            result.append({"name": name, "block": {"type": "text", "text": f"File {name}:\n```\n{text}\n```"}})
+    return result
 
 
 def _text(field: str, value: object) -> str:
@@ -298,6 +326,11 @@ def _resume_info(session_id: str) -> dict | None:
     return None
 
 
+def saved_history(session_id: str) -> list[dict]:
+    """Browser events for what a saved conversation said before. Blocking."""
+    return history_events(_history_rows(session_id))
+
+
 def _history_rows(session_id: str, limit: int = 4_000_000) -> list[dict]:
     """The saved rows of a conversation, oldest first; only its last few MB when it is long. Blocking."""
     for path in _claude("projects").glob(f"*/{session_id}.jsonl"):
@@ -359,7 +392,7 @@ async def _usable(provider: str) -> bool:
     if not saved.get("key") or not isinstance(saved.get("url"), str):
         return False
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(timeout=1.5) as client:
             await client.get(saved["url"])  # any answer, even a refusal, means the router is up
     except (httpx.HTTPError, ValueError):
         return False
@@ -453,7 +486,7 @@ async def pick_folder(start: str) -> str | None:
         process = await asyncio.create_subprocess_exec(
             "powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "pick-folder.ps1"),
             env={**os.environ, "BRIDGE_PICK_START": start},
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=_NO_WINDOW)
     except OSError:
         raise BridgeError(503, "Unable to open the folder dialog.") from None
     try:
@@ -492,20 +525,22 @@ class UIApi:
         return JSONResponse([{**asdict(session), "asking": self.manager.asking(session.id)} for session in self.manager.list()])
 
     async def create(self, request: Request) -> Response:
-        body = await _body(request, CREATE_FIELDS | {"resume"})
+        body = await _body(request, CREATE_FIELDS | {"resume", "fork"})
         settings = await self._settings()
         resume = body.get("resume")
         if resume is not None and not _SESSION_ID.fullmatch(_text("resume", resume)):
             raise BridgeError(400, "Invalid resume session ID.")
         notice = None
+        # The saved conversation is read while the provider checks run.
+        reading = asyncio.create_task(asyncio.to_thread(_history_rows, resume)) if resume is not None else None
         if resume is not None:
             derived, notice = await self._resume_fields(resume, settings)
             body = {**derived, **body}
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await _cwd(fields.pop("cwd"))
         fields = {name: _text(name, value) for name, value in fields.items()}
-        past = history_events(await asyncio.to_thread(_history_rows, resume)) if resume is not None else []
-        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past), show_message=True)
+        past = history_events(await reading) if reading is not None else []
+        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True), show_message=True)
         if notice:
             self.manager.notify(session.id, notice)
         return JSONResponse(asdict(session), status_code=201)
@@ -563,9 +598,10 @@ class UIApi:
         session_id = self._session(request).id
         body = await _body(request, {"text", "attachments"})
         text = _text("text", body.get("text"))
-        if not text.strip() or body.get("attachments", []) != []:
-            raise BridgeError(400, "Expected non-empty message text and no attachments.")
-        await _manager_call(self.manager.send(session_id, text), conflict=True)
+        if not text.strip():
+            raise BridgeError(400, "Expected non-empty message text.")
+        attachments = _attachments(body.get("attachments", []))
+        await _manager_call(self.manager.send(session_id, text, attachments), conflict=True)
         return Response(status_code=204)
 
     async def stop(self, request: Request) -> Response:
@@ -640,7 +676,7 @@ class UIApi:
         try:
             process = await asyncio.create_subprocess_exec(
                 "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "update.ps1"),
-                "-Check", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                "-Check", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=_NO_WINDOW)
             async with asyncio.timeout(60):
                 stdout, _ = await process.communicate()
         except (OSError, TimeoutError):
@@ -690,7 +726,8 @@ class UIApi:
         try:
             process = await asyncio.create_subprocess_exec(
                 "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "recycle.ps1"),
-                "-Transcript", str(found), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                "-Transcript", str(found), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=_NO_WINDOW)
             code = await asyncio.wait_for(process.wait(), timeout=60)
         except (OSError, TimeoutError):
             raise BridgeError(503, "Unable to move the conversation to the Recycle Bin.") from None

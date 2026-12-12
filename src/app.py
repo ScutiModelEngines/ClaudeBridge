@@ -187,12 +187,12 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                                Route("/quota", quota)]
     manager = None
     if ui:
-        from src.ui.api import ui_routes
+        from src.ui.api import saved_history, ui_routes
         from src.ui.runner import SessionManager
         from src.ui.store import Store
 
         store = Store(auth_dir / "ui")
-        manager = SessionManager(store)
+        manager = SessionManager(store, history=saved_history)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
         routes.extend(ui_routes(manager, store, web_dir))

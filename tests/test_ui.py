@@ -496,3 +496,62 @@ def test_saved_conversation_becomes_events():
     events = history_events(rows)
     assert [event["type"] for event in events] == ["message", "message", "tool_use", "tool_result"]
     assert events[0]["role"] == "user" and [block["type"] for block in events[1]["blocks"]] == ["text", "tool_use"]
+
+
+def test_attachments_become_content_blocks():
+    import base64
+    from src.errors import BridgeError
+    from src.ui.api import _attachments
+    picture = base64.b64encode(b"png").decode()
+    blocks = _attachments([{"name": "a.png", "type": "image/png", "data": picture}, {"name": "n.md", "text": "hi"}])
+    assert blocks[0]["block"]["source"]["media_type"] == "image/png"
+    assert blocks[1]["block"]["text"] == "File n.md:\n```\nhi\n```"
+    for bad in ([{"name": "x", "type": "image/svg+xml", "data": picture}], [{"name": "x", "text": "t", "evil": 1}], [{"name": "x", "text": "t"}] * 6):
+        try:
+            _attachments(bad)
+        except BridgeError as error:
+            assert error.status == 400
+        else:
+            raise AssertionError(bad)
+
+
+def test_reloaded_session_replays_its_saved_conversation(tmp_path):
+    async def run():
+        store = Store(tmp_path / "ui")
+        await store.save_session({"id": "s1", "title": "t", "cwd": str(tmp_path), "provider": "claude",
+                                  "model": "sonnet", "effort": "low", "permission_mode": "default",
+                                  "state": "idle", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
+                                  "claude_session_id": "c1"})
+        past = [{"type": "message", "message_id": "m1", "role": "user", "blocks": [{"type": "text", "text": "hi"}]}]
+        manager = SessionManager(store, history=lambda claude_id: past if claude_id == "c1" else [])
+        await manager.load()
+        assert manager.get("s1").last_activity == 2.0
+        stream = manager.subscribe("s1", None)
+        first = await anext(stream)
+        assert first["type"] == "message" and first["blocks"][0]["text"] == "hi"
+        notices = [event async for event in _take(stream, 2) if event["type"] == "notice"]
+        assert notices and notices[0]["text"] == "Resumed session."
+        await stream.aclose()
+        await manager.shutdown()
+
+    async def _take(stream, count):
+        for _ in range(count):
+            try:
+                yield await asyncio.wait_for(anext(stream), 1)
+            except (TimeoutError, StopAsyncIteration):
+                return
+
+    asyncio.run(run())
+
+
+def test_router_conversation_gets_an_origin_record(tmp_path, monkeypatch):
+    from src.ui import api, runner
+    monkeypatch.setattr(runner.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(api.Path, "home", lambda: tmp_path)
+    transcript = tmp_path / ".claude" / "projects" / "p" / "c1.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("{}\n")
+    runner.mark_origin("codex", "c1")
+    assert api._origin(transcript) is None
+    runner.mark_origin("omniroute", "c1")
+    assert api._origin(transcript) == "omniroute"

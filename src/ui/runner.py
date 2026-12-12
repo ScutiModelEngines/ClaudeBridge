@@ -34,6 +34,25 @@ _ROUTER_PROMPT = "\n".join((
 ))
 _ROUTERS = ("freellmapi", "omniroute")
 PROVIDERS = ("codex", "claude", *_ROUTERS)
+_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute"}
+
+
+def mark_origin(provider: str, claude_session_id: str | None) -> None:
+    """Records the router a conversation ran on, as cli.bat does, so the saved-conversation list knows it started
+    here (a router model is not a GPT model, so the list cannot tell otherwise). Blocking; a missing file is skipped."""
+    name = _ORIGIN_NAMES.get(provider)
+    if not name or not claude_session_id:
+        return
+    for transcript in (Path.home() / ".claude" / "projects").glob(f"*/{claude_session_id}.jsonl"):
+        folder = transcript.with_suffix("") / "ccb-providers"
+        try:
+            if not (folder / "origin").exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "origin").write_text(name, encoding="utf-8")
+        except OSError:
+            pass
+
+
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 # The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
 _TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
@@ -57,6 +76,10 @@ class Session:
     auto: bool = False  # the Light tier picks the tier of each prompt
 
 
+def _attached_note(attachments: list[dict] | None) -> str:
+    return "\n\n[Attached: " + ", ".join(item["name"] for item in attachments) + "]" if attachments else ""
+
+
 @dataclass
 class _ActiveSession:
     session: Session
@@ -75,6 +98,8 @@ class _ActiveSession:
     seq: int = 0
     closed: bool = False
     reload_notice: bool = False
+    fork: bool = False  # the first start copies the resumed conversation instead of continuing it
+    had_history: bool = False  # the earlier messages were read back from the saved conversation
 
     def emit(self, event: dict) -> None:
         self.seq += 1
@@ -119,6 +144,7 @@ async def _launch(argv: list[str], env: dict[str, str], cwd: str) -> asyncio.sub
     return await asyncio.create_subprocess_exec(
         path, *argv[1:], env=env, cwd=cwd, stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=16 * 1024 * 1024,
+        creationflags=0x08000000 if os.name == "nt" else 0,
     )
 
 
@@ -155,6 +181,7 @@ async def _router_variables(provider: str) -> dict[str, str | None]:
         process = await asyncio.create_subprocess_exec(
             "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_SWITCH_PROVIDER),
             "-Provider", provider, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            creationflags=0x08000000 if os.name == "nt" else 0,
         )
     except OSError:
         raise ValueError("Unable to run the router provider script.") from None
@@ -186,8 +213,9 @@ async def _router_variables(provider: str) -> dict[str, str | None]:
 
 
 class SessionManager:
-    def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000):
+    def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000, history=None):
         self._store = store
+        self._history = history  # claude_session_id -> the events of what was said before (blocking), or None
         self._launcher = launcher if launcher is not None else _launch
         self._ring_size = ring_size
         self._sessions: dict[str, _ActiveSession] = {}
@@ -217,6 +245,13 @@ class SessionManager:
                 if session.id not in self._sessions:
                     active = _ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True)
                     active.finished.set()
+                    await asyncio.to_thread(mark_origin, session.provider, session.claude_session_id)
+                    if self._history is not None and session.claude_session_id:
+                        past = await asyncio.to_thread(self._history, session.claude_session_id)
+                        for event in past:
+                            active.emit(event)
+                        session.last_activity = entry.get("last_activity", session.last_activity)
+                        active.had_history = bool(past)
                     self._sessions[session.id] = active
 
     async def _environment(self, provider: str) -> dict[str, str]:
@@ -259,6 +294,9 @@ class SessionManager:
                 "--settings", '{"disableAllHooks":true}', "--append-system-prompt", _TASK_HINT]
         if settings.claude_session_id:
             argv.extend(("--resume", settings.claude_session_id))
+            if active.fork:
+                argv.append("--fork-session")  # a copy of the conversation under a new id, the original stays as it is
+                active.fork = False
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
@@ -272,14 +310,14 @@ class SessionManager:
             await self._store.save_session(asdict(active.session))
 
     async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None,
-                     history: list[dict] | None = None) -> Session:
+                     history: list[dict] | None = None, fork: bool = False) -> Session:
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
         cwd = str(cwd)
         now = time()
         session = Session(uuid4().hex, Path(cwd).name or cwd, cwd, provider, model, effort,
                           permission_mode, "idle", now, now, 0.0, resume)
-        active = _ActiveSession(session, deque(maxlen=self._ring_size))
+        active = _ActiveSession(session, deque(maxlen=self._ring_size), fork=fork and resume is not None)
         async with self._lifecycle:
             if self._shutting_down:
                 raise ValueError("Session manager is shutting down")
@@ -348,7 +386,8 @@ class SessionManager:
         """Show a notice at the top of a session."""
         self._sessions[session_id].emit({"type": "notice", "level": "info", "text": text})
 
-    async def send(self, session_id: str, text: str) -> None:
+    async def send(self, session_id: str, text: str, attachments: list[dict] | None = None) -> None:
+        """attachments: [{"name": ..., "block": <Anthropic content block>}]."""
         active = self._sessions[session_id]
         if active.session.state not in ("idle", "stopped", "error"):
             raise ValueError("Session is not idle")
@@ -367,8 +406,8 @@ class SessionManager:
             active.status("requesting")
             # Claude Code does not echo the user turn, so the event stream carries it (replay after a reload).
             active.emit({"type": "message", "message_id": f"user-{active.seq + 1}", "role": "user",
-                         "blocks": [{"type": "text", "text": text}], "sent_at": time()})
-            await active.write(user_line(text))
+                         "blocks": [{"type": "text", "text": text + _attached_note(attachments)}], "sent_at": time()})
+            await active.write(user_line(text, [item["block"] for item in attachments or ()]))
 
     async def stop(self, session_id: str) -> None:
         active = self._sessions[session_id]
@@ -493,7 +532,7 @@ class SessionManager:
                 active.reload_notice = False
                 active.seq += 1
                 notice = {"type": "notice", "level": "info", "session_id": active.session.id, "seq": active.seq,
-                          "text": "Resumed session. Earlier messages are not shown here."}
+                          "text": "Resumed session." if active.had_history else "Resumed session. Earlier messages are not shown here."}
             replay = [event for event in active.ring if event["seq"] > cursor]
             if not active.closed:
                 active.subscribers.add(queue)
@@ -598,6 +637,7 @@ class SessionManager:
                     active.status("streaming")
             active.emit(event)
         if kind == "result":
+            asyncio.create_task(asyncio.to_thread(mark_origin, active.session.provider, active.session.claude_session_id))
             active.refreshing_context = True
             try:
                 await active.write(user_line("/context"))

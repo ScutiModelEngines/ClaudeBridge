@@ -253,14 +253,31 @@ pre + p { margin-top: 8px; }
 .composer:has(textarea:focus-visible) { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
 .composer textarea:focus-visible { outline: none; }
 .composer label { display: block; padding-inline: 6px; color: var(--muted); font-size: 12px; }
-.composer textarea { display: block; width: 100%; field-sizing: content; height: auto; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; resize: none; padding: 6px; background: transparent; font-size: 15px; }
+.prompt-wrap { display: grid; }
+.prompt-wrap > * { grid-area: 1 / 1; }
+.composer textarea, .prompt-mirror { display: block; width: 100%; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; padding: 6px; font: inherit; font-size: 15px; line-height: 1.45; letter-spacing: normal; }
+.composer textarea { field-sizing: content; height: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text, #e8e8e8); position: relative; }
+.composer textarea::selection { color: transparent; background: #4a6b62; }
+.prompt-mirror { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; pointer-events: none; color: var(--text, #e8e8e8); }
+.prompt-mirror .chip { border-radius: 5px; box-shadow: 0 0 0 1px var(--edge); background: #2b3331; color: var(--accent); }
+.prompt-mirror .mention { color: #9ec7ff; background: #26303f; }
+.prompt-mirror .tok-code { background: #2a2d30; border-radius: 4px; color: #f2c9a0; }
+.prompt-mirror .tok-bold { color: #fff; text-shadow: 0 0 .6px currentColor; }
+.prompt-mirror .tok-italic { color: #cfd6e4; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 4px 0 6px; padding: 0 6px; }
+.tile { position: relative; display: flex; align-items: center; gap: 6px; height: 44px; max-width: 220px; padding: 0 30px 0 10px; border: 1px solid var(--edge); border-radius: 999px; background: #232628; font-size: 12px; }
+.tile.picture { width: 64px; height: 64px; padding: 0; border-radius: 10px; overflow: visible; }
+.tile.picture img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-remove { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 22px; height: 22px; min-height: 0; padding: 0; }
+.tile.picture .tile-remove { top: -7px; right: -7px; transform: none; border-radius: 50%; background: #3a3f42; border: 1px solid var(--edge); }
+.composer[data-drop] { border-color: var(--accent); border-style: dashed; }
 .composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-actions { justify-content: flex-end; }
 .composer-actions > :first-child { margin-inline-end: auto; }
 #send { color: var(--accent-ink); }
 #send:disabled { color: var(--muted); }
 #send .spinner { border-color: #58887a; border-top-color: var(--accent-ink); }
-.attachment { margin: 0 auto 0 0; color: var(--accent); overflow-wrap: anywhere; }
 .footer-line { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12px; color: var(--muted); }
 .footer-line button { display: inline-flex; gap: 5px; align-items: center; min-height: 29px; color: var(--muted); padding-inline: 6px; }
 .footer-line .icon { width: 13px; height: 13px; }
@@ -316,7 +333,7 @@ dialog h2 { margin-bottom: 8px; }
   .code-copy { min-height: 44px; }
   .icon-button { width: 44px; height: 44px; }  .card-toggle, .menu button, .session-row, .env-links button, .dialog-actions button, .todo-block summary, .category-group summary { min-height: 44px; }
   textarea, select, input:not([type=checkbox]) { font-size: 16px; }
-  .composer textarea { font-size: 16px; min-height: 34px; }
+  .composer textarea, .prompt-mirror { font-size: 16px; min-height: 34px; }
   .session-list { inset: 0 auto auto 0; height: var(--visual-height, var(--view-height)); max-height: none; width: min(330px, calc(100% - 40px)); border-radius: 0 12px 12px 0; }
   .session-list::backdrop { background: #0e111290; }
   #environment-sheet { inset: auto 0 0; margin: 0; padding: 0 0 12px; width: 100%; max-width: none; max-height: 82%; border-radius: 14px 14px 0 0; }
@@ -343,7 +360,7 @@ dialog h2 { margin-bottom: 8px; }
 #start-session[aria-busy=true] > :first-child { visibility: hidden; }
 #start-session .spinner { border-color: var(--muted); border-top-color: var(--accent); }
 @media (max-width: 699px) {
-  #attachment, #new-button, .permission-card button { min-height: 44px; }
+  #new-button, .permission-card button { min-height: 44px; }
 }
 .footer-choices { gap: 0; }
 .sheet-heading { padding: 8px 16px 0; }
@@ -374,7 +391,7 @@ dialog h2 { margin-bottom: 8px; }
 [data-browse]:disabled { cursor: progress; }
 /* view transition, both ways: only the welcome card plays the CRT effect (it switches off to a bright line and a dot,
    or switches on from a dot); the rest of the screen cross-fades. Plays under reduced motion too: the user asked. */
-.welcome-card { view-transition-name: welcome-card; }
+html.vt .welcome-card { view-transition-name: welcome-card; }
 ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; }
 ::view-transition-old(root) { animation: vt-fade-out 240ms ease-out both; }
 ::view-transition-new(root) { animation: vt-fade-in 300ms ease-out 240ms both; }
@@ -383,10 +400,10 @@ dialog h2 { margin-bottom: 8px; }
 ::view-transition-new(welcome-card) { animation: vt-crt-on 460ms cubic-bezier(.2, .6, .3, 1) 240ms both; }
 @keyframes vt-fade-out { to { opacity: 0; } }
 /* the workspace parts slide off their own edge when it closes and back in when it opens */
-.topbar { view-transition-name: vt-topbar; }
-.workspace > .side-panel { view-transition-name: vt-side; }
-.dock { view-transition-name: vt-dock; }
-.thread { view-transition-name: vt-thread; }
+html.vt .topbar { view-transition-name: vt-topbar; }
+html.vt .workspace > .side-panel { view-transition-name: vt-side; }
+html.vt .dock { view-transition-name: vt-dock; }
+html.vt .thread { view-transition-name: vt-thread; }
 ::view-transition-old(vt-topbar), ::view-transition-new(vt-topbar) { --d: translateY(-100%); }
 ::view-transition-old(vt-side), ::view-transition-new(vt-side) { --d: translateX(100%); }
 ::view-transition-old(vt-dock), ::view-transition-new(vt-dock) { --d: translateY(100%); }
@@ -426,3 +443,10 @@ dialog h2 { margin-bottom: 8px; }
 .history-item[data-selected] .history-row { background: var(--accent-soft, #2b3a36); box-shadow: inset 0 0 0 1px var(--accent); }
 .history-row { user-select: none; }
 .task-toast { bottom: 58px; }
+.composer textarea:disabled { color: transparent; }
+.msg-actions { gap: 2px; margin-top: 6px; opacity: .55; transition: opacity .12s; }
+.message:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
+.message.user .msg-actions { justify-content: flex-end; }
+.msg-action { width: 28px; height: 28px; min-height: 0; }
+.msg-action .icon { width: 15px; height: 15px; }
+.msg-time { margin-inline: 6px; }

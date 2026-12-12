@@ -161,25 +161,35 @@ def history_events(rows: list[dict]) -> list[dict]:
     state = MapState()
     events: list[dict] = []
     messages: dict[str, dict] = {}
+    last_assistant: dict | None = None
+    after_assistant = False  # the row before this one was an assistant row
     count = 0
     for row in rows:
         message = row.get("message")
         if not isinstance(message, dict) or row.get("isSidechain") or row.get("isMeta"):
             continue
         content = message.get("content")
-        if row.get("type") == "assistant" and isinstance(content, list) and isinstance(message.get("id"), str):
+        if row.get("type") == "assistant" and isinstance(content, list):
             blocks = [block for block in content if isinstance(block, dict) and block.get("type") in ("text", "thinking", "tool_use")]
-            known = messages.get(message["id"])
+            # Some routers send no message id: then consecutive assistant rows are one message.
+            if not isinstance(message.get("id"), str):
+                message_id = last_assistant["message_id"] if after_assistant else f"past-assistant-{len(events)}"
+            else:
+                message_id = message["id"]
+            known = messages.get(message_id)
             if known is not None:
                 known["blocks"].extend(blocks)
             else:
-                known = {"type": "message", "message_id": message["id"], "role": "assistant", "blocks": list(blocks)}
-                messages[message["id"]] = known
+                known = {"type": "message", "message_id": message_id, "role": "assistant", "blocks": list(blocks)}
+                messages[message_id] = known
                 events.append(known)
+            last_assistant = known
+            after_assistant = True
             for block in blocks:
                 if block["type"] == "tool_use":
                     events.extend(_tool_use(block, state))
         elif row.get("type") == "user":
+            after_assistant = False
             if isinstance(content, str):
                 content = [{"type": "text", "text": content}]
             for block in content if isinstance(content, list) else []:
@@ -266,5 +276,7 @@ def control_deny(request_id: str, message: str) -> dict:
     return _control_response(request_id, {"behavior": "deny", "message": message})
 
 
-def user_line(text: str) -> dict:
-    return {"type": "user", "message": {"role": "user", "content": text}}
+def user_line(text: str, attachments: list[dict] | None = None) -> dict:
+    """A user turn. Attachments are content blocks (a picture, or a text file written out) sent after the text."""
+    content = [{"type": "text", "text": text}, *attachments] if attachments else text
+    return {"type": "user", "message": {"role": "user", "content": content}}

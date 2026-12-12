@@ -222,6 +222,92 @@ export function initChat(store, api, fake) {
   const jump = byId("jump-latest");
   const prompt = byId("prompt");
   const promptHint = prompt.placeholder;
+
+  // Attachments wait as tiles above the box: a picture as a thumbnail, a text file as a chip. They go with the next
+  // message of that session; a picture is sent as data, a text file is written into the message.
+  const attachments = new Map();
+  const limits = {count: 5, image: 5_000_000, text: 200_000};
+  const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  function renderTiles() {
+    const list = attachments.get(state.activeId) ?? [];
+    const tiles = byId("tiles");
+    tiles.hidden = !list.length;
+    tiles.replaceChildren(...list.map((file, index) => {
+      const tile = element("li", file.data ? "tile picture" : "tile");
+      if (file.data) {
+        const image = element("img");
+        image.src = "data:" + file.type + ";base64," + file.data;
+        image.alt = file.name;
+        tile.append(image);
+      } else tile.append(icon("file", "muted"), element("span", "tile-name", file.name));
+      const remove = element("button", "icon-button tile-remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove " + file.name);
+      remove.title = "Remove " + file.name;
+      remove.append(icon("close"));
+      remove.addEventListener("click", () => {
+        list.splice(index, 1);
+        renderTiles();
+        prompt.focus();
+      });
+      tile.append(remove);
+      return tile;
+    }));
+  }
+  async function addFiles(files) {
+    const id = state.activeId;
+    if (id === null || !files.length) return;
+    const list = attachments.get(id) ?? [];
+    const skipped = [];
+    for (const file of files) {
+      if (list.length >= limits.count) { skipped.push(file.name); continue; }
+      try {
+        if (imageTypes.includes(file.type) && file.size <= limits.image) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+          list.push({name: file.name || "picture", type: file.type, data: btoa(binary)});
+        } else if (!file.type.startsWith("image/") && file.size <= limits.text) {
+          const body = await file.text();
+          if (body.includes("\0")) throw new Error("binary");
+          list.push({name: file.name, text: body});
+        } else skipped.push(file.name);
+      } catch { skipped.push(file.name); }
+    }
+    attachments.set(id, list);
+    renderTiles();
+    if (skipped.length) taskNote("Not attached: " + skipped.join(", ") + " (too many, too large, or not text or a picture).", false);
+  }
+
+  // The box is styled while you type: a mirror behind the transparent textarea paints /commands and @paths as chips,
+  // `code`, **bold** and *italic*. It changes colour and background only, never the width of a letter, so the caret
+  // stays where the text is.
+  const mirror = byId("prompt-mirror");
+  const tokens = /(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
+  const tokenClass = ["chip command", "chip mention", "tok-code", "tok-bold", "tok-italic"];
+  function renderMirror() {
+    const text = prompt.value;
+    const nodes = [];
+    let last = 0;
+    for (const match of text.matchAll(tokens)) {
+      if (match.index > last) nodes.push(text.slice(last, match.index));
+      const kind = match.findIndex((part, i) => i > 0 && part !== undefined) - 1;
+      nodes.push(element("span", tokenClass[kind], match[0]));
+      last = match.index + match[0].length;
+    }
+    nodes.push(text.slice(last) + "\u200b"); // keeps a trailing newline's line
+    mirror.replaceChildren(...nodes);
+    mirror.scrollTop = prompt.scrollTop;
+  }
+  // Every write to the box, typed or set by code, repaints the mirror.
+  const valueProperty = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+  Object.defineProperty(prompt, "value", {
+    configurable: true,
+    get() { return valueProperty.get.call(this); },
+    set(next) { valueProperty.set.call(this, next); renderMirror(); }
+  });
+  prompt.addEventListener("input", renderMirror);
+  prompt.addEventListener("scroll", () => { mirror.scrollTop = prompt.scrollTop; });
   const send = byId("send");
   const slash = byId("slash-menu");
   const sessions = byId("sessions");
@@ -292,7 +378,7 @@ export function initChat(store, api, fake) {
     prompt.disabled = lock;
     byId("composer").setAttribute("aria-disabled", String(lock));
     prompt.placeholder = waiting() ? "Answer the permission request to continue" : promptHint;
-    for (const id of ["add-button", "mic", "attachment"]) byId(id).disabled = lock;
+    for (const id of ["add-button", "mic"]) byId(id).disabled = lock;
     send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
     send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
     send.toggleAttribute("aria-busy", Boolean(spinner));
@@ -458,6 +544,76 @@ export function initChat(store, api, fake) {
     return node;
   }
 
+  // Buttons under a request or a reply: copy, fork, and for a reply pin and read aloud; for a request retry and edit.
+  // Fork copies the whole conversation (Claude Code cannot fork at one message). Pins are kept in this browser.
+  const pinKey = () => "bridge-pins:" + state.activeId;
+  const pinned = () => { try { return new Set(JSON.parse(localStorage.getItem(pinKey()) ?? "[]")); } catch { return new Set(); } };
+  const textOf = (message) => (message.blocks ?? []).filter((block) => block?.type === "text").map((block) => block.text).join("\n\n");
+  const ago = (seconds) => {
+    if (seconds == null) return "";
+    const gap = Date.now() / 1000 - seconds;
+    return gap < 60 ? "Just now" : gap < 3600 ? Math.floor(gap / 60) + " min ago" : clock(seconds);
+  };
+  function actionButton(name, label, onClick, pressed) {
+    const button = element("button", "icon-button msg-action");
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
+    button.append(icon(name));
+    button.addEventListener("click", () => onClick(button));
+    return button;
+  }
+  function messageActions(message, role) {
+    const bar = element("div", "msg-actions row");
+    const text = textOf(message);
+    const copy = actionButton("copy", "Copy", async (button) => {
+      try { await navigator.clipboard.writeText(text); } catch { return; }
+      button.replaceChildren(icon("check"));
+      setTimeout(() => button.replaceChildren(icon("copy")), 1200);
+    });
+    const fork = actionButton("fork", "Fork conversation", async () => {
+      const meta = active()?.meta;
+      if (!meta?.claude_session_id) { taskNote("Send a message first: there is nothing to fork yet.", false); return; }
+      taskNote("Forking…", true);
+      try {
+        await actions.createSession({resume: meta.claude_session_id, fork: true, cwd: meta.cwd, provider: meta.provider,
+          model: meta.model, effort: meta.effort, permission_mode: meta.permission_mode});
+        taskNote("", false);
+      } catch (failure) { taskNote(failure.message, false); }
+    });
+    const time = element("span", "small muted msg-time", ago(message.sent_at ?? message.done?.finished_at));
+    if (role === "user") {
+      bar.append(time,
+        actionButton("retry", "Send again", () => {
+          if (canSend(active()?.status)) runAction("send", () => actions.send(text));
+        }),
+        actionButton("edit", "Edit in the message box", () => {
+          prompt.value = text;
+          prompt.focus();
+          syncComposer();
+        }), copy, fork);
+    } else {
+      const id = message.message_id;
+      const pin = actionButton("pin", "Pin", (button) => {
+        const set = pinned();
+        if (set.has(id)) set.delete(id); else set.add(id);
+        localStorage.setItem(pinKey(), JSON.stringify([...set]));
+        button.setAttribute("aria-pressed", String(set.has(id)));
+      }, pinned().has(id));
+      const speak = actionButton("speaker", "Read aloud", (button) => {
+        if (!("speechSynthesis" in window)) return;
+        if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+        const utterance = new SpeechSynthesisUtterance(text.replace(/[`*#>_]/g, ""));
+        utterance.onstart = () => button.setAttribute("aria-pressed", "true");
+        utterance.onend = utterance.onerror = () => button.setAttribute("aria-pressed", "false");
+        speechSynthesis.speak(utterance);
+      }, false);
+      bar.append(copy, fork, pin, speak, time);
+    }
+    return bar;
+  }
+
   function renderHistory(session) {
     const entries = session?.messages ?? [];
     const used = new Set();
@@ -474,27 +630,38 @@ export function initChat(store, api, fake) {
     }
     const working = [];
     let run;
-    // All tool calls of consecutive tool-only messages share one fold: open while they run, closed once done.
+    // All tool calls of consecutive tool-only messages share one fold: closed unless the user opens it.
+    let lastFlush; // the last fold written to nodes: its run, where it sits and how many nodes it took
+    const paintFold = (target) => {
+      const fold = foldFor(target.key);
+      // Thinking that comes with a call sits in the fold, before that message's calls. The newest thinking (live or
+      // last) stays out of it, below the fold, so the latest thing is always at the bottom.
+      const latest = target.parts.length ? target.parts[target.parts.length - 1].thinking : [];
+      syncChildren(fold.body, target.parts.flatMap(({thinking, calls}, index) =>
+        [...(index === target.parts.length - 1 ? [] : thinking), ...cardsFor(calls)]));
+      const label = target.calls.length + (target.calls.length === 1 ? " tool call" : " tool calls");
+      if (fold.summary.textContent !== label) fold.summary.textContent = label;
+      fold.node.open = fold.chosen ?? false; // closed unless the user opened it, also while it streams
+      return {fold, latest};
+    };
     const flushRun = () => {
       if (!run) return;
-      const fold = foldFor(run.key);
-      // Thinking that comes with a call sits in the fold too, before that message's calls.
-      syncChildren(fold.body, run.parts.flatMap(({thinking, calls}) => [...thinking, ...cardsFor(calls)]));
-      const label = run.calls.length + (run.calls.length === 1 ? " tool call" : " tool calls");
-      if (fold.summary.textContent !== label) fold.summary.textContent = label;
-      fold.node.open = fold.chosen ?? run.live;
-      nodes.push(fold.node);
+      const {fold, latest} = paintFold(run);
+      lastFlush = {run, at: nodes.length, count: 1 + latest.length};
+      nodes.push(fold.node, ...latest);
       run = undefined;
     };
     for (const [index, message] of entries.entries()) {
       const {message_id: id, blocks = [], role} = message;
       const tools = toolOnly(message);
-      const named = !tools && (entries[index - 1]?.role !== role || toolOnly(entries[index - 1]));
+      // The name shows once per run of replies (tool-only messages show no name): again only after the user spoke.
+      let named = !tools;
+      for (let back = index - 1; named && back >= 0 && entries[back].role === role; back--) named = toolOnly(entries[back]);
       const caret = busy() && message === streamingTail && message.partial;
       let cached = messages.get(id);
       if (cached?.message !== message || cached.caret !== caret || cached.named !== named) {
         const previous = cached?.node;
-        const wasOpen = previous?.querySelector(".thinking-block")?.open;
+        const wasOpen = cached?.thinking?.[0]?.open;
         const node = element("article", role === "user" ? "message user" : "message assistant");
         if (named) {
           const heading = element("div", "message-heading");
@@ -505,14 +672,20 @@ export function initChat(store, api, fake) {
           node.append(heading);
         } else node.classList.add(tools ? "tools-only" : "continued");
         const slots = [];
+        let thinkingIndex = 0;
         let toolGroup;
         for (const block of blocks) {
           if (!block) continue;
           if (block.type !== "tool_use") toolGroup = undefined;
           if (block.type === "thinking") {
-            const thinking = element("details", "thinking-block");
-            thinking.open = wasOpen ?? false;
-            thinking.append(element("summary", "", "Thinking"), element("p", "", block.thinking ?? block.text));
+            // The same element lives on while the text streams in, so hover and clicks are not lost.
+            const kept = cached?.thinking?.[thinkingIndex++];
+            const thinking = kept ?? element("details", "thinking-block");
+            if (kept) kept.querySelector("p").textContent = block.thinking ?? block.text;
+            else {
+              thinking.open = wasOpen ?? false;
+              thinking.append(element("summary", "", "Thinking"), element("p", "", block.thinking ?? block.text));
+            }
             node.append(thinking);
           } else if (block.type === "tool_use") {
             if (!toolGroup) {
@@ -534,6 +707,7 @@ export function initChat(store, api, fake) {
             [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
           node.append(element("p", "turn-done small muted", parts.filter(Boolean).join(" · ")));
         }
+        if (!caret && !tools && !message.partial) node.append(messageActions(message, role));
         if (caret) {
           const mark = element("span", "caret");
           mark.setAttribute("aria-hidden", "true");
@@ -549,7 +723,7 @@ export function initChat(store, api, fake) {
           const index = focusables.indexOf(document.activeElement);
           queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[index]?.focus({preventScroll: true}));
         }
-        cached = {message, caret, named, node, slots};
+        cached = {message, caret, named, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
         messages.set(id, cached);
       }
       const runCalls = [];
@@ -567,7 +741,7 @@ export function initChat(store, api, fake) {
       if (tools) {
         run ??= {key: id, calls: [], parts: [], live: false};
         run.calls.push(...runCalls);
-        run.parts.push({thinking: [...cached.node.querySelectorAll(".thinking-block")], calls: runCalls});
+        run.parts.push({thinking: cached.thinking, calls: runCalls});
         run.live ||= busy() && message === streamingTail;
       } else {
         flushRun();
@@ -578,13 +752,27 @@ export function initChat(store, api, fake) {
       if (!used.has(id) && info.name) working.push({toolId: id, info});
     }
     // Calls no message holds yet join the fold of the last tool run (or start one) instead of standing loose.
+    // Calls that belong to no message (running now, or whose message was replaced) sit above the last reply, whether it
+    // still streams or is the final answer, so a reply is never followed by tool calls.
+    const lastEntry = entries[entries.length - 1];
+    const lastReply = lastEntry?.role === "assistant" && !toolOnly(lastEntry) ? messages.get(lastEntry.message_id)?.node : undefined;
+    // Right under a fold of the same turn, they join that fold: one block, not two.
+    if (!run && working.length && lastFlush && lastReply && nodes[lastFlush.at + lastFlush.count] === lastReply) {
+      lastFlush.run.calls.push(...working);
+      lastFlush.run.parts.push({thinking: [], calls: working.splice(0)});
+      const {fold, latest} = paintFold(lastFlush.run);
+      nodes.splice(lastFlush.at, lastFlush.count, fold.node, ...latest);
+    }
+    const streamingAt = !run && working.length ? nodes.indexOf(lastReply) : -1;
     if (working.length) {
       run ??= {key: "working", calls: [], parts: [], live: true};
       run.calls.push(...working);
       run.parts.push({thinking: [], calls: working});
       run.live = true;
     }
+    const before = nodes.length;
     flushRun();
+    if (streamingAt >= 0) nodes.splice(streamingAt, 0, ...nodes.splice(before));
     syncChildren(history, nodes);
     if (messages.size > entries.length) {
       const ids = new Set(entries.map((entry) => entry.message_id));
@@ -718,7 +906,13 @@ export function initChat(store, api, fake) {
       }
     };
     // CRT switch-off of the old screen, switch-on of the new one (see "view transition" in style.css); none on first paint.
-    if (document.startViewTransition && !document.hidden && !firstSync) document.startViewTransition(swap);
+    // The names that animate each part exist only while the transition runs: a permanent name makes the part its own
+    // layer, which made hover and clicks in the chat flicker.
+    if (document.startViewTransition && !document.hidden && !firstSync) {
+      document.documentElement.classList.add("vt");
+      const transition = document.startViewTransition(swap);
+      transition.finished.finally(() => document.documentElement.classList.remove("vt"));
+    }
     else swap();
     firstSync = false;
   }
@@ -910,7 +1104,7 @@ export function initChat(store, api, fake) {
     const nearEnd = nearLatest();
     if (changed) {
       if (currentId != null && state.byId[currentId]) {
-        drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop, attached: !byId("attachment").hidden});
+        drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop});
         persistDraft(currentId, prompt.value);
       }
       search.close();
@@ -918,7 +1112,7 @@ export function initChat(store, api, fake) {
       currentSession = session;
       const draft = drafts.get(currentId);
       prompt.value = draft?.text ?? readDraft(currentId);
-      byId("attachment").hidden = !draft?.attached;
+      renderTiles();
       startedAt = null;
       permission = undefined;
       expanded.clear();
@@ -1077,21 +1271,22 @@ export function initChat(store, api, fake) {
     if (slash.matches(":popover-open")) slash.hidePopover();
     const previous = prompt.value;
     sendingDrafts.set(id, previous || value);
-    const attachment = byId("attachment");
-    const attached = !attachment.hidden;
-    attachment.hidden = true;
+    const sentFiles = attachments.get(id) ?? [];
+    attachments.delete(id);
+    renderTiles();
     prompt.value = "";
-    const success = await runAction("send", () => actions.send(copy + (attached ? " (Attached: session-notes.md)" : "")));
+    const success = await runAction("send", () => actions.send(copy, sentFiles));
     sendingDrafts.delete(id);
     if (!success) {
       const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);
       const next = [previous || value, draft?.text].filter(Boolean).join("\n");
       if (state.activeId === id) {
         prompt.value = next;
-        attachment.hidden = !attached;
       } else {
-        drafts.set(id, {...draft, text: next, attached: attached || draft?.attached});
+        drafts.set(id, {...draft, text: next});
       }
+      attachments.set(id, [...sentFiles, ...(attachments.get(id) ?? [])]);
+      renderTiles();
       syncComposer();
     }
     if (state.byId[id]) persistDraft(id, state.activeId === id ? prompt.value : drafts.get(id)?.text);
@@ -1511,14 +1706,21 @@ export function initChat(store, api, fake) {
   newDialog.addEventListener("cancel", (event) => {
     if (creating) event.preventDefault();
   });
-  // Resolves once a session's event stream is open and has stopped delivering its history (or after a long wait).
-  function sessionLoaded(id, cap = 30000) {
+  // Resolves once a session's event stream is open and its history has stopped arriving (nothing new for 300 ms), or
+  // after a wait of up to 8 s. Only changes to that session count; other store updates must not restart the wait.
+  function sessionLoaded(id, cap = 8000) {
     return new Promise((resolve) => {
       let quiet;
+      let seen;
       const done = () => { clearTimeout(quiet); clearTimeout(limit); off(); resolve(); };
       const check = () => {
+        const target = state.byId[id];
+        if (target?.connection !== "open") return;
+        const signature = target.messages.length + ":" + (target.tools?.size ?? 0) + ":" + target.status;
+        if (signature === seen && quiet) return;
+        seen = signature;
         clearTimeout(quiet);
-        if (state.byId[id]?.connection === "open") quiet = setTimeout(done, 300);
+        quiet = setTimeout(done, 300);
       };
       const off = store.subscribe(check);
       const limit = setTimeout(done, cap);
@@ -1694,23 +1896,37 @@ export function initChat(store, api, fake) {
     if (!success && state.activeId === id && active()?.pendingPermission === request) byId("allow").focus();
   });
 
-  const attach = byId("attach-example");
-  if (!fake) {
-    attach.textContent = "Attach file (unavailable)";
-    attach.disabled = true;
-  } else {
-    attach.textContent = "Attach sample file";
+  if (fake) {
     document.querySelector(".app").setAttribute("data-fake", "");
     document.querySelector(".demo-switcher").hidden = false;
   }
-  attach.addEventListener("click", () => {
+  byId("attach-example").textContent = "Attach files";
+  byId("attach-example").addEventListener("click", () => {
     byId("add-menu").hidePopover();
-    byId("attachment").hidden = false;
-    byId("attachment").focus();
+    byId("file-input").click();
   });
-  byId("attachment").addEventListener("click", () => {
-    byId("attachment").hidden = true;
-    byId("add-button").focus();
+  byId("file-input").addEventListener("change", ({target}) => {
+    addFiles([...target.files]);
+    target.value = "";
+  });
+  prompt.addEventListener("paste", (event) => {
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (!files.length) return;
+    event.preventDefault();
+    addFiles(files);
+  });
+  const composerBox = byId("composer");
+  composerBox.addEventListener("dragover", (event) => {
+    if (![...(event.dataTransfer?.types ?? [])].includes("Files")) return;
+    event.preventDefault();
+    composerBox.dataset.drop = "";
+  });
+  composerBox.addEventListener("dragleave", () => delete composerBox.dataset.drop);
+  composerBox.addEventListener("drop", (event) => {
+    delete composerBox.dataset.drop;
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    addFiles([...event.dataTransfer.files]);
   });
   byId("show-slash").addEventListener("click", () => {
     byId("add-menu").hidePopover();

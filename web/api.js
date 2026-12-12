@@ -16,7 +16,7 @@ const session = (id) => "sessions/" + encodeURIComponent(id);
 
 export const listSessions = () => request("sessions");
 export const createSession = (fields) => request("sessions", "POST", fields);
-export const sendMessage = (id, text) => request(session(id) + "/message", "POST", {text});
+export const sendMessage = (id, text, attachments = []) => request(session(id) + "/message", "POST", {text, attachments});
 export const stop = (id) => request(session(id) + "/stop", "POST");
 export const answerPermission = (id, requestId, behavior, applySuggestion = false) =>
   request(session(id) + "/permission", "POST", {

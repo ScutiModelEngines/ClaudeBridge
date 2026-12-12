@@ -192,7 +192,7 @@ export function createStore() {
   }
 
   const actions = {
-    async send(text) {
+    async send(text, files = []) {
       const id = state.activeId;
       if (id === null || sending.has(id) || !text.trim()) return;
       const target = session(id);
@@ -211,11 +211,11 @@ export function createStore() {
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
       const message = {message_id: `local-${++localId}`, role: "user", local: true, sent_at: Date.now() / 1000,
-        blocks: [{type: "text", text}]};
+        blocks: [{type: "text", text: text + (files.length ? "\n\n[Attached: " + files.map((file) => file.name).join(", ") + "]" : "")}]};
       target.messages.push(message);
       notify();
       try {
-        await api.sendMessage(id, text);
+        await api.sendMessage(id, text, files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body}));
       } catch (error) {
         const index = target.messages.indexOf(message);
         if (index >= 0) target.messages.splice(index, 1);
