@@ -450,3 +450,4 @@ html.vt .thread { view-transition-name: vt-thread; }
 .msg-action { width: 28px; height: 28px; min-height: 0; }
 .msg-action .icon { width: 15px; height: 15px; }
 .msg-time { margin-inline: 6px; }
+.prompt-mirror .tok-fence { background: #1d2022; border-radius: 4px; color: #d9cba8; box-decoration-break: clone; }

@@ -283,8 +283,8 @@ export function initChat(store, api, fake) {
   // `code`, **bold** and *italic*. It changes colour and background only, never the width of a letter, so the caret
   // stays where the text is.
   const mirror = byId("prompt-mirror");
-  const tokens = /(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
-  const tokenClass = ["chip command", "chip mention", "tok-code", "tok-bold", "tok-italic"];
+  const tokens = /(^```[^\n]*(?:\n[\s\S]*?\n```[^\n]*|(?:\n[\s\S]*)?(?![\s\S])))|(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
+  const tokenClass = ["tok-fence", "chip command", "chip mention", "tok-code", "tok-bold", "tok-italic"];
   function renderMirror() {
     const text = prompt.value;
     const nodes = [];
@@ -306,7 +306,17 @@ export function initChat(store, api, fake) {
     get() { return valueProperty.get.call(this); },
     set(next) { valueProperty.set.call(this, next); renderMirror(); }
   });
-  prompt.addEventListener("input", renderMirror);
+  // Typing the three backticks of a code block at the start of a line adds the closing three and puts the caret between.
+  prompt.addEventListener("input", (event) => {
+    const at = prompt.selectionStart;
+    const value = prompt.value;
+    if (event.inputType === "insertText" && event.data?.includes("`") && prompt.selectionEnd === at
+        && /(^|\n)```[\w+#.-]*$/.test(value.slice(0, at)) && (value.match(/^```/gm) ?? []).length % 2 === 1) {
+      prompt.setRangeText("\n\n```", at, at, "start");
+      prompt.setSelectionRange(at + 1, at + 1);
+    }
+    renderMirror();
+  });
   prompt.addEventListener("scroll", () => { mirror.scrollTop = prompt.scrollTop; });
   const send = byId("send");
   const slash = byId("slash-menu");
