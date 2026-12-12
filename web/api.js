@@ -35,6 +35,8 @@ export const updateLog = () => request("update/log");
 export const testRoute = (provider, model) => request("test", "POST", model ? {provider, model} : {provider});
 export const pickFolder =(start) => request("folder", "POST", {start});
 export const putSettings = (fields) => request("settings", "PUT", fields);
+export const listMcp = () => request("mcp");
+export const setMcp = (id, enabled) => request("mcp/" + encodeURIComponent(id), "PUT", {enabled});
 
 export function openEvents(sessionId, lastSeq, onEvent, onState) {
   // A new EventSource cannot set headers. Subsequent reconnects send Last-Event-ID.

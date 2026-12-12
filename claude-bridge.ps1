@@ -162,6 +162,23 @@ if ($router) {
 if ($append -and -not (Test-Option '--append-system-prompt')) {
     $claudeArgs = @("--append-system-prompt=$($append -join ' ')") + $claudeArgs
 }
+# MCP servers for this session's provider: empty when none apply, one or two items otherwise.
+# Each array element becomes one claude argument, so paths with spaces survive.
+# Run through uv as the project does, without changing the session's working folder.
+$mcpProvider = if ($plain) { 'claude' } elseif ($router) { $router } else { 'codex' }
+$mcpArgs = @()
+$before = $ErrorActionPreference
+try {
+    $ErrorActionPreference = 'Continue'  # uv writes progress to stderr
+    $catalogOut = & uv --directory $PSScriptRoot run --no-dev python -m src.mcp_servers.catalog $mcpProvider 2>$null
+    if ($LASTEXITCODE) { throw 'catalog failed' }
+    # Windows PowerShell hands a JSON array on as one object: unroll it, or both options become one argument.
+    $parsed = $catalogOut | ConvertFrom-Json
+    $mcpArgs = @($parsed | ForEach-Object { $_ })
+}
+catch { Write-Warning 'The MCP servers could not be read; starting without them.' }
+finally { $ErrorActionPreference = $before }
+$claudeArgs = @($mcpArgs) + $claudeArgs
 if ($router) { exit (Start-RouterClaude $claudeArgs $variables $key) }
 
 $old = @{}

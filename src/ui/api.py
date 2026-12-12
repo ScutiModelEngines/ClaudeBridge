@@ -26,6 +26,7 @@ from src.auth import AuthStore
 from src.ui.events import history_events
 from src.ui.runner import _ROUTERS, PROVIDERS
 from src.ui.store import DEFAULT_SETTINGS, Store
+from src.mcp_servers.catalog import set_enabled, states
 
 if TYPE_CHECKING:
     from src.ui.runner import Session, SessionManager
@@ -762,6 +763,24 @@ class UIApi:
             raise BridgeError(503, "Unable to save UI settings.") from None
         return await self.settings(request)
 
+    async def mcp_list(self, request: Request) -> Response:
+        servers = await asyncio.to_thread(states)
+        return JSONResponse({"servers": servers})
+
+    async def mcp_switch(self, request: Request) -> Response:
+        body = await _body(request, {"enabled"})
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise BridgeError(400, "enabled must be true or false.")
+        server_id = request.path_params["id"]
+        try:
+            await asyncio.to_thread(set_enabled, server_id, enabled)
+        except KeyError:
+            raise BridgeError(404, "MCP server not found.") from None
+        except OSError:
+            raise BridgeError(503, "Unable to save the MCP server switch.") from None
+        return JSONResponse({"servers": await asyncio.to_thread(states)})
+
 
 def ui_routes(manager: SessionManager, store: Store, web_dir: Path) -> list[BaseRoute]:
     api = UIApi(manager, store)
@@ -785,6 +804,8 @@ def ui_routes(manager: SessionManager, store: Store, web_dir: Path) -> list[Base
             Route("/providers", api.providers),
             Route("/settings", api.settings),
             Route("/settings", api.save_settings, methods=["PUT"]),
+            Route("/mcp", api.mcp_list),
+            Route("/mcp/{id}", api.mcp_switch, methods=["PUT"]),
             Route("/folder", api.folder, methods=["POST"]),
             Route("/test", api.test, methods=["POST"]),
             Route("/history", api.history),

@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="mcp.css">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V6"/><path d="M19 20V6"/><path d="M3 16h18"/><path d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path d="M9 13v3"/><path d="M15 13v3"/></svg></div>
@@ -66,6 +67,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M8 4a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8a4 4 0 0 0-4-4zM8 13a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2z"/></symbol>
   <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-12 6"/></symbol>
   <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></symbol>
@@ -84,6 +86,7 @@
     <button type="button" class="icon-button" aria-label="Search this chat" title="Search this chat" id="chat-search-button" aria-controls="chat-search" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
     <button type="button" class="icon-button" aria-label="Activity panel" title="Activity panel" id="panel-button" aria-controls="side-panel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
   </header>
+  <section id="mcp-page" aria-label="MCP servers" hidden></section>
 
   <section class="welcome" id="welcome" aria-labelledby="welcome-heading" hidden>
     <div class="welcome-card">

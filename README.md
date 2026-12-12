@@ -62,6 +62,8 @@ Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the upd
 
 Details of each: [docs/guide.md](docs/guide.md).
 
+The web UI's **MCP servers** page switches ClaudeBridge's own MCP servers on or off. The first gives FreeLLMAPI and OmniRoute sessions web search through the router. [Details](docs/guide.md#mcp-servers)
+
 ## Safety
 
 - The bridge listens on `127.0.0.1` only and refuses foreign `Origin` and `Host` headers.

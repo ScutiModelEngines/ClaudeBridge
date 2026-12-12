@@ -32,6 +32,11 @@ Everything here is built and working.
 - [x] Default project folder
 - [x] Medium effort at session start
 
+## MCP servers
+
+- [x] `web_search` over OmniRoute and FreeLLMAPI `/v1/search`, with fallback, in router sessions
+- [x] MCP servers page in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
+
 ## Claude Code mods
 
 - [x] Prompt band with provider, model, effort and usage

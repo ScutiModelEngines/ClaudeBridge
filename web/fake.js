@@ -165,6 +165,17 @@ export async function listHistory() {
 
 export async function deleteHistory() {}
 
+let searchOn = true;
+export async function listMcp() {
+  return {servers: [{id: "search", name: "Web search", description: "Search the web through FreeLLMAPI or OmniRoute.",
+    enabled: searchOn, providers: ["freellmapi", "omniroute"], ready: true, problem: null}]};
+}
+
+export async function setMcp(id, enabled) {
+  searchOn = enabled;
+  return listMcp();
+}
+
 export async function stopBridge() {}
 
 export async function updateStatus() { return {available: false, message: "Up to date (version demo)."}; }

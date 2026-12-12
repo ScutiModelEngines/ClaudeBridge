@@ -12,6 +12,7 @@ const panelMarkup = `
       <button type="button" id="action-details" data-report="details"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Session details</button>
       <button type="button" id="share-button"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share session</button>
       <button type="button" id="action-settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
+      <button type="button" id="action-mcp"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>MCP servers</button>
       <button type="button" id="action-end" disabled><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Close session</button>
     </div>
   </section>

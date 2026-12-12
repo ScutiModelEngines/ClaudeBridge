@@ -67,6 +67,14 @@ Router sessions load the mods and bridge settings, including quiet view. The pro
 
 An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original router or start a new Claude conversation with a summary.
 
+## MCP servers
+
+The web UI has an **MCP servers** page (button in the side panel, or `/ui/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json`, apply to new sessions from both the web UI and `cli.bat`, and start as on.
+
+**Web search** gives FreeLLMAPI and OmniRoute sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` with the address and key saved by `setup.bat routers`: OmniRoute first, then FreeLLMAPI if that fails or finds nothing. Codex and Claude sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
+
+The server also works in other MCP clients on this PC, such as the Claude and Codex desktop apps. Add a stdio server there with command `<ClaudeBridge folder>\.venv\Scripts\python.exe`, arguments `-m src.mcp_servers.search` and the environment variable `PYTHONPATH=<ClaudeBridge folder>`. The page's switches do not control those apps.
+
 ## Models
 
 `setup.bat models` asks which GPT model replaces each Claude tier. The choice is saved in `models.json` (not tracked) and used by the next session.

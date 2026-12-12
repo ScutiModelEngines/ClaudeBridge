@@ -16,6 +16,7 @@ from time import time
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT, load_tiers
 from src.ui.events import MapState, control_allow, control_deny, map_line, parse_context, user_line
 
@@ -298,6 +299,11 @@ class SessionManager:
             if active.fork:
                 argv.append("--fork-session")  # a copy of the conversation under a new id, the original stays as it is
                 active.fork = False
+        try:
+            mcp_args = await asyncio.to_thread(claude_args, settings.provider)
+        except Exception:  # a session starts without the servers rather than not at all
+            mcp_args = []
+        argv.extend(mcp_args)
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
