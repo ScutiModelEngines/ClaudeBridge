@@ -229,11 +229,14 @@ export function createStore() {
       const folder = (target.meta.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
       if (!target.meta.claude_session_id && !target.messages.some((entry) => entry.role === "user")
           && [folder, "New session", ""].includes(target.meta.title) && !text.trimStart().startsWith("/")) {
-        const line = text.trim().split(/\r?\n/)[0].replace(/\s+/g, " ");
+        // The name comes from the first line with words in it: code fences, quote marks and list dashes do not count.
+        const line = (text.split(/\r?\n/).filter((row) => !/^\s*```/.test(row)).map((row) => row.replace(/^[\s`>#*_-]+|[\s`*_]+$/g, "").replace(/\s+/g, " ")).find((row) => /[\p{L}\p{N}]/u.test(row)) ?? "");
         const title = line.length > 40 ? line.slice(0, 39).trimEnd() + "…" : line;
-        target.meta.title = title;
-        syncRow({id, title});
-        api.patchSession(id, {title}).catch(() => {});
+        if (title) {
+          target.meta.title = title;
+          syncRow({id, title});
+          api.patchSession(id, {title}).catch(() => {});
+        }
       }
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.

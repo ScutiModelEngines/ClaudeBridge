@@ -159,12 +159,13 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .markdown-table table { min-inline-size: 100%; border-collapse: collapse; overflow-wrap: normal; }
 .markdown-table :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: start; }
 .markdown-table th { background: var(--surface); }
-.markdown-code { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
-.code-toolbar { padding: 2px 6px 2px 10px; border-block-end: 1px solid var(--line); }
+.markdown-code { position: relative; border-radius: 10px; background: #141516; }
+.code-toolbar { position: absolute; top: 4px; right: 6px; z-index: 1; gap: 6px; opacity: 0; transition: opacity .12s; }
+.markdown-code:hover .code-toolbar, .markdown-code:focus-within .code-toolbar { opacity: 1; }
 .code-copy { min-height: 30px; color: var(--accent); font-size: 12px; }
-.message .markdown-code pre { margin: 0; }
+.message .markdown-code pre { margin: 0; padding: 12px 14px; background: transparent; border-radius: 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
-  background: var(--hover); border-radius: 4px; padding: 1px 4px; font-size: .9em;
+  background: #141516; border-radius: 6px; padding: 2px 7px; font-size: .9em;
 }
 .activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-block: 12px 20px; }
 .activity-group { margin-block: 8px 16px; }
@@ -261,7 +262,7 @@ pre + p { margin-top: 8px; }
 .prompt-mirror { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; pointer-events: none; color: var(--text, #e8e8e8); }
 .prompt-mirror .chip { border-radius: 5px; box-shadow: 0 0 0 1px var(--edge); background: #2b3331; color: var(--accent); }
 .prompt-mirror .mention { color: #9ec7ff; background: #26303f; }
-.prompt-mirror .tok-code { background: #2a2d30; border-radius: 4px; color: #f2c9a0; }
+.prompt-mirror .tok-code { background: #141516; border-radius: 6px; box-shadow: 0 0 0 2px #141516; color: #f2c9a0; }
 .prompt-mirror .tok-bold { color: #fff; text-shadow: 0 0 .6px currentColor; }
 .prompt-mirror .tok-italic { color: #cfd6e4; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .tiles { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 4px 0 6px; padding: 0 6px; }
@@ -450,4 +451,5 @@ html.vt .thread { view-transition-name: vt-thread; }
 .msg-action { width: 28px; height: 28px; min-height: 0; }
 .msg-action .icon { width: 15px; height: 15px; }
 .msg-time { margin-inline: 6px; }
-.prompt-mirror .tok-fence { background: #1d2022; border-radius: 4px; color: #d9cba8; box-decoration-break: clone; }
+.prompt-mirror .tok-fence { background: #141516; border-radius: 8px; color: #d9cba8; box-shadow: 0 0 0 3px #141516; box-decoration-break: clone; }
+.prompt-mirror .fence-mark { color: #3d4245; }

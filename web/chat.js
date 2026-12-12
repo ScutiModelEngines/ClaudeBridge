@@ -292,7 +292,17 @@ export function initChat(store, api, fake) {
     for (const match of text.matchAll(tokens)) {
       if (match.index > last) nodes.push(text.slice(last, match.index));
       const kind = match.findIndex((part, i) => i > 0 && part !== undefined) - 1;
-      nodes.push(element("span", tokenClass[kind], match[0]));
+      const span = element("span", tokenClass[kind]);
+      if (kind === 0) {
+        // The fence lines stay (the box is plain text) but fade, so the code reads as a block of its own.
+        const lines = match[0].split("\n");
+        const closed = lines.length > 1 && /^```/.test(lines[lines.length - 1]);
+        lines.forEach((line, i) => {
+          if (i) span.append("\n");
+          span.append(i === 0 || (closed && i === lines.length - 1) ? element("span", "fence-mark", line) : line);
+        });
+      } else span.textContent = match[0];
+      nodes.push(span);
       last = match.index + match[0].length;
     }
     nodes.push(text.slice(last) + "\u200b"); // keeps a trailing newline's line
@@ -977,7 +987,7 @@ export function initChat(store, api, fake) {
   }
 
   // Tabs share the strip. When they do not fit, the tabs that are not open shrink to a badge. With more than one
-  // folder in use, tabs sit in a group per folder that can be collapsed.
+  // The session list can group by folder; the tab strip is flat.
   let lastTabs = "";
   const tabList = byId("tab-list");
   const collapsed = new Set();
@@ -1139,17 +1149,11 @@ export function initChat(store, api, fake) {
     byId("tabs").hidden = !list.length;
     trackFinished(list);
     const signature = JSON.stringify([list.map((session) =>
-      [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd]), state.activeId, [...collapsed]]);
+      [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd]), state.activeId]);
     if (signature === lastTabs) return;
     lastTabs = signature;
-    const groups = groupByFolder(list);
-    const nodes = [];
-    for (const [cwd, items] of groups) {
-      const shut = groups.size > 1 && collapsed.has(cwd);
-      if (groups.size > 1) nodes.push(groupHeader(cwd, items.length, shut, "tab-group"));
-      // The open session stays visible even when its group is collapsed.
-      for (const session of items) if (!shut || session.id === state.activeId) nodes.push(tabFor(session));
-    }
+    // One flat strip, in the order the sessions were opened: no groups by folder.
+    const nodes = list.map(tabFor);
     tabList.replaceChildren(...nodes);
     fitTabs();
   }
@@ -1776,7 +1780,7 @@ export function initChat(store, api, fake) {
   // Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
   document.addEventListener("keydown", (event) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return;
-    const order = [...groupByFolder(state.sessions).values()].flat();
+    const order = state.sessions;
     const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
     if (!order.length || !step) return;
     event.preventDefault();
