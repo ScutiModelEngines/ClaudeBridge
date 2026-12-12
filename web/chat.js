@@ -1040,6 +1040,26 @@ export function initChat(store, api, fake) {
 
   // Desktop notifications for an approval, a question and a finished run, when the user is not looking at that session.
   const announced = new Map();
+  let warnedBlocked = false;
+  let audio;
+  function beep() {
+    try {
+      audio ??= new AudioContext();
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      tone.frequency.value = 880;
+      gain.gain.value = 0.08;
+      tone.connect(gain).connect(audio.destination);
+      tone.start();
+      tone.stop(audio.currentTime + 0.18);
+    } catch { /* no audio */ }
+  }
+  const pageTitle = document.title;
+  function markTitle(text) {
+    document.title = "● " + text;
+    const clear = () => { if (document.hasFocus()) { document.title = pageTitle; window.removeEventListener("focus", clear); } };
+    window.addEventListener("focus", clear);
+  }
   function announce(session, now, before) {
     let kind = "";
     let key = "";
@@ -1052,11 +1072,22 @@ export function initChat(store, api, fake) {
     }
     if (!kind || announced.get(session.id) === key) return;
     announced.set(session.id, key);
-    if (fake || !("Notification" in window) || Notification.permission !== "granted") return;
+    if (fake) return;
     if (session.id === state.activeId && document.hasFocus() && !document.hidden) return;
     const title = state.byId[session.id]?.meta.title ?? session.title ?? "ClaudeBridge";
+    const body = {permission: "Needs your approval", question: "Has a question for you", done: "Finished"}[kind];
+    if (!("Notification" in window) || Notification.permission !== "granted") {
+      // No desktop notification allowed: a beep and the tab title still tell you.
+      beep();
+      markTitle(body + " · " + title);
+      if (!warnedBlocked && "Notification" in window) {
+        warnedBlocked = true;
+        taskNote("Desktop notifications are off for this page. Allow them in the browser's site settings.", false);
+      }
+      return;
+    }
     const note = new Notification(title, {
-      body: {permission: "Needs your approval", question: "Has a question for you", done: "Finished"}[kind],
+      body,
       tag: session.id + ":" + kind
     });
     note.addEventListener("click", () => {
