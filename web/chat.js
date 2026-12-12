@@ -1,6 +1,7 @@
 import {canSend} from "./store.js";
 import {initChatSearch} from "./chat-search.mjs";
 import {renderMarkdown} from "./markdown.mjs";
+import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown, toPromptText} from "./prompt-fences.mjs";
 import {playBoot} from "./boot.mjs";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
 
@@ -151,21 +152,20 @@ function toolCard(tool, id, open, repeat = 1) {
   body.id = id;
   const state = element("span", "card-end row");
   const status = tool.is_error ? "Failed" : tool.complete ? "Complete" : "Running";
-  const dot = element("span", "dot " + (tool.is_error ? "fail" : tool.complete ? "ok" : "running"));
-  dot.setAttribute("aria-hidden", "true");
+  article.dataset.status = status.toLowerCase();
+  article.dataset.tool = name;
+  article.dataset.repeat = repeat;
   if (diff) {
     const added = element("span", "positive mono", "+" + diff.added);
     const removed = element("span", "error mono", "−" + diff.removed);
     added.setAttribute("aria-label", diff.added + " additions");
     removed.setAttribute("aria-label", diff.removed + " deletions");
     state.append(added, removed);
-    if (tool.is_error) state.append(dot);
     body.append(diff.rows.length ? renderDiff(diff) : element("p", "small muted", "No line changes."));
   } else {
-    state.append(dot);
     body.append(element("p", "small muted", "Input"), preformatted(inputText(tool.input), name + " input"));
   }
-  state.append(element("span", "sr-only", status));
+  state.append(element("span", diff && status === "Complete" ? "sr-only" : "card-status", status));
   if (tool.complete && (!diff || tool.is_error)) {
     body.append(element("p", "small " + (tool.is_error ? "error" : "muted"), "Output"),
       preformatted(outputText(tool.content), name + " output"));
@@ -180,6 +180,16 @@ function toolCard(tool, id, open, repeat = 1) {
   body.hidden = !open;
   article.append(toggle, body);
   return article;
+}
+
+// The one-line summary of a run, such as "Ran 2 commands, edited a file".
+const toolKinds = [[["Bash", "PowerShell"], "ran", "command"], [["Edit", "Write"], "edited", "file"], [["Read"], "read", "file"]];
+function runSummary(names) {
+  const known = toolKinds.map(([tools, verb, noun]) => [verb, noun, names.filter((name) => tools.includes(name)).length]);
+  known.push(["used", "tool", names.length - known.reduce((sum, [, , count]) => sum + count, 0)]);
+  const text = known.filter(([, , count]) => count)
+    .map(([verb, noun, count]) => verb + (count === 1 ? " a " + noun : " " + count + " " + noun + "s")).join(", ");
+  return text ? text[0].toUpperCase() + text.slice(1) : "Thought process";
 }
 
 function syncChildren(parent, nodes) {
@@ -283,50 +293,104 @@ export function initChat(store, api, fake) {
   // `code`, **bold** and *italic*. It changes colour and background only, never the width of a letter, so the caret
   // stays where the text is.
   const mirror = byId("prompt-mirror");
-  const tokens = /(^```[^\n]*(?:\n[\s\S]*?\n```[^\n]*|(?:\n[\s\S]*)?(?![\s\S])))|(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
+  const valueProperty = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+  const editorText = () => valueProperty.get.call(prompt);
+  const tokens = /(^\u2063[^\u2063\u2064]*\u2064$|^```[^\n]*(?:\n(?:[^\n]*\n)*?```[^\n]*|(?:\n[\s\S]*)?(?![\s\S])))|(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
   const tokenClass = ["tok-fence", "chip command", "chip mention", "tok-code", "tok-bold", "tok-italic"];
   function renderMirror() {
-    const text = prompt.value;
+    const text = editorText();
     const nodes = [];
     let last = 0;
+    let afterFence = false;
     for (const match of text.matchAll(tokens)) {
-      if (match.index > last) nodes.push(text.slice(last, match.index));
+      // The block already starts the next line, so skip its closing line break.
+      const start = last + Number(afterFence);
+      if (match.index > start) nodes.push(text.slice(start, match.index));
       const kind = match.findIndex((part, i) => i > 0 && part !== undefined) - 1;
       const span = element("span", tokenClass[kind]);
-      if (kind === 0) {
-        // The fence lines stay (the box is plain text) but fade, so the code reads as a block of its own.
+      if (match[0].startsWith(fenceStart)) {
+        const code = match[0].slice(1, -1);
+        span.textContent = code && !code.endsWith("\n") ? code : code + "\u200b";
+      } else if (kind === 0) {
+        // Reserve space for hidden delimiters so the mirror lines up with the textarea caret.
         const lines = match[0].split("\n");
         const closed = lines.length > 1 && /^```/.test(lines[lines.length - 1]);
         lines.forEach((line, i) => {
           if (i) span.append("\n");
-          span.append(i === 0 || (closed && i === lines.length - 1) ? element("span", "fence-mark", line) : line);
+          if (i === 0 || (closed && i === lines.length - 1)) {
+            const delimiter = line.match(/^`+/)[0];
+            span.append(element("span", "fence-mark", delimiter), line.slice(delimiter.length));
+          } else span.append(line);
         });
+        if (match[0].endsWith("\n")) span.append("\u200b");
       } else span.textContent = match[0];
       nodes.push(span);
       last = match.index + match[0].length;
+      afterFence = kind === 0;
     }
-    nodes.push(text.slice(last) + "\u200b"); // keeps a trailing newline's line
+    if (!afterFence || last < text.length) {
+      nodes.push(text.slice(last + Number(afterFence)) + "\u200b"); // keeps a trailing newline's line
+    }
     mirror.replaceChildren(...nodes);
     mirror.scrollTop = prompt.scrollTop;
   }
-  // Every write to the box, typed or set by code, repaints the mirror.
-  const valueProperty = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+  // The textarea edits compact blocks. Drafts and messages still use Markdown.
   Object.defineProperty(prompt, "value", {
     configurable: true,
-    get() { return valueProperty.get.call(this); },
-    set(next) { valueProperty.set.call(this, next); renderMirror(); }
+    get() { return toMarkdown(editorText()); },
+    set(next) {
+      valueProperty.set.call(this, toPromptText(String(next ?? "").replace(/\r\n?/g, "\n")));
+      renderMirror();
+    }
   });
-  // Typing the three backticks of a code block at the start of a line adds the closing three and puts the caret between.
+
+  prompt.addEventListener("beforeinput", (event) => {
+    const caret = prompt.selectionStart;
+    if (event.isComposing || prompt.selectionEnd !== caret) return;
+    const text = editorText();
+    if (event.inputType === "deleteContentBackward") {
+      const start = emptyFenceOffset(text, caret);
+      if (start !== -1 && event.cancelable) {
+        event.preventDefault();
+        prompt.setRangeText("", start, start + 2, "start");
+        prompt.dispatchEvent(new Event("input", {bubbles: true}));
+      } else if (text[caret - 1] === fenceEnd) prompt.setSelectionRange(caret - 1, caret - 1);
+    } else if (event.inputType === "insertText" || event.inputType === "insertFromPaste") {
+      if (text[caret] === fenceStart) prompt.setSelectionRange(caret + 1, caret + 1);
+      else if (text[caret - 1] === fenceEnd) prompt.setSelectionRange(caret - 1, caret - 1);
+    }
+  });
+
   prompt.addEventListener("input", (event) => {
-    const at = prompt.selectionStart;
-    const value = prompt.value;
-    if (event.inputType === "insertText" && event.data?.includes("`") && prompt.selectionEnd === at
-        && /(^|\n)```[\w+#.-]*$/.test(value.slice(0, at)) && (value.match(/^```/gm) ?? []).length % 2 === 1) {
-      prompt.setRangeText("\n\n```", at, at, "start");
-      prompt.setSelectionRange(at + 1, at + 1);
+    if (!event.isComposing) {
+      for (const offset of orphanedFenceOffsets(editorText())) {
+        prompt.setRangeText("", offset, offset + 1, "preserve");
+      }
+      const caret = prompt.selectionStart;
+      if (event.inputType === "insertText" && event.data?.includes("`") && prompt.selectionEnd === caret) {
+        const start = openingFenceOffset(editorText(), caret);
+        if (start !== -1) {
+          prompt.setRangeText(fenceStart + fenceEnd, start, caret, "start");
+          prompt.setSelectionRange(start + 1, start + 1);
+        }
+      }
     }
     renderMirror();
   });
+
+  function copyPrompt(event) {
+    const {selectionStart, selectionEnd} = prompt;
+    const selection = editorText().slice(selectionStart, selectionEnd);
+    if (!/[\u2063\u2064]/.test(selection) || !event.clipboardData) return;
+    event.clipboardData.setData("text/plain", toMarkdown(selection).replace(/[\u2063\u2064]/g, ""));
+    event.preventDefault();
+    if (event.type === "cut" && !prompt.disabled) {
+      prompt.setRangeText("", selectionStart, selectionEnd, "start");
+      prompt.dispatchEvent(new Event("input", {bubbles: true}));
+    }
+  }
+  prompt.addEventListener("copy", copyPrompt);
+  prompt.addEventListener("cut", copyPrompt);
   prompt.addEventListener("scroll", () => { mirror.scrollTop = prompt.scrollTop; });
   const send = byId("send");
   const slash = byId("slash-menu");
@@ -417,8 +481,8 @@ export function initChat(store, api, fake) {
     setText("band-mode", labelProvider(session?.meta.provider) || "—");
     setText("total-cost", money(usage?.cost_usd));
     setText("last-cost", money(usage?.last_cost_usd));
-    startedAt = session?.starting || busy() || waiting() ? startedAt ?? Date.now() : null;
-    setText("elapsed", session ? elapsed(startedAt ? (Date.now() - startedAt) / 1000 : usage.duration_s) : "—");
+    startedAt = session?.startedAt ?? session?.startingAt;
+    setText("elapsed", session ? elapsed(startedAt != null ? (Date.now() - startedAt) / 1000 : usage.duration_s) : "—");
     byId("run-spinner").hidden = !(busy() && !actionPending("send") && !actionPending("stop"));
     const connection = session?.connection;
     const label = sessionLoading ? "Loading sessions" : !session ? "No session"
@@ -494,11 +558,15 @@ export function initChat(store, api, fake) {
       const working = status === "in_progress";
       if (complete) done++;
       const li = element("li");
+      li.dataset.state = complete ? "done" : working ? "active" : "pending";
       li.append(icon(complete ? "check" : working ? "clock" : "circle", complete ? "positive" : working ? "role-icon" : "muted"),
         element("span", "", content), element("span", "todo-state", complete ? "Done" : working ? "In progress" : "Pending"));
       return li;
     });
     setText("todo-count", done + " of " + items.length + " done");
+    const progress = byId("todo-progress");
+    progress.max = items.length;
+    progress.value = done;
     byId("todo").querySelector("ul").replaceChildren(...rows);
   }
 
@@ -531,8 +599,12 @@ export function initChat(store, api, fake) {
     const working = busy() || waiting();
     const tasks = session?.todos ?? [];
     live.hidden = !working && !tasks.length;
-    if (live.hidden) return;
-    const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete);
+    if (live.hidden) {
+      liveSince = null;
+      return;
+    }
+    const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete
+      && entry.started >= (session.startedAt ?? 0));
     const finished = tasks.filter(({status}) => status === "completed" || status === "done").length;
     const label = waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
       : `Tasks · ${finished} of ${tasks.length} done`;
@@ -540,11 +612,11 @@ export function initChat(store, api, fake) {
     live.dataset.busy = String(working);
     live.dataset.tasks = String(tasks.length > 0);
     live.open = tasks.length > 0 && (liveChosen ?? true);
-    liveSince = working ? (tool?.started ?? startedAt ?? Date.now()) : null;
+    liveSince = working ? (tool?.started ?? startedAt) : null;
     tickLive();
   }
   function tickLive() {
-    setText("live-time", liveSince ? spoken((Date.now() - liveSince) / 1000) : "");
+    setText("live-time", liveSince != null ? spoken((Date.now() - liveSince) / 1000) : "");
   }
 
   function cardFor(toolId, info, fallback, repeat = 1) {
@@ -635,7 +707,7 @@ export function initChat(store, api, fake) {
   }
 
   // Of a finished turn, everything but your request and the closing reply (thinking, short notes, tool calls and the
-  // closing reply's own thinking and calls) goes into one fold, "Thinking process", closed by default. A turn that
+  // closing reply's own thinking and calls) goes into one fold named after its tool calls, closed by default. A turn that
   // still runs shows everything as it happens.
   function wrapProcess(nodes, closers) {
     const out = [];
@@ -647,11 +719,16 @@ export function initChat(store, api, fake) {
       const owner = [...messages.values()].find((entry) => entry.node === closer);
       const own = [...(owner?.thinking ?? []), ...(owner?.slots.map(({slot}) => slot) ?? [])];
       const body = [...segment.filter((node, index) => index !== at), ...own];
-      if (body.length) {
+      const filled = body.filter((node) => !node.classList.contains("activity") || node.childElementCount);
+      // A lone tool fold already is one line; wrapping it would show the same summary twice.
+      if (filled.length === 1 && filled[0].classList.contains("activity-group")) out.push(filled[0]);
+      else if (filled.length) {
         const fold = foldFor("process:" + owner.message.message_id);
         syncChildren(fold.body, body);
         fold.body.removeAttribute("aria-label");
-        if (fold.summary.textContent !== "Thinking process") fold.summary.textContent = "Thinking process";
+        const label = runSummary([...fold.body.querySelectorAll("[data-tool]")]
+          .flatMap((card) => Array(Number(card.dataset.repeat)).fill(card.dataset.tool)));
+        if (fold.summary.textContent !== label) fold.summary.textContent = label;
         fold.node.classList.add("process");
         fold.node.open = fold.chosen ?? false;
         out.push(fold.node);
@@ -684,7 +761,7 @@ export function initChat(store, api, fake) {
     const lastUserIndex = entries.findLastIndex((entry) => entry.role === "user");
     const closers = new Set(); // the nodes of the closing replies
     let run;
-    // All tool calls of consecutive tool-only messages share one fold: closed unless the user opens it.
+    // Group consecutive tool calls and reveal the active group until the user chooses a state.
     let lastFlush; // the last fold written to nodes: its run, where it sits and how many nodes it took
     const paintFold = (target) => {
       const fold = foldFor(target.key);
@@ -693,9 +770,9 @@ export function initChat(store, api, fake) {
       const latest = target.parts.length ? target.parts[target.parts.length - 1].thinking : [];
       syncChildren(fold.body, target.parts.flatMap(({thinking, calls}, index) =>
         [...(index === target.parts.length - 1 ? [] : thinking), ...cardsFor(calls)]));
-      const label = target.calls.length + (target.calls.length === 1 ? " tool call" : " tool calls");
+      const label = runSummary(target.calls.map(({info, block}) => info?.name ?? block?.name));
       if (fold.summary.textContent !== label) fold.summary.textContent = label;
-      fold.node.open = fold.chosen ?? false; // closed unless the user opened it, also while it streams
+      fold.node.open = fold.chosen ?? (busy() && target.calls.some(({info}) => info && !info.complete));
       return {fold, latest};
     };
     const flushRun = () => {
@@ -715,7 +792,7 @@ export function initChat(store, api, fake) {
       // One set of buttons per turn: under a request, and under the last reply before the next request.
       let final = true; // the last reply of its turn: no later reply with text before the next request
       for (let next = index + 1; role === "assistant" && final && entries[next]?.role === "assistant"; next++) final = toolOnly(entries[next]);
-      // The closing reply of a finished turn: everything before it goes in one "Thinking process" fold.
+      // The closing reply stays visible when run details collapse.
       const closing = role === "assistant" && final && !tools && (index < lastUserIndex || canSend(active()?.status)) && textOf(message).trim() !== "";
       if (closing) named = true;
       let cached = messages.get(id);
@@ -725,7 +802,6 @@ export function initChat(store, api, fake) {
         const node = element("article", role === "user" ? "message user" : "message assistant");
         if (named) {
           const heading = element("div", "message-heading");
-          if (role !== "user") heading.append(icon("bridge", "role-icon"));
           heading.append(role === "user" ? "You" : "ClaudeBridge");
           const sent = message.display_time ?? (message.sent_at == null ? "" : clock(message.sent_at));
           if (sent) heading.append(element("time", "small muted", sent));
@@ -808,10 +884,9 @@ export function initChat(store, api, fake) {
         else syncChildren(slot, cardsFor(calls));
       }
       if (tools) {
-        run ??= {key: id, calls: [], parts: [], live: false};
+        run ??= {key: id, calls: [], parts: []};
         run.calls.push(...runCalls);
         run.parts.push({thinking: cached.thinking, calls: runCalls});
-        run.live ||= busy() && message === streamingTail;
       } else {
         flushRun();
         nodes.push(cached.node);
@@ -834,10 +909,9 @@ export function initChat(store, api, fake) {
     }
     const streamingAt = !run && working.length ? nodes.indexOf(lastReply) : -1;
     if (working.length) {
-      run ??= {key: "working", calls: [], parts: [], live: true};
+      run ??= {key: "working", calls: [], parts: []};
       run.calls.push(...working);
       run.parts.push({thinking: [], calls: working});
-      run.live = true;
     }
     const before = nodes.length;
     flushRun();
@@ -1207,7 +1281,6 @@ export function initChat(store, api, fake) {
       const draft = drafts.get(currentId);
       prompt.value = draft?.text ?? readDraft(currentId);
       renderTiles();
-      startedAt = null;
       permission = undefined;
       expanded.clear();
       messages.clear();
@@ -2072,8 +2145,8 @@ export function initChat(store, api, fake) {
   document.addEventListener("focusout", scheduleViewport);
   store.subscribe(scheduleRender);
   setInterval(() => {
-    if (startedAt) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
-    if (liveSince) tickLive();
+    if (startedAt != null) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
+    if (liveSince != null) tickLive();
   }, 1000);
   // Only the open session streams events; the other tabs learn their state (for the dots) from the list.
   setInterval(async () => {

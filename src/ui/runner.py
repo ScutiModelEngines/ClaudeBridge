@@ -118,7 +118,8 @@ class _ActiveSession:
         else:
             self.finished.clear()
         _LOG.info("session %s state %s", self.session.id, state)
-        self.emit({"type": "status", "state": state})
+        self.emit({"type": "status", "state": state,
+                   "started_at": None if self.finished.is_set() else self.mapping.turn_started_at})
 
     def metadata(self) -> None:
         session = self.session
@@ -635,6 +636,8 @@ class SessionManager:
             elif event_type in ("text_delta", "thinking_delta", "message", "tool_use"):
                 if active.session.state == "requesting":
                     active.status("streaming")
+                if event_type == "tool_use":
+                    event["started_at"] = active.mapping.now
             active.emit(event)
         if kind == "result":
             asyncio.create_task(asyncio.to_thread(mark_origin, active.session.provider, active.session.claude_session_id))

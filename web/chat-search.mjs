@@ -29,7 +29,7 @@ function findMatches(history, query) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!node.length || !parent.closest(searchContent)
-      || parent.closest(".code-toolbar, .sr-only, .diff-row > span")) continue;
+      || parent.closest(".code-toolbar, .sr-only, .card-status, .diff-row > span")) continue;
     const nextBlock = parent.closest(textBlock) ?? parent;
     if (nextBlock !== block) {
       scanBlock();

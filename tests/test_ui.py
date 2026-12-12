@@ -459,6 +459,39 @@ def test_usage_event_tells_when_the_turn_ran_and_on_which_model():
     assert (usage["started_at"], usage["finished_at"], usage["model"], usage["duration_s"]) == (100.0, 160.0, "gpt-x", 59.0)
 
 
+def test_live_event_replay_keeps_run_and_tool_start_times(monkeypatch):
+    from collections import deque
+    from contextlib import aclosing
+    from unittest.mock import Mock
+    from src.ui import runner
+
+    async def run():
+        manager = SessionManager(Mock(spec=Store))
+        session = runner.Session("session", "Title", ".", "codex", "sonnet", "medium",
+                                 "default", "idle", 90.0, 90.0, 0.0, None)
+        active = runner._ActiveSession(session, deque())
+        manager._sessions[session.id] = active
+        active.mapping.turn_started_at = 100.0
+        active.status("requesting")
+        monkeypatch.setattr(runner, "time", lambda: 107.0)
+        await manager._receive(active, {"type": "assistant", "message": {
+            "id": "m1", "content": [{"type": "tool_use", "id": "t1", "name": "PowerShell", "input": {}}]}})
+        await manager._receive(active, PERMISSION)
+        last_seen = active.seq
+        active.status("streaming")
+        active.status("idle")
+
+        async with aclosing(manager.subscribe(session.id, 0)) as replay:
+            received = [await anext(replay) for _ in active.ring]
+        assert [event["started_at"] for event in received if event["type"] == "status"] == [
+            100.0, 100.0, 100.0, 100.0, None]
+        assert next(event["started_at"] for event in received if event["type"] == "tool_use") == 107.0
+        async with aclosing(manager.subscribe(session.id, last_seen)) as replay:
+            assert [(await anext(replay))["started_at"] for _ in range(2)] == [100.0, None]
+
+    asyncio.run(run())
+
+
 def test_web_ui_has_its_flicker_guards():
     web = Path(__file__).resolve().parent.parent / "web"
     index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))

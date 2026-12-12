@@ -7,6 +7,7 @@ export function configureTransport(next) {
 
 const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_mode", "claude_session_id", "auto"];
 export const canSend = (status) => ["idle", "stopped", "error"].includes(status);
+const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
   status: "idle", messages: [], todos: [],
@@ -79,10 +80,16 @@ export function createStore() {
     else state.sessions[index] = {...state.sessions[index], ...data};
   }
 
+  // Keep the clock with its session. A replayed status can correct the list snapshot's estimated start.
+  function syncStatus(target, status, startedAt) {
+    target.status = status;
+    target.startedAt = canSend(status) ? null : eventStart(startedAt) ?? target.startedAt ?? Date.now();
+  }
+
   function snapshot(data) {
     const target = session(data.id);
     syncMeta(target, data);
-    target.status = data.state ?? target.status;
+    if (data.state != null) syncStatus(target, data.state);
     target.usage.cost_usd = data.cost_usd ?? target.usage.cost_usd;
     syncRow(data);
   }
@@ -140,7 +147,7 @@ export function createStore() {
         syncRow({id, ...target.meta});
         break;
       case "status":
-        target.status = data.state;
+        syncStatus(target, data.state, data.started_at);
         if (!["requesting", "streaming", "waiting_permission"].includes(data.state)) {
           permissions.delete(id);
           syncPermissions(target, id);
@@ -173,7 +180,9 @@ export function createStore() {
       case "tool_result": {
         const tools = target.tools ??= new Map();
         const key = data.tool_use_id;
-        tools.set(key, {started: Date.now(), ...tools.get(key), ...data, ...(type === "tool_result" ? {complete: true} : {})});
+        const previous = tools.get(key);
+        const started = eventStart(data.started_at) ?? previous?.started ?? Date.now();
+        tools.set(key, {...previous, ...data, started, ...(type === "tool_result" ? {complete: true} : {})});
         break;
       }
       case "permission_request": {
@@ -242,6 +251,7 @@ export function createStore() {
       // Show the user turn immediately and reconcile it with the streamed message.
       const message = {message_id: `local-${++localId}`, role: "user", local: true, sent_at: Date.now() / 1000,
         blocks: [{type: "text", text: text + (files.length ? "\n\n[Attached: " + files.map((file) => file.name).join(", ") + "]" : "")}]};
+      if (target.starting) target.startingAt = message.sent_at * 1000;
       target.messages.push(message);
       notify();
       try {
@@ -252,6 +262,7 @@ export function createStore() {
         throw error;
       } finally {
         target.starting = false;
+        target.startingAt = null;
         sending.delete(id);
         notify();
       }

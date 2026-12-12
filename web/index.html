@@ -107,9 +107,18 @@
       <section class="thread" id="thread" aria-label="Conversation history" tabindex="0">
         <div id="history"></div>
         <details class="live" id="live" hidden>
-          <summary><span class="live-spinner" aria-hidden="true"></span><span id="live-label"></span><span class="small muted mono" id="live-time"></span><svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <summary>
+            <svg class="icon live-bridge" aria-hidden="true">
+              <use href="#i-bridge"/>
+              <use href="#i-bridge" class="live-bridge-trace"/>
+            </svg>
+            <span id="live-label"></span>
+            <span class="small muted mono" id="live-time"></span>
+            <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </summary>
           <section class="todo-block" id="todo" aria-labelledby="todo-heading" hidden>
             <div class="row spread"><h2 id="todo-heading">Tasks</h2><span class="small muted" id="todo-count"></span></div>
+            <progress id="todo-progress" aria-label="Tasks completed" max="1" value="0"></progress>
             <ul></ul>
           </section>
         </details>
