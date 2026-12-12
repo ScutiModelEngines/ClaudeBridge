@@ -14,3 +14,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
       - run: uv run pytest -q
+      # The web UI is plain JavaScript with no build step: a syntax slip would only show in the browser.
+      - run: node --test tests/test_markdown.mjs
+      - run: |
+          foreach ($file in Get-ChildItem web\* -Include *.js, *.mjs) {
+            node --check $file.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
