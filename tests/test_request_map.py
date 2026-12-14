@@ -2,7 +2,7 @@ import pytest
 
 from src.errors import BridgeError
 from src.reasoning import wrap
-from src.request_map import short_name, to_codex
+from src.request_map import PARALLEL_TOOL_HINT, short_name, to_codex
 from src.tiers import load_tiers
 
 SCHEMA = {"type": "object", "properties": {}}
@@ -119,6 +119,20 @@ def test_tools_long_names_and_server_tools():
 def test_tool_choice(kind, expected):
     payload, _ = build(tools=[{"name": "t", "input_schema": SCHEMA}], tool_choice={"type": kind})
     assert payload["tool_choice"] == expected
+
+
+@pytest.mark.parametrize("disable_parallel", [False, True])
+def test_independent_tool_calls_and_results_keep_their_batch(disable_parallel):
+    calls = [{"type": "tool_use", "id": call_id, "name": "Read", "input": {"path": call_id}} for call_id in ("a", "b")]
+    results = [{"type": "tool_result", "tool_use_id": call_id, "content": call_id} for call_id in ("a", "b")]
+    payload, _ = to_codex({"model": "gpt-x", "messages": [{"role": "assistant", "content": calls},
+                          {"role": "user", "content": results}], "tools": [{"name": "Read", "input_schema": SCHEMA}],
+                         "tool_choice": {"type": "auto", "disable_parallel_tool_use": disable_parallel}})
+
+    assert payload["parallel_tool_calls"] is not disable_parallel
+    assert (PARALLEL_TOOL_HINT in payload["instructions"]) is not disable_parallel
+    assert [(item["type"], item["call_id"]) for item in payload["input"]] == [
+        ("function_call", "a"), ("function_call", "b"), ("function_call_output", "a"), ("function_call_output", "b")]
 
 
 def test_forced_server_tool_is_not_sent():

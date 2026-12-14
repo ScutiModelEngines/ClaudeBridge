@@ -11,14 +11,16 @@ import shutil
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
+from itertools import chain
 from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from src.mcp_servers.catalog import claude_args
+from src.request_map import PARALLEL_TOOL_HINT
 from src.tiers import ROOT, load_tiers
-from src.ui.events import MapState, control_allow, control_deny, map_line, parse_context, user_line
+from src.ui.events import MapState, control_allow, control_deny, history_events, map_line, parse_context, user_line
 
 if TYPE_CHECKING:
     from src.ui.store import Store
@@ -26,6 +28,7 @@ if TYPE_CHECKING:
 Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
 _LOG = logging.getLogger(__name__)
 _PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
+_REPLAY_EVENTS = {"message", "tool_use", "tool_result", "media", "todos", "usage"}
 # As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
 _ROUTER_PROMPT = "\n".join((
     "You choose the model for a coding assistant request. Answer with one word only.",
@@ -57,7 +60,9 @@ def mark_origin(provider: str, claude_session_id: str | None) -> None:
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 # The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
 _TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
-              "progress when you start it and completed as soon as it is done.")
+              "progress when you start it and completed as soon as it is done. Before your final answer, "
+              "check for tasks you finished that are still pending or in progress, including from earlier turns. "
+              "Use TaskUpdate (or TodoWrite if that is the task tool available) to mark them completed.")
 
 
 @dataclass
@@ -85,10 +90,12 @@ def _attached_note(attachments: list[dict] | None) -> str:
 class _ActiveSession:
     session: Session
     ring: deque[dict]
+    history: list[dict] = field(default_factory=list)
     process: asyncio.subprocess.Process | None = None
     reader: asyncio.Task[None] | None = None
     mapping: MapState = field(default_factory=MapState)
     operations: asyncio.Lock = field(default_factory=asyncio.Lock)
+    restore_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     writer: asyncio.Lock = field(default_factory=asyncio.Lock)
     persistence: asyncio.Lock = field(default_factory=asyncio.Lock)
     finished: asyncio.Event = field(default_factory=asyncio.Event)
@@ -100,12 +107,15 @@ class _ActiveSession:
     closed: bool = False
     reload_notice: bool = False
     fork: bool = False  # the first start copies the resumed conversation instead of continuing it
-    had_history: bool = False  # the earlier messages were read back from the saved conversation
+    history_pending: bool = False
 
-    def emit(self, event: dict) -> None:
+    def emit(self, event: dict, *, touch: bool = True) -> None:
         self.seq += 1
-        self.session.last_activity = time()
+        if touch:
+            self.session.last_activity = time()
         event = {**event, "session_id": self.session.id, "seq": self.seq}
+        if self.ring and len(self.ring) == self.ring.maxlen and self.ring[0]["type"] in _REPLAY_EVENTS:
+            self.history.append(self.ring[0])
         self.ring.append(event)
         for subscriber in self.subscribers:
             subscriber.put_nowait(event)
@@ -217,7 +227,7 @@ async def _router_variables(provider: str) -> dict[str, str | None]:
 class SessionManager:
     def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000, history=None):
         self._store = store
-        self._history = history  # claude_session_id -> the events of what was said before (blocking), or None
+        self._history = history  # claude_session_id -> saved transcript rows (blocking), or None
         self._launcher = launcher if launcher is not None else _launch
         self._ring_size = ring_size
         self._sessions: dict[str, _ActiveSession] = {}
@@ -245,16 +255,28 @@ class SessionManager:
                 except (TypeError, UnicodeError, OverflowError):
                     continue
                 if session.id not in self._sessions:
-                    active = _ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True)
+                    active = _ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True,
+                                            history_pending=bool(self._history and session.claude_session_id))
                     active.finished.set()
                     await asyncio.to_thread(mark_origin, session.provider, session.claude_session_id)
-                    if self._history is not None and session.claude_session_id:
-                        past = await asyncio.to_thread(self._history, session.claude_session_id)
-                        for event in past:
-                            active.emit(event)
-                        session.last_activity = entry.get("last_activity", session.last_activity)
-                        active.had_history = bool(past)
                     self._sessions[session.id] = active
+
+    async def _restore_history(self, active: _ActiveSession) -> None:
+        if not active.history_pending:
+            return
+        async with active.restore_lock:
+            if not active.history_pending or active.closed:
+                return
+            try:
+                rows = await asyncio.to_thread(self._history, active.session.claude_session_id)
+            except OSError:
+                active.emit({"type": "notice", "level": "info", "text": "Could not read the saved conversation."}, touch=False)
+            else:
+                if active.closed:
+                    return
+                for event in history_events(rows, active.mapping):
+                    active.emit(event, touch=False)
+            active.history_pending = False
 
     async def _environment(self, provider: str) -> dict[str, str]:
         """The environment of a Claude Code process on one provider."""
@@ -287,13 +309,14 @@ class SessionManager:
         return env
 
     async def _start(self, active: _ActiveSession) -> None:
+        await self._restore_history(active)
         settings = active.session
         env = await self._environment(settings.provider)
         env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"  # as cli.bat: Claude Code offers its task tools to a few models only
         argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", settings.model, "--effort", settings.effort,
                 "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-                "--settings", '{"disableAllHooks":true}', "--append-system-prompt", _TASK_HINT]
+                "--settings", '{"disableAllHooks":true}', "--append-system-prompt", f"{PARALLEL_TOOL_HINT} {_TASK_HINT}"]
         if settings.claude_session_id:
             argv.extend(("--resume", settings.claude_session_id))
             if active.fork:
@@ -307,7 +330,7 @@ class SessionManager:
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
-        active.mapping = MapState()
+        active.mapping = MapState(tasks=active.mapping.tasks)
         active.refreshing_context = False
         active.reader = asyncio.create_task(self._read(active, process))
         active.status("idle", force=True)
@@ -329,8 +352,9 @@ class SessionManager:
             if self._shutting_down:
                 raise ValueError("Session manager is shutting down")
             try:
+                past = history_events(history or [], active.mapping)
                 await self._start(active)
-                for event in history or ():  # what a resumed conversation said before
+                for event in past:
                     active.emit(event)
                 await self._save(active)
             except BaseException:
@@ -529,6 +553,7 @@ class SessionManager:
         active = self._sessions[session_id]
 
         async def events() -> AsyncIterator[dict]:
+            await self._restore_history(active)
             queue: asyncio.Queue[dict | None] = asyncio.Queue()
             cursor = 0 if last_seq is None else last_seq
             notice = None
@@ -539,8 +564,8 @@ class SessionManager:
                 active.reload_notice = False
                 active.seq += 1
                 notice = {"type": "notice", "level": "info", "session_id": active.session.id, "seq": active.seq,
-                          "text": "Resumed session." if active.had_history else "Resumed session. Earlier messages are not shown here."}
-            replay = [event for event in active.ring if event["seq"] > cursor]
+                          "text": "Resumed session."}
+            replay = [event for event in chain(active.history, active.ring) if event["seq"] > cursor]
             if not active.closed:
                 active.subscribers.add(queue)
             else:

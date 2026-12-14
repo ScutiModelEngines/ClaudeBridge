@@ -142,7 +142,9 @@ $settings = if (-not $plain) { if ($quiet) { 'bridge-quiet-settings.json' } else
 if ($settings -and -not (Test-Option '--settings')) {
     $claudeArgs = @("--settings=$(Join-Path $PSScriptRoot $settings)") + $claudeArgs
 }
-$append = @()
+$append = @('Before making tool calls, group the calls that can safely run together. When parallel tools are enabled, ' +
+    'emit all independent calls in the same assistant message as one parallel batch and wait for the whole ' +
+    'batch of results. Run calls that depend on those results or modify the same state in a later batch.')
 if ($quiet) {
     # The task list shows the progress. Claude Code offers its task tools to a few models only, unless asked.
     $variables['CLAUDE_CODE_ENABLE_TODO_TOOLS'] = '1'
@@ -150,13 +152,15 @@ if ($quiet) {
     $append += ('Quiet view is on: the user does not see tool calls or the text ' +
         'between them, only the task list and your final answer. For every request that needs more than one tool ' +
         'call, create the tasks first, mark each one in progress when you start it and completed as soon as it ' +
-        'is done. Put everything the user needs to know in the final answer.')
+        'is done. Before your final answer, check for tasks you finished that are still pending or in progress, ' +
+        'including from earlier turns. Use TaskUpdate (or TodoWrite if that is the task tool available) to mark ' +
+        'them completed. Put everything the user needs to know in the final answer.')
 }
 if ($router) {
     # Routers do not cache the prompt: every tool call sends the whole conversation again as new input.
     # shortcut: only a nudge, a weak model may ignore it; it applies at launch, not after a switch inside a session.
-    $append += ('Every tool call resends the whole conversation and costs tokens, so use few calls. Put every ' +
-        'independent Read, Grep, Glob and Bash call in one message. Search before you read, read only the part of a ' +
+    $append += ('Every tool call resends the whole conversation and costs tokens, so use few calls. ' +
+        'Search before you read, read only the part of a ' +
         'file you need, and never read a file twice.')
 }
 if ($append -and -not (Test-Option '--append-system-prompt')) {

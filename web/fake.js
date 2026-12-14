@@ -293,7 +293,7 @@ export async function initDemo(store, chat) {
   emit("logs", turn("log-reply", "assistant", "I’m searching provider fallback logs."));
   emit("logs", status("streaming"));
   emit("notes", turn("notes-reply", "assistant", "Drafted local setup notes."));
-  emit("reloaded", {type: "notice", level: "info", text: "Resumed session. Earlier messages are not shown here."});
+  emit("reloaded", {type: "notice", level: "info", text: "Resumed session."});
   await chat.ready;
   if (store.state.activeId === demoId) chat.showPreview("idle");
 

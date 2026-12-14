@@ -11,6 +11,11 @@ from src.reasoning import INCLUDE, drop_orphans, unwrap
 NAME_LIMIT = 64  # OpenAI function name limit; Claude Code MCP tool names can be longer
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}  # Claude Code sends these names; Codex takes them too
 CHOICES = {"auto": "auto", "any": "required", "none": "none"}
+PARALLEL_TOOL_HINT = (
+    "Before making tool calls, group the calls that can safely run together. When parallel tools are enabled, "
+    "emit all independent calls in the same assistant message as one parallel batch and wait for the whole "
+    "batch of results. Run calls that depend on those results or modify the same state in a later batch."
+)
 
 
 def short_name(name: str) -> str:
@@ -81,6 +86,8 @@ def _build(body: dict[str, Any], session_id: str | None,
         choice = body.get("tool_choice") or {"type": "auto"}
         payload["tools"] = tools
         payload["parallel_tool_calls"] = not choice.get("disable_parallel_tool_use", False)
+        if names and payload["parallel_tool_calls"] and choice["type"] != "none" and PARALLEL_TOOL_HINT not in system:
+            payload["instructions"] += "\n\n" + PARALLEL_TOOL_HINT
         if choice["type"] != "tool":
             payload["tool_choice"] = CHOICES[choice["type"]]
         elif short_name(choice["name"]) in names:

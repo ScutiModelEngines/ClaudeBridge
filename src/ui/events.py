@@ -9,6 +9,7 @@ from decimal import Decimal
 
 # Some models put a placeholder such as <value#851b90a7> in front of a task title; it means nothing to the reader.
 _PLACEHOLDER = re.compile(r"<value#[0-9a-f]{4,}>\s*")
+_TASK_CREATED = re.compile(r"^Task #(\d+) created(?: successfully)?(?::|$)")
 
 _MEDIA_TOOLS = frozenset({
     "mcp__claudebridge-image__generate_image",
@@ -49,7 +50,7 @@ def _media_event(tool_use_id: str, content: object, state: MapState) -> dict | N
     return {"type": "media", "tool_use_id": tool_use_id, "name": name, "file": file_name}
 
 
-def _tool_results(blocks: object, state: MapState) -> list[dict]:
+def _tool_results(blocks: object, state: MapState, output: object) -> list[dict]:
     events: list[dict] = []
     if not isinstance(blocks, list):
         return events
@@ -63,7 +64,12 @@ def _tool_results(blocks: object, state: MapState) -> list[dict]:
         is_error = block.get("is_error", False)
         events.append({"type": "tool_result", "tool_use_id": tool_use_id,
                        "content": content, "is_error": is_error})
+        task_call = state.task_calls.pop(tool_use_id, None)
         if not is_error:
+            if task_call is not None:
+                update = _task_result(*task_call, content, output if isinstance(output, dict) else {}, state)
+                if update is not None:
+                    events.append(update)
             media = _media_event(tool_use_id, content, state)
             if media is not None:
                 events.append(media)
@@ -82,9 +88,9 @@ class MapState:
     last_total_cost: float = 0.0
     turn_started_at: float | None = None
     now: float = 0.0
-    tasks: list[dict] = field(default_factory=list)  # the task list built by TaskCreate and TaskUpdate
+    tasks: dict[str, dict] = field(default_factory=dict)
+    task_calls: dict[str, tuple[str, dict]] = field(default_factory=dict)
     model: str = ""  # the model that answered the turn, from its assistant messages
-    task_count: int = 0  # tasks ever created: their numbers are never reused
 
 
 def _tool_use(block: dict, state: MapState) -> list[dict]:
@@ -99,29 +105,36 @@ def _tool_use(block: dict, state: MapState) -> list[dict]:
                  for todo in tool_input.get("todos", [])]
         events.append({"type": "todos", "items": items})
     elif name in ("TaskCreate", "TaskUpdate"):
-        _task(name, tool_input, state)
-        events.append({"type": "todos", "items": [{"content": task["content"], "status": task["status"]}
-                                                  for task in state.tasks]})
+        state.task_calls[tool_id] = (name, tool_input)
     return events
 
 
-def _task(name: str, tool_input: dict, state: MapState) -> None:
-    """Claude Code's task tools: TaskCreate numbers tasks 1, 2, 3 in order; TaskUpdate names one by that number."""
+def _task_result(name: str, tool_input: dict, content: object, output: dict, state: MapState) -> dict | None:
+    """Apply confirmed task changes using Claude Code's assigned IDs."""
     if name == "TaskCreate":
-        state.task_count += 1
-        state.tasks.append({"id": str(state.task_count), "content": _clean(tool_input.get("subject") or ""),
-                            "status": "pending"})
-        return
-    task = next((task for task in state.tasks if task["id"] == str(tool_input.get("taskId"))), None)
-    if task is None:
-        return
-    if tool_input.get("status") == "deleted":
-        state.tasks.remove(task)
+        created = output.get("task")
+        task_id = created.get("id") if isinstance(created, dict) else None
+        if not task_id:  # Older transcripts can have only the rendered tool result.
+            match = _TASK_CREATED.match(content) if isinstance(content, str) else None
+            if match is None:
+                return None
+            task_id = match[1]
+        subject = created.get("subject") if isinstance(created, dict) else None
+        state.tasks[str(task_id)] = {"content": _clean(subject or tool_input.get("subject") or ""), "status": "pending"}
     else:
-        if isinstance(tool_input.get("status"), str):
-            task["status"] = tool_input["status"]
-        if tool_input.get("subject"):
-            task["content"] = _clean(tool_input["subject"])
+        task_id = str(tool_input.get("taskId"))
+        if output.get("success") is False or task_id not in state.tasks:
+            return None
+        status = tool_input.get("status")
+        if status == "deleted":
+            del state.tasks[task_id]
+        else:
+            task = state.tasks[task_id]
+            if isinstance(status, str):
+                task["status"] = status
+            if tool_input.get("subject"):
+                task["content"] = _clean(tool_input["subject"])
+    return {"type": "todos", "items": [task.copy() for task in state.tasks.values()]}
 
 
 def _stream_event(event: dict, state: MapState) -> list[dict]:
@@ -181,7 +194,7 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
     if kind == "user":
         content = obj["message"].get("content")
         if isinstance(content, list):
-            return _tool_results(content, state)
+            return _tool_results(content, state, obj.get("tool_use_result", obj.get("toolUseResult")))
     request = obj.get("request") or {}
     if kind == "control_request" and request.get("subtype") == "can_use_tool":
         name = request["tool_name"]
@@ -206,16 +219,18 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
         state.turn_started_at = None
         state.blocks.clear()
         state.tool_names.clear()
+        state.task_calls.clear()
         state.message_id = ""
         state.model = ""
         return events
     return []
 
 
-def history_events(rows: list[dict]) -> list[dict]:
+def history_events(rows: list[dict], state: MapState | None = None) -> list[dict]:
     """Browser events for the saved rows of a Claude Code conversation, oldest first, so a resumed session shows
     what was said before. Claude Code keeps one row per content block; rows of one assistant message are merged."""
-    state = MapState()
+    if state is None:
+        state = MapState()
     events: list[dict] = []
     messages: dict[str, dict] = {}
     last_assistant: dict | None = None
@@ -249,7 +264,7 @@ def history_events(rows: list[dict]) -> list[dict]:
             after_assistant = False
             if isinstance(content, str):
                 content = [{"type": "text", "text": content}]
-            events.extend(_tool_results(content if isinstance(content, list) else [], state))
+            events.extend(_tool_results(content, state, row.get("toolUseResult", row.get("tool_use_result"))))
             for block in content if isinstance(content, list) else []:
                 if not isinstance(block, dict):
                     continue

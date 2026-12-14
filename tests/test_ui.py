@@ -433,20 +433,38 @@ def test_update_status_and_log(tmp_path, monkeypatch):
     assert get("/ui/api/update/log").json() == {"log": ""}
 
 
-def test_task_tools_build_the_task_list():
-    from src.ui.events import MapState, _tool_use
+def task_call(tool_id, name, **tool_input):
+    return {"type": "assistant", "message": {"id": tool_id, "content": [
+        {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}]}}
+
+
+def task_result(tool_id, content="", *, error=False, **output):
+    return {"type": "user", "tool_use_result": output, "message": {"content": [
+        {"type": "tool_result", "tool_use_id": tool_id, "content": content, "is_error": error}]}}
+
+
+def test_task_tools_build_the_task_list_from_confirmed_results():
     state = MapState()
 
-    def call(id, name, **tool_input):
-        return _tool_use({"id": id, "name": name, "input": tool_input}, state)[-1]["items"]
+    def todos(line):
+        return [event["items"] for event in map_line(line, state) if event["type"] == "todos"]
 
-    call("a", "TaskCreate", subject="Read")
-    call("b", "TaskCreate", subject="Write")
-    assert call("c", "TaskUpdate", taskId="1", status="in_progress") == [
-        {"content": "Read", "status": "in_progress"}, {"content": "Write", "status": "pending"}]
-    assert call("d", "TaskUpdate", taskId="1", status="deleted") == [{"content": "Write", "status": "pending"}]
-    assert call("e", "TaskCreate", subject="Test")[-1] == {"content": "Test", "status": "pending"}
-    assert state.tasks[-1]["id"] == "3"
+    assert todos(task_call("a", "TaskCreate", subject="Read")) == []
+    assert todos(task_call("b", "TaskCreate", subject="Write")) == []
+    read = {"content": "Read", "status": "pending"}
+    write = {"content": "Write", "status": "pending"}
+    assert todos(task_result("a", task={"id": "7", "subject": "Read"})) == [[read]]
+    assert todos(task_result("b", "Task #9 created successfully: Write")) == [[read, write]]
+    assert todos(task_call("c", "TaskUpdate", taskId="7", status="completed")) == []
+    assert todos(task_result("c", success=False)) == []
+    assert state.tasks["7"] == read
+    todos(task_call("denied", "TaskCreate", subject="Denied"))
+    assert todos(task_result("denied", error=True)) == []
+    todos(task_call("d", "TaskUpdate", taskId="7", status="completed"))
+    done = {"content": "Read", "status": "completed"}
+    assert todos(task_result("d", success=True)) == [[done, write]]
+    todos(task_call("e", "TaskUpdate", taskId="9", status="deleted"))
+    assert todos(task_result("e", success=True)) == [[done]]
 
 
 def test_usage_event_tells_when_the_turn_ran_and_on_which_model():
@@ -555,15 +573,42 @@ def test_reloaded_session_replays_its_saved_conversation(tmp_path):
                                   "model": "sonnet", "effort": "low", "permission_mode": "default",
                                   "state": "idle", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
                                   "claude_session_id": "c1"})
-        past = [{"type": "message", "message_id": "m1", "role": "user", "blocks": [{"type": "text", "text": "hi"}]}]
-        manager = SessionManager(store, history=lambda claude_id: past if claude_id == "c1" else [])
+        created = task_result("task-1", task={"id": "7", "subject": "Read"})
+        created["toolUseResult"] = created.pop("tool_use_result")
+        past = [{"type": "user", "message": {"content": "hi"}},
+                task_call("task-1", "TaskCreate", subject="Read"), created]
+        process = FakeProcess()
+
+        async def launcher(argv, env, cwd):
+            return process
+
+        loaded = []
+
+        def read_history(claude_id):
+            loaded.append(claude_id)
+            return past
+
+        manager = SessionManager(store, launcher, ring_size=2, history=read_history)
         await manager.load()
+        assert loaded == []
         assert manager.get("s1").last_activity == 2.0
         stream = manager.subscribe("s1", None)
         first = await anext(stream)
         assert first["type"] == "message" and first["blocks"][0]["text"] == "hi"
-        notices = [event async for event in _take(stream, 2) if event["type"] == "notice"]
-        assert notices and notices[0]["text"] == "Resumed session."
+        assert loaded == ["c1"]
+        replay = [event async for event in _take(stream, 5)]
+        assert replay[-2]["items"] == [{"content": "Read", "status": "pending"}]
+        assert replay[-1]["text"] == "Resumed session."
+        await stream.aclose()
+        await manager.send("s1", "Finish reading")
+        stream = manager.subscribe("s1", replay[-1]["seq"])
+        process.feed(task_call("task-2", "TaskUpdate", taskId="7", status="completed"),
+                     task_result("task-2", success=True))
+        async with asyncio.timeout(1):
+            async for event in stream:
+                if event["type"] == "todos":
+                    assert event["items"] == [{"content": "Read", "status": "completed"}]
+                    break
         await stream.aclose()
         await manager.shutdown()
 

@@ -13,6 +13,7 @@ const stateLabels = {
   waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error"
 };
 const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy";
+const taskDone = ({status}) => status === "completed" || status === "done";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -142,6 +143,12 @@ function renderDiff(diff) {
   return scroll;
 }
 
+function resolvedTool(block, info) {
+  // A streamed tool event can arrive before the assistant block supplies all its arguments.
+  const input = block?.input && info?.input ? {...info.input, ...block.input} : info?.input ?? block?.input;
+  return {...block, ...info, input};
+}
+
 function renderMedia(file, demoMediaUrl) {
   const tag = /\.(png|jpe?g|webp|gif)$/i.test(file) ? "img"
     : /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file) ? "audio"
@@ -192,10 +199,12 @@ function toolCard(tool, id, open, repeat = 1) {
     body.append(element("p", "small " + (tool.is_error ? "error" : "muted"), "Output"),
       preformatted(outputText(tool.content), name + " output"));
   }
-  const summary = (diff?.path ?? tool.input?.command ?? tool.input?.file_path ?? inputText(tool.input))
-    .toString().replace(/\s+/g, " ").trim().slice(0, 80);
+  const path = diff?.path ?? tool.input?.file_path;
+  const compact = (path ?? tool.input?.command ?? inputText(tool.input)).toString().replace(/\s+/g, " ").trim().slice(0, 80);
+  const label = element("span", "card-input mono", diff ? compact : path ?? compact);
+  if (diff) label.title = diff.path;
   toggle.append(icon("chevron", "chevron"), icon(diff ? "file" : "terminal"), element("strong", "", name),
-    element("span", "card-input mono", summary));
+    label);
   if (repeat > 1) toggle.append(element("span", "card-repeat mono", "×" + repeat));
   toggle.append(state);
   toggle.setAttribute("aria-expanded", String(open));
@@ -219,6 +228,77 @@ function syncChildren(parent, nodes) {
     if (node !== parent.children[index]) parent.insertBefore(node, parent.children[index] ?? null);
   }
   while (parent.children.length > nodes.length) parent.lastElementChild.remove();
+}
+
+function arranged(items, order, key) {
+  const ranks = new Map(order.map((id, index) => [id, index]));
+  return [...items].sort((a, b) => (ranks.get(key(a)) ?? ranks.size) - (ranks.get(key(b)) ?? ranks.size));
+}
+
+function moveBefore(items, source, target, after = false) {
+  const remaining = items.filter((item) => item !== source);
+  remaining.splice(remaining.indexOf(target) + Number(after), 0, source);
+  return remaining;
+}
+
+function replaceReordered(parent, nodes, animate) {
+  const before = new Map();
+  if (animate) for (const node of parent.children) before.set(node.dataset.positionKey, node.getBoundingClientRect());
+  parent.replaceChildren(...nodes);
+  if (animate) for (const node of nodes) {
+    const old = before.get(node.dataset.positionKey);
+    if (!old) continue;
+    const {left, top} = node.getBoundingClientRect();
+    if (left !== old.left || top !== old.top) {
+      node.animate([{transform: `translate(${old.left - left}px, ${old.top - top}px)`}, {transform: "none"}],
+        {duration: 180, easing: "ease-out"});
+    }
+  }
+}
+
+function bindReorder(container, axis, drop) {
+  let source;
+  let marker;
+  function clearMarker() {
+    if (marker) delete marker.dataset.dropPosition;
+    marker = undefined;
+  }
+  function targetAt(event) {
+    const target = event.target.closest("[data-drop-id]");
+    if (!source || !target || target.dataset.dropId === source) return null;
+    const rect = target.getBoundingClientRect();
+    const ratio = axis === "x" ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
+    const position = target.dataset.dropId.startsWith("tab:") && ratio >= 0.25 && ratio <= 0.75
+      ? "merge" : ratio >= 0.5 ? "after" : "before";
+    return {target, position};
+  }
+  container.addEventListener("dragstart", (event) => {
+    source = event.target.closest("[data-drag-id]")?.dataset.dragId;
+    if (!source) return;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", source);
+  });
+  container.addEventListener("dragover", (event) => {
+    const point = targetAt(event);
+    if (!point) { clearMarker(); return; }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (marker !== point.target) clearMarker();
+    marker = point.target;
+    marker.dataset.dropPosition = point.position;
+  });
+  container.addEventListener("dragleave", (event) => {
+    if (!container.contains(event.relatedTarget)) clearMarker();
+  });
+  container.addEventListener("drop", (event) => {
+    const point = targetAt(event);
+    clearMarker();
+    if (!point) return;
+    event.preventDefault();
+    drop(source, point.target.dataset.dropId, point.position);
+    source = undefined;
+  });
+  container.addEventListener("dragend", () => { source = undefined; clearMarker(); });
 }
 
 function dateOf(value) {
@@ -488,6 +568,7 @@ export function initChat(store, api, fake) {
   let resultTimer;
   let resultGone = false;
   let lastTodos;
+  let lastHistory;
   let lastRows;
   let lastChoices;
   let messageIndex = 0;
@@ -608,8 +689,9 @@ export function initChat(store, api, fake) {
     byId("todo").hidden = !items?.length;
     if (!items?.length) return;
     let done = 0;
-    const rows = items.map(({content, status}) => {
-      const complete = status === "completed" || status === "done";
+    const rows = items.map((task) => {
+      const {content, status} = task;
+      const complete = taskDone(task);
       const working = status === "in_progress";
       if (complete) done++;
       const li = element("li");
@@ -629,7 +711,7 @@ export function initChat(store, api, fake) {
   function cardsFor(calls) {
     const groups = [];
     for (const call of calls) {
-      const tool = {...call.block, ...call.info};
+      const tool = resolvedTool(call.block, call.info);
       const key = (tool.name ?? "") + JSON.stringify(tool.input ?? null);
       const last = groups.at(-1);
       if (last?.key === key) Object.assign(last, {info: call.info, block: call.block, repeat: last.repeat + 1});
@@ -653,20 +735,22 @@ export function initChat(store, api, fake) {
   function renderLive(session) {
     const working = busy() || waiting();
     const tasks = session?.todos ?? [];
-    live.hidden = !working && !tasks.length;
+    const hasOpenTasks = tasks.some((task) => !taskDone(task));
+    renderTodos(hasOpenTasks ? tasks : undefined);
+    live.dataset.tasks = String(hasOpenTasks);
+    live.open = hasOpenTasks && (liveChosen ?? true);
+    live.hidden = !working && !hasOpenTasks;
     if (live.hidden) {
       liveSince = null;
       return;
     }
     const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete
       && entry.started >= (session.startedAt ?? 0));
-    const finished = tasks.filter(({status}) => status === "completed" || status === "done").length;
+    const finished = tasks.filter(taskDone).length;
     const label = waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
       : `Tasks · ${finished} of ${tasks.length} done`;
     if (byId("live-label").textContent !== label) setText("live-label", label);
     live.dataset.busy = String(working);
-    live.dataset.tasks = String(tasks.length > 0);
-    live.open = tasks.length > 0 && (liveChosen ?? true);
     liveSince = working ? (tool?.started ?? startedAt) : null;
     tickLive();
   }
@@ -678,7 +762,7 @@ export function initChat(store, api, fake) {
     const cached = cards.get(toolId);
     if (cached && cached.info === info && cached.fallback === fallback && cached.repeat === repeat) return cached.node;
     const id = cached?.id ?? "tool-" + ++messageIndex;
-    const node = toolCard({...fallback, ...info}, id, expanded.has(toolId), repeat);
+    const node = toolCard(resolvedTool(fallback, info), id, expanded.has(toolId), repeat);
     node.querySelector("button").addEventListener("click", (event) => {
       const open = !expanded.has(toolId);
       if (open) expanded.add(toolId);
@@ -771,7 +855,7 @@ export function initChat(store, api, fake) {
       const at = segment.findLastIndex((node) => closers.has(node));
       if (at < 0 || (last && !canSend(active()?.status))) { out.push(...segment); segment = []; return; }
       const closer = segment[at];
-      const owner = [...messages.values()].find((entry) => entry.node === closer);
+      const owner = closers.get(closer);
       const own = [...(owner?.thinking ?? []), ...(owner?.slots.map(({slot}) => slot) ?? [])];
       // Generated files are turn outputs, not process details. Keep the same players outside closed folds.
       const previews = segment.filter((node) => node.classList.contains("media-card"));
@@ -801,6 +885,9 @@ export function initChat(store, api, fake) {
   }
 
   function renderHistory(session) {
+    const inputs = [session, session?.historyRevision, session?.status, state.providers];
+    if (lastHistory && inputs.every((value, index) => value === lastHistory[index])) return;
+    lastHistory = inputs;
     const entries = session?.messages ?? [];
     const used = new Set();
     const streamingTail = entries.findLast((message) => message.role === "assistant");
@@ -816,7 +903,16 @@ export function initChat(store, api, fake) {
     }
     const working = [];
     const lastUserIndex = entries.findLastIndex((entry) => entry.role === "user");
-    const closers = new Set(); // the nodes of the closing replies
+    const closers = new Map(); // closing reply nodes and their rendered blocks
+    const toolFlags = entries.map(toolOnly);
+    const finalFlags = new Uint8Array(entries.length);
+    let laterReply = false;
+    for (let index = entries.length - 1; index >= 0; index--) {
+      if (entries[index].role !== "assistant") laterReply = false;
+      finalFlags[index] = !laterReply;
+      laterReply = entries[index].role === "assistant" && (laterReply || !toolFlags[index]);
+    }
+    let shownName = false;
     let run;
     // Group consecutive tool calls and reveal the active group until the user chooses a state.
     let lastFlush; // the last fold written to nodes: its run, where it sits and how many nodes it took
@@ -841,14 +937,14 @@ export function initChat(store, api, fake) {
     };
     for (const [index, message] of entries.entries()) {
       const {message_id: id, blocks = [], role} = message;
-      const tools = toolOnly(message);
+      const tools = toolFlags[index];
       // The name shows once per run of replies (tool-only messages show no name): again only after the user spoke.
-      let named = !tools;
-      for (let back = index - 1; named && back >= 0 && entries[back].role === role; back--) named = toolOnly(entries[back]);
+      if (entries[index - 1]?.role !== role) shownName = false;
+      let named = !tools && !shownName;
+      if (!tools) shownName = true;
       const caret = busy() && message === streamingTail && message.partial;
       // One set of buttons per turn: under a request, and under the last reply before the next request.
-      let final = true; // the last reply of its turn: no later reply with text before the next request
-      for (let next = index + 1; role === "assistant" && final && entries[next]?.role === "assistant"; next++) final = toolOnly(entries[next]);
+      const final = Boolean(finalFlags[index]);
       // The closing reply stays visible when run details collapse.
       const closing = role === "assistant" && final && !tools && (index < lastUserIndex || canSend(active()?.status)) && textOf(message).trim() !== "";
       if (closing) named = true;
@@ -927,7 +1023,7 @@ export function initChat(store, api, fake) {
         cached = {message, caret, named, final, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
         messages.set(id, cached);
       }
-      if (closing) closers.add(cached.node);
+      if (closing) closers.set(cached.node, cached);
       const runCalls = [];
       for (const {slot, blocks} of cached.slots) {
         const calls = [];
@@ -1038,7 +1134,7 @@ export function initChat(store, api, fake) {
   function syncRows() {
     if (!sessions.open) return;
     const query = byId("session-search").value.trim().toLowerCase();
-    const signature = JSON.stringify([state.sessions, state.providers, state.activeId, sessionLoading, initialError, query, [...collapsed]]);
+    const signature = JSON.stringify([state.sessions, state.providers, state.activeId, sessionLoading, initialError, query, [...collapsed], folderOrder]);
     if (signature === lastRows) return;
     lastRows = signature;
     const rows = byId("session-rows");
@@ -1047,13 +1143,15 @@ export function initChat(store, api, fake) {
       || [session.title, session.cwd, labelProvider(session.provider)].some((text) => text?.toLowerCase().includes(query)));
     const groups = groupByFolder(shown);
     const nodes = [];
-    for (const [cwd, items] of groups) {
+    for (const cwd of arranged(groups.keys(), folderOrder, (folder) => folder)) {
+      const items = groups.get(cwd);
       // A search opens every group, so a match is never hidden.
       const shut = groups.size > 1 && !query && collapsed.has(cwd);
       if (groups.size > 1) nodes.push(groupHeader(cwd, items.length, shut, "tab-group row-group"));
       if (!shut) nodes.push(...items.map(sessionRow));
     }
-    rows.replaceChildren(...nodes);
+    replaceReordered(rows, nodes, animateFolders);
+    animateFolders = false;
     if (activeRowId) [...rows.querySelectorAll("[data-session]")].find((row) => row.dataset.session === activeRowId)?.focus();
     const empty = byId("sessions-empty");
     empty.hidden = shown.length > 0;
@@ -1063,6 +1161,8 @@ export function initChat(store, api, fake) {
   function sessionRow(session) {
     const row = byId("session-row").content.firstElementChild.cloneNode(true);
     row.dataset.session = session.id;
+    row.dataset.positionKey = "session:" + session.id;
+    row.dataset.dropId = session.cwd;
     row.querySelector("[data-title]").textContent = session.title || "New session";
     row.querySelector("[data-provider]").textContent = labelProvider(session.provider) ?? "—";
     row.querySelector("[data-folder]").textContent = session.cwd ?? "";
@@ -1116,10 +1216,17 @@ export function initChat(store, api, fake) {
     firstSync = false;
   }
 
-  // Tabs share the strip. When they do not fit, the tabs that are not open shrink to a badge. With more than one
-  // The session list can group by folder; the tab strip is flat.
+  // Tab order and visual groups belong to this browser. Session folders still come from the bridge.
   let lastTabs = "";
   const tabList = byId("tab-list");
+  const layoutKey = fake ? "bridge-demo-layout" : "bridge-ui-layout";
+  let layout = {};
+  try { layout = JSON.parse(localStorage.getItem(layoutKey) ?? "{}") ?? {}; } catch { /* use default order */ }
+  let tabOrder = Array.isArray(layout.tabs) ? layout.tabs : [];
+  let folderOrder = Array.isArray(layout.folders) ? layout.folders : [];
+  const tabGroups = new Map(Object.entries(layout.groups ?? {}));
+  let animateTabs = false;
+  let animateFolders = false;
   const collapsed = new Set();
   try { for (const cwd of JSON.parse(localStorage.getItem("bridge-ui-collapsed") ?? "[]")) collapsed.add(cwd); } catch { /* none saved */ }
   const folderName = (cwd) => (cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "No folder";
@@ -1132,6 +1239,9 @@ export function initChat(store, api, fake) {
   function groupHeader(cwd, count, shut, className) {
     const header = element("button", className);
     header.type = "button";
+    header.draggable = true;
+    header.dataset.dragId = header.dataset.dropId = cwd;
+    header.dataset.positionKey = "folder:" + cwd;
     header.title = cwd ?? "";
     header.setAttribute("aria-expanded", String(!shut));
     header.setAttribute("aria-label", folderName(cwd) + ", " + count + " sessions");
@@ -1139,6 +1249,66 @@ export function initChat(store, api, fake) {
     header.addEventListener("click", () => toggleGroup(cwd));
     return header;
   }
+
+  function saveLayout() {
+    try {
+      localStorage.setItem(layoutKey, JSON.stringify({tabs: tabOrder, folders: folderOrder, groups: Object.fromEntries(tabGroups)}));
+    } catch { /* private mode still keeps the layout in memory */ }
+  }
+
+  function moveFolder(source, target, position) {
+    const order = arranged(groupByFolder(state.sessions).keys(), folderOrder, (cwd) => cwd);
+    if (source === target || !order.includes(source) || !order.includes(target)) return;
+    folderOrder = moveBefore(order, source, target, position === "after");
+    saveLayout();
+    animateFolders = true;
+    syncRows();
+  }
+  bindReorder(byId("session-rows"), "y", moveFolder);
+
+  function tabItems() {
+    const items = new Map();
+    for (const session of arranged(state.sessions, tabOrder, ({id}) => id)) {
+      const group = tabGroups.get(session.id);
+      const key = group ? "group:" + group : "tab:" + session.id;
+      if (!items.has(key)) items.set(key, []);
+      items.get(key).push(session);
+    }
+    return items;
+  }
+
+  function moveTab(source, target, position) {
+    const items = tabItems();
+    const sourceId = source.slice(4);
+    const targetId = target.slice(4);
+    const moving = source.startsWith("tab:") ? state.sessions.filter(({id}) => id === sourceId) : items.get(source);
+    if (!moving?.length || source === target) return;
+    const keys = [...items.keys()];
+    const sourceKey = keys.find((key) => items.get(key).some(({id}) => id === moving[0].id));
+    const targetKey = keys.find((key) => key === target || (target.startsWith("tab:") && items.get(key).some(({id}) => id === targetId)));
+    if (!targetKey || source === targetKey) return;
+    if (position === "merge" && target.startsWith("tab:")) {
+      const group = tabGroups.get(targetId) ?? crypto.randomUUID();
+      tabGroups.set(targetId, group);
+      for (const {id} of moving) tabGroups.set(id, group);
+    } else if (source.startsWith("tab:") && targetKey !== sourceKey) {
+      tabGroups.delete(sourceId);
+    }
+    const moved = new Set(moving.map(({id}) => id));
+    const remaining = [...items.values()].flat().map(({id}) => id).filter((id) => !moved.has(id));
+    const targetIds = items.get(targetKey).map(({id}) => id).filter((id) => !moved.has(id));
+    const after = position !== "before";
+    const anchor = position === "merge" || (targetKey === sourceKey && source.startsWith("tab:"))
+      ? targetId : after ? targetIds.at(-1) : targetIds[0];
+    const at = remaining.indexOf(anchor);
+    if (at < 0) return;
+    remaining.splice(at + Number(after), 0, ...moved);
+    tabOrder = remaining;
+    animateTabs = true;
+    saveLayout();
+    syncTabs();
+  }
+  bindReorder(tabList, "x", moveTab);
 
   function toggleGroup(cwd) {
     if (!collapsed.delete(cwd)) collapsed.add(cwd);
@@ -1246,6 +1416,9 @@ export function initChat(store, api, fake) {
   function tabFor(session) {
     const title = state.byId[session.id]?.meta.title ?? session.title ?? "New session";
     const tab = element("div", "tab");
+    tab.dataset.positionKey = tab.dataset.dragId = tab.dataset.dropId = "tab:" + session.id;
+    tab.dataset.session = session.id;
+    tab.draggable = true;
     const current = session.id === state.activeId;
     if (current) tab.dataset.active = "true";
     const select = element("button", "tab-select");
@@ -1278,13 +1451,31 @@ export function initChat(store, api, fake) {
     const list = state.sessions;
     byId("tabs").hidden = !list.length;
     trackFinished(list);
-    const signature = JSON.stringify([list.map((session) =>
-      [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd]), state.activeId]);
+    const items = tabItems();
+    const signature = JSON.stringify([[...items].map(([key, tabs]) => [key, tabs.map((session) =>
+      [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd])]), state.activeId]);
     if (signature === lastTabs) return;
     lastTabs = signature;
-    // One flat strip, in the order the sessions were opened: no groups by folder.
-    const nodes = list.map(tabFor);
-    tabList.replaceChildren(...nodes);
+    const focused = document.activeElement.closest(".tab")?.dataset.session;
+    const nodes = [...items].map(([key, tabs]) => {
+      if (!key.startsWith("group:")) return tabFor(tabs[0]);
+      const group = element("div", "tab-stack");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "Grouped tabs");
+      group.dataset.positionKey = group.dataset.dropId = key;
+      const handle = element("button", "tab-handle", "⠿");
+      handle.type = "button";
+      handle.title = "Move tab group";
+      handle.setAttribute("aria-label", handle.title);
+      handle.dataset.dragId = key;
+      handle.draggable = true;
+      handle.addEventListener("click", () => openContextMenu(handle));
+      group.append(handle, ...tabs.map(tabFor));
+      return group;
+    });
+    replaceReordered(tabList, nodes, animateTabs);
+    animateTabs = false;
+    if (focused) tabList.querySelector(`.tab[data-session="${CSS.escape(focused)}"] .tab-select`)?.focus({preventScroll: true});
     fitTabs();
   }
   new ResizeObserver(fitTabs).observe(tabList);
@@ -1340,6 +1531,8 @@ export function initChat(store, api, fake) {
       permission = undefined;
       expanded.clear();
       messages.clear();
+      folds.clear();
+      lastHistory = undefined;
       cards.clear();
       mediaPreviews.clear();
       history.replaceChildren();
@@ -1354,7 +1547,6 @@ export function initChat(store, api, fake) {
     setStatus();
     renderBanner();
     renderHistory(session);
-    renderTodos(session?.todos);
     renderLive(session);
     if (!narrow.matches) {
       panel.hidden = !state.panelOpen;
@@ -1461,19 +1653,105 @@ export function initChat(store, api, fake) {
     "add-menu": "add-button", "slash-menu": "prompt",
     "provider-menu": "provider-button", "model-menu": "model-button", "effort-menu": "effort-button", "mode-menu": "mode-button"
   };
+  const contextMenu = byId("context-menu");
+  let contextAnchor;
+  let contextPoint;
 
   function positionMenu(menu) {
-    const anchor = byId(menuAnchors[menu.id]);
+    const context = menu === contextMenu;
+    const anchor = context ? contextAnchor : byId(menuAnchors[menu.id]);
     if (!anchor) return;
     const bounds = anchor.getBoundingClientRect();
     const height = window.visualViewport?.height ?? innerHeight;
     const above = bounds.top - menu.offsetHeight - 6;
     const below = bounds.bottom + 6;
     const top = above < 8 && below + menu.offsetHeight <= height ? below : above;
-    menu.style.left = Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = Math.max(8, top) + "px";
+    const left = context ? contextPoint?.x ?? bounds.left : bounds.left;
+    const y = context ? contextPoint?.y ?? bounds.bottom : top;
+    menu.style.left = Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, height - menu.offsetHeight - 8)) + "px";
     menu.dataset.placed = ""; // style.css keeps an open menu invisible until it has its place
   }
+
+  function orderActions(keys, source, move) {
+    const index = keys.indexOf(source);
+    if (index < 0) return [];
+    const before = keys[index - 1];
+    const after = keys[index + 1];
+    return [
+      ...(before === undefined ? [] : [["Move earlier", () => move(source, before, "before")]]),
+      ...(after === undefined ? [] : [["Move later", () => move(source, after, "after")]])
+    ];
+  }
+
+  function openContextMenu(target, point) {
+    const anchor = target.closest(".tab-handle, .tab, .row-group, .session-row, .tool-card, .diff-card, .message, #prompt");
+    if (!anchor) return false;
+    const copy = (text) => navigator.clipboard.writeText(text);
+    let commands = [];
+    if (anchor.matches(".tab, .session-row")) {
+      const id = anchor.dataset.session;
+      commands = [["Open session", () => { sessions.close(); actions.select(id); }],
+        ["Rename session", () => { actions.select(id); byId("action-rename").click(); }],
+        ["Close session", () => { actions.select(id); byId("action-end").click(); }]];
+      if (anchor.matches(".tab")) {
+        const group = tabGroups.get(id);
+        if (group) commands.push(["Remove from tab group", () => { tabGroups.delete(id); saveLayout(); syncTabs(); }]);
+        else commands.push(...orderActions([...tabItems().keys()], "tab:" + id, moveTab));
+      }
+    } else if (anchor.matches(".tab-handle")) {
+      commands = orderActions([...tabItems().keys()], anchor.dataset.dragId, moveTab);
+    } else if (anchor.matches(".row-group")) {
+      const order = arranged(groupByFolder(state.sessions).keys(), folderOrder, (cwd) => cwd);
+      commands = orderActions(order, anchor.dataset.dragId, moveFolder);
+    } else if (anchor.matches(".tool-card, .diff-card")) {
+      const toggle = anchor.querySelector(".card-toggle");
+      const diff = [...anchor.querySelectorAll(".diff-row code")].map((line) => line.textContent).join("\n");
+      const output = [...anchor.querySelectorAll(".card-body pre")].map((pre) => pre.textContent).join("\n\n");
+      commands.push([toggle.getAttribute("aria-expanded") === "true" ? "Collapse tool call" : "Expand tool call", () => toggle.click()]);
+      if (diff || output) commands.push([diff ? "Copy diff" : "Copy tool details", () => copy(diff || output)]);
+    } else if (anchor === prompt) {
+      const start = prompt.selectionStart;
+      const end = prompt.selectionEnd;
+      if (start !== end) {
+        commands.push(["Copy", () => copy(toMarkdown(editorText().slice(start, end)).replaceAll(/[\u2063\u2064]/g, ""))]);
+      }
+      commands.push(["Select all", () => { prompt.focus(); prompt.select(); }]);
+    } else {
+      const selection = getSelection();
+      if (selection?.toString() && anchor.contains(selection.anchorNode)) commands.push(["Copy selection", () => copy(selection.toString())]);
+      for (const button of anchor.querySelectorAll(".msg-actions button")) {
+        commands.push([button.getAttribute("aria-label"), () => button.click()]);
+      }
+      if (!commands.length) commands.push(["Copy message", () => copy(anchor.querySelector(".message-markdown")?.textContent ?? "")]);
+    }
+    if (!commands.length) return false;
+    if (contextMenu.matches(":popover-open")) contextMenu.hidePopover();
+    contextAnchor = anchor.matches(".tab") ? anchor.querySelector(".tab-select") : anchor;
+    contextPoint = point;
+    (anchor.closest("dialog[open]") ?? document.body).append(contextMenu);
+    contextMenu.replaceChildren(...commands.map(([label, run]) => {
+      const button = element("button", "", label);
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        contextMenu.hidePopover();
+        contextAnchor.focus({preventScroll: true});
+        try { await run(); } catch (failure) { taskNote(failure.message, false); }
+      });
+      return button;
+    }));
+    contextMenu.showPopover({source: contextAnchor});
+    positionMenu(contextMenu);
+    contextMenu.firstElementChild.focus();
+    return true;
+  }
+  document.addEventListener("contextmenu", (event) => {
+    const point = event.clientX || event.clientY ? {x: event.clientX, y: event.clientY} : undefined;
+    if (openContextMenu(event.target, point)) event.preventDefault();
+  });
+  document.addEventListener("keydown", (event) => {
+    if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) && openContextMenu(event.target)) event.preventDefault();
+  });
 
   function showSlash(filter = "/", moveFocus = true) {
     if (prompt.disabled) return;
@@ -1805,7 +2083,6 @@ export function initChat(store, api, fake) {
     }
   });
 
-  // A confirmation is a modal; Cancel has the focus. `run` throws to show its message in the dialog.
   const confirmDialog = byId("confirm-action");
   let confirmRun = null;
   function askConfirm({title, text, label, run, danger = true}) {
@@ -1813,6 +2090,8 @@ export function initChat(store, api, fake) {
     byId("confirm-copy").textContent = text;
     byId("confirm-yes").textContent = label;
     byId("confirm-yes").classList.toggle("error", danger);
+    confirmDialog.querySelector('[data-close]').toggleAttribute("autofocus", danger);
+    byId("confirm-yes").toggleAttribute("autofocus", !danger);
     byId("confirm-error").hidden = true;
     confirmRun = run;
     confirmDialog.showModal();
@@ -1820,6 +2099,7 @@ export function initChat(store, api, fake) {
   confirmDialog.querySelector("form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const yes = byId("confirm-yes");
+    if (yes.disabled) return;
     yes.disabled = true;
     try {
       await confirmRun();
@@ -1834,21 +2114,33 @@ export function initChat(store, api, fake) {
 
   // Updates ClaudeBridge from its latest release: the bridge stops, a script updates the files and starts it again.
   const notice = (title, text) => askConfirm({title, text, label: "OK", danger: false, run: async () => {}});
+  function showBridgeStatus(text) {
+    const note = element("p", "muted bridge-status", text);
+    note.setAttribute("role", "status");
+    const swap = () => {
+      app.hidden = true;
+      document.body.append(note);
+    };
+    if (document.startViewTransition && !document.hidden) document.startViewTransition(swap);
+    else swap();
+    return note;
+  }
   function waitForUpdate() {
-    const note = element("p", "muted", "Updating ClaudeBridge. This page reloads when the bridge is back.");
-    note.style.padding = "24px";
-    document.body.replaceChildren(note);
+    const note = showBridgeStatus("Updating ClaudeBridge. This page reloads when the bridge is back.");
     let down = false;
-    const poll = setInterval(async () => {
+    async function poll() {
       try {
-        await fetch("/health", {cache: "no-store"});
-        if (!down) return;
-        clearInterval(poll);
-        const {log} = await api.updateLog().catch(() => ({log: ""}));
-        if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
-        else location.reload();
+        const response = await fetch("../health", {cache: "no-store"});
+        if (down && response.ok) {
+          const {log} = await api.updateLog().catch(() => ({log: ""}));
+          if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
+          else location.reload();
+          return;
+        }
       } catch { down = true; }
-    }, 2000);
+      setTimeout(poll, 2000);
+    }
+    setTimeout(poll, 2000);
   }
   for (const update of document.querySelectorAll(".update-bridge")) {
     update.addEventListener("click", async () => {
@@ -1885,9 +2177,8 @@ export function initChat(store, api, fake) {
       label: "Stop bridge",
       run: async () => {
         await api.stopBridge();
-        const note = element("p", "muted", "The bridge is stopped. Start it again with web.bat to use the web UI.");
-        note.style.padding = "24px";
-        document.body.replaceChildren(note);
+        confirmDialog.close();
+        showBridgeStatus("The bridge is stopped. Start it again with web.bat to use the web UI.");
       }
     }));
   }
@@ -1911,7 +2202,7 @@ export function initChat(store, api, fake) {
   // Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
   document.addEventListener("keydown", (event) => {
     if (onMcp() || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return;
-    const order = state.sessions;
+    const order = [...tabItems().values()].flat();
     const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
     if (!order.length || !step) return;
     event.preventDefault();
@@ -2208,12 +2499,15 @@ export function initChat(store, api, fake) {
     if (liveSince != null) tickLive();
   }, 1000);
   // Only the open session streams events; the other tabs learn their state (for the dots) from the list.
+  let pollingSessions = false;
   setInterval(async () => {
-    if (document.hidden || state.sessions.length < 2) return;
+    if (document.hidden || state.sessions.length < 2 || pollingSessions) return;
+    pollingSessions = true;
     try {
       const rows = await api.listSessions();
       dispatch({type: "ui:sessions", sessions: rows.filter(({id}) => id !== state.activeId)});
     } catch { /* the next tick tries again */ }
+    finally { pollingSessions = false; }
   }, 3000);
   window.addEventListener("hashchange", syncMcp);
   // Picking or starting a session from the MCP page goes back to the chat.

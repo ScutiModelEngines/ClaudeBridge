@@ -23,7 +23,6 @@ from src.app import _read_body
 from src.errors import BridgeError
 from src.tiers import ROOT, load_tiers
 from src.auth import AuthStore
-from src.ui.events import history_events
 from src.ui.runner import _ROUTERS, PROVIDERS
 from src.ui.store import DEFAULT_SETTINGS, Store
 from src.mcp_servers.catalog import set_enabled, states
@@ -351,25 +350,17 @@ def _resume_info(session_id: str) -> dict | None:
 
 
 def saved_history(session_id: str) -> list[dict]:
-    """Browser events for what a saved conversation said before. Blocking."""
-    return history_events(_history_rows(session_id))
-
-
-def _history_rows(session_id: str, limit: int = 4_000_000) -> list[dict]:
-    """The saved rows of a conversation, oldest first; only its last few MB when it is long. Blocking."""
+    """The saved conversation rows in transcript order. Blocking."""
     for path in _claude("projects").glob(f"*/{session_id}.jsonl"):
-        with path.open("rb") as file:
-            end = file.seek(0, 2)
-            file.seek(max(0, end - limit))
-            lines = file.read().split(b"\n")
         rows = []
-        for line in lines[1:] if end > limit else lines:
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(row, dict):
-                rows.append(row)
+        with path.open("rb") as file:
+            for line in file:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
         return rows
     return []
 
@@ -556,14 +547,14 @@ class UIApi:
             raise BridgeError(400, "Invalid resume session ID.")
         notice = None
         # The saved conversation is read while the provider checks run.
-        reading = asyncio.create_task(asyncio.to_thread(_history_rows, resume)) if resume is not None else None
+        reading = asyncio.create_task(asyncio.to_thread(saved_history, resume)) if resume is not None else None
         if resume is not None:
             derived, notice = await self._resume_fields(resume, settings)
             body = {**derived, **body}
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await _cwd(fields.pop("cwd"))
         fields = {name: _text(name, value) for name, value in fields.items()}
-        past = history_events(await reading) if reading is not None else []
+        past = await reading if reading is not None else []
         session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True), show_message=True)
         if notice:
             self.manager.notify(session.id, notice)

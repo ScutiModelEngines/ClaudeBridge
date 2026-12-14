@@ -10,11 +10,12 @@ export const canSend = (status) => ["idle", "stopped", "error"].includes(status)
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
-  status: "idle", messages: [], todos: [],
+  status: "idle", messages: [], todos: [], historyRevision: 0,
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
 });
+const historyEvents = new Set(["text_delta", "thinking_delta", "message", "tool_use", "tool_result", "media", "usage"]);
 
 // Adds the blocks of one line to the blocks a message already has. Positions stay as they are (streamed text sits at
 // its block index, the tool blocks it lacks are holes): a block equal to one already there replaces it, a tool call
@@ -141,6 +142,7 @@ export function createStore() {
     }
     if (!Number.isInteger(seq) || seq <= (cursors.get(id) ?? -1)) return;
     cursors.set(id, seq);
+    if (historyEvents.has(type) || (type === "session" && data.display_date !== undefined)) target.historyRevision++;
     switch (type) {
       case "session":
         syncMeta(target, data);
@@ -264,12 +266,16 @@ export function createStore() {
         blocks: [{type: "text", text: text + (files.length ? "\n\n[Attached: " + files.map((file) => file.name).join(", ") + "]" : "")}]};
       if (target.starting) target.startingAt = message.sent_at * 1000;
       target.messages.push(message);
+      target.historyRevision++;
       notify();
       try {
         await api.sendMessage(id, text, files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body}));
       } catch (error) {
         const index = target.messages.indexOf(message);
-        if (index >= 0) target.messages.splice(index, 1);
+        if (index >= 0) {
+          target.messages.splice(index, 1);
+          target.historyRevision++;
+        }
         throw error;
       } finally {
         target.starting = false;
