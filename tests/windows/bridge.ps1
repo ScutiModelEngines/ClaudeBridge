@@ -1,7 +1,7 @@
 # One bridge only, and the restart of a bridge that runs older code. Starts the real bridge from the copy, in a
 # minimized window. Nothing is sent to the backend. The first run installs the copy's packages with uv.
 . (Join-Path $PSScriptRoot 'common.ps1')
-$env:UV_CACHE_DIR = 'D:/User/.uv-cache'
+$env:UV_CACHE_DIR = 'D:/.uv-cache'
 $env:UV_LINK_MODE = 'copy'
 function Get-Health {
     try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$port/health").Content } catch { 'down' }

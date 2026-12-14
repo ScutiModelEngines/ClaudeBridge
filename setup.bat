@@ -45,7 +45,7 @@ if errorlevel 3 call :models & goto menu
 if errorlevel 2 call :login & goto menu
 
 :start
-set "UV_CACHE_DIR=D:/User/.uv-cache"
+set "UV_CACHE_DIR=D:/.uv-cache"
 set "UV_LINK_MODE=copy"
 rem The bridge holds .bridge.lock while it runs, and Windows frees it when the processes end: one bridge only.
 rem Handle 8 keeps the real stderr, so only the "file is in use" message of a taken lock is hidden.
