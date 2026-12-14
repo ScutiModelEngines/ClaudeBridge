@@ -633,3 +633,21 @@ def test_router_conversation_gets_an_origin_record(tmp_path, monkeypatch):
     assert api._origin(transcript) is None
     runner.mark_origin("omniroute", "c1")
     assert api._origin(transcript) == "omniroute"
+
+
+def test_a_finished_turn_closes_tasks_left_in_progress():
+    from src.ui.events import history_events
+
+    def write(state):
+        block = {"type": "tool_use", "id": "t1", "name": "TodoWrite", "input": {"todos": [
+            {"content": "Audit", "status": "in_progress"}, {"content": "Report", "status": "pending"}]}}
+        return {"type": "assistant", "message": {"id": "m1", "stop_reason": state, "content": [block]}}
+
+    closed = [{"content": "Audit", "status": "completed"}, {"content": "Report", "status": "pending"}]
+    for subtype, expected in (("success", [closed]), ("error_during_execution", [])):
+        state = MapState()
+        map_line(write(None), state)
+        events = map_line({"type": "result", "subtype": subtype}, state)
+        assert [event["items"] for event in events if event["type"] == "todos"] == expected
+    assert [event["items"] for event in history_events([write("end_turn")]) if event["type"] == "todos"][-1] == closed
+

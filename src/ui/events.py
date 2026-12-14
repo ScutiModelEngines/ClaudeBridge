@@ -103,6 +103,7 @@ def _tool_use(block: dict, state: MapState) -> list[dict]:
     if name == "TodoWrite":
         items = [{"content": _clean(todo["content"]), "status": todo["status"]}
                  for todo in tool_input.get("todos", [])]
+        state.tasks = {str(number): item.copy() for number, item in enumerate(items, 1)}
         events.append({"type": "todos", "items": items})
     elif name in ("TaskCreate", "TaskUpdate"):
         state.task_calls[tool_id] = (name, tool_input)
@@ -134,7 +135,19 @@ def _task_result(name: str, tool_input: dict, content: object, output: dict, sta
                 task["status"] = status
             if tool_input.get("subject"):
                 task["content"] = _clean(tool_input["subject"])
+    return _todos(state)
+
+
+def _todos(state: MapState) -> dict:
     return {"type": "todos", "items": [task.copy() for task in state.tasks.values()]}
+
+
+def _finish_tasks(state: MapState) -> list[dict]:
+    """Close tasks the model left in progress when it ended its turn: nothing works on them any more."""
+    open_tasks = [task for task in state.tasks.values() if task["status"] == "in_progress"]
+    for task in open_tasks:
+        task["status"] = "completed"
+    return [_todos(state)] if open_tasks else []
 
 
 def _stream_event(event: dict, state: MapState) -> list[dict]:
@@ -222,6 +235,8 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
         state.task_calls.clear()
         state.message_id = ""
         state.model = ""
+        if obj.get("subtype") == "success" and not obj.get("is_error"):  # not after a stop or a failure
+            events[:0] = _finish_tasks(state)
         return events
     return []
 
@@ -260,6 +275,8 @@ def history_events(rows: list[dict], state: MapState | None = None) -> list[dict
             for block in blocks:
                 if block["type"] == "tool_use":
                     events.extend(_tool_use(block, state))
+            if message.get("stop_reason") == "end_turn":  # saved rows have no result line
+                events.extend(_finish_tasks(state))
         elif row.get("type") == "user":
             after_assistant = False
             if isinstance(content, str):
