@@ -15,4 +15,6 @@ def auth_dir() -> Path:
 
 
 if __name__ == "__main__":
-    uvicorn.run(build_app(auth_dir()), host=HOST, port=int(os.environ.get("BRIDGE_PORT") or DEFAULT_PORT))
+    port = int(os.environ.get("BRIDGE_PORT") or DEFAULT_PORT)
+    app = build_app(auth_dir(), tray_port=port if os.name == "nt" else None)
+    uvicorn.run(app, host=HOST, port=port)

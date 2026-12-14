@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 import re
-from contextlib import aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, nullcontext
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -23,6 +23,7 @@ from src.quota import quota_note
 from src.request_map import to_codex
 from src.stream_map import Event, StreamTranslator
 from src.tiers import load_tiers
+from src.tray import windows_tray
 from src.upstream import CodexClient, Opening, sse_events, with_idle_ticks
 from src.version import fingerprint
 
@@ -134,7 +135,7 @@ async def _read_body(request: Request) -> object:
 
 
 def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15,
-              ui: bool = True, web_dir: Path | None = None) -> Starlette:
+              ui: bool = True, web_dir: Path | None = None, *, tray_port: int | None = None) -> Starlette:
     """Create the application. `transport` replaces the network in tests."""
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
@@ -186,16 +187,18 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     routes: list[BaseRoute] = [Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
                                Route("/quota", quota)]
     manager = None
+    api = None
     if ui:
-        from src.ui.api import saved_history, ui_routes
+        from src.ui.api import UIApi, saved_history, ui_routes
         from src.ui.runner import SessionManager
         from src.ui.store import Store
 
         store = Store(auth_dir / "ui")
         manager = SessionManager(store, history=saved_history)
+        api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
-        routes.extend(ui_routes(manager, store, web_dir))
+        routes.extend(ui_routes(api, web_dir))
 
     @asynccontextmanager
     async def lifespan(app: Starlette):
@@ -203,7 +206,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             try:
                 if manager is not None:
                     await manager.load()
-                yield
+                tray = windows_tray(tray_port, api.stop_soon) if tray_port is not None and api else nullcontext()
+                async with tray:
+                    yield
             finally:
                 if manager is not None:
                     await manager.shutdown()

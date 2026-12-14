@@ -25,6 +25,8 @@ Windows only. No Docker, no database. The web UI (`/ui`) is served by the bridge
 
 Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` always flashes a console window; double-click `web.vbs` instead for none at all). `cli.bat` opens a Windows Terminal window named `claude-bridge` with a tab for the bridge and one tab per session. `web.bat` opens the browser at once on a loading page, starts the bridge in the background (no terminal) and moves to `http://127.0.0.1:29654/ui/`; the page has buttons to update ClaudeBridge and to stop the bridge.
 
+While the bridge runs, right-click its Windows tray icon and choose **Open ClaudeBridge** or **Stop ClaudeBridge**. Double-click the icon to open the web UI. Windows may show the icon under the taskbar's hidden-icons arrow.
+
 1. Pick the project folder (Enter takes the default).
 2. Pick the models: **1** Codex (default), **2** Claude, **3** FreeLLMAPI, **4** OmniRoute.
 3. Pick the conversation: Enter for a new one, `C` to continue the last one, `R` to choose from a list.

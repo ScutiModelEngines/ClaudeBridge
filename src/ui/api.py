@@ -529,6 +529,8 @@ class UIApi:
     def __init__(self, manager: SessionManager, store: Store) -> None:
         self.manager = manager
         self.store = store
+        self._stop_lock = asyncio.Lock()
+        self._stopping: asyncio.Task[None] | None = None
 
     def _session(self, request: Request) -> Session:
         session = self.manager.get(request.path_params["id"])
@@ -670,22 +672,25 @@ class UIApi:
         known = {session.claude_session_id for session in self.manager.list() if session.claude_session_id}
         return JSONResponse(await asyncio.to_thread(_history, known))
 
-    def _stop_soon(self) -> None:
+    async def stop_soon(self) -> None:
         """Close every session and exit, a moment after the answer left. The marker lets setup.bat close without a
         pause."""
         async def stop() -> None:
             await asyncio.sleep(0.3)
             await self.manager.shutdown()
             os._exit(0)
-        try:
-            (ROOT / ".bridge.restart").write_text("restart", encoding="ascii")
-        except OSError:
-            pass  # a visible terminal then shows its pause once
-        self._stopping = asyncio.create_task(stop())
+        async with self._stop_lock:
+            if self._stopping is not None:
+                return
+            try:
+                await asyncio.to_thread((ROOT / ".bridge.restart").write_text, "restart", encoding="ascii")
+            except OSError:
+                pass  # a visible terminal then shows its pause once
+            self._stopping = asyncio.create_task(stop())
 
     async def stop_bridge(self, request: Request) -> Response:
         """Stop the whole bridge, as Ctrl+C in its terminal does."""
-        self._stop_soon()
+        await self.stop_soon()
         return Response(status_code=204)
 
     async def update_status(self, request: Request) -> Response:
@@ -715,7 +720,7 @@ class UIApi:
                 creationflags=flags)
         except OSError:
             raise BridgeError(503, "Unable to start the update.") from None
-        self._stop_soon()
+        await self.stop_soon()
         return Response(status_code=204)
 
     async def update_log(self, request: Request) -> Response:
@@ -808,8 +813,7 @@ class UIApi:
         return JSONResponse({"servers": await asyncio.to_thread(states)})
 
 
-def ui_routes(manager: SessionManager, store: Store, web_dir: Path) -> list[BaseRoute]:
-    api = UIApi(manager, store)
+def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
     static = UIStaticFiles(directory=web_dir, html=True, check_dir=False)
 
     async def index(request: Request) -> Response:
