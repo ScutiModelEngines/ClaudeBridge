@@ -120,6 +120,8 @@ else { $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null }
 # What the provider-picker mod needs to move the running session to another provider.
 $variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($router) { $router } else { 'codex' }
 $variables['CLAUDE_CODE_BRIDGE_HOME'] = $PSScriptRoot
+# Names these sessions for the person's hooks, which log it as the host.
+$variables['AGENT_HOST'] = 'Bridge'
 $variables['CLAUDE_CODE_BRIDGE_FIXED_WINDOW'] = if ($env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) { '1' }
 # Every session starts on medium effort; "--effort" of your own and "/effort" change it.
 $variables['CLAUDE_CODE_BRIDGE_EFFORT'] = if (-not (Test-Option '--effort')) { 'medium' }

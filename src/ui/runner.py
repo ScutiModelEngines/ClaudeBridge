@@ -314,11 +314,12 @@ class SessionManager:
         await self._restore_history(active)
         settings = active.session
         env = await self._environment(settings.provider)
+        env["AGENT_HOST"] = "Bridge"  # as cli.bat: the person's hooks log it as the host
         env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"  # as cli.bat: Claude Code offers its task tools to a few models only
         argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", settings.model, "--effort", settings.effort,
                 "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-                "--settings", '{"disableAllHooks":true}', "--append-system-prompt", f"{PARALLEL_TOOL_HINT} {_TASK_HINT}"]
+                "--append-system-prompt", f"{PARALLEL_TOOL_HINT} {_TASK_HINT}"]
         if settings.claude_session_id:
             argv.extend(("--resume", settings.claude_session_id))
             if active.fork:
