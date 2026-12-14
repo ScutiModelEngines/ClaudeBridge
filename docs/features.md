@@ -81,7 +81,7 @@ Everything here is built and working.
 - [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open
 - [x] While a run goes on, one live line at the end of the conversation shows what runs now ("Running sleep 50s", else "Working") with its time; its chevron opens the task list
 - [x] A Tasks block at the end of the conversation shows the task list (Claude Code's `TaskCreate` and `TaskUpdate`, as in the quiet view of `cli.bat`); web sessions turn the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`) and ask the model to keep the list
-- [x] Each request shows when it was sent; each finished answer ends with "Completed in 4m 26s · finished 9:45 AM · provider · model" (the model that answered, from the usage event)
+- [x] Each request shows when it was sent. Each answer shows its reply time and model ("Replied in 4m 26s · 9:45 AM · provider · model"). Background work stays visible after a reply, and checklist items advance through task tools.
 - [x] The message box grows with its text, up to about 38% of the window height
 - [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
 - [x] Attach files: pictures (png, jpeg, gif, webp, 5 MB) and text files (200 KB), up to 5, as tiles above the box (button, paste or drag); pictures go to Claude as image data, text files are written into the message

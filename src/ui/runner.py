@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
 _LOG = logging.getLogger(__name__)
 _PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
-_REPLAY_EVENTS = {"message", "tool_use", "tool_result", "media", "todos", "usage"}
+_REPLAY_EVENTS = {"message", "tool_use", "tool_result", "media", "todos", "usage", "background"}
 # As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
 _ROUTER_PROMPT = "\n".join((
     "You choose the model for a coding assistant request. Answer with one word only.",
@@ -62,7 +62,9 @@ _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 _TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
               "progress when you start it and completed as soon as it is done. Before your final answer, "
               "check for tasks you finished that are still pending or in progress, including from earlier turns. "
-              "Use TaskUpdate (or TodoWrite if that is the task tool available) to mark them completed.")
+              "Use TaskUpdate (or TodoWrite if that is the task tool available) to mark them completed. "
+              "When a request depends on delegated work, wait for its result using the available tool before ending the turn. "
+              "If you cannot retrieve the result, report that work as pending.")
 
 
 @dataclass
@@ -371,6 +373,9 @@ class SessionManager:
         active = self._sessions.get(session_id)
         return active is not None and any(event.get("name") == "AskUserQuestion" for event in active.permissions.values())
 
+    def background_tasks(self, session_id: str) -> int:
+        return self._sessions[session_id].mapping.background_tasks
+
     def get(self, session_id: str) -> Session | None:
         active = self._sessions.get(session_id)
         return active.session if active is not None else None
@@ -525,6 +530,9 @@ class SessionManager:
         active.process = None
         active.reader = None
         active.permissions.clear()
+        if active.mapping.background_tasks:
+            active.mapping.background_tasks = 0
+            active.emit({"type": "background", "count": 0})
         if process is not None:
             _kill(process)
             if reader is not None:
@@ -618,12 +626,19 @@ class SessionManager:
             active.process = None
             active.reader = None
             active.permissions.clear()
+            if active.mapping.background_tasks:
+                active.mapping.background_tasks = 0
+                active.emit({"type": "background", "count": 0})
             _LOG.info("session %s exit %s", active.session.id, code)
             active.status("error")
             active.emit({"type": "error", "code": code})
 
     async def _receive(self, active: _ActiveSession, obj: dict) -> None:
         kind, subtype = obj.get("type"), obj.get("subtype")
+        if kind == "system" and subtype == "background_tasks_changed":
+            for event in map_line(obj, active.mapping):
+                active.emit(event)
+            return
         if kind == "system" and subtype == "compact_boundary":
             active.compacted_at = time()
         if active.refreshing_context and not (kind == "system" and subtype == "init"):
@@ -640,6 +655,10 @@ class SessionManager:
             return
 
         active.mapping.now = time()
+        task_notification = (obj.get("origin") or {}).get("kind") == "task-notification"
+        if kind == "user" and task_notification and active.session.state == "idle":
+            active.mapping.turn_started_at = active.mapping.now
+            active.status("streaming")
         for event in map_line(obj, active.mapping):
             event_type = event["type"]
             if event_type == "session":
@@ -672,6 +691,8 @@ class SessionManager:
             active.emit(event)
         if kind == "result":
             asyncio.create_task(asyncio.to_thread(mark_origin, active.session.provider, active.session.claude_session_id))
+            if active.mapping.background_tasks or task_notification:
+                return
             active.refreshing_context = True
             try:
                 await active.write(user_line("/context"))

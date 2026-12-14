@@ -156,6 +156,8 @@ if ($quiet) {
         'including from earlier turns. Use TaskUpdate (or TodoWrite if that is the task tool available) to mark ' +
         'them completed. Put everything the user needs to know in the final answer.')
 }
+$append += ('When a request depends on delegated work, wait for its result using the available tool before ending the turn. ' +
+    'If you cannot retrieve the result, report that work as pending.')
 if ($router) {
     # Routers do not cache the prompt: every tool call sends the whole conversation again as new input.
     # shortcut: only a nudge, a weak model may ignore it; it applies at launch, not after a switch inside a session.

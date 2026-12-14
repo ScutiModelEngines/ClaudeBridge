@@ -10,7 +10,7 @@ export const canSend = (status) => ["idle", "stopped", "error"].includes(status)
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
-  status: "idle", messages: [], todos: [], historyRevision: 0,
+  status: "idle", messages: [], todos: [], backgroundTasks: 0, historyRevision: 0,
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
@@ -91,6 +91,7 @@ export function createStore() {
     const target = session(data.id);
     syncMeta(target, data);
     if (data.state != null) syncStatus(target, data.state);
+    if (data.background_tasks != null) target.backgroundTasks = data.background_tasks;
     target.usage.cost_usd = data.cost_usd ?? target.usage.cost_usd;
     syncRow(data);
   }
@@ -216,6 +217,10 @@ export function createStore() {
       }
       case "todos":
         target.todos = data.items;
+        break;
+      case "background":
+        target.backgroundTasks = data.count;
+        syncRow({id, background_tasks: data.count});
         break;
       case "usage":
         Object.assign(target.usage, data);

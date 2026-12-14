@@ -635,7 +635,7 @@ def test_router_conversation_gets_an_origin_record(tmp_path, monkeypatch):
     assert api._origin(transcript) == "omniroute"
 
 
-def test_a_finished_turn_closes_tasks_left_in_progress():
+def test_a_finished_turn_leaves_unfinished_checklist_items_open():
     from src.ui.events import history_events
 
     def write(state):
@@ -643,11 +643,44 @@ def test_a_finished_turn_closes_tasks_left_in_progress():
             {"content": "Audit", "status": "in_progress"}, {"content": "Report", "status": "pending"}]}}
         return {"type": "assistant", "message": {"id": "m1", "stop_reason": state, "content": [block]}}
 
-    closed = [{"content": "Audit", "status": "completed"}, {"content": "Report", "status": "pending"}]
-    for subtype, expected in (("success", [closed]), ("error_during_execution", [])):
+    expected = [{"content": "Audit", "status": "in_progress"}, {"content": "Report", "status": "pending"}]
+    for subtype in ("success", "error_during_execution"):
         state = MapState()
-        map_line(write(None), state)
+        assert [event["items"] for event in map_line(write(None), state) if event["type"] == "todos"] == [expected]
         events = map_line({"type": "result", "subtype": subtype}, state)
-        assert [event["items"] for event in events if event["type"] == "todos"] == expected
-    assert [event["items"] for event in history_events([write("end_turn")]) if event["type"] == "todos"][-1] == closed
+        assert not any(event["type"] == "todos" for event in events)
+    assert [event["items"] for event in history_events([write("end_turn")]) if event["type"] == "todos"] == [expected]
+
+
+def test_background_work_outlives_reply_and_followup_streams(tmp_path):
+    async def run():
+        process = FakeProcess()
+
+        async def launcher(argv, env, cwd):
+            return process
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(tmp_path, "claude", "sonnet", "medium", "default")
+        await manager.send(session.id, "Review these changes")
+        active = manager._sessions[session.id]
+        try:
+            await manager._receive(active, {"type": "system", "subtype": "background_tasks_changed",
+                                            "tasks": [{"task_id": "review"}, {"task_id": "watch", "ambient": True}]})
+            await manager._receive(active, {"type": "result", "subtype": "success"})
+            assert manager.background_tasks(session.id) == 1
+            assert session.state == "idle"
+            assert [line["message"]["content"] for line in process.stdin.lines] == ["Review these changes"]
+
+            origin = {"kind": "task-notification"}
+            await manager._receive(active, {"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+            await manager._receive(active, {"type": "user", "origin": origin, "message": {"content": "Review ready"}})
+            assert session.state == "streaming"
+            assert manager.background_tasks(session.id) == 0
+            await manager._receive(active, {"type": "result", "subtype": "success", "origin": origin})
+            assert session.state == "idle"
+            assert [event["count"] for event in active.ring if event["type"] == "background"] == [1, 0]
+        finally:
+            await manager.shutdown()
+
+    asyncio.run(run())
 

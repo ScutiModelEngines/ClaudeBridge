@@ -464,6 +464,12 @@ export function initChat(store, api, fake) {
     }
   });
 
+  function promptInsertionCaret(text, caret) {
+    if (text[caret] === fenceStart) return caret + 1;
+    if (text[caret - 1] === fenceEnd) return caret - 1;
+    return caret;
+  }
+
   prompt.addEventListener("beforeinput", (event) => {
     const caret = prompt.selectionStart;
     if (event.isComposing || prompt.selectionEnd !== caret) return;
@@ -476,8 +482,8 @@ export function initChat(store, api, fake) {
         prompt.dispatchEvent(new Event("input", {bubbles: true}));
       } else if (text[caret - 1] === fenceEnd) prompt.setSelectionRange(caret - 1, caret - 1);
     } else if (event.inputType === "insertText" || event.inputType === "insertFromPaste") {
-      if (text[caret] === fenceStart) prompt.setSelectionRange(caret + 1, caret + 1);
-      else if (text[caret - 1] === fenceEnd) prompt.setSelectionRange(caret - 1, caret - 1);
+      const insertion = promptInsertionCaret(text, caret);
+      if (insertion !== caret) prompt.setSelectionRange(insertion, insertion);
     }
   });
 
@@ -498,11 +504,13 @@ export function initChat(store, api, fake) {
     renderMirror();
   });
 
+  const promptClipboardText = (text) => toMarkdown(text).replace(/[\u2063\u2064]/g, "");
+
   function copyPrompt(event) {
     const {selectionStart, selectionEnd} = prompt;
     const selection = editorText().slice(selectionStart, selectionEnd);
     if (!/[\u2063\u2064]/.test(selection) || !event.clipboardData) return;
-    event.clipboardData.setData("text/plain", toMarkdown(selection).replace(/[\u2063\u2064]/g, ""));
+    event.clipboardData.setData("text/plain", promptClipboardText(selection));
     event.preventDefault();
     if (event.type === "cut" && !prompt.disabled) {
       prompt.setRangeText("", selectionStart, selectionEnd, "start");
@@ -624,6 +632,7 @@ export function initChat(store, api, fake) {
     const label = sessionLoading ? "Loading sessions" : !session ? "No session"
       : session.starting ? "Starting" : waiting() ? "Awaiting permission" : busy() ? "Working" : connection === "closed" ? "Disconnected"
       : connection === "reconnecting" ? "Reconnecting" : connection === "connecting" ? "Connecting"
+      : session.backgroundTasks ? "Background work in progress"
       : session.status === "idle" ? "Ready" : stateLabels[session.status];
     if (byId("run-label").textContent !== label) setText("run-label", label);
   }
@@ -734,12 +743,13 @@ export function initChat(store, api, fake) {
     : name + " " + shorten((input?.file_path ?? input?.pattern ?? input?.description ?? "").split(/[\\/]/).pop(), 40);
   function renderLive(session) {
     const working = busy() || waiting();
+    const background = Boolean(session?.backgroundTasks);
     const tasks = session?.todos ?? [];
     const hasOpenTasks = tasks.some((task) => !taskDone(task));
     renderTodos(hasOpenTasks ? tasks : undefined);
     live.dataset.tasks = String(hasOpenTasks);
     live.open = hasOpenTasks && (liveChosen ?? true);
-    live.hidden = !working && !hasOpenTasks;
+    live.hidden = !working && !background && !hasOpenTasks;
     if (live.hidden) {
       liveSince = null;
       return;
@@ -748,9 +758,9 @@ export function initChat(store, api, fake) {
       && entry.started >= (session.startedAt ?? 0));
     const finished = tasks.filter(taskDone).length;
     const label = waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
-      : `Tasks · ${finished} of ${tasks.length} done`;
+      : background ? "Background work in progress" : `Tasks · ${finished} of ${tasks.length} done`;
     if (byId("live-label").textContent !== label) setText("live-label", label);
-    live.dataset.busy = String(working);
+    live.dataset.busy = String(working || background);
     liveSince = working ? (tool?.started ?? startedAt) : null;
     tickLive();
   }
@@ -992,7 +1002,7 @@ export function initChat(store, api, fake) {
         }
         if (message.done && !caret) {
           const {duration_s: duration, finished_at: finished, provider, model} = message.done;
-          const parts = ["Completed in " + spoken(duration), "finished " + clock(finished),
+          const parts = ["Replied in " + spoken(duration), clock(finished),
             [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
           node.append(element("p", "turn-done small muted", parts.filter(Boolean).join(" · ")));
         }
@@ -1339,9 +1349,10 @@ export function initChat(store, api, fake) {
   const running = ["requesting", "streaming", "waiting_permission"];
   function trackFinished(list) {
     for (const session of list) {
-      const {id, state: now} = session;
+      const {id} = session;
+      const now = session.state === "idle" && session.background_tasks ? "background" : session.state;
       const before = lastState.get(id);
-      if (id === state.activeId) unread.delete(id);
+      if (id === state.activeId || now === "background") unread.delete(id);
       else if (now === "idle" && running.includes(before)) unread.add(id);
       if (before !== undefined) announce(session, now, before);
       lastState.set(id, now);
@@ -1711,12 +1722,28 @@ export function initChat(store, api, fake) {
       commands.push([toggle.getAttribute("aria-expanded") === "true" ? "Collapse tool call" : "Expand tool call", () => toggle.click()]);
       if (diff || output) commands.push([diff ? "Copy diff" : "Copy tool details", () => copy(diff || output)]);
     } else if (anchor === prompt) {
-      const start = prompt.selectionStart;
-      const end = prompt.selectionEnd;
-      if (start !== end) {
-        commands.push(["Copy", () => copy(toMarkdown(editorText().slice(start, end)).replaceAll(/[\u2063\u2064]/g, ""))]);
-      }
-      commands.push(["Select all", () => { prompt.focus(); prompt.select(); }]);
+      const {selectionStart: start, selectionEnd: end} = prompt;
+      const id = state.activeId;
+      const draft = editorText();
+      const selected = promptClipboardText(draft.slice(start, end));
+      const editable = () => !prompt.disabled && !prompt.readOnly;
+      const replaceSelection = (text, inputType) => {
+        // Clipboard permission prompts can outlive the current draft or selection.
+        if (!editable() || state.activeId !== id || currentId !== id || editorText() !== draft
+          || prompt.selectionStart !== start || prompt.selectionEnd !== end) return;
+        const insertion = start === end ? promptInsertionCaret(draft, start) : start;
+        prompt.setRangeText(text, insertion, start === end ? insertion : end, "end");
+        prompt.dispatchEvent(new InputEvent("input", {bubbles: true, inputType, data: text || null}));
+      };
+      commands = [
+        ["Cut", async () => { await copy(selected); replaceSelection("", "deleteByCut"); }, !editable() || !selected],
+        ["Copy", () => copy(selected), !selected],
+        ["Paste", async () => {
+          const text = await navigator.clipboard.readText();
+          if (text) replaceSelection(text.replace(/\r\n?/g, "\n"), "insertFromPaste");
+        }, !editable()],
+        ["Select all", () => { prompt.focus(); prompt.select(); }]
+      ];
     } else {
       const selection = getSelection();
       if (selection?.toString() && anchor.contains(selection.anchorNode)) commands.push(["Copy selection", () => copy(selection.toString())]);
@@ -1730,9 +1757,10 @@ export function initChat(store, api, fake) {
     contextAnchor = anchor.matches(".tab") ? anchor.querySelector(".tab-select") : anchor;
     contextPoint = point;
     (anchor.closest("dialog[open]") ?? document.body).append(contextMenu);
-    contextMenu.replaceChildren(...commands.map(([label, run]) => {
+    contextMenu.replaceChildren(...commands.map(([label, run, disabled = false]) => {
       const button = element("button", "", label);
       button.type = "button";
+      button.disabled = disabled;
       button.addEventListener("click", async () => {
         contextMenu.hidePopover();
         contextAnchor.focus({preventScroll: true});
@@ -1742,7 +1770,7 @@ export function initChat(store, api, fake) {
     }));
     contextMenu.showPopover({source: contextAnchor});
     positionMenu(contextMenu);
-    contextMenu.firstElementChild.focus();
+    contextMenu.querySelector("button:not(:disabled)")?.focus();
     return true;
   }
   document.addEventListener("contextmenu", (event) => {
