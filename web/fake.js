@@ -199,6 +199,9 @@ const demoConnections = [
   {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
   {id: "minimax", name: "MiniMax API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.minimax.io/anthropic", window: 1000000,
     opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3", fable: "MiniMax-M4"},
+  {id: "openai", name: "OpenAI API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.openai.com", window: 200000,
+    opus: "gpt-6.2-sol", sonnet: "gpt-6.1-sol", haiku: "gpt-5.6-terra", fable: "gpt-6.2-sol"},
+  {id: "anthropic", name: "Anthropic API", kind: "key", ready: false, has_key: false, tiers: false, url: "https://api.anthropic.com", window: null},
 ];
 
 export async function listConnections() {

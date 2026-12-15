@@ -1,9 +1,10 @@
 # The environment of a Codex or router session, for claude-bridge.ps1 (at the start) and switch-provider.ps1 (the
 # provider mod, in a running session). A router call needs tools\routers.ps1 dot-sourced first.
 
-# $router is the router's name, or nothing for Codex. A router's key takes the place of "local".
-function Get-ProviderVariables([string]$url, $models, [string]$router) {
-    [ordered]@{
+# $router is the router's name, or nothing for Codex. A router's key takes the place of "local". $auth is where a
+# provider's key goes (see providers.ps1): with "api_key" Claude Code talks to Anthropic as it does on its own.
+function Get-ProviderVariables([string]$url, $models, [string]$router, [string]$auth) {
+    $variables = [ordered]@{
         ANTHROPIC_BASE_URL                     = $url
         ANTHROPIC_AUTH_TOKEN                   = 'local'
         ANTHROPIC_DEFAULT_OPUS_MODEL           = $models.opus
@@ -19,6 +20,12 @@ function Get-ProviderVariables([string]$url, $models, [string]$router) {
         CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
         CLAUDE_CODE_BRIDGE_ROUTER              = $(if ($router) { $router })
     }
+    if ($auth -ceq 'api_key') {
+        foreach ($name in @($variables.Keys)) {
+            if ($name -notin 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_BRIDGE_ROUTER') { $variables[$name] = $null }
+        }
+    }
+    $variables
 }
 
 # Claude Code takes one context size per run. Use the smallest of the tiers and the start model: the prompt band

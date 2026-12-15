@@ -1,4 +1,4 @@
-"""HTTP routes: the Anthropic Messages API in front of the Codex backend."""
+"""HTTP routes: the Anthropic Messages API in front of the Codex backend (/v1) and the OpenAI API (/openai/v1)."""
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +7,7 @@ import logging
 import re
 from contextlib import aclosing, asynccontextmanager, nullcontext
 from pathlib import Path
-from typing import AsyncIterator
+from typing import AsyncIterator, Callable
 
 import anyio
 import httpx
@@ -19,12 +19,13 @@ from starlette.routing import BaseRoute, Route
 
 from src.auth import AuthStore
 from src.errors import BridgeError
+from src.openai_api import OpenAIClient, openai_tiers
 from src.quota import quota_note
 from src.request_map import to_codex
 from src.stream_map import Event, StreamTranslator
 from src.tiers import load_tiers
 from src.tray import windows_tray
-from src.upstream import CodexClient, Opening, sse_events, with_idle_ticks
+from src.upstream import CodexClient, Opening, ResponsesClient, sse_events, with_idle_ticks
 from src.version import fingerprint
 
 PING: Event = ("ping", {"type": "ping"})
@@ -140,21 +141,23 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
     codex = CodexClient(AuthStore(auth_dir, http), http)
+    openai = OpenAIClient(http)
     started = fingerprint()  # runs before the event loop serves requests
 
-    async def messages(request: Request) -> Response:
+    async def relay(request: Request, client: ResponsesClient,
+                    tiers: Callable[[], dict[str, str]]) -> Response:
         body = await _read_body(request)
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
-        payload, names = to_codex(body, session, await asyncio.to_thread(load_tiers))
+        payload, names = to_codex(body, session, await asyncio.to_thread(tiers))
         translator = StreamTranslator(payload["model"], names, replay="include" in payload)
         if body.get("stream") is True:
             # A quick failure keeps its HTTP status. A slow call starts the stream, so the client gets pings.
-            opening = Opening(codex.open(payload, session))
+            opening = Opening(client.open(payload, session))
             if await opening.wait(ping_interval):
                 opening.response()  # raises the failure
             return RelayResponse(_frames(translator, opening, ping_interval), opening)
-        upstream = await codex.open(payload, session)
+        upstream = await client.open(payload, session)
         try:
             async for event in sse_events(upstream):
                 translator.feed(event)
@@ -167,6 +170,12 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         result = translator.result()
         log_success(result, upstream)
         return JSONResponse(result)
+
+    async def messages(request: Request) -> Response:
+        return await relay(request, codex, load_tiers)
+
+    async def openai_messages(request: Request) -> Response:
+        return await relay(request, openai, openai_tiers)
 
     async def health(request: Request) -> Response:
         # cli.bat reads "stale": the source files changed after this process started. "login": Codex can be used.
@@ -185,6 +194,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse(error.body(), error.status, headers)
 
     routes: list[BaseRoute] = [Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
+                               Route("/openai/v1/messages", openai_messages, methods=["POST"]),
                                Route("/quota", quota)]
     manager = None
     api = None

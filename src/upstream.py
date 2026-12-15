@@ -1,4 +1,4 @@
-"""Calls to the Codex backend: headers, POST, one retry after 401, SSE parsing."""
+"""Calls to a Responses backend (Codex here, the public API in openai_api.py) and SSE parsing."""
 from __future__ import annotations
 
 import asyncio
@@ -17,13 +17,8 @@ ORIGINATOR = "claude-bridge"  # an honest identity, not the official client's
 Item = TypeVar("Item")
 
 
-class CodexClient:
-    """Opens response streams on the Codex backend."""
-
-    def __init__(self, auth: AuthStore, http: httpx.AsyncClient) -> None:
-        self.auth = auth
-        self.http = http
-        self.plan = PlanUse()  # the plan use the backend reported last
+class ResponsesClient:
+    """Opens response streams. A subclass implements `_open` for its backend."""
 
     async def open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         """Return an open 200 response. The caller closes it."""
@@ -39,6 +34,18 @@ class CodexClient:
             return await self._open({**payload, "input": plain}, session_id)
 
     async def _open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
+        raise NotImplementedError
+
+
+class CodexClient(ResponsesClient):
+    """Opens response streams on the Codex backend."""
+
+    def __init__(self, auth: AuthStore, http: httpx.AsyncClient) -> None:
+        self.auth = auth
+        self.http = http
+        self.plan = PlanUse()  # the plan use the backend reported last
+
+    async def _open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         credentials = await self.auth.credentials()
         response = await self._send(payload, session_id, credentials)
         if response.status_code == 401:
@@ -49,7 +56,7 @@ class CodexClient:
         if response.status_code == 200:
             return response
         try:
-            raise await self._failure(response)
+            raise await read_failure(response)
         finally:
             await response.aclose()
 
@@ -67,27 +74,28 @@ class CodexClient:
         except httpx.HTTPError as error:
             raise BridgeError(502, f"The model service did not answer ({type(error).__name__}).") from error
 
-    @staticmethod
-    async def _failure(response: httpx.Response) -> BridgeError:
-        try:
-            text = (await response.aread()).decode(errors="replace")
-        except httpx.HTTPError:
-            text = ""
-        code, message, resets_at = "", text[:2000], None
-        try:
-            body = json.loads(text)
-            detail = body.get("error") or body.get("detail") or body
-            if isinstance(detail, dict):
-                kind = str(detail.get("type") or "")  # a plan limit is named here
-                code = kind if kind in QUOTA_CODES else str(detail.get("code") or kind)
-                message = str(detail.get("message") or message)
-                resets_at = detail.get("resets_at")
-            else:
-                message = str(detail)
-        except (AttributeError, ValueError):
-            pass
-        return upstream_error(response.status_code, code, message or f"HTTP {response.status_code}",
-                              response.headers.get("retry-after"), resets_at)
+
+async def read_failure(response: httpx.Response) -> BridgeError:
+    """The error of a refused request, from its status and JSON body."""
+    try:
+        text = (await response.aread()).decode(errors="replace")
+    except httpx.HTTPError:
+        text = ""
+    code, message, resets_at = "", text[:2000], None
+    try:
+        body = json.loads(text)
+        detail = body.get("error") or body.get("detail") or body
+        if isinstance(detail, dict):
+            kind = str(detail.get("type") or "")  # a plan limit is named here
+            code = kind if kind in QUOTA_CODES else str(detail.get("code") or kind)
+            message = str(detail.get("message") or message)
+            resets_at = detail.get("resets_at")
+        else:
+            message = str(detail)
+    except (AttributeError, ValueError):
+        pass
+    return upstream_error(response.status_code, code, message or f"HTTP {response.status_code}",
+                          response.headers.get("retry-after"), resets_at)
 
 
 class Opening:

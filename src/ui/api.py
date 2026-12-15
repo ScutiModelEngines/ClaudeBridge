@@ -395,6 +395,9 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
     if not model:
         return None, None
     for provider in (*_ROUTERS, *_API):
+        # A "bridge" provider takes the same GPT ids as Codex: only its origin record names it.
+        if _API_TABLE.get(provider, {}).get("auth") == "bridge":
+            continue
         for tier, known in _tier_models(provider).items():
             if known == model:
                 return provider, tier
@@ -414,7 +417,10 @@ def _infer_provider(info: dict) -> tuple[str | None, str | None]:
     """Provider and tier of a conversation. The router record cli.bat keeps wins over the model id."""
     if info["origin"]:
         tiers = _tier_models(info["origin"])
-        return info["origin"], next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
+        tier = next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
+        if tier is None and _api_is_plain(info["origin"]):  # its model ids are Claude's own
+            tier = next((name for name in PLAIN_MODELS if name in (info["model"] or "")), None)
+        return info["origin"], tier
     return _guess_provider(info["model"])
 
 

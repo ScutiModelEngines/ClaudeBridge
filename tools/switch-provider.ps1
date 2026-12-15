@@ -34,9 +34,19 @@ try {
         $models = Get-ProviderModels $Provider $models
         $catalog = Get-ProviderCatalog $Provider $url $key
         if ($catalog.error) { Write-Answer @{ error = "${name}: $($catalog.error)." }; exit 0 }
-        $variables = Get-ProviderVariables $url $models $name
-        $variables['ANTHROPIC_AUTH_TOKEN'] = Get-RouterToken $key
-        $window = Get-ProviderWindow $models 'sonnet' $name $catalog.models
+        $auth = $routerDefaults[$Provider].auth
+        if ($auth -ceq 'bridge') {
+            $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
+            if (-not (Wait-Bridge "http://127.0.0.1:$port" $Wait)) {
+                Write-Answer @{ error = "${name}: the bridge did not start. Its tab or window shows the error." }
+                exit 0
+            }
+            $url = "http://127.0.0.1:$port/$Provider"  # the bridge holds the key: Claude Code keeps "local"
+        }
+        $variables = Get-ProviderVariables $url $models $name $auth
+        if ($auth -ceq 'token') { $variables['ANTHROPIC_AUTH_TOKEN'] = Get-RouterToken $key }
+        if ($auth -ceq 'api_key') { $variables['ANTHROPIC_API_KEY'] = Get-RouterToken $key }
+        else { $window = Get-ProviderWindow $models 'sonnet' $name $catalog.models }
     }
     $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = if ($window) { "$window" }
     # An "if" without a result is no $null to ConvertTo-Json, which would write it as "{}".

@@ -16,6 +16,7 @@ $provider = if ($plain) { 'Claude' } else { 'Codex' }
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $url = "http://127.0.0.1:$port"
 . (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
+$auth = if ($router) { $routerDefaults[$router].auth }
 if ($router) {
     $provider = $routerNames[$router]
     try {
@@ -27,10 +28,17 @@ if ($router) {
     catch { Write-Host "${provider}: not set up for this Windows user. Run setup.bat routers."; exit 1 }
     $models = Get-ProviderModels $router $models
     $catalog = Get-ProviderCatalog $router $url $key -Seconds 15
+    # The bridge serves this provider with the key: Claude Code talks to the bridge.
+    if ($auth -ceq 'bridge' -and -not $catalog.error) {
+        $url = "http://127.0.0.1:$port"
+        if (Wait-Bridge $url) { $url = "$url/$router" }
+        else { $catalog = @{ error = 'the bridge did not start' } }
+    }
     if ($catalog.error) {
         # A router that does not answer gives way to Codex, then to Claude: the order of the web UI.
         $reason = "${provider}: $($catalog.error)"
         $router = $null
+        $auth = $null
         $url = "http://127.0.0.1:$port"
         if ((Wait-Bridge $url) -and (Test-BridgeLogin $url)) {
             $provider = 'Codex'
@@ -114,8 +122,8 @@ if (-not $plain) {
         elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
     }
     $routerName = if ($router) { $provider }
-    $variables = Get-ProviderVariables $url $models $routerName
-    $window = Get-ProviderWindow $models $start $routerName $catalog.models
+    $variables = Get-ProviderVariables $url $models $routerName $auth
+    $window = if ($auth -cne 'api_key') { Get-ProviderWindow $models $start $routerName $catalog.models }
     if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
         $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
     }
@@ -191,7 +199,10 @@ try {
 catch { Write-Warning 'The MCP servers could not be read; starting without them.' }
 finally { $ErrorActionPreference = $before }
 $claudeArgs = @($mcpArgs) + $claudeArgs
-if ($router) { exit (Start-RouterClaude $claudeArgs $variables $key) }
+if ($auth -ceq 'api_key' -and -not ((Test-Option '-p') -or (Test-Option '--print'))) {
+    Write-Host 'Claude Code may ask to approve the API key. If you decline, it uses your subscription login instead.'
+}
+if ($router) { exit (Start-RouterClaude $claudeArgs $variables $key $auth) }
 
 $old = @{}
 $code = 1

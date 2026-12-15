@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from src.app import build_app
+from src.tiers import load_tiers
 from src.run import log_config
 from src.ui.events import MapState, map_line, parse_context
 from src.ui.runner import SessionManager, record_answer
@@ -762,6 +763,54 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
 def test_api_providers_table_is_complete():
     table = api_providers()
     assert table["deepseek"]["sonnet"] == "deepseek-flash"
-    for entry in table.values():
-        assert entry["auth"] == "token" and entry["url"].startswith("https://") and entry["window"] > 0
-        assert all(entry[tier] for tier in ("haiku", "sonnet", "opus", "fable"))
+    assert (table["openai"]["auth"], table["anthropic"]["auth"]) == ("bridge", "api_key")
+    for provider_id, entry in table.items():
+        assert entry["url"].startswith("https://")
+        if provider_id != "anthropic":  # Claude's own models: no tiers and no window to choose
+            assert entry["window"] > 0 and all(entry[tier] for tier in ("haiku", "sonnet", "opus", "fable"))
+
+
+def test_openai_and_anthropic_do_not_take_over_other_conversations(tmp_path, monkeypatch):
+    from src.ui import api
+
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    codex = load_tiers()["sonnet"]
+    assert api._guess_provider(api._tier_models("openai")["sonnet"])[0] == "codex"
+    assert api._guess_provider(codex)[0] == "codex"
+    assert api._guess_provider("claude-sonnet-5-5") == ("claude", "sonnet")
+    assert api._infer_provider({"origin": "anthropic", "model": "claude-haiku-5-5"}) == ("anthropic", "haiku")
+
+
+def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    asked = []
+    real = httpx.AsyncClient
+
+    def listing(request):
+        asked.append(request)
+        return httpx.Response(200, json={"data": [{"id": "gpt-9"}, {"id": "whisper-1"}]})
+
+    async def scenario():
+        app = build_app(tmp_path)
+        monkeypatch.setattr("src.ui.connections.httpx.AsyncClient",
+                            lambda **options: real(transport=httpx.MockTransport(listing)))
+        async with real(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
+                        headers={"X-Bridge-UI": "1"}) as client:
+            refused = await client.put("/ui/api/connections/openai",
+                                       json={"url": "https://proxy.example", "key": "k1", "sonnet": "o9"})
+            assert refused.status_code == 400
+            await client.put("/ui/api/connections/openai", json={"url": "https://proxy.example", "key": "k1"})
+            saved = await client.put("/ui/api/connections/anthropic",
+                                     json={"url": "https://api.anthropic.com", "key": "k2"})
+            assert (saved.json()["ready"], saved.json()["tiers"], saved.json()["window"]) == (True, False, None)
+            listed = await client.get("/ui/api/connections/openai/models")
+            assert listed.json() == {"models": ["gpt-9"]}
+            await client.get("/ui/api/connections/anthropic/models")
+
+    asyncio.run(scenario())
+    # The key goes to the saved address, never to the table's models_url.
+    assert [str(request.url) for request in asked] == ["https://proxy.example/v1/models",
+                                                       "https://api.anthropic.com/v1/models"]
+    assert asked[0].headers["authorization"] == "Bearer k1"
+    assert asked[1].headers["x-api-key"] == "k2" and "authorization" not in asked[1].headers

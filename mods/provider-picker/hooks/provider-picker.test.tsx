@@ -158,6 +158,17 @@ test('back on Claude the router key goes before the address and the own key retu
   expect(env['ANTHROPIC_API_KEY']).toBe('own')
 })
 
+test('the Anthropic API key of the session does not follow it to Claude', async ($, on) => {
+  const { env } = engine(on, {
+    CLAUDE_CODE_BRIDGE_PROVIDER: 'anthropic', CLAUDE_CODE_BRIDGE_HOME: 'C:\\bridge', ANTHROPIC_API_KEY: 'provider-key',
+  })
+  await $.session.start(START)
+  const { text } = await provider($, 'claude')
+
+  expect(text).toBe('The next message goes to Claude.')
+  expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
+})
+
 test('a context window set by the person stays', async ($, on) => {
   const { env } = engine(on, { ...CLAUDE, CLAUDE_CODE_BRIDGE_FIXED_WINDOW: '1', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' })
   await $.session.start(START)

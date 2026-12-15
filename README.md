@@ -1,6 +1,6 @@
 # ClaudeBridge
 
-Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that speaks the Anthropic Messages API and forwards requests to the Codex backend with your own ChatGPT login. It can also point Claude Code at a FreeLLMAPI or OmniRoute server.
+Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that speaks the Anthropic Messages API and forwards requests to the Codex backend with your own ChatGPT login. It can also point Claude Code at a FreeLLMAPI or OmniRoute server, or run it on your own API key (MiniMax, DeepSeek, OpenAI or Anthropic).
 
 ```
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
@@ -28,10 +28,10 @@ Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` alway
 While the bridge runs, right-click its Windows tray icon and choose **Open ClaudeBridge** or **Stop ClaudeBridge**. Double-click the icon to open the web UI. Windows may show the icon under the taskbar's hidden-icons arrow.
 
 1. Pick the project folder (Enter takes the default).
-2. Pick the models: **1** Codex (default), **2** Claude, **3** FreeLLMAPI, **4** OmniRoute.
+2. Pick the models: **1** Codex (default), **2** Claude, **3** FreeLLMAPI, **4** OmniRoute, **5** MiniMax API, **6** DeepSeek API, **7** OpenAI API, **8** Anthropic API.
 3. Pick the conversation: Enter for a new one, `C` to continue the last one, `R` to choose from a list.
 
-Only the Codex choice starts the local bridge. Plain `claude` is unchanged. Close the bridge tab to stop the bridge.
+Only the Codex and OpenAI API choices need the local bridge. Plain `claude` is unchanged. Close the bridge tab to stop the bridge.
 
 In a running session, type `/bridge` to open another session, or use the provider row above the prompt to switch provider and keep the conversation.
 
@@ -55,7 +55,11 @@ Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the upd
 
 ## API keys
 
-`providers.json` lists API providers (now MiniMax API and DeepSeek API). Set the key with `setup.bat` option **6** or the web UI's Connections page, which also sets up the routers and Codex. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost).
+`providers.json` lists API providers: MiniMax API, DeepSeek API, OpenAI API and Anthropic API. Set the key with `setup.bat` option **6** or the web UI's Connections page, which also sets up the routers and Codex. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost). **Every request on these is billed to the API account**, not to a subscription.
+
+- **OpenAI API:** Claude Code talks to the bridge (`/openai/v1/messages`), which adds the key and calls the public Responses API. The key never enters Claude Code. Tier models must be `gpt-` ids.
+- **Anthropic API:** Claude Code talks to Anthropic directly, with the key as `ANTHROPIC_API_KEY` and Claude's own models. An interactive session may ask you to approve the key; if you decline, Claude Code uses your subscription login.
+- **MiniMax and DeepSeek:** Claude Code talks to their Anthropic-style endpoints directly.
 
 ## What the bridge adds
 

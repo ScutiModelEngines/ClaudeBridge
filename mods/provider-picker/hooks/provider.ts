@@ -7,7 +7,9 @@ import { tierOf } from './model'
 const current = atom({ plugin: 'provider-picker', key: 'current' } as const, null)
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
 
-export const PROVIDERS: readonly Provider[] = ['codex', 'claude', 'freellmapi', 'omniroute', 'minimax', 'deepseek']
+export const PROVIDERS: readonly Provider[] = [
+  'codex', 'claude', 'freellmapi', 'omniroute', 'minimax', 'deepseek', 'openai', 'anthropic',
+]
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
   claude: 'Claude',
@@ -15,6 +17,8 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
   omniroute: 'OmniRoute',
   minimax: 'MiniMax API',
   deepseek: 'DeepSeek API',
+  openai: 'OpenAI API',
+  anthropic: 'Anthropic API',
 }
 
 /** The providers that auto mode must not decide for. */
@@ -40,8 +44,9 @@ async function keepOwn($: EngineInterface, at: string): Promise<void> {
   }
 
   own.isKept = true
-  // A session that started on Codex or a router had its address and token set by the launcher.
-  own.key = await $.env.get('ANTHROPIC_API_KEY')
+  // A session that started on Codex or a router had its address and token set by the launcher. One that started on
+  // the Anthropic API has the provider's key here: it is not the person's own, and Claude must not be billed to it.
+  own.key = at === 'anthropic' ? undefined : await $.env.get('ANTHROPIC_API_KEY')
 
   if (at === 'claude') {
     own.base = await $.env.get('ANTHROPIC_BASE_URL')
@@ -116,7 +121,9 @@ async function point($: EngineInterface, variables: Variables): Promise<string |
 const guard = { isOn: false }
 
 async function switchTo($: EngineInterface, to: Provider): Promise<string> {
-  if ((await read($, current)) === to) {
+  const from = await read($, current)
+
+  if (from === to) {
     return `Already on ${PROVIDER_NAMES[to]}.`
   }
 
@@ -145,7 +152,10 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
   // The tier names the new provider's model. From a timer: "/model" cannot run inside the hook of "/provider".
   $.clock.after(1, () => void $.command.run({ command: 'model', args: tier }))
 
-  const note = to === 'claude' ? ' Claude may refuse answers a router gave earlier: switch back if it does.' : ''
+  // Claude and the Anthropic API serve the same models: only answers from elsewhere can be refused.
+  const isClaude = (provider: typeof from) => provider === 'claude' || provider === 'anthropic'
+  const note = isClaude(to) && !isClaude(from)
+    ? ' Claude may refuse answers a router gave earlier: switch back if it does.' : ''
 
   return `The next message goes to ${PROVIDER_NAMES[to]}.${note}`
 }
@@ -179,8 +189,8 @@ export async function startProvider($: EngineInterface): Promise<void> {
   await update($, current, () => at)
   await $.command.register({
     name: 'provider',
-    description: 'Move this session to Codex, Claude, FreeLLMAPI, OmniRoute, MiniMax API or DeepSeek API',
-    argumentHint: '[codex|claude|freellmapi|omniroute|minimax|deepseek]',
+    description: 'Move this session to Codex, Claude, a router or an API key provider',
+    argumentHint: `[${PROVIDERS.join('|')}]`,
   })
 }
 

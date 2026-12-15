@@ -19,7 +19,8 @@ Everything here is built and working.
 ## Providers
 
 - [x] Codex, Claude, FreeLLMAPI and OmniRoute choices in `cli.bat`
-- [x] API-key providers from `providers.json` (MiniMax API, DeepSeek API), in `cli.bat`, a running session and the web UI
+- [x] API-key providers from `providers.json` (MiniMax API, DeepSeek API, OpenAI API, Anthropic API), in `cli.bat`, a running session and the web UI
+- [x] OpenAI API through the bridge, so the key never enters Claude Code
 - [x] Router setup with DPAPI-encrypted keys, catalog search and context window
 - [x] Switch provider in a running session and keep the conversation
 - [x] Per-tier model choice (`setup.bat` option 3), full Claude model ids mapped to their tier

@@ -22,5 +22,25 @@
     "sonnet": "deepseek-flash",
     "haiku": "deepseek-flash",
     "fable": "deepseek-flash"
+  },
+  "openai": {
+    "name": "OpenAI API",
+    "url": "https://api.openai.com",
+    "auth": "bridge",
+    "models_url": "https://api.openai.com/v1/models",
+    "ask_guard": false,
+    "window": 200000,
+    "opus": "gpt-6.2-sol",
+    "sonnet": "gpt-6.1-sol",
+    "haiku": "gpt-5.6-terra",
+    "fable": "gpt-6.2-sol"
+  },
+  "anthropic": {
+    "name": "Anthropic API",
+    "url": "https://api.anthropic.com",
+    "auth": "api_key",
+    "models_url": "https://api.anthropic.com/v1/models",
+    "ask_guard": false,
+    "window": null
   }
 }

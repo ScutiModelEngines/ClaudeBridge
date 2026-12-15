@@ -47,6 +47,10 @@ Block order stays the same. Pending user text is flushed before a `function_call
 
 When the same call (name and arguments) has failed 3 times in a row, the newest `Error: ` output gets a `[claude-bridge]` note that tells the model to stop repeating it (`_repeat_note` in `src/request_map.py`). The model sometimes loops on a failing call; one real session ran 179 identical `ls` calls.
 
+## OpenAI API route
+
+`POST /openai/v1/messages` uses the same mapping and stream translation, against `<saved URL, default https://api.openai.com>/v1/responses` with the user's key (`src/openai_api.py`). No Codex headers. Claude ids take the OpenAI tier models. No key, a refused key (401) and a redirect are final; the API's 401 text is not passed on, because it quotes part of the key. A 400 about reasoning summaries is sent once more without `summary`, and a 400 about effort `max` with `xhigh`. `GET /quota` stays Codex only.
+
 ## Response mapping (Codex to Anthropic)
 
 | Codex event | Anthropic event |
@@ -73,7 +77,7 @@ When the same call (name and arguments) has failed 3 times in a row, the newest 
 - A used-up plan limit (`usage_limit_reached`, `usage_not_included`, `insufficient_quota`): 429 with `x-should-retry: false`, plus the reset time from `resets_at`.
 - On 401, refresh once and retry once.
 
-Routes: `POST /v1/messages`, `GET /health`, `GET /quota`. Other paths get 404. The request body limit is 64 MiB. The upstream stream is closed when the client disconnects.
+Routes: `POST /v1/messages`, `POST /openai/v1/messages`, `GET /health`, `GET /quota`. Other paths get 404. The request body limit is 64 MiB. The upstream stream is closed when the client disconnects.
 
 All I/O is async. File reads and writes go through `asyncio.to_thread`. Never log or print tokens, headers or request bodies. Tests use `httpx.MockTransport`, no network.
 

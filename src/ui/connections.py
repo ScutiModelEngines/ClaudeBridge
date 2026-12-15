@@ -133,12 +133,15 @@ class Connections:
         if set(body) - allowed or "url" not in body:
             raise BridgeError(400, "url is required, and only known fields are allowed.")
         url = clean_url(body["url"], plain_http=provider_id in ROUTERS)
+        gpt_only = spec.get("auth") == "bridge"  # the bridge sends GPT ids only
         key = body.get("key")
         if key is not None and (not isinstance(key, str) or not _TIER_ID.match(key)):
             raise BridgeError(400, "key must not be empty or contain spaces.")
         for tier in known:
             if tier in body and (not isinstance(body[tier], str) or not _TIER_ID.match(body[tier])):
                 raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
+            if gpt_only and tier in body and not MODEL_ID.fullmatch(body[tier]):
+                raise BridgeError(400, f"{tier} needs a gpt- model id.")
         if "window" in body and (type(body["window"]) is not int or body["window"] <= 0):
             raise BridgeError(400, "window must be a positive integer.")
 
@@ -181,21 +184,27 @@ class Connections:
         provider_id, spec = await self._spec(request)
         entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
         listing = spec.get("models_url")
+        auth = spec.get("auth")
         if provider_id not in ROUTERS and not listing:
             return JSONResponse({"models": []})
         if not key or not isinstance(entry.get("url"), str):
             raise BridgeError(409, "Save the URL and key first.")
         suffix = "?available=true" if provider_id == "freellmapi" else ""
+        # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
+        if auth in ("bridge", "api_key"):
+            listing = None
+        headers = ({"x-api-key": key, "anthropic-version": "2023-06-01"} if auth == "api_key"
+                   else {"Authorization": f"Bearer {key}"})
         try:
             async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
-                answer = await client.get(listing or f"{entry['url']}/v1/models{suffix}",
-                                          headers={"Authorization": f"Bearer {key}"})
+                answer = await client.get(listing or f"{entry['url']}/v1/models{suffix}", headers=headers)
             if answer.status_code in (401, 403):
                 raise BridgeError(502, "The provider refused the key.")
             if answer.status_code != 200:
                 raise BridgeError(502, f"The model list returned HTTP {answer.status_code}.")
             ids = {row["id"] for row in answer.json()["data"]
-                   if isinstance(row.get("id"), str) and _TIER_ID.match(row["id"])}
+                   if isinstance(row.get("id"), str) and _TIER_ID.match(row["id"])
+                   and (auth != "bridge" or MODEL_ID.fullmatch(row["id"]))}
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise BridgeError(502, "The model list could not be read.") from None
         return JSONResponse({"models": sorted(ids)[:2000]})

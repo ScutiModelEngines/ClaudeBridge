@@ -295,7 +295,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (remove.disabled) return;
       askConfirm({
         title: "Remove the key?",
-        text: provider.name + " loses its saved key. The URL, tier models and window go back to the defaults.",
+        text: provider.name + " loses its saved key. " +
+          (tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
         label: "Remove key",
         run: () => run(remove, async () => {
           await api.deleteConnection(provider.id);
@@ -306,7 +307,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
     card.append(field("URL", url), field("API key", key));
     if (tiers) card.append(el("h4", "", "Tier models"), models, tiers.grid);
-    card.append(field("Context window", windowInput), result, actions);
+    // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
+    if (tiers) card.append(field("Context window", windowInput));
+    card.append(result, actions);
     sync(provider);
     loadModels(provider);
   }

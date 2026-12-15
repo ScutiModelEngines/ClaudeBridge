@@ -52,7 +52,10 @@ class FakeRouter:
         self.paths.append(str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
         if request.path_params["provider"] == "slow":
             await asyncio.sleep(5)  # longer than a first version waited
-        if request.path_params["provider"] == "denied" or request.headers.get("authorization") != f"Bearer {FAKE_KEY}":
+        provider = request.path_params["provider"]
+        sent = (request.headers.get("x-api-key") if provider == "anthropic"
+                else request.headers.get("authorization", "").removeprefix("Bearer "))
+        if provider == "denied" or sent != FAKE_KEY:
             return JSONResponse({}, 401)
         return JSONResponse({"data": [{"id": "vendor/sonnet-family", "context_length": 96000},
                                       {"id": "vendor/other"}]})
@@ -68,7 +71,8 @@ class FakeRouter:
         key = OWN_TOKEN if provider == "claude" else FAKE_KEY
         self.credentials.append((provider, " ".join(filter(None, (request.headers.get("authorization"),
                                                                     request.headers.get("x-api-key"))))))
-        if request.headers.get("authorization") != f"Bearer {key}" or request.headers.get("x-api-key"):
+        wanted = (None, FAKE_KEY) if provider == "anthropic" else (f"Bearer {key}", None)
+        if (request.headers.get("authorization"), request.headers.get("x-api-key")) != wanted:
             return JSONResponse({"type": "error", "error": {"type": "authentication_error", "message": "refused"}}, 401)
         body = await request.json()
         self.requests.append((provider, body))
@@ -339,6 +343,40 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert json.loads(switched)["variables"]["CLAUDE_CODE_BRIDGE_ROUTER"] == "MiniMax API"
     assert json.loads(switched)["variables"]["ANTHROPIC_AUTH_TOKEN"] == FAKE_KEY
     print("An API provider is set up without a model list, runs with its own key and can be switched to.")
+
+    # Anthropic API: the key is Claude Code's own ANTHROPIC_API_KEY, the models keep Claude's names.
+    added = await setup(runner, ["6", f"{BASE}/anthropic"])
+    assert "Anthropic API settings saved" in added, added
+    sent = len(fake.requests)
+    run = await runner.run("--anthropic", "-p", "REPLY ONLY", "--output-format", "stream-json", "--verbose")
+    assert not run.code, run.describe()
+    assert any(provider == "anthropic" and body["model"].startswith("claude-sonnet")
+               for provider, body in fake.requests[sent:]), run.describe()
+    assert all(token == FAKE_KEY for _, token in fake.credentials[sent:]), "a bearer token went with the key"
+    switched = json.loads(await powershell(runner, "& ./tools/switch-provider.ps1 -Provider anthropic"))["variables"]
+    assert switched["ANTHROPIC_API_KEY"] == FAKE_KEY and switched["ANTHROPIC_AUTH_TOKEN"] is None
+    assert switched["ANTHROPIC_DEFAULT_SONNET_MODEL"] is None and switched["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] is None
+    print("The Anthropic API runs with its key as ANTHROPIC_API_KEY and Claude's own models.")
+
+    # OpenAI API: the bridge holds the key and reads what PowerShell saved; Claude Code gets "local".
+    added = await setup(runner, ["5", f"{BASE}/openai", "", "", "", "", ""])
+    assert "OpenAI API settings saved" in added, added
+    before = os.environ.get("BRIDGE_AUTH_DIR")
+    os.environ["BRIDGE_AUTH_DIR"] = str(sandbox / ".claude-bridge")  # the test bridge runs in this process
+    try:
+        run = await runner.run("--openai", "-p", "REPLY ONLY", "--output-format", "stream-json", "--verbose")
+    finally:
+        if before is None:
+            del os.environ["BRIDGE_AUTH_DIR"]
+        else:
+            os.environ["BRIDGE_AUTH_DIR"] = before
+    assert not run.code and "/openai/v1/messages" in bridge.paths, run.describe()
+    assert run.main[0].payload["model"] == "gpt-6.1-sol", run.describe()
+    switched = await powershell(runner, "& ./tools/switch-provider.ps1 -Provider openai")
+    assert FAKE_KEY not in switched
+    variables = json.loads(switched)["variables"]
+    assert variables["ANTHROPIC_BASE_URL"].endswith("/openai") and variables["ANTHROPIC_AUTH_TOKEN"] == "local"
+    print("The OpenAI API runs through the bridge; its key never reaches Claude Code.")
 
 
 async def main() -> None:

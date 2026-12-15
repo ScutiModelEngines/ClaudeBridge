@@ -2,7 +2,7 @@
 
 The full reference. The short version is in the [README](../README.md).
 
-Runs Claude Code with Codex, Claude, FreeLLMAPI or OmniRoute. The Codex choice uses a ChatGPT subscription through the local bridge.
+Runs Claude Code with Codex, Claude, FreeLLMAPI, OmniRoute or an [API key](#api-keys). The Codex choice uses a ChatGPT subscription through the local bridge.
 
 ```
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
@@ -23,7 +23,7 @@ Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version t
 
 1. For Codex, log in once with `setup.bat login`. For FreeLLMAPI or OmniRoute, run `setup.bat routers` and select the router to configure. Claude uses your existing Claude Code login.
 2. Start `cli.bat` (`web.bat` is the web UI, see below; double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts in a second tab if needed, and the first tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `cli.bat` window asks for the folder and the session opens in a new tab.
-3. Enter or `1` selects Codex, `2` Claude, `3` FreeLLMAPI, and `4` OmniRoute. With arguments, put `--plain`, `--freellmapi`, or `--omniroute` first to select a provider. Codex is the default. Only Codex starts the local bridge. [Quiet view](#quiet-view) applies to all four.
+3. Enter or `1` selects Codex, `2` Claude, `3` FreeLLMAPI, `4` OmniRoute, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API and `8` Anthropic API. With arguments, put `--plain` or `--<provider>` (such as `--omniroute` or `--openai`) first to select a provider. Codex is the default. Only Codex and the OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
 4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
 A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --omniroute --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
@@ -66,6 +66,21 @@ Claude Code connects directly after an authenticated `GET /v1/models` check, whi
 Router sessions load the mods and bridge settings, including quiet view. The prompt band shows your configured IDs, and of the usage figures the context only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
 
 An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original router or start a new Claude conversation with a summary.
+
+## API keys
+
+The providers of `providers.json` are set up like routers: `setup.bat routers` or the web UI's Connections page. Keys are DPAPI-encrypted in `routers.json`, URLs must use HTTPS (plain HTTP only on localhost), and **every request is billed to the API account**.
+
+| Provider | Where Claude Code connects | Where the key goes | Models |
+|---|---|---|---|
+| MiniMax API, DeepSeek API | The provider | Claude Code, as a bearer token | Four tier ids |
+| OpenAI API | The bridge, `/openai/v1/messages` | The bridge only | Four `gpt-` tier ids |
+| Anthropic API | Anthropic | Claude Code, as `ANTHROPIC_API_KEY` | Claude's own |
+
+- The OpenAI route translates like the Codex one and calls `<URL>/v1/responses`. When the API refuses reasoning summaries (they need a verified organisation) or effort `max` for a model, the bridge sends the request once more without the summary or with `xhigh`.
+- The default OpenAI tier ids match the Codex ones. If your API account does not offer them, pick others in setup.
+- An interactive Anthropic API session may ask you to approve the key. If you decline, Claude Code uses your subscription login.
+- The API providers were checked with a fake server, not with the real services.
 
 ## MCP servers
 
@@ -141,13 +156,14 @@ Type `/bridge` in any session that `cli.bat` started to open one more, as if you
 `mods/provider-picker` moves a running session to another provider and keeps the conversation:
 
 ```
-[ * Codex ] [ Claude ] [ FreeLLMAPI ] [ OmniRoute ] [ Close ]
+[ * Codex ] [ Claude ] [ FreeLLMAPI ] [ OmniRoute ] [ MiniMax API ] [ DeepSeek API ] [ OpenAI API ] [ Anthropic API ] [ Close ]
 ```
 
 Open the current provider, then pick one, or type `/provider omniroute`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end. Reopen Provider and pick the current provider to cancel a queued switch. After an incomplete switch the band shows **Switch stopped** and **model unknown**. Pick a provider again to recover.
 
-- The routers need `setup.bat routers` first. Codex needs the bridge login; a bridge that is not running is started. A provider that is not ready says why and nothing changes.
+- The routers and API providers need `setup.bat routers` or the Connections page first. Codex needs the bridge login; a bridge that is not running is started. A provider that is not ready says why and nothing changes.
 - The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
+- Moving a session to the Anthropic API with `/provider` sets `ANTHROPIC_API_KEY` inside the running Claude Code. **Whether Claude Code then uses the key or keeps the subscription login was not checked live.** Start with `cli.bat --anthropic` to be sure.
 - After a switch to a router, a tool call that auto mode would let the model judge asks you instead.
 - Claude may refuse a conversation that holds answers of a router (their thinking blocks are unsigned). Switch back if it does. **Switching to real Claude was checked with a fake server only.**
 - Commit credit and reasoning summaries follow the provider the session started on. The `C` and `R` lists take every bridge conversation.

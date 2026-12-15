@@ -50,7 +50,7 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute, 5 = MiniMax API, 6 = DeepSeek API): "
+set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
 if "%CHOICE%"=="1" goto askchat
@@ -60,7 +60,9 @@ rem shortcut: one line per API provider of providers.json, add one with each new
 if "%CHOICE%"=="4" (set "PROVIDER=--omniroute" & goto askchat)
 if "%CHOICE%"=="5" (set "PROVIDER=--minimax" & goto askchat)
 if "%CHOICE%"=="6" (set "PROVIDER=--deepseek" & goto askchat)
-echo Type 1, 2, 3, 4, 5 or 6, or press Enter.
+if "%CHOICE%"=="7" (set "PROVIDER=--openai" & goto askchat)
+if "%CHOICE%"=="8" (set "PROVIDER=--anthropic" & goto askchat)
+echo Type a number from 1 to 8, or press Enter.
 goto askmodels
 
 :askchat
@@ -77,13 +79,16 @@ echo Type C or R, or press Enter.
 goto askchat
 
 :bridge
-rem Only Codex needs the bridge.
+rem Only Codex and the OpenAI API need the bridge.
+if "%PROVIDER%"=="--openai" goto needbridge
 if defined PROVIDER goto session
 if "%~1"=="--plain" goto session
 if "%~1"=="--freellmapi" goto session
 if "%~1"=="--omniroute" goto session
 if "%~1"=="--minimax" goto session
 if "%~1"=="--deepseek" goto session
+if "%~1"=="--anthropic" goto session
+:needbridge
 call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session

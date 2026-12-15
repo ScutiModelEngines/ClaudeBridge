@@ -6,9 +6,9 @@ $routerNames = [ordered]@{
 }
 $routerDefaults = @{
     freellmapi = @{ url = 'http://scutiserver1.local:29652'; opus = 'auto:smart'; sonnet = 'auto'
-        haiku = 'auto:fast'; fable = 'auto:smart'; ask_guard = $true }
+        haiku = 'auto:fast'; fable = 'auto:smart'; ask_guard = $true; auth = 'token' }
     omniroute = @{ url = 'http://scutiserver1.local:29651'; opus = 'auto/smart'; sonnet = 'auto/coding'
-        haiku = 'auto/fast'; fable = 'auto/smart'; ask_guard = $true }
+        haiku = 'auto/fast'; fable = 'auto/smart'; ask_guard = $true; auth = 'token' }
 }
 # The API-key providers of providers.json join the two routers.
 . (Join-Path $PSScriptRoot 'providers.ps1')
@@ -16,7 +16,7 @@ $apiProviders = Get-ApiProviders
 foreach ($id in $apiProviders.Keys) {
     $entry = $apiProviders[$id]
     $routerNames[$id] = $entry.name
-    $routerDefaults[$id] = @{ api = $true; url = $entry.url; models_url = $entry.models_url
+    $routerDefaults[$id] = @{ api = $true; auth = $entry.auth; url = $entry.url; models_url = $entry.models_url
         ask_guard = [bool]$entry.ask_guard; window = $entry.window
         opus = $entry.opus; sonnet = $entry.sonnet; haiku = $entry.haiku; fable = $entry.fable }
 }
@@ -68,7 +68,10 @@ function Get-ProviderCatalog([string]$id, [string]$url, [Security.SecureString]$
     [int]$Seconds = 30) {
     $spec = $routerDefaults[$id]
     if ($spec.api -and -not $spec.models_url) { return @{} }
-    Get-RouterCatalog $url $key -Available:$Available -Seconds $Seconds -ModelsUrl $spec.models_url
+    # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
+    $listing = if ($spec.auth -ceq 'token') { $spec.models_url }
+    Get-RouterCatalog $url $key -Available:$Available -Seconds $Seconds -ModelsUrl $listing `
+        -ApiKey:($spec.auth -ceq 'api_key')
 }
 
 function Get-RouterToken([Security.SecureString]$key) {
@@ -78,7 +81,7 @@ function Get-RouterToken([Security.SecureString]$key) {
 }
 
 # A router builds its list from every provider, so the answer can take many seconds.
-function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30, [string]$ModelsUrl) {
+function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30, [string]$ModelsUrl, [switch]$ApiKey) {
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
@@ -88,8 +91,14 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
     $client.MaxResponseContentBufferSize = 8MB
     $response = $null
     try {
-        $client.DefaultRequestHeaders.Authorization =
-            New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer', (Get-RouterToken $key))
+        if ($ApiKey) {
+            $client.DefaultRequestHeaders.Add('x-api-key', (Get-RouterToken $key))
+            $client.DefaultRequestHeaders.Add('anthropic-version', '2023-06-01')
+        }
+        else {
+            $client.DefaultRequestHeaders.Authorization =
+                New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer', (Get-RouterToken $key))
+        }
         $suffix = if ($Available) { '?available=true' } else { '' }
         # 503 means the router is still building its list (OmniRoute catalog_build_timeout): wait and retry.
         $list = if ($ModelsUrl) { $ModelsUrl } else { "$url/v1/models$suffix" }
@@ -119,7 +128,8 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
     }
 }
 
-function Start-RouterClaude([string[]]$arguments, $variables, [Security.SecureString]$key) {
+# $auth: where the key goes (see providers.ps1). A "bridge" provider gives Claude Code no key at all.
+function Start-RouterClaude([string[]]$arguments, $variables, [Security.SecureString]$key, [string]$auth = 'token') {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = (Get-Command claude.exe -CommandType Application -ErrorAction Stop).Source
     $start.WorkingDirectory = (Get-Location).ProviderPath
@@ -130,12 +140,14 @@ function Start-RouterClaude([string[]]$arguments, $variables, [Security.SecureSt
     }
     $start.Arguments = $quoted -join ' '
     foreach ($name in $variables.Keys) {
-        $start.EnvironmentVariables[$name] = $variables[$name]
+        if ($null -eq $variables[$name]) { $start.EnvironmentVariables.Remove($name) }
+        else { $start.EnvironmentVariables[$name] = $variables[$name] }
     }
     $start.EnvironmentVariables.Remove('ANTHROPIC_API_KEY')
-    $start.EnvironmentVariables['ANTHROPIC_AUTH_TOKEN'] = Get-RouterToken $key
+    $secret = @{ token = 'ANTHROPIC_AUTH_TOKEN'; api_key = 'ANTHROPIC_API_KEY' }[$auth]
+    if ($secret) { $start.EnvironmentVariables[$secret] = Get-RouterToken $key }
     try { $child = [Diagnostics.Process]::Start($start) }
-    finally { $start.EnvironmentVariables.Remove('ANTHROPIC_AUTH_TOKEN') }
+    finally { if ($secret) { $start.EnvironmentVariables.Remove($secret) } }
     try {
         # Keep ownership of the interactive console until Claude Code exits.
         $child.WaitForExit()
@@ -248,9 +260,21 @@ if ($Edit) {
         $catalog = Get-ProviderCatalog $id $url $key -Available:($id -eq 'freellmapi')
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
+        # Anthropic serves the Claude models under their own names: no tier models and no window to choose.
+        if ($defaults.auth -ceq 'api_key') {
+            Save-Router $id $settings
+            Write-Host "$name settings saved."
+            return
+        }
+        # The bridge sends GPT ids only.
+        $listed = @($catalog.models | Where-Object { $defaults.auth -cne 'bridge' -or $_.id -clike 'gpt-*' })
         foreach ($tier in $routerTiers) {
             $current = if ($saved.$tier) { $saved.$tier } else { $defaults[$tier] }
-            $settings[$tier] = Read-RouterModel $tier $current $catalog.models
+            while ($true) {
+                $settings[$tier] = Read-RouterModel $tier $current $listed
+                if ($defaults.auth -cne 'bridge' -or $settings[$tier] -cmatch '^gpt-[A-Za-z0-9._-]+$') { break }
+                Write-Host "$name takes model ids that start with gpt-."
+            }
         }
         $window = if ($saved.window) { [int]$saved.window } elseif ($defaults.window) { [int]$defaults.window } else { 128000 }
         $maximum = Get-RouterMaxContext $catalog.models @($settings.opus, $settings.sonnet, $settings.haiku, $settings.fable)
