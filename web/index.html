@@ -41,7 +41,7 @@
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="mcp.css">
-<link rel="stylesheet" href="keys.css">
+<link rel="stylesheet" href="connections.css">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V6"/><path d="M19 20V6"/><path d="M3 16h18"/><path d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path d="M9 13v3"/><path d="M15 13v3"/></svg></div>
@@ -90,7 +90,7 @@
     <button type="button" class="icon-button" aria-label="Activity panel" title="Activity panel" id="panel-button" aria-controls="side-panel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
   </header>
   <section id="mcp-page" aria-label="MCP servers" hidden></section>
-  <section id="keys-page" aria-label="API keys" hidden></section>
+  <section id="providers-page" aria-label="Connections" hidden></section>
 
   <section class="welcome" id="welcome" aria-labelledby="welcome-heading" hidden>
     <div class="welcome-card">
@@ -99,7 +99,7 @@
       <p class="muted">Choose a folder and a model. Each session opens in its own tab, so you can keep several going.</p>
       <div id="welcome-form"></div>
     </div>
-    <button type="button" class="icon-button welcome-mcp" id="welcome-mcp" aria-label="MCP servers" title="MCP servers"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></button><button type="button" class="icon-button welcome-keys" id="welcome-keys" aria-label="API keys" title="API keys"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></button><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
+    <button type="button" class="icon-button welcome-mcp" id="welcome-mcp" aria-label="MCP servers" title="MCP servers"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></button><button type="button" class="icon-button welcome-providers" id="welcome-providers" aria-label="Connections" title="Connections"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></button><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
   </section>
 
   <div class="workspace" data-panel="false">

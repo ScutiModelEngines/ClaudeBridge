@@ -293,3 +293,14 @@ def test_quota_serves_the_latest_plan_numbers(tmp_path, status):
     before, after, foreign = asyncio.run(run())
     assert before == {"windows": []} and foreign == 403
     assert after == {"windows": [{"used_percent": 3.0, "window_minutes": 300, "resets_at": 1795853110}]}
+
+
+def test_fingerprint_covers_subpackages_and_the_provider_table(tmp_path):
+    source = tmp_path / "src"
+    (source / "ui").mkdir(parents=True)
+    seen = {fingerprint(source)}
+    (source / "ui" / "page.py").write_text("x = 1")
+    seen.add(fingerprint(source))
+    (tmp_path / "providers.json").write_text("{}")
+    seen.add(fingerprint(source))
+    assert len(seen) == 3

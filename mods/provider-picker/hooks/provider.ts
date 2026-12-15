@@ -7,17 +7,18 @@ import { tierOf } from './model'
 const current = atom({ plugin: 'provider-picker', key: 'current' } as const, null)
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
 
-export const PROVIDERS: readonly Provider[] = ['codex', 'claude', 'freellmapi', 'omniroute', 'minimax']
+export const PROVIDERS: readonly Provider[] = ['codex', 'claude', 'freellmapi', 'omniroute', 'minimax', 'deepseek']
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
   claude: 'Claude',
   freellmapi: 'FreeLLMAPI',
   omniroute: 'OmniRoute',
   minimax: 'MiniMax API',
+  deepseek: 'DeepSeek API',
 }
 
 /** The providers that auto mode must not decide for. */
-const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'minimax']
+const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'minimax', 'deepseek']
 
 /**
  * Nothing listens here. The address points at it while the other variables change, so no request can take one
@@ -178,8 +179,8 @@ export async function startProvider($: EngineInterface): Promise<void> {
   await update($, current, () => at)
   await $.command.register({
     name: 'provider',
-    description: 'Move this session to Codex, Claude, FreeLLMAPI, OmniRoute or MiniMax API',
-    argumentHint: '[codex|claude|freellmapi|omniroute|minimax]',
+    description: 'Move this session to Codex, Claude, FreeLLMAPI, OmniRoute, MiniMax API or DeepSeek API',
+    argumentHint: '[codex|claude|freellmapi|omniroute|minimax|deepseek]',
   })
 }
 

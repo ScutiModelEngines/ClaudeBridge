@@ -190,19 +190,37 @@ export async function setMcp(id, enabled) {
   return listMcp();
 }
 
-export async function listKeys() {
-  return {providers: [
-    {id: "minimax", name: "MiniMax API", url: "https://api.minimax.io/anthropic", has_key: true, tiers: true,
-      opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3", fable: "MiniMax-M4", window: 1000000}
-  ]};
+const demoTiers = {opus: "auto/smart", sonnet: "auto/coding", haiku: "auto/fast", fable: "auto/smart"};
+const demoConnections = [
+  {id: "codex", name: "Codex", kind: "codex", ready: true, signing_in: false, tiers: true, models: ["gpt-6.1-terra", "gpt-6.2-sol"],
+    opus: "gpt-6.2-sol", sonnet: "gpt-6.1-terra", haiku: "gpt-6.1-terra", fable: "gpt-6.2-sol"},
+  {id: "claude", name: "Claude", kind: "claude", ready: true, tiers: false},
+  {id: "freellmapi", name: "FreeLLMAPI", kind: "router", ready: false, has_key: false, tiers: true, url: "http://router.local:29652", window: 128000, ...demoTiers},
+  {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
+  {id: "minimax", name: "MiniMax API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.minimax.io/anthropic", window: 1000000,
+    opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3", fable: "MiniMax-M4"},
+];
+
+export async function listConnections() {
+  return {providers: demoConnections.map((row) => ({...row}))};
 }
 
-export async function putKey(id, fields) {
-  return {id, ...fields, has_key: Boolean(fields.key)};
+export async function saveConnection(id, {key, ...fields}) {
+  const row = demoConnections.find((entry) => entry.id === id);
+  Object.assign(row, fields, key ? {has_key: true, ready: true} : {});
+  return {...row};
 }
 
-export async function deleteKey(id) {
-  return {id, has_key: false};
+export async function deleteConnection(id) {
+  Object.assign(demoConnections.find((entry) => entry.id === id), {has_key: false, ready: false});
+}
+
+export async function listModels() {
+  return {models: ["auto/smart", "auto/coding", "auto/fast"]};
+}
+
+export async function codexLogin() {
+  return {signing_in: true};
 }
 
 export async function stopBridge() {}

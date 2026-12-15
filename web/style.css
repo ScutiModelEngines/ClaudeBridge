@@ -110,10 +110,10 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .update-bridge { color: var(--accent); }
 .stop-bridge:hover { background: rgba(240, 170, 167, .14); }
 .welcome { position: relative; }
-.welcome > .stop-bridge, .welcome > .update-bridge, .welcome > .welcome-mcp, .welcome > .welcome-keys { position: absolute; left: 12px; bottom: 12px; }
+.welcome > .stop-bridge, .welcome > .update-bridge, .welcome > .welcome-mcp, .welcome > .welcome-providers { position: absolute; left: 12px; bottom: 12px; }
 .welcome > .update-bridge { left: 52px; }
 .welcome > .welcome-mcp { left: 92px; }
-.welcome > .welcome-keys { left: 132px; }
+.welcome > .welcome-providers { left: 132px; }
 #panel-button { margin-inline-start: auto; }
 .topbar[hidden] { display: none; }
 .topbar {

@@ -1,0 +1,229 @@
+"""The Connections page of the web UI: what each provider needs before a session can use it.
+
+Routers and API providers keep their URL, key, tier models and window in routers.json, as `setup.bat routers` does.
+Codex keeps its login in the bridge's auth folder and its tier models in models.json. Claude Code signs itself in.
+A key is never returned, logged or put in an error message.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import BaseRoute, Route
+
+from src.app import _read_body
+from src.auth import AuthStore
+from src.errors import BridgeError
+from src.mcp_servers.router_settings import bridge_dir
+from src.providers import api_providers, delete, load_key, save, saved
+from src.tiers import MODEL_ID, ROOT, load_tiers
+
+TIERS = ("haiku", "sonnet", "opus", "fable")
+# The routers' names and defaults, as in tools/routers.ps1: change them together.
+ROUTERS = {
+    "freellmapi": {"name": "FreeLLMAPI", "url": "http://scutiserver1.local:29652", "window": 128000,
+                   "opus": "auto:smart", "sonnet": "auto", "haiku": "auto:fast", "fable": "auto:smart"},
+    "omniroute": {"name": "OmniRoute", "url": "http://scutiserver1.local:29651", "window": 128000,
+                  "opus": "auto/smart", "sonnet": "auto/coding", "haiku": "auto/fast", "fable": "auto/smart"},
+}
+_TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
+_LOGIN_SECONDS = 300
+
+
+def _table() -> dict[str, dict]:
+    """Every provider that is set up with a URL and a key: the routers, then providers.json. Blocking."""
+    return {**ROUTERS, **api_providers()}
+
+
+def clean_url(value: object, *, plain_http: bool = False) -> str:
+    """A provider address without a trailing "/" or "/v1", and no credentials, query or fragment.
+    Plain HTTP only for a router on the LAN (plain_http) or for localhost."""
+    if not isinstance(value, str):
+        raise BridgeError(400, "url must be an address.")
+    try:
+        parsed = urlparse(value.strip())
+        host = parsed.hostname or ""
+    except ValueError:
+        raise BridgeError(400, "url must be a valid address.") from None
+    if parsed.scheme not in ("http", "https") or not host:
+        raise BridgeError(400, "url must be an http or https address.")
+    if parsed.scheme == "http" and not plain_http and host not in ("localhost", "127.0.0.1"):
+        raise BridgeError(400, "url must use https outside localhost.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise BridgeError(400, "url must not carry credentials, a query, or a fragment.")
+    return parsed.geturl().rstrip("/").removesuffix("/v1")
+
+
+def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
+    """One router or API provider: the saved value where there is one, else the table's. No key."""
+    has_key = bool(entry.get("key"))
+    row: dict = {"id": provider_id, "name": spec["name"], "kind": "router" if provider_id in ROUTERS else "key",
+                 "has_key": has_key, "ready": has_key and bool(entry.get("url")),
+                 "tiers": any(tier in spec for tier in TIERS)}
+    for field in ("url", *TIERS, "window"):
+        row[field] = entry.get(field) or spec.get(field)
+    return row
+
+
+def _codex_row(folder: Path, signing_in: bool) -> dict:
+    """Codex: whether the bridge is signed in, its tier models and the models the account lists. Blocking."""
+    try:
+        cached = json.loads((folder / "models_cache.json").read_bytes())["models"]
+        models = sorted({entry["slug"] for entry in cached
+                         if entry.get("visibility") == "list" and MODEL_ID.fullmatch(entry["slug"])})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        models = []
+    return {"id": "codex", "name": "Codex", "kind": "codex", "ready": AuthStore(folder, None).logged_in(),
+            "signing_in": signing_in, "tiers": True, "models": models, **load_tiers()}
+
+
+class Connections:
+    """The HTTP handlers of the Connections page."""
+
+    def __init__(self) -> None:
+        self._login: asyncio.subprocess.Process | None = None
+        self._reaper: asyncio.Task[None] | None = None
+        self._starting = asyncio.Lock()
+
+    def routes(self) -> list[BaseRoute]:
+        return [
+            Route("/connections", self.list),
+            Route("/connections/codex/login", self.login, methods=["POST"]),
+            Route("/connections/{id}/models", self.models),
+            Route("/connections/{id}", self.save, methods=["PUT"]),
+            Route("/connections/{id}", self.remove, methods=["DELETE"]),
+        ]
+
+    def _signing_in(self) -> bool:
+        return self._login is not None and self._login.returncode is None
+
+    async def _spec(self, request: Request) -> tuple[str, dict]:
+        provider_id = request.path_params["id"]
+        spec = (await asyncio.to_thread(_table)).get(provider_id)
+        if spec is None:
+            raise BridgeError(404, "Unknown provider.")
+        return provider_id, spec
+
+    async def list(self, request: Request) -> Response:
+        def rows() -> list[dict]:
+            return [_codex_row(bridge_dir(), self._signing_in()),
+                    {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": False},
+                    *(key_row(provider_id, spec, saved(provider_id)) for provider_id, spec in _table().items())]
+
+        return JSONResponse({"providers": await asyncio.to_thread(rows)})
+
+    async def save(self, request: Request) -> Response:
+        body = await _read_body(request)
+        if not isinstance(body, dict):
+            raise BridgeError(400, "The request body must be a JSON object.")
+        if request.path_params["id"] == "codex":
+            return await self._save_codex(body)
+        provider_id, spec = await self._spec(request)
+        known = tuple(tier for tier in TIERS if tier in spec)
+        allowed = {"url", "key", "window", *known}
+        if set(body) - allowed or "url" not in body:
+            raise BridgeError(400, "url is required, and only known fields are allowed.")
+        url = clean_url(body["url"], plain_http=provider_id in ROUTERS)
+        key = body.get("key")
+        if key is not None and (not isinstance(key, str) or not _TIER_ID.match(key)):
+            raise BridgeError(400, "key must not be empty or contain spaces.")
+        for tier in known:
+            if tier in body and (not isinstance(body[tier], str) or not _TIER_ID.match(body[tier])):
+                raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
+        if "window" in body and (type(body["window"]) is not int or body["window"] <= 0):
+            raise BridgeError(400, "window must be a positive integer.")
+
+        def write() -> dict:
+            # What is not sent stays as saved; a router needs its four tiers written, so the table fills the rest.
+            current = key_row(provider_id, spec, saved(provider_id))
+            window = body.get("window") or current["window"]
+            save(provider_id, url=url, key=key, window=int(window) if window else None,
+                 tiers={tier: body.get(tier) or current[tier] for tier in known})
+            return key_row(provider_id, spec, saved(provider_id))
+
+        try:
+            return JSONResponse(await asyncio.to_thread(write))
+        except ValueError as error:
+            raise BridgeError(400, str(error)) from None
+        except OSError:
+            raise BridgeError(503, "Unable to save the connection.") from None
+
+    async def _save_codex(self, body: dict) -> Response:
+        if not body or set(body) - set(TIERS) or any(
+                not isinstance(model, str) or not MODEL_ID.fullmatch(model) for model in body.values()):
+            raise BridgeError(400, "Each tier needs a gpt- model id.")
+
+        def write() -> dict:
+            (ROOT / "models.json").write_text(json.dumps({**load_tiers(), **body}), encoding="utf-8")
+            return _codex_row(bridge_dir(), self._signing_in())
+
+        try:
+            return JSONResponse(await asyncio.to_thread(write))
+        except OSError:
+            raise BridgeError(503, "Unable to save models.json.") from None
+
+    async def remove(self, request: Request) -> Response:
+        provider_id, _ = await self._spec(request)
+        await asyncio.to_thread(delete, provider_id)
+        return Response(status_code=204)
+
+    async def models(self, request: Request) -> Response:
+        """The model ids of a provider's own list, asked with the saved key at the saved address only."""
+        provider_id, spec = await self._spec(request)
+        entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
+        listing = spec.get("models_url")
+        if provider_id not in ROUTERS and not listing:
+            return JSONResponse({"models": []})
+        if not key or not isinstance(entry.get("url"), str):
+            raise BridgeError(409, "Save the URL and key first.")
+        suffix = "?available=true" if provider_id == "freellmapi" else ""
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
+                answer = await client.get(listing or f"{entry['url']}/v1/models{suffix}",
+                                          headers={"Authorization": f"Bearer {key}"})
+            if answer.status_code in (401, 403):
+                raise BridgeError(502, "The provider refused the key.")
+            if answer.status_code != 200:
+                raise BridgeError(502, f"The model list returned HTTP {answer.status_code}.")
+            ids = {row["id"] for row in answer.json()["data"]
+                   if isinstance(row.get("id"), str) and _TIER_ID.match(row["id"])}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            raise BridgeError(502, "The model list could not be read.") from None
+        return JSONResponse({"models": sorted(ids)[:2000]})
+
+    async def login(self, request: Request) -> Response:
+        """Runs `codex login` for the bridge's own auth folder; it opens the browser. The page polls the list."""
+        async with self._starting:
+            if not self._signing_in():
+                program = shutil.which("codex")
+                if not program:
+                    raise BridgeError(409, "Codex CLI is not installed. Run setup.bat to install it.")
+                folder = bridge_dir()
+                await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+                try:
+                    self._login = await asyncio.create_subprocess_exec(
+                        program, "login", env={**os.environ, "CODEX_HOME": str(folder)},
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                except OSError:
+                    raise BridgeError(503, "Codex CLI could not start.") from None
+                self._reaper = asyncio.create_task(self._end_login(self._login))
+        return JSONResponse({"signing_in": True}, status_code=202)
+
+    @staticmethod
+    async def _end_login(process: asyncio.subprocess.Process) -> None:
+        """A sign-in the person abandons is ended, so the button works again."""
+        try:
+            await asyncio.wait_for(process.wait(), _LOGIN_SECONDS)
+        except TimeoutError:
+            # shortcut: kills the .cmd shim only; a leftover node process ends with its own login timeout.
+            process.kill()

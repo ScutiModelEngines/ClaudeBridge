@@ -1,5 +1,5 @@
 /** Where a session's requests go. */
-export type Provider = 'codex' | 'claude' | 'freellmapi' | 'omniroute' | 'minimax'
+export type Provider = 'codex' | 'claude' | 'freellmapi' | 'omniroute' | 'minimax' | 'deepseek'
 
 export type Panel = 'provider' | 'model' | 'effort' | 'limits'
 export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'

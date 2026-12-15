@@ -13,7 +13,8 @@ from src.run import log_config
 from src.ui.events import MapState, map_line, parse_context
 from src.ui.runner import SessionManager, record_answer
 from src.errors import BridgeError
-from src.ui.api import _api_url, _key_row
+from src.providers import api_providers
+from src.ui.connections import clean_url, key_row
 from src.ui.store import Store
 
 CONTEXT = ("## Context Usage\n\n**Model:** gpt-6.1-terra  \n**Tokens:** 61.5k / 200k (31%)\n\n"
@@ -723,11 +724,44 @@ def test_log_file_is_added_and_an_unusable_folder_is_not_fatal(tmp_path):
 
 
 def test_api_key_address_rules_and_saved_window():
-    assert _api_url("https://api.example.com/anthropic/v1/") == "https://api.example.com/anthropic"
-    assert _api_url("http://127.0.0.1:8000") == "http://127.0.0.1:8000"
+    assert clean_url("http://scutiserver1.local:29651/v1", plain_http=True) == "http://scutiserver1.local:29651"
+    assert clean_url("https://api.example.com/anthropic/v1/") == "https://api.example.com/anthropic"
+    assert clean_url("http://127.0.0.1:8000") == "http://127.0.0.1:8000"
     for bad in ("http://api.example.com", "https://me:pw@api.example.com", "https://api.example.com?a=1", "ftp://x"):
         with pytest.raises(BridgeError):
-            _api_url(bad)
-    row = _key_row("minimax", {"name": "MiniMax API", "window": 1000000, "opus": "a"},
+            clean_url(bad)
+    row = key_row("minimax", {"name": "MiniMax API", "window": 1000000, "opus": "a"},
                    {"url": "https://x", "window": 5000, "key": "0f"})
     assert (row["window"], row["has_key"], row["opus"]) == (5000, True, "a")
+
+
+def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+
+    async def scenario():
+        app = build_app(tmp_path)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            url = "http://lan.local:1"
+            first = await client.put("/ui/api/connections/omniroute", json={"url": url, "key": "secret-fixture"})
+            assert first.status_code == 200 and first.json()["ready"] and "secret-fixture" not in first.text
+            assert first.json()["sonnet"] == "auto/coding"
+            kept = await client.put("/ui/api/connections/omniroute", json={"url": url, "sonnet": "x/y"})
+            assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "x/y")
+            moved = await client.put("/ui/api/connections/omniroute", json={"url": "http://other.local:1"})
+            assert moved.status_code == 400
+            listed = await client.get("/ui/api/connections")
+            assert [row["id"] for row in listed.json()["providers"]][:4] == ["codex", "claude", "freellmapi", "omniroute"]
+            assert "secret-fixture" not in listed.text
+
+    asyncio.run(scenario())
+
+
+def test_api_providers_table_is_complete():
+    table = api_providers()
+    assert table["deepseek"]["sonnet"] == "deepseek-flash"
+    for entry in table.values():
+        assert entry["auth"] == "token" and entry["url"].startswith("https://") and entry["window"] > 0
+        assert all(entry[tier] for tier in ("haiku", "sonnet", "opus", "fable"))

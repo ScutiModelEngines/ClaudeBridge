@@ -55,7 +55,7 @@ Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the upd
 
 ## API keys
 
-`providers.json` lists API providers (now MiniMax API). Set the key with `setup.bat` option **6** or the web UI's API keys page. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost).
+`providers.json` lists API providers (now MiniMax API and DeepSeek API). Set the key with `setup.bat` option **6** or the web UI's Connections page, which also sets up the routers and Codex. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost).
 
 ## What the bridge adds
 

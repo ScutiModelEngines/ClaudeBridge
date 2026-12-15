@@ -19,7 +19,7 @@ Everything here is built and working.
 ## Providers
 
 - [x] Codex, Claude, FreeLLMAPI and OmniRoute choices in `cli.bat`
-- [x] API-key providers from `providers.json` (first: MiniMax API), in `cli.bat`, a running session and the web UI
+- [x] API-key providers from `providers.json` (MiniMax API, DeepSeek API), in `cli.bat`, a running session and the web UI
 - [x] Router setup with DPAPI-encrypted keys, catalog search and context window
 - [x] Switch provider in a running session and keep the conversation
 - [x] Per-tier model choice (`setup.bat` option 3), full Claude model ids mapped to their tier
@@ -68,7 +68,7 @@ Everything here is built and working.
 - [x] Permission cards: allow, allow always, deny
 - [x] Right panel with Environment and the Context breakdown (`/context`)
 - [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
-- [x] API keys page (`#keys`): URL, key, tier models and context window per provider
+- [x] Connections page (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
 - [x] Settings dialog, rename and close session; sessions reload as stopped and resume on the next message
 - [x] Same-origin only: loopback `Host`, same-origin `Origin`, `X-Bridge-UI` header on changes

@@ -1,0 +1,346 @@
+// The Connections page (#providers, #providers/<id>): one place to set up each provider.
+const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
+const LOGIN_POLL_MS = 2000;
+
+function el(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+// The button keeps its size while it works: the spinner lies over the label, which only turns invisible.
+function setBusy(button, busy) {
+  button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
+  button.querySelector("span").style.visibility = busy ? "hidden" : "";
+  button.querySelector(".spinner").hidden = !busy;
+}
+
+function actionButton(label, className, type = "button") {
+  const button = el("button", "connections-button " + className);
+  button.type = type;
+  const spinner = el("span", "spinner");
+  spinner.hidden = true;
+  button.append(el("span", "", label), spinner);
+  return button;
+}
+
+function field(label, input) {
+  const wrap = el("label", "connections-field");
+  wrap.append(el("span", "connections-label", label), input);
+  return wrap;
+}
+
+function textInput(name, value = "", type = "text") {
+  const input = el("input");
+  input.type = type;
+  input.name = name;
+  input.value = value;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  return input;
+}
+
+function note(className) {
+  const node = el("p", className);
+  node.hidden = true;
+  return node;
+}
+
+function say(node, text) {
+  node.textContent = text ?? "";
+  node.hidden = !text;
+}
+
+const statusText = (provider) => provider.kind === "claude" ? "Built in"
+  : provider.ready ? "Ready" : provider.kind === "codex" ? "Not signed in" : "Not set up";
+
+const selectedId = () => location.hash.split("/")[1] ?? "";
+
+export function initConnections({api, root, refreshProviders, askConfirm}) {
+  const head = el("div", "connections-head row spread");
+  const back = el("a", "connections-back", "Back");
+  back.href = "#";
+  // A plain "#" link would resolve against the page's <base> and reload it.
+  back.addEventListener("click", (event) => {
+    event.preventDefault();
+    location.hash = "";
+  });
+  head.append(el("h2", "", "Connections"), back);
+  const error = note("small error result-note");
+  error.role = "alert";
+  const loading = note("small muted");
+  loading.role = "status";
+  const nav = el("nav", "connections-list");
+  nav.setAttribute("aria-label", "Providers");
+  const detail = el("div", "connections-detail");
+  const layout = el("div", "connections-layout");
+  layout.append(nav, detail);
+  root.replaceChildren(head, error, loading, layout);
+
+  let providers = [];
+  const panels = new Map(); // one built form per provider, so typing survives a look at another one
+
+  function renderList(current) {
+    nav.replaceChildren(...providers.map((provider) => {
+      const button = el("button", "connections-item");
+      button.type = "button";
+      button.toggleAttribute("data-ready", provider.ready);
+      if (provider.id === current) button.setAttribute("aria-current", "page");
+      button.append(el("span", "connections-name", provider.name),
+        el("span", "connections-state small muted", statusText(provider)));
+      button.addEventListener("click", () => { location.hash = "#providers/" + provider.id; });
+      return button;
+    }));
+  }
+
+  function render() {
+    if (!providers.length) return;
+    const current = providers.find(({id}) => id === selectedId()) ?? providers[0];
+    renderList(current.id);
+    if (!panels.has(current.id)) panels.set(current.id, buildPanel(current));
+    detail.replaceChildren(panels.get(current.id));
+  }
+
+  // After a change the status dots and the model menus of the chat must follow.
+  async function update(row) {
+    providers = providers.map((provider) => provider.id === row.id ? {...provider, ...row} : provider);
+    renderList(row.id);
+    await refreshProviders?.();
+  }
+
+  // A button that sends a tiny request through Claude Code, so the whole route is checked.
+  function testControls(provider, actions, result) {
+    const test = actionButton("Test connection", "secondary");
+    test.title = "Sends one short request; it costs a few tokens.";
+    test.addEventListener("click", async () => {
+      setBusy(test, true);
+      say(result, "Testing…");
+      result.classList.remove("error");
+      try {
+        const answer = await api.testRoute(provider.id, "sonnet");
+        result.classList.toggle("error", !answer.ok);
+        say(result, answer.message);
+      } catch (failure) {
+        result.classList.add("error");
+        say(result, failure.message);
+      } finally {
+        setBusy(test, false);
+      }
+    });
+    actions.append(test);
+  }
+
+  function tierGrid(provider) {
+    const grid = el("div", "connections-tiers");
+    const list = el("datalist");
+    list.id = "connections-models-" + provider.id;
+    const inputs = {};
+    for (const [id, label] of TIER_FIELDS) {
+      inputs[id] = textInput(id, provider[id] ?? "");
+      inputs[id].setAttribute("list", list.id);
+      grid.append(field(label, inputs[id]));
+    }
+    grid.append(list);
+    const suggest = (models) => list.replaceChildren(...models.map((model) => new Option(model)));
+    const values = () => Object.fromEntries(TIER_FIELDS
+      .map(([id]) => [id, inputs[id].value.trim()]).filter(([, value]) => value));
+    const fill = (row) => { for (const [id] of TIER_FIELDS) inputs[id].value = row[id] ?? ""; };
+    return {grid, suggest, values, fill};
+  }
+
+  function codexPanel(provider, card, result) {
+    const state = el("p", "small muted", provider.ready ? "The bridge is signed in to ChatGPT." : "The bridge is not signed in.");
+    const signIn = actionButton(provider.ready ? "Sign in again" : "Sign in with ChatGPT",
+      provider.ready ? "secondary" : "primary");
+    const tiers = tierGrid(provider);
+    tiers.suggest(provider.models ?? []);
+    const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit");
+    const actions = el("div", "connections-actions row");
+    actions.append(signIn, save);
+    testControls(provider, actions, result);
+
+    // The sign-in happens in the browser tab Codex opens: ask until the bridge has the login, or Codex has ended.
+    async function waitForLogin() {
+      setBusy(signIn, true);
+      say(result, "Finish the sign-in in the browser tab that opened.");
+      result.classList.remove("error");
+      let row = null;
+      while (card.isConnected || !row) {
+        await new Promise((resolve) => setTimeout(resolve, LOGIN_POLL_MS));
+        row = (await api.listConnections()).providers.find(({id}) => id === "codex");
+        if (!row.signing_in) break;
+      }
+      setBusy(signIn, false);
+      say(result, row?.ready ? "Signed in." : "Sign-in did not finish.");
+      result.classList.toggle("error", !row?.ready);
+      if (row?.ready) state.textContent = "The bridge is signed in to ChatGPT.";
+      if (row) await update(row);
+    }
+
+    const fail = (failure) => {
+      setBusy(signIn, false);
+      result.classList.add("error");
+      say(result, failure.message);
+    };
+    signIn.addEventListener("click", async () => {
+      setBusy(signIn, true);
+      try {
+        await api.codexLogin();
+        await waitForLogin();
+      } catch (failure) {
+        fail(failure);
+      }
+    });
+    card.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      setBusy(save, true);
+      (async () => {
+        try {
+          const row = await api.saveConnection("codex", tiers.values());
+          tiers.fill(row);
+          result.classList.remove("error");
+          say(result, "Saved. New sessions use these models.");
+          await update(row);
+        } catch (failure) {
+          result.classList.add("error");
+          say(result, failure.message);
+        } finally {
+          setBusy(save, false);
+        }
+      })();
+    });
+    card.append(state, el("h4", "", "Tier models"), tiers.grid, result, actions);
+    if (provider.signing_in) waitForLogin().catch(fail);
+  }
+
+  function claudePanel(provider, card, result) {
+    const text = el("p", "small muted", "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.");
+    const actions = el("div", "connections-actions row");
+    testControls(provider, actions, result);
+    card.addEventListener("submit", (event) => event.preventDefault());
+    card.append(text, result, actions);
+  }
+
+  function keyPanel(provider, card, result) {
+    const url = textInput("url", provider.url ?? "", "url");
+    url.placeholder = "https://";
+    url.required = true;
+    const key = textInput("key", "", "password");
+    const windowInput = textInput("window", provider.window ?? "");
+    windowInput.inputMode = "numeric";
+    const tiers = provider.tiers ? tierGrid(provider) : null;
+    const models = note("small muted");
+    const save = actionButton("Save", "primary", "submit");
+    const remove = actionButton("Remove key", "secondary connections-remove");
+    const actions = el("div", "connections-actions row");
+    actions.append(save);
+    testControls(provider, actions, result);
+    actions.append(remove);
+
+    const sync = (row) => {
+      key.placeholder = row.has_key ? "Saved — type to replace" : "";
+      remove.hidden = !row.has_key;
+      url.value = row.url ?? "";
+      windowInput.value = row.window ?? "";
+      tiers?.fill(row);
+    };
+    const loadModels = async (row) => {
+      if (!tiers || !row.has_key) return;
+      say(models, "Reading the model list…");
+      try {
+        const {models: ids} = await api.listModels(provider.id);
+        tiers.suggest(ids);
+        say(models, ids.length ? ids.length + " models to choose from: start typing in a tier field." : "");
+      } catch (failure) {
+        say(models, failure.message + " Type the model ids yourself.");
+      }
+    };
+    const run = async (button, action, done) => {
+      setBusy(button, true);
+      say(result, "");
+      try {
+        const row = await action();
+        key.value = "";
+        sync(row);
+        result.classList.remove("error");
+        say(result, done);
+        await update(row);
+        await loadModels(row);
+      } catch (failure) {
+        result.classList.add("error");
+        say(result, failure.message);
+      } finally {
+        setBusy(button, false);
+      }
+    };
+
+    card.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      if (!url.checkValidity()) {
+        result.classList.add("error");
+        say(result, "Enter a URL, for example https://api.example.com/endpoint.");
+        url.focus();
+        return;
+      }
+      const body = {url: url.value.trim(), ...(tiers?.values() ?? {})};
+      if (key.value) body.key = key.value; // an empty field is never sent, so the saved key stays until replaced
+      if (windowInput.value.trim()) body.window = Number(windowInput.value.trim()); // the API takes a number
+      run(save, () => api.saveConnection(provider.id, body), "Saved. New sessions use it.");
+    });
+    remove.addEventListener("click", () => {
+      if (remove.disabled) return;
+      askConfirm({
+        title: "Remove the key?",
+        text: provider.name + " loses its saved key. The URL, tier models and window go back to the defaults.",
+        label: "Remove key",
+        run: () => run(remove, async () => {
+          await api.deleteConnection(provider.id);
+          return (await api.listConnections()).providers.find(({id}) => id === provider.id);
+        }, "Key removed."),
+      });
+    });
+
+    card.append(field("URL", url), field("API key", key));
+    if (tiers) card.append(el("h4", "", "Tier models"), models, tiers.grid);
+    card.append(field("Context window", windowInput), result, actions);
+    sync(provider);
+    loadModels(provider);
+  }
+
+  function buildPanel(provider) {
+    const card = el("form", "connections-card");
+    card.noValidate = true;
+    card.append(el("h3", "", provider.name));
+    const result = note("small result-note");
+    result.role = "status";
+    const build = {codex: codexPanel, claude: claudePanel}[provider.kind] ?? keyPanel;
+    build(provider, card, result);
+    return card;
+  }
+
+  let opening = 0;
+  async function show() {
+    const version = ++opening;
+    say(error, "");
+    say(loading, providers.length ? "" : "Loading…");
+    try {
+      const answer = await api.listConnections();
+      if (version !== opening) return;
+      providers = answer.providers;
+      panels.clear();
+      render();
+    } catch (failure) {
+      if (version === opening) say(error, failure.message);
+    } finally {
+      if (version === opening) say(loading, "");
+    }
+  }
+
+  window.addEventListener("hashchange", () => { if (!root.hidden) render(); });
+
+  return {show};
+}

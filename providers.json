@@ -10,5 +10,17 @@
     "sonnet": "MiniMax-M4",
     "haiku": "MiniMax-M3",
     "fable": "MiniMax-M4"
+  },
+  "deepseek": {
+    "name": "DeepSeek API",
+    "url": "https://api.deepseek.com/anthropic",
+    "auth": "token",
+    "models_url": "https://api.deepseek.com/models",
+    "ask_guard": true,
+    "window": 1000000,
+    "opus": "deepseek-flash",
+    "sonnet": "deepseek-flash",
+    "haiku": "deepseek-flash",
+    "fable": "deepseek-flash"
   }
 }

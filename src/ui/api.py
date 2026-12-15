@@ -9,7 +9,6 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, AsyncIterator, Awaitable, TypeVar
-from urllib.parse import urlparse
 
 import anyio
 import httpx
@@ -22,10 +21,10 @@ from starlette.staticfiles import StaticFiles
 
 from src.app import _read_body
 from src.errors import BridgeError
-from src.providers import api_providers, delete, saved, save
 from src.tiers import ROOT, load_tiers
 from src.auth import AuthStore
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
+from src.ui.connections import Connections
 from src.ui.store import DEFAULT_SETTINGS, Store
 from src.mcp_servers.catalog import set_enabled, states
 from src.mcp_servers.router_settings import bridge_dir
@@ -248,39 +247,6 @@ def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
     tiers = _tier_models(provider)
     labels = {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
     return MODELS, labels
-
-
-_TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
-
-
-def _api_url(value: object) -> str:
-    """The address of an API provider: https only, http for localhost or 127.0.0.1, no credentials,
-    query or fragment, without a trailing "/" or "/v1"."""
-    text = _text("url", value).strip()
-    try:
-        parsed = urlparse(text)
-    except ValueError:
-        raise BridgeError(400, "url must be a valid address.") from None
-    host = parsed.hostname or ""
-    if parsed.scheme not in ("http", "https") or not host:
-        raise BridgeError(400, "url must be an http or https address.")
-    if parsed.scheme == "http" and host not in ("localhost", "127.0.0.1"):
-        raise BridgeError(400, "url must use https outside localhost.")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise BridgeError(400, "url must not carry credentials, a query, or a fragment.")
-    url = parsed.geturl().rstrip("/")
-    if url.endswith("/v1"):
-        url = url[: -len("/v1")]
-    return url
-
-
-def _key_row(provider_id: str, spec: dict, entry: dict) -> dict:
-    """One /keys row: the saved value when it has one, else the table value."""
-    row: dict = {"id": provider_id, "name": spec["name"], "has_key": bool(entry.get("key")),
-                 "tiers": bool(_api_tier_ids(spec))}
-    for field in ("url", *MODELS, "window"):
-        row[field] = entry.get(field) or spec.get(field)
-    return row
 
 
 async def _default_folder() -> str:
@@ -835,58 +801,6 @@ class UIApi:
         ok, message = await self.manager.probe(provider, _text("model", body["model"]))
         return JSONResponse({"ok": ok, "message": message})
 
-    async def keys(self, request: Request) -> Response:
-        """The API providers of providers.json, with what each has saved."""
-        table = await asyncio.to_thread(api_providers)
-        rows = []
-        for provider_id, spec in table.items():
-            entry = await asyncio.to_thread(saved, provider_id)
-            rows.append(_key_row(provider_id, spec, entry))
-        return JSONResponse({"providers": rows})
-
-    async def key_save(self, request: Request) -> Response:
-        provider_id = request.path_params["id"]
-        table = await asyncio.to_thread(api_providers)
-        spec = table.get(provider_id)
-        if spec is None:
-            raise BridgeError(404, "Unknown provider.")
-        allowed = {"url", "key", *_api_tier_ids(spec)}
-        if spec.get("window") is not None:
-            allowed.add("window")
-        body = await _body(request, allowed)
-        if "url" not in body:
-            raise BridgeError(400, "url is required.")
-        url = _api_url(body["url"])
-        key = body.get("key")
-        if key is not None:
-            key = _text("key", key)
-            if not key:
-                raise BridgeError(400, "key must not be empty.")
-        tiers = {}
-        for tier in _api_tier_ids(spec):
-            if tier in body:
-                text = _text(tier, body[tier])
-                if not _TIER_ID.match(text):
-                    raise BridgeError(400, f"{tier} must not contain spaces or control characters.")
-                tiers[tier] = text
-        window = body.get("window")
-        if "window" in body and (isinstance(window, bool) or type(window) is not int or window <= 0):
-            raise BridgeError(400, "window must be a positive integer.")
-        try:
-            await asyncio.to_thread(save, provider_id, url=url, key=key, tiers=tiers, window=window)
-        except ValueError as error:
-            raise BridgeError(400, str(error)) from None
-        except OSError:
-            raise BridgeError(503, "Unable to save the API key.") from None
-        return JSONResponse(_key_row(provider_id, spec, await asyncio.to_thread(saved, provider_id)))
-
-    async def key_delete(self, request: Request) -> Response:
-        provider_id = request.path_params["id"]
-        if provider_id not in await asyncio.to_thread(api_providers):
-            raise BridgeError(404, "Unknown provider.")
-        await asyncio.to_thread(delete, provider_id)
-        return Response(status_code=204)
-
     async def save_settings(self, request: Request) -> Response:
         body = await _body(request, set(DEFAULT_SETTINGS))
         for name, value in body.items():
@@ -946,9 +860,7 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions/{id}/permission", api.permission, methods=["POST"]),
             Route("/sessions/{id}/events", api.events),
             Route("/providers", api.providers),
-            Route("/keys", api.keys),
-            Route("/keys/{id}", api.key_save, methods=["PUT"]),
-            Route("/keys/{id}", api.key_delete, methods=["DELETE"]),
+            *Connections().routes(),
             Route("/settings", api.settings),
             Route("/settings", api.save_settings, methods=["PUT"]),
             Route("/mcp", api.mcp_list),
