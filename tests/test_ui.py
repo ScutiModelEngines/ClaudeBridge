@@ -533,6 +533,23 @@ def test_live_event_replay_keeps_run_and_tool_start_times(monkeypatch):
     asyncio.run(run())
 
 
+def test_cli_model_id_never_replaces_the_tier():
+    from collections import deque
+    from unittest.mock import Mock
+    from src.ui import runner
+
+    async def run():
+        manager = SessionManager(Mock(spec=Store))
+        session = runner.Session("session", "Title", ".", "omniroute", "sonnet", "medium",
+                                 "default", "idle", 90.0, 90.0, 0.0, None)
+        active = runner._ActiveSession(session, deque())
+        await manager._receive(active, {"type": "system", "subtype": "init", "session_id": "c1", "cwd": ".",
+                                        "model": "combo/standard"})
+        assert (session.model, active.model_id) == ("sonnet", "combo/standard")
+
+    asyncio.run(run())
+
+
 def test_web_ui_has_its_flicker_guards():
     web = Path(__file__).resolve().parent.parent / "web"
     index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))

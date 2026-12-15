@@ -567,6 +567,14 @@ class UIApi:
         self._stop_lock = asyncio.Lock()
         self._stopping: asyncio.Task[None] | None = None
 
+    async def repair_models(self) -> None:
+        """Sessions saved by an older version can hold a model id in place of its tier."""
+        for session in self.manager.list():
+            if session.model not in MODELS:
+                tiers = await asyncio.to_thread(_tier_models, session.provider)
+                session.model = next((tier for tier in ("sonnet", *MODELS) if tiers.get(tier) == session.model), None) \
+                    or next((tier for tier in PLAIN_MODELS if tier in session.model), "sonnet")
+
     def _session(self, request: Request) -> Session:
         session = self.manager.get(request.path_params["id"])
         if session is None:

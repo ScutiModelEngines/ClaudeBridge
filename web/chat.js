@@ -225,10 +225,12 @@ function runSummary(names) {
 }
 
 function syncChildren(parent, nodes) {
+  // Stale children go first: moving a kept node, even back to its place, drops hover and a press in progress.
+  const keep = new Set(nodes);
+  for (const child of [...parent.children]) if (!keep.has(child)) child.remove();
   for (const [index, node] of nodes.entries()) {
     if (node !== parent.children[index]) parent.insertBefore(node, parent.children[index] ?? null);
   }
-  while (parent.children.length > nodes.length) parent.lastElementChild.remove();
 }
 
 function arranged(items, order, key) {
@@ -1011,49 +1013,54 @@ export function initChat(store, api, fake) {
       if (cached?.message !== message || cached.caret !== caret || cached.named !== named || cached.final !== final) {
         const previous = cached?.node;
         const wasOpen = cached?.thinking?.[0]?.open;
-        const node = element("article", role === "user" ? "message user" : "message assistant");
+        // The article and its thinking blocks live on while text streams in, so hover and clicks are not lost.
+        const node = previous ?? element("article");
+        const focused = previous?.contains(document.activeElement) && document.activeElement.matches(messageFocusSelector)
+          ? [...previous.querySelectorAll(messageFocusSelector)].indexOf(document.activeElement) : -1;
+        node.className = role === "user" ? "message user" : "message assistant";
+        const parts = [];
+        const thoughts = [];
         if (named) {
           const heading = element("div", "message-heading");
           heading.append(role === "user" ? "You" : "ClaudeBridge");
           const sent = message.display_time ?? (message.sent_at == null ? "" : clock(message.sent_at));
           if (sent) heading.append(element("time", "small muted", sent));
-          node.append(heading);
+          parts.push(heading);
         } else node.classList.add(tools ? "tools-only" : "continued");
         const slots = [];
-        let thinkingIndex = 0;
         let toolGroup;
         for (const block of blocks) {
           if (!block) continue;
           if (block.type !== "tool_use") toolGroup = undefined;
           if (block.type === "thinking") {
-            // The same element lives on while the text streams in, so hover and clicks are not lost.
-            const kept = cached?.thinking?.[thinkingIndex++];
+            const kept = cached?.thinking?.[thoughts.length];
             const thinking = kept ?? element("details", "thinking-block");
             if (kept) kept.querySelector("p").textContent = block.thinking ?? block.text;
             else {
               thinking.open = wasOpen ?? false;
               thinking.append(element("summary", "", "Thinking"), element("p", "", block.thinking ?? block.text));
             }
-            node.append(thinking);
+            thoughts.push(thinking);
+            parts.push(thinking);
           } else if (block.type === "tool_use") {
             if (!toolGroup) {
               const slot = element("div", "activity");
               slot.setAttribute("aria-label", "Tool calls and file changes");
-              node.append(slot);
+              parts.push(slot);
               toolGroup = {slot, blocks: []};
               slots.push(toolGroup);
             }
             toolGroup.blocks.push(block);
           } else if (block.type === "text") {
             const body = markdownBlock(block.text ?? "");
-            if (body.firstElementChild) node.append(body);
+            if (body.firstElementChild) parts.push(body);
           }
         }
         if (message.done && !caret) {
           const {duration_s: duration, finished_at: finished, provider, model} = message.done;
-          const parts = ["Replied in " + spoken(duration), clock(finished),
+          const summary = ["Replied in " + spoken(duration), clock(finished),
             [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
-          node.append(element("p", "turn-done small muted", parts.filter(Boolean).join(" · ")));
+          parts.push(element("p", "turn-done small muted", summary.filter(Boolean).join(" · ")));
         }
         if (final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {
           let turn = textOf(message);
@@ -1062,8 +1069,10 @@ export function initChat(store, api, fake) {
             for (let back = index; back >= 0 && entries[back].role === "assistant"; back--) texts.unshift(textOf(entries[back]));
             turn = texts.filter(Boolean).join("\n\n");
           }
-          node.append(messageActions(message, role, turn));
+          parts.push(messageActions(message, role, turn));
         }
+        // A tool-only article is never shown: its thinking sits in or below the fold and must stay there.
+        if (!tools) syncChildren(node, parts);
         if (caret) {
           const mark = element("span", "caret");
           mark.setAttribute("aria-hidden", "true");
@@ -1072,14 +1081,8 @@ export function initChat(store, api, fake) {
           if (tail?.tagName === "P") tail.append(mark);
           else node.append(mark);
         }
-        const focusedMessage = previous?.contains(document.activeElement)
-          && document.activeElement.matches(messageFocusSelector);
-        if (focusedMessage) {
-          const focusables = [...previous.querySelectorAll(messageFocusSelector)];
-          const index = focusables.indexOf(document.activeElement);
-          queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[index]?.focus({preventScroll: true}));
-        }
-        cached = {message, caret, named, final, node, slots, thinking: [...node.querySelectorAll(".thinking-block")]};
+        if (focused >= 0) queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[focused]?.focus({preventScroll: true}));
+        cached = {message, caret, named, final, node, slots, thinking: thoughts};
         messages.set(id, cached);
       }
       if (closing) closers.set(cached.node, cached);

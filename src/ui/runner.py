@@ -122,6 +122,7 @@ class _ActiveSession:
     process: asyncio.subprocess.Process | None = None
     reader: asyncio.Task[None] | None = None
     mapping: MapState = field(default_factory=MapState)
+    model_id: str = ""  # what the CLI runs for the session's tier
     operations: asyncio.Lock = field(default_factory=asyncio.Lock)
     restore_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     writer: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -817,7 +818,7 @@ class SessionManager:
             return
         known_id, folder = active.records
         folder = await asyncio.to_thread(record_answer, folder if known_id == session.claude_session_id else None,
-                                         session.claude_session_id, name, uuid, session.model)
+                                         session.claude_session_id, name, uuid, active.model_id or session.model)
         active.records = (session.claude_session_id, folder)
 
     async def _receive(self, active: _ActiveSession, obj: dict) -> None:
@@ -862,7 +863,7 @@ class SessionManager:
                 session = active.session
                 session.claude_session_id = event["claude_session_id"]
                 session.cwd = event["cwd"] or session.cwd
-                session.model = event["model"] or session.model
+                active.model_id = event["model"] or ""  # session.model stays the tier the menu knows
                 active.metadata()
                 await self._save(active)
                 continue

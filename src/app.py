@@ -218,6 +218,8 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             try:
                 if manager is not None:
                     await manager.load()
+                    if api is not None:
+                        await api.repair_models()
                 tray = windows_tray(tray_port, api.stop_soon) if tray_port is not None and api else nullcontext()
                 async with tray:
                     yield
