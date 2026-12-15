@@ -8,7 +8,7 @@
     "window": 1000000,
     "opus": "MiniMax-M4",
     "sonnet": "MiniMax-M4",
-    "haiku": "MiniMax-M3",
+    "haiku": "MiniMax-M3.1-Flash",
     "fable": "MiniMax-M4"
   },
   "deepseek": {

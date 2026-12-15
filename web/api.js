@@ -16,7 +16,10 @@ const session = (id) => "sessions/" + encodeURIComponent(id);
 
 export const listSessions = () => request("sessions");
 export const createSession = (fields) => request("sessions", "POST", fields);
-export const sendMessage = (id, text, attachments = []) => request(session(id) + "/message", "POST", {text, attachments});
+// `queue` is only given while a turn runs: true waits for its end, false goes into it.
+export const sendMessage = (id, text, attachments = [], queue) => request(session(id) + "/message", "POST", {text, attachments, queue});
+export const unqueue = (id, item) => request(session(id) + "/waiting/" + encodeURIComponent(item), "DELETE");
+export const retryMessage = (id, messageId) => request(session(id) + "/retry", "POST", {message_id: messageId});
 export const stop = (id) => request(session(id) + "/stop", "POST");
 export const answerPermission = (id, requestId, behavior, applySuggestion = false) =>
   request(session(id) + "/permission", "POST", {
@@ -29,6 +32,7 @@ export const getSettings = () => request("settings");
 export const listHistory = () => request("history");
 export const deleteHistory = (id) => request("history/" + encodeURIComponent(id), "DELETE");
 export const stopBridge = () => request("stop", "POST");
+export const restartBridge = () => request("restart", "POST");
 export const updateStatus = () => request("update");
 export const applyUpdate = () => request("update", "POST");
 export const updateLog = () => request("update/log");

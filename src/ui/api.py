@@ -23,6 +23,8 @@ from src.app import _read_body
 from src.errors import BridgeError
 from src.tiers import ROOT, load_tiers
 from src.auth import AuthStore
+from src.ui.events import active_rows
+from src.ui.launch import register_start_link
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.connections import Connections
 from src.ui.store import DEFAULT_SETTINGS, Store
@@ -386,7 +388,7 @@ def saved_history(session_id: str) -> list[dict]:
                     continue
                 if isinstance(row, dict):
                     rows.append(row)
-        return rows
+        return active_rows(rows)
     return []
 
 
@@ -649,12 +651,29 @@ class UIApi:
 
     async def message(self, request: Request) -> Response:
         session_id = self._session(request).id
-        body = await _body(request, {"text", "attachments"})
+        body = await _body(request, {"text", "attachments", "queue"})
         text = _text("text", body.get("text"))
         if not text.strip():
             raise BridgeError(400, "Expected non-empty message text.")
         attachments = _attachments(body.get("attachments", []))
-        await _manager_call(self.manager.send(session_id, text, attachments), conflict=True)
+        queue = body.get("queue")
+        if queue is not None and not isinstance(queue, bool):
+            raise BridgeError(400, "queue must be true or false.")
+        # With `queue` the composer may also send while a turn runs.
+        operation = (self.manager.send(session_id, text, attachments) if queue is None
+                     else self.manager.add(session_id, text, attachments, queue))
+        await _manager_call(operation, conflict=True)
+        return Response(status_code=204)
+
+    async def unqueue(self, request: Request) -> Response:
+        self.manager.unqueue(self._session(request).id, request.path_params["item"])
+        return Response(status_code=204)
+
+    async def retry(self, request: Request) -> Response:
+        session_id = self._session(request).id
+        body = await _body(request, {"message_id"})
+        message_id = _text("message_id", body.get("message_id"))
+        await _manager_call(self.manager.retry(session_id, message_id), show_message=True)
         return Response(status_code=204)
 
     async def stop(self, request: Request) -> Response:
@@ -723,8 +742,14 @@ class UIApi:
             self._stopping = asyncio.create_task(stop())
 
     async def stop_bridge(self, request: Request) -> Response:
-        """Stop the whole bridge, as Ctrl+C in its terminal does."""
+        """Stop the whole bridge, as Ctrl+C in its terminal does. Answers the link that starts it again, or null."""
+        link = await asyncio.to_thread(register_start_link, request.url.port or 29654)
         await self.stop_soon()
+        return JSONResponse({"start": link})
+
+    async def restart_bridge(self, request: Request) -> Response:
+        """Stop the bridge and start it again in the background, on the current code."""
+        await self._relaunch(request.url.port or 29654, "Unable to restart the bridge.", "-NoUpdate")
         return Response(status_code=204)
 
     async def update_status(self, request: Request) -> Response:
@@ -743,19 +768,22 @@ class UIApi:
         return JSONResponse({"available": process.returncode == 2, "message": text})
 
     async def update_apply(self, request: Request) -> Response:
-        """Update and start again: a detached script waits for this process to end, so it survives it."""
+        """Update and start again."""
+        await self._relaunch(request.url.port or 29654, "Unable to start the update.")
+        return Response(status_code=204)
+
+    async def _relaunch(self, port: int, failure: str, *switches: str) -> None:
+        """A detached script waits for this process to end, so it survives it, then starts the bridge again."""
         script = ROOT / "tools" / "apply-update.ps1"
-        port = request.url.port or 29654
         flags = 0x00000200 | 0x08000000 if os.name == "nt" else 0  # new group, hidden console
         try:
             await asyncio.create_subprocess_exec(
-                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Port", str(port),
+                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Port", str(port), *switches,
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
                 creationflags=flags)
         except OSError:
-            raise BridgeError(503, "Unable to start the update.") from None
+            raise BridgeError(503, failure) from None
         await self.stop_soon()
-        return Response(status_code=204)
 
     async def update_log(self, request: Request) -> Response:
         """What the last update said, once; the page reads it when the bridge is back."""
@@ -862,6 +890,8 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions/{id}", api.update, methods=["PATCH"]),
             Route("/sessions/{id}", api.close, methods=["DELETE"]),
             Route("/sessions/{id}/message", api.message, methods=["POST"]),
+            Route("/sessions/{id}/retry", api.retry, methods=["POST"]),
+            Route("/sessions/{id}/waiting/{item}", api.unqueue, methods=["DELETE"]),
             Route("/sessions/{id}/stop", api.stop, methods=["POST"]),
             Route("/sessions/{id}/permission", api.permission, methods=["POST"]),
             Route("/sessions/{id}/events", api.events),
@@ -876,6 +906,7 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/media/{name}", api.media),
             Route("/history", api.history),
             Route("/stop", api.stop_bridge, methods=["POST"]),
+            Route("/restart", api.restart_bridge, methods=["POST"]),
             Route("/update", api.update_status),
             Route("/update", api.update_apply, methods=["POST"]),
             Route("/update/log", api.update_log),

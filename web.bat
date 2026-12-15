@@ -7,11 +7,13 @@ rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "PORT=29654"
 if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
+rem "start [port]" comes from the stopped web page's Start button (claudebridge://): its tab is open already.
+if /i "%~1"=="start" if not "%~2"=="" set "PORT=%~2" & set "BRIDGE_PORT=%~2"
 
 rem Open the local page before the health check or PowerShell startup can delay the browser.
 rem The port rides in the part after the "#".
 set "PAGE=%HERE:\=/%web/loading.html"
-start "" "file:///%PAGE%#%PORT%"
+if /i not "%~1"=="start" start "" "file:///%PAGE%#%PORT%"
 call :healthy && exit /b 0
 
 rem A bridge that is still starting holds .bridge.lock: never start a second one, only wait for it on the loading page.

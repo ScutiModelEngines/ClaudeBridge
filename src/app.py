@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 from contextlib import aclosing, asynccontextmanager, nullcontext
 from pathlib import Path
@@ -179,7 +180,8 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
 
     async def health(request: Request) -> Response:
         # cli.bat reads "stale": the source files changed after this process started. "login": Codex can be used.
-        return JSONResponse({"status": "ok", "stale": await asyncio.to_thread(fingerprint) != started,
+        # "pid": the web page tells a restarted bridge from the one it left.
+        return JSONResponse({"status": "ok", "pid": os.getpid(), "stale": await asyncio.to_thread(fingerprint) != started,
                              "login": await asyncio.to_thread(codex.auth.logged_in)})
 
     async def quota(request: Request) -> Response:

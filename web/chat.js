@@ -622,21 +622,48 @@ export function initChat(store, api, fake) {
 
   function syncComposer() {
     const lock = !active() || waiting();
-    const name = busy() ? "Stop response" : "Send message";
+    // While a turn runs the button stops it, until something is typed to send.
+    const stops = busy() && !prompt.value.trim();
+    const name = stops ? "Stop response" : "Send message";
     const spinner = active()?.starting || actionPending("send") || actionPending("stop");
     prompt.disabled = lock;
     byId("composer").setAttribute("aria-disabled", String(lock));
-    prompt.placeholder = waiting() ? "Answer the permission request to continue" : promptHint;
+    prompt.placeholder = waiting() ? "Answer the permission request to continue"
+      : busy() ? "Enter to send now, Ctrl+Enter to queue" : promptHint;
+    renderWaiting();
     for (const id of ["add-button", "mic"]) byId(id).disabled = lock;
     send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
     send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
     send.toggleAttribute("aria-busy", Boolean(spinner));
     send.querySelector("svg").toggleAttribute("hidden", Boolean(spinner));
     byId("send-spinner").hidden = !spinner;
-    send.querySelector("use").setAttribute("href", busy() ? "#i-stop" : "#i-send");
+    send.querySelector("use").setAttribute("href", stops ? "#i-stop" : "#i-send");
     send.setAttribute("aria-label", name);
     send.title = name;
     if (lock && slash.matches(":popover-open")) slash.hidePopover();
+  }
+
+  let waitingShown;
+  function renderWaiting() {
+    const items = active()?.waiting ?? [];
+    if (items === waitingShown) return;
+    waitingShown = items;
+    const list = byId("waiting-list");
+    list.hidden = !items.length;
+    list.replaceChildren(...items.map((item) => {
+      const row = element("li");
+      const text = element("span", "waiting-text", item.text);
+      text.title = item.text;
+      row.append(element("span", "small muted", item.mode === "queue" ? "Queued" : "Sending"), text);
+      // What is already inside the turn cannot be taken back.
+      if (item.mode === "queue") row.append(actionButton("close", "Remove from queue", () => {
+        prompt.value = [item.text, prompt.value].filter(Boolean).join("\n");
+        syncComposer();
+        prompt.focus();
+        runAction("unqueue", () => actions.unqueue(item.id));
+      }));
+      return row;
+    }));
   }
 
   function setStatus() {
@@ -848,8 +875,8 @@ export function initChat(store, api, fake) {
     const time = element("span", "small muted msg-time", ago(message.sent_at ?? message.done?.finished_at));
     if (role === "user") {
       bar.append(time,
-        actionButton("retry", "Send again", () => {
-          if (canSend(active()?.status)) runAction("send", () => actions.send(text));
+        message.steered ? "" : actionButton("retry", "Retry from here", () => {
+          if (canSend(active()?.status)) runAction("send", () => actions.retry(message.message_id));
         }),
         actionButton("edit", "Edit in the message box", () => {
           prompt.value = text;
@@ -1816,9 +1843,10 @@ export function initChat(store, api, fake) {
     if (moveFocus) first.focus();
   }
 
-  async function sendText(value) {
+  async function sendText(value, queue = false) {
     const copy = value.trim();
-    if (!copy || waiting() || !canSend(active()?.status) || active()?.starting || actionPending("send")) return;
+    if (!copy || waiting() || active()?.starting || actionPending("send")) return;
+    const running = !canSend(active()?.status);
     const id = state.activeId;
     if (slash.matches(":popover-open")) slash.hidePopover();
     const previous = prompt.value;
@@ -1827,7 +1855,7 @@ export function initChat(store, api, fake) {
     attachments.delete(id);
     renderTiles();
     prompt.value = "";
-    const success = await runAction("send", () => actions.send(copy, sentFiles));
+    const success = await runAction("send", () => running ? actions.add(copy, sentFiles, queue) : actions.send(copy, sentFiles));
     sendingDrafts.delete(id);
     if (!success) {
       const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);
@@ -2164,33 +2192,38 @@ export function initChat(store, api, fake) {
 
   // Updates ClaudeBridge from its latest release: the bridge stops, a script updates the files and starts it again.
   const notice = (title, text) => askConfirm({title, text, label: "OK", danger: false, run: async () => {}});
-  function showBridgeStatus(text) {
-    const note = element("p", "muted bridge-status", text);
+  function showBridgeStatus(text, ...controls) {
+    const box = element("div", "bridge-status");
+    const note = element("p", "muted", text);
     note.setAttribute("role", "status");
+    box.append(note, ...controls);
     const swap = () => {
       app.hidden = true;
-      document.body.append(note);
+      document.body.append(box);
+      controls[0]?.focus();
     };
     if (document.startViewTransition && !document.hidden) document.startViewTransition(swap);
     else swap();
     return note;
   }
-  function waitForUpdate() {
-    const note = showBridgeStatus("Updating ClaudeBridge. This page reloads when the bridge is back.");
-    let down = false;
+  // The health check names the bridge's process, so a restart too quick to be seen as "down" still counts.
+  const bridgePid = () => fetch("../health", {cache: "no-store"}).then((response) => response.json()).then((health) => health.pid);
+  function whenNewBridge(old, ready) {
     async function poll() {
       try {
-        const response = await fetch("../health", {cache: "no-store"});
-        if (down && response.ok) {
-          const {log} = await api.updateLog().catch(() => ({log: ""}));
-          if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
-          else location.reload();
-          return;
-        }
-      } catch { down = true; }
-      setTimeout(poll, 2000);
+        if (await bridgePid() !== old) return ready();
+      } catch { /* not up yet */ }
+      setTimeout(poll, 1000);
     }
-    setTimeout(poll, 2000);
+    setTimeout(poll, 1000);
+  }
+  function waitForUpdate(old) {
+    const note = showBridgeStatus("Updating ClaudeBridge. This page reloads when the bridge is back.");
+    whenNewBridge(old, async () => {
+      const {log} = await api.updateLog().catch(() => ({log: ""}));
+      if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
+      else location.reload();
+    });
   }
   for (const update of document.querySelectorAll(".update-bridge")) {
     update.addEventListener("click", async () => {
@@ -2211,24 +2244,52 @@ export function initChat(store, api, fake) {
         label: "Update",
         danger: false,
         run: async () => {
+          const old = await bridgePid().catch(() => undefined);
           await api.applyUpdate();
           confirmDialog.close();
-          waitForUpdate();
+          waitForUpdate(old);
         }
       });
     });
+  }
+
+  for (const restart of document.querySelectorAll(".restart-bridge")) {
+    restart.addEventListener("click", () => askConfirm({
+      title: "Restart the bridge?",
+      text: "This stops answers that are running, here and in terminal sessions that use the bridge. It starts again in the background.",
+      label: "Restart bridge",
+      run: async () => {
+        const old = await bridgePid().catch(() => undefined);
+        await api.restartBridge();
+        confirmDialog.close();
+        showBridgeStatus("Restarting ClaudeBridge. This page reloads when the bridge is back.");
+        whenNewBridge(old, () => location.reload());
+      }
+    }));
   }
 
   // Ends the bridge and every session, as Ctrl+C in its terminal does.
   for (const stop of document.querySelectorAll(".stop-bridge")) {
     stop.addEventListener("click", () => askConfirm({
       title: "Stop the bridge?",
-      text: "This ends every session here, and the terminal sessions that use the bridge. Start it again with web.bat or cli.bat.",
+      text: "This ends every session here, and the terminal sessions that use the bridge.",
       label: "Stop bridge",
       run: async () => {
-        await api.stopBridge();
+        const old = await bridgePid().catch(() => undefined);
+        const {start} = await api.stopBridge();
         confirmDialog.close();
-        showBridgeStatus("The bridge is stopped. Start it again with web.bat to use the web UI.");
+        if (!start) {
+          showBridgeStatus("The bridge is stopped. Start it again with web.bat to use the web UI.");
+          return;
+        }
+        const button = element("button", "primary", "Start bridge");
+        button.type = "button";
+        const note = showBridgeStatus("The bridge is stopped.", button);
+        button.addEventListener("click", () => {
+          note.textContent = "Starting the bridge. If the browser asks, allow it to open the link. This page reloads when the bridge is back.";
+          location.href = start;
+        });
+        whenNewBridge(old, () => location.reload());
       }
     }));
   }
@@ -2523,14 +2584,18 @@ export function initChat(store, api, fake) {
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (!busy() && !send.disabled) byId("composer").requestSubmit();
+      if (busy()) sendText(prompt.value, event.ctrlKey || event.metaKey);
+      else if (!send.disabled) byId("composer").requestSubmit();
     }
   });
   byId("composer").addEventListener("submit", (event) => {
     event.preventDefault();
     if (send.getAttribute("aria-disabled") === "true") return;
-    if (busy()) runAction("stop", () => actions.stop());
-    else sendText(prompt.value);
+    if (busy() && !prompt.value.trim()) {
+      const held = (active()?.waiting ?? []).map((item) => item.text);
+      if (held.length) prompt.value = held.join("\n");
+      runAction("stop", () => actions.stop());
+    } else sendText(prompt.value);
   });
 
   byId("session-status-toggle").addEventListener("click", ({currentTarget}) => {

@@ -99,7 +99,7 @@
       <p class="muted">Choose a folder and a model. Each session opens in its own tab, so you can keep several going.</p>
       <div id="welcome-form"></div>
     </div>
-    <button type="button" class="icon-button welcome-mcp" id="welcome-mcp" aria-label="MCP servers" title="MCP servers"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></button><button type="button" class="icon-button welcome-providers" id="welcome-providers" aria-label="Connections" title="Connections"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></button><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
+    <button type="button" class="icon-button welcome-mcp" id="welcome-mcp" aria-label="MCP servers" title="MCP servers"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></button><button type="button" class="icon-button welcome-providers" id="welcome-providers" aria-label="Connections" title="Connections"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></button><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
   </section>
 
   <div class="workspace" data-panel="false">
@@ -174,6 +174,7 @@
             <button type="button" data-report="details">Details</button>
           </nav>
         </section>
+        <ul class="waiting-list" id="waiting-list" aria-label="Messages waiting to be sent" hidden></ul>
         <form class="composer" id="composer" aria-label="Message composer">
           <label for="prompt">Message</label>
           <ul class="tiles" id="tiles" aria-label="Attachments" hidden></ul>
@@ -219,7 +220,7 @@
 <dialog class="session-list" id="sessions" aria-labelledby="sessions-heading">
   <div class="row spread">
     <h2 id="sessions-heading">Sessions</h2>
-    <div class="row"><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button><button type="button" class="primary" id="new-button">New session</button><button type="button" class="icon-button" aria-label="Close sessions" title="Close sessions" id="close-sessions"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="row"><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button><button type="button" class="primary" id="new-button">New session</button><button type="button" class="icon-button" aria-label="Close sessions" title="Close sessions" id="close-sessions"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
   </div>
   <input type="search" id="session-search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off">
   <div id="session-rows"></div>

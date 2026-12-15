@@ -198,7 +198,7 @@ const demoConnections = [
   {id: "freellmapi", name: "FreeLLMAPI", kind: "router", ready: false, has_key: false, tiers: true, url: "http://router.local:29652", window: 128000, ...demoTiers},
   {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
   {id: "minimax", name: "MiniMax API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.minimax.io/anthropic", window: 1000000,
-    opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3", fable: "MiniMax-M4"},
+    opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3.1-Flash", fable: "MiniMax-M4"},
   {id: "openai", name: "OpenAI API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.openai.com", window: 200000,
     opus: "gpt-6.2-sol", sonnet: "gpt-6.1-sol", haiku: "gpt-5.6-terra", fable: "gpt-6.2-sol"},
   {id: "anthropic", name: "Anthropic API", kind: "key", ready: false, has_key: false, tiers: false, url: "https://api.anthropic.com", window: null},
@@ -226,7 +226,9 @@ export async function codexLogin() {
   return {signing_in: true};
 }
 
-export async function stopBridge() {}
+export async function stopBridge() { return {start: "claudebridge://start"}; }
+
+export async function restartBridge() {}
 
 export async function updateStatus() { return {available: false, message: "Up to date (version demo)."}; }
 
@@ -260,7 +262,12 @@ export async function createSession(fields) {
   return {...row};
 }
 
-export async function sendMessage(id, text) {
+export async function unqueue(id) {
+  emit(id, {type: "waiting", items: []});
+}
+
+export async function sendMessage(id, text, attachments, queue) {
+  if (queue !== undefined) return emit(id, {type: "waiting", items: [{id: "w1", text, mode: queue ? "queue" : "steer"}]});
   const row = rows.get(id);
   if (row.state === "stopped" || row.state === "error") {
     await new Promise((resolve) => setTimeout(resolve, 1400));
@@ -274,6 +281,10 @@ export async function sendMessage(id, text) {
     "/review": "Open Review for recorded file changes."
   };
   streamTurn(id, "I’ve received your message", replies[text] ?? "The sample response is complete.");
+}
+
+export async function retryMessage(id) {
+  streamTurn(id, "I’ve received your message", "The sample response is complete.");
 }
 
 export async function stop(id) {

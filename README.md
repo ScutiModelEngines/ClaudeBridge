@@ -39,6 +39,8 @@ In a running session, type `/bridge` to open another session, or use the provide
 
 Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the update button in the web UI (opened by `web.bat`; it restarts the bridge and reloads the page). A git checkout fast-forwards to the latest release tag; a zip install copies the release zip over the folder. Your settings stay (`models.json`, `.defaultfolder`).
 
+The web UI also has Restart and Stop buttons. After a stop, its **Start bridge** button opens a `claudebridge://` link. The bridge writes that link to your user registry (`HKCU\Software\Classes\claudebridge`) when you press Stop. Delete the key to remove it.
+
 ## Models
 
 `setup.bat` option **3** picks which GPT model replaces each Claude tier. Defaults:

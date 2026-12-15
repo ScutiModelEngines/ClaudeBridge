@@ -22,7 +22,7 @@ from src.mcp_servers.catalog import claude_args
 from src.providers import api_providers
 from src.request_map import PARALLEL_TOOL_HINT
 from src.tiers import ROOT, load_tiers
-from src.ui.events import MapState, control_allow, control_deny, history_events, map_line, parse_context, user_line
+from src.ui.events import MapState, control_allow, control_deny, history_events, map_line, parse_context, rewind_point, typed_text, user_line
 
 if TYPE_CHECKING:
     from src.ui.store import Store
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
 _LOG = logging.getLogger(__name__)
 _PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
-_REPLAY_EVENTS = {"message", "tool_use", "tool_result", "media", "todos", "usage", "background"}
+_REPLAY_EVENTS = {"waiting", "message", "tool_use", "tool_result", "media", "todos", "usage", "background"}
 # As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
 _ROUTER_PROMPT = "\n".join((
     "You choose the model for a coding assistant request. Answer with one word only.",
@@ -136,7 +136,31 @@ class _ActiveSession:
     reload_notice: bool = False
     fork: bool = False  # the first start copies the resumed conversation instead of continuing it
     history_pending: bool = False
+    resume_at: str | None = None  # the next start drops the conversation after this answer
     records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
+    queue: list[dict] = field(default_factory=list)  # messages to send one by one after the turn
+    steering: dict[str, dict] = field(default_factory=dict)  # written into the turn, not yet read by Claude Code
+    followup: bool = False  # the turn ended first: what is left in `steering` starts a turn of its own
+    draining: asyncio.Task[None] | None = None
+
+    def waiting(self) -> None:
+        """Tells the browser which messages have not reached Claude yet."""
+        self.emit({"type": "waiting", "items": [
+            {"id": key, "text": item["text"], "mode": mode}
+            for mode, items in (("steer", self.steering.items()), ("queue", ((i["id"], i) for i in self.queue)))
+            for key, item in items]}, touch=False)
+
+    def drop_steering(self) -> None:
+        """The process that held these messages is gone."""
+        self.followup = False
+        if self.steering:
+            self.steering.clear()
+            self.waiting()
+
+    def shown(self, text: str, attachments: list[dict] | None, **extra) -> None:
+        """Claude Code does not echo a typed turn as a message, so the event stream carries it (replay after a reload)."""
+        self.emit({"type": "message", "message_id": f"user-{self.seq + 1}", "role": "user",
+                   "blocks": [{"type": "text", "text": text + _attached_note(attachments)}], "sent_at": time(), **extra})
 
     def emit(self, event: dict, *, touch: bool = True) -> None:
         self.seq += 1
@@ -351,7 +375,7 @@ class SessionManager:
         env["AGENT_HOST"] = "Bridge"  # as cli.bat: the person's hooks log it as the host
         env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"  # as cli.bat: Claude Code offers its task tools to a few models only
         argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                "--verbose", "--include-partial-messages", "--model", settings.model, "--effort", settings.effort,
+                "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", settings.model, "--effort", settings.effort,
                 "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
                 "--append-system-prompt", f"{PARALLEL_TOOL_HINT} {_TASK_HINT}"]
         if settings.claude_session_id:
@@ -359,6 +383,9 @@ class SessionManager:
             if active.fork:
                 argv.append("--fork-session")  # a copy of the conversation under a new id, the original stays as it is
                 active.fork = False
+            if active.resume_at:
+                argv.extend(("--resume-session-at", active.resume_at))
+                active.resume_at = None
         try:
             mcp_args = await asyncio.to_thread(claude_args, settings.provider)
         except Exception:  # a session starts without the servers rather than not at all
@@ -477,15 +504,122 @@ class SessionManager:
                 raise ValueError("Session is not idle")
             active.mapping.turn_started_at = time()
             active.status("requesting")
-            # Claude Code does not echo the user turn, so the event stream carries it (replay after a reload).
-            active.emit({"type": "message", "message_id": f"user-{active.seq + 1}", "role": "user",
-                         "blocks": [{"type": "text", "text": text + _attached_note(attachments)}], "sent_at": time()})
+            active.shown(text, attachments)
             await active.write(user_line(text, [item["block"] for item in attachments or ()]))
+
+    async def add(self, session_id: str, text: str, attachments: list[dict] | None, queue: bool) -> None:
+        """A message typed in the composer. While a turn runs it goes into that turn, where Claude reads it between
+        tool calls, or with `queue` waits for the turn to end. Otherwise it is sent as usual."""
+        active = self._sessions[session_id]
+        if active.session.state in ("idle", "stopped", "error"):
+            await self.send(session_id, text, attachments)
+            return
+        async with active.operations:
+            if active.closed or self._shutting_down:
+                raise KeyError(session_id)
+            item = {"id": str(uuid4()), "text": text, "attachments": attachments or []}
+            # A slash command inside a turn is never reported back as read, so it waits like a queued message.
+            if queue or text.startswith("/"):
+                active.queue.append(item)
+                active.waiting()
+            else:
+                active.steering[item["id"]] = item  # before the write: a turn that ends meanwhile must see it
+                active.waiting()
+                await active.write({**user_line(text, [a["block"] for a in item["attachments"]]), "uuid": item["id"]})
+        if active.session.state == "idle" and not active.refreshing_context:
+            self._drain(active)  # the turn ended while this one was on its way
+
+    def unqueue(self, session_id: str, item_id: str) -> None:
+        active = self._sessions[session_id]
+        active.queue[:] = [item for item in active.queue if item["id"] != item_id]
+        active.waiting()
+
+    def _drain(self, active: _ActiveSession) -> None:
+        """Sends the next queued message. A task, not an await: the reader calls this and a send may wait for it."""
+        if not active.queue or active.steering or (active.draining and not active.draining.done()):
+            return
+
+        async def send_next() -> None:
+            if active.closed or active.session.state != "idle" or not active.queue:
+                return
+            item = active.queue.pop(0)
+            active.waiting()
+            try:
+                await self.send(active.session.id, item["text"], item["attachments"])
+            except (KeyError, ValueError, OSError):
+                active.queue.insert(0, item)
+                active.waiting()
+
+        active.draining = asyncio.create_task(send_next())
+
+    async def retry(self, session_id: str, message_id: str) -> None:
+        """Rewind to before a request and send it again, as the retry button of Claude Code does."""
+        active = self._sessions[session_id]
+        await self._restore_history(active)
+        async with active.operations:
+            if active.closed or self._shutting_down:
+                raise KeyError(session_id)
+            if active.session.state not in ("idle", "stopped", "error"):
+                raise ValueError("Session is not idle")
+            asked = [event for event in chain(active.history, active.ring)
+                     if event["type"] == "message" and event["role"] == "user"]
+            index = next((i for i, event in enumerate(asked) if event["message_id"] == message_id), None)
+            if index is None:
+                raise ValueError("That request is no longer in the conversation.")
+            shown = asked[index]["blocks"][0]["text"]
+            content = [{"type": "text", "text": shown}]
+            session = active.session
+            # A slash command is saved as markup, and a first request that never got an id was never saved:
+            # both are only sent again.
+            if not shown.startswith("/") and session.claude_session_id:
+                rows = await asyncio.to_thread(self._history, session.claude_session_id) if self._history else []
+                nth = sum(typed_text(event["blocks"][0]["text"]) == typed_text(shown) for event in asked[index:])
+                content, resume_at, start = rewind_point(rows, shown, nth)
+                await self._terminate(active)
+                active.status("stopped")
+                if resume_at is None:
+                    session.claude_session_id = None  # nothing comes before it: a new conversation
+                active.resume_at = resume_at
+                self._rewind(active, asked[index], rows[:start])
+                await self._restart(active)
+                await self._save(active)
+            elif active.process is None:
+                await self._restart(active)
+            active.mapping.turn_started_at = time()
+            active.status("requesting")
+            active.shown(shown, None)
+            await active.write({"type": "user", "message": {"role": "user", "content": content}})
+
+    def _rewind(self, active: _ActiveSession, request: dict, before: list[dict]) -> None:
+        """Forget what was shown from a request on, and tell the browser."""
+        def kept(event: dict) -> bool:
+            return event["seq"] < request["seq"] or event["type"] not in _REPLAY_EVENTS
+
+        active.history[:] = filter(kept, active.history)
+        remaining = [event for event in active.ring if kept(event)]
+        active.ring.clear()
+        active.ring.extend(remaining)
+        # The task list goes back too: rebuild it from the rows before the request.
+        active.mapping = MapState()
+        history_events(before, active.mapping)
+        active.emit({"type": "rewind", "message_id": request["message_id"]})
+        active.emit({"type": "todos", "items": [task.copy() for task in active.mapping.tasks.values()]})
 
     async def stop(self, session_id: str) -> None:
         active = self._sessions[session_id]
         async with active.operations:
+            # Stop means stop: nothing that was waiting is sent. The browser puts the text back in the composer.
+            steered = bool(active.steering)
+            if active.queue or steered:
+                active.queue.clear()
+                active.steering.clear()
+                active.waiting()
             if active.process is None or active.finished.is_set():
+                return
+            if steered:  # Claude Code holds those and would run them after an interrupt
+                await self._terminate(active)
+                active.status("stopped")
+                await self._restart(active)
                 return
             interrupt = {"type": "control_request", "request_id": uuid4().hex,
                          "request": {"subtype": "interrupt"}}
@@ -567,6 +701,7 @@ class SessionManager:
         active.process = None
         active.reader = None
         active.permissions.clear()
+        active.drop_steering()
         if active.mapping.background_tasks:
             active.mapping.background_tasks = 0
             active.emit({"type": "background", "count": 0})
@@ -666,6 +801,7 @@ class SessionManager:
             if active.mapping.background_tasks:
                 active.mapping.background_tasks = 0
                 active.emit({"type": "background", "count": 0})
+            active.drop_steering()
             _LOG.info("session %s exit %s", active.session.id, code)
             active.status("error")
             active.emit({"type": "error", "code": code})
@@ -703,8 +839,16 @@ class SessionManager:
                 total = float(obj.get("total_cost_usd") or 0)
                 active.mapping.last_total_cost = max(active.mapping.last_total_cost, total)
                 active.refreshing_context = False
+                self._drain(active)
             return
 
+        if kind == "user" and obj.get("isReplay"):
+            item = active.steering.pop(obj.get("uuid"), None)
+            if item is not None:
+                active.waiting()
+                active.shown(item["text"], item["attachments"], **({} if active.followup else {"steered": True}))
+                active.followup = False
+            return
         if kind == "assistant":
             await self._record(active, obj)
         active.mapping.now = time()
@@ -723,6 +867,11 @@ class SessionManager:
                 await self._save(active)
                 continue
             if event_type == "status":
+                if kind == "result" and active.steering:  # the next turn starts at once, with those messages
+                    active.followup = True
+                    active.mapping.turn_started_at = active.mapping.now
+                    active.status("requesting", force=True)
+                    continue
                 active.permissions.clear()
                 active.status(event["state"], force=True)
                 continue
@@ -744,7 +893,10 @@ class SessionManager:
             active.emit(event)
         if kind == "result":
             asyncio.create_task(asyncio.to_thread(mark_origin, active.session.provider, active.session.claude_session_id))
+            if active.steering:
+                return
             if active.mapping.background_tasks or task_notification:
+                self._drain(active)
                 return
             active.refreshing_context = True
             try:

@@ -4,4 +4,9 @@
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 here = fso.GetParentFolderName(WScript.ScriptFullName)
-shell.Run "cmd /c call " & Chr(34) & here & "\web.bat" & Chr(34), 0, False
+' Arguments ("start <port>", from the claudebridge:// link) go on to web.bat.
+extra = ""
+For Each argument In WScript.Arguments
+    extra = extra & " " & argument
+Next
+shell.Run "cmd /c call " & Chr(34) & here & "\web.bat" & Chr(34) & extra, 0, False

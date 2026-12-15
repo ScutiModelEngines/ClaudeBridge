@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 import time
 
 import httpx
@@ -198,8 +199,8 @@ def test_health_reports_changed_code(tmp_path, monkeypatch):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
             return [(await client.get("/health")).text for _ in range(2)]
 
-    assert asyncio.run(run()) == ['{"status":"ok","stale":false,"login":false}',
-                                  '{"status":"ok","stale":true,"login":false}']
+    assert asyncio.run(run()) == [f'{{"status":"ok","pid":{os.getpid()},"stale":{stale},"login":false}}'
+                                  for stale in ("false", "true")]
 
 
 def test_fingerprint_follows_file_contents(tmp_path):

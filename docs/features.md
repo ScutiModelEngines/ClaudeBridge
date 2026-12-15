@@ -12,6 +12,8 @@ Everything here is built and working.
 - [x] Claude Code effort level passed to Codex
 - [x] Used-up plan limit reported at once, with its reset time
 - [x] Token refresh with one retry on 401
+- [x] Web UI retry rewinds the conversation to that request and sends it again
+- [x] Web UI messages typed during a turn: Enter sends into the turn, Ctrl+Enter queues for after it
 - [x] Local-only guard: loopback bind, foreign `Origin` and `Host` refused
 - [x] Logs status, model, token counts and plan use only, never tokens or bodies
 - [x] `GET /health` (tells whether the running bridge is stale) and `GET /quota` (plan limits)
@@ -81,6 +83,7 @@ Everything here is built and working.
 - [x] Saved terminal conversations: continue one with the folder, provider, tier and permission mode it used; delete one to the Recycle Bin (`tools/recycle.ps1`, shared with `cli.bat`); a notice when the provider changed
 - [x] `web.vbs` runs `web.bat` with no console window at all
 - [x] `web.bat` opens a loading page at once (`web/loading.html`) while it starts the bridge in the background (no terminal); a Stop bridge button in the web UI ends it and all sessions
+- [x] Web UI: Restart bridge button; after a stop, a Start bridge button (`claudebridge://` link, registered at stop)
 - [x] Update from the web UI: check, confirm, the bridge restarts on the new version and the page reloads (`tools/apply-update.ps1`)
 - [x] Tabs: `Alt+Right` and `Alt+Left` open the next and the previous tab; the first request of a new conversation names the tab
 - [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open

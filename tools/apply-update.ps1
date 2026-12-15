@@ -1,6 +1,7 @@
-# The web UI's update: waits until the bridge that started it has ended, runs update.ps1, then starts the bridge again
-# in the background. The result goes to .update.log, which the page reads once it is back. -Port: the bridge's port.
-param([Parameter(Mandatory)][int]$Port)
+# The web UI's update and restart: waits until the bridge that started it has ended, runs update.ps1, then starts the
+# bridge again in the background. The result goes to .update.log, which the page reads once it is back.
+# -Port: the bridge's port. -NoUpdate: restart only.
+param([Parameter(Mandatory)][int]$Port, [switch]$NoUpdate)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot
 $lock = Join-Path $root '.bridge.lock'
@@ -17,8 +18,10 @@ for ($i = 0; $i -lt 50; $i++) {
     catch [IO.IOException] { Start-Sleep -Milliseconds 200 }
 }
 
-$output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'update.ps1') 2>&1 | Out-String
-Set-Content -Encoding utf8 -LiteralPath $log -Value $output.Trim()
+if (-not $NoUpdate) {
+    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'update.ps1') 2>&1 | Out-String
+    Set-Content -Encoding utf8 -LiteralPath $log -Value $output.Trim()
+}
 
 # Back up, whether the update worked or not: the page needs a bridge to come back to.
 $env:BRIDGE_HIDDEN = '1'

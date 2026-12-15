@@ -10,12 +10,12 @@ export const canSend = (status) => ["idle", "stopped", "error"].includes(status)
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
-  status: "idle", messages: [], todos: [], backgroundTasks: 0, historyRevision: 0,
+  status: "idle", messages: [], waiting: [], todos: [], backgroundTasks: 0, historyRevision: 0,
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
 });
-const historyEvents = new Set(["text_delta", "thinking_delta", "message", "tool_use", "tool_result", "media", "usage"]);
+const historyEvents = new Set(["rewind", "text_delta", "thinking_delta", "message", "tool_use", "tool_result", "media", "usage"]);
 
 // Adds the blocks of one line to the blocks a message already has. Positions stay as they are (streamed text sits at
 // its block index, the tool blocks it lacks are holes): a block equal to one already there replaces it, a tool call
@@ -179,6 +179,14 @@ export function createStore() {
         target.messages[index >= 0 ? index : echoesLocal ? lastUser : target.messages.length] = merged;
         break;
       }
+      case "waiting":
+        target.waiting = data.items;
+        break;
+      case "rewind": {
+        const index = target.messages.findIndex((message) => message.message_id === data.message_id);
+        if (index >= 0) target.messages.length = index;
+        break;
+      }
       case "tool_use":
       case "tool_result": {
         const tools = target.tools ??= new Map();
@@ -287,6 +295,33 @@ export function createStore() {
         target.startingAt = null;
         sending.delete(id);
         notify();
+      }
+    },
+    // A message typed while a turn runs. The "waiting" and "message" events show it.
+    async add(text, files = [], queue = false) {
+      const id = state.activeId;
+      if (id === null || sending.has(id) || !text.trim()) return;
+      sending.add(id);
+      try {
+        await api.sendMessage(id, text, files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body}), queue);
+      } finally {
+        sending.delete(id);
+      }
+    },
+    unqueue(itemId) {
+      if (state.activeId !== null) return api.unqueue(state.activeId, itemId);
+    },
+    // Rewinds the conversation to before a request and sends it again; the events redraw the thread.
+    async retry(messageId) {
+      const id = state.activeId;
+      if (id === null || sending.has(id)) return;
+      const target = session(id);
+      if (!canSend(target.status) || target.pendingPermission) return;
+      sending.add(id);
+      try {
+        await api.retryMessage(id, messageId);
+      } finally {
+        sending.delete(id);
       }
     },
     stop() {

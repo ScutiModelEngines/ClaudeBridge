@@ -11,7 +11,7 @@ import pytest
 from src.app import build_app
 from src.tiers import load_tiers
 from src.run import log_config
-from src.ui.events import MapState, map_line, parse_context
+from src.ui.events import active_rows, history_events, rewind_point, MapState, map_line, parse_context
 from src.ui.runner import SessionManager, record_answer
 from src.errors import BridgeError
 from src.providers import api_providers
@@ -409,9 +409,25 @@ def test_stop_bridge_leaves_the_marker_and_exits(tmp_path, monkeypatch):
     exits = []
     monkeypatch.setattr(api, "ROOT", tmp_path)
     monkeypatch.setattr(api.os, "_exit", exits.append)
+    monkeypatch.setattr(api, "register_start_link", lambda port: f"claudebridge://start#{port}")  # no registry write
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
-    assert ui_request(tmp_path, "POST", "/ui/api/stop", headers=same).status_code == 204
+    answer = ui_request(tmp_path, "POST", "/ui/api/stop", headers=same)
+    assert answer.json() == {"start": "claudebridge://start#29654"}
     assert (tmp_path / ".bridge.restart").is_file()
+
+
+def test_restart_bridge_runs_the_relaunch_script_without_an_update(tmp_path, monkeypatch):
+    from src.ui import api
+    started = []
+
+    async def spawn(*argv, **options):
+        started.append(argv)
+    monkeypatch.setattr(api, "ROOT", tmp_path)
+    monkeypatch.setattr(api.os, "_exit", lambda code: None)
+    monkeypatch.setattr(api.asyncio, "create_subprocess_exec", spawn)
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+    assert ui_request(tmp_path, "POST", "/ui/api/restart", headers=same).status_code == 204
+    assert started[0][-3:] == ("-Port", "29654", "-NoUpdate")
 
 
 def test_update_status_and_log(tmp_path, monkeypatch):
@@ -814,3 +830,142 @@ def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
                                                        "https://api.anthropic.com/v1/models"]
     assert asked[0].headers["authorization"] == "Bearer k1"
     assert asked[1].headers["x-api-key"] == "k2" and "authorization" not in asked[1].headers
+
+
+def _row(kind, uuid, parent, text=None):
+    row = {"type": kind, "uuid": uuid, "parentUuid": parent}
+    if text is not None:
+        row["message"] = {"content": [{"type": "text", "text": text}]}
+    return row
+
+
+def test_saved_rows_follow_the_branch_after_a_rewind():
+    rows = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"), _row("attachment", "x", "a1"),
+            _row("user", "u2", "x", "two"), _row("assistant", "a2", "u2", "r2"),
+            _row("assistant", "a2b", "u2", "parallel"),  # a sibling without a request between stays
+            _row("user", "u2again", "a1", "two"), _row("assistant", "a3", "u2again", "r3")]
+    assert [row["uuid"] for row in active_rows(rows)] == ["u1", "a1", "u2again", "a3"]
+    assert [row["uuid"] for row in active_rows(rows[:6])] == ["u1", "a1", "x", "u2", "a2", "a2b"]
+
+
+def test_rewind_point_finds_the_request_and_the_answer_before_it():
+    rows = [_row("user", "u1", None, "go"), _row("assistant", "a1", "u1", "r1"), _row("user", "u2", "a1", "go"),
+            _row("assistant", "a2", "u2", "r2")]
+    assert rewind_point(rows, "go", 1)[1:] == ("a1", 2)
+    assert rewind_point(rows, "go", 2)[1:] == (None, 0)
+    assert rewind_point(rows, "go\n\n[Attached: a.png]", 1)[1:] == ("a1", 2)
+    compacted = rows[:2] + [{"type": "system", "subtype": "compact_boundary"}] + rows[2:]
+    for wrong in ((compacted, "go", 1), (rows, "missing", 1)):
+        with pytest.raises(ValueError):
+            rewind_point(*wrong)
+
+
+def test_retry_rewinds_the_conversation_and_sends_the_request_again(tmp_path):
+    saved = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"),
+             _row("user", "u2", "a1", "two"), _row("assistant", "a2", "u2", "r2")]
+
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append((argv, FakeProcess()))
+            return launched[-1][1]
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher, history=lambda claude_id: saved)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+
+        async def turn(text):
+            await manager.send(session.id, text)
+            launched[-1][1].feed({"type": "system", "subtype": "init", "session_id": "c1"},
+                                 {"type": "assistant", "message": {"id": "m-" + text, "content": [{"type": "text", "text": "r"}]}},
+                                 {"type": "result"})
+            await asyncio.sleep(0.05)
+            launched[-1][1].feed({"type": "result"})  # ends the context refresh
+            await asyncio.sleep(0.05)
+
+        await turn("one")
+        await turn("two")
+        ring = manager._sessions[session.id].ring
+        asked = [event for event in ring if event["type"] == "message" and event["role"] == "user"]
+        await manager.retry(session.id, asked[1]["message_id"])
+        argv, process = launched[-1]
+        assert argv[argv.index("--resume") + 1] == "c1" and argv[argv.index("--resume-session-at") + 1] == "a1"
+        assert process.stdin.lines[0]["message"]["content"] == [{"type": "text", "text": "two"}]
+        texts = [event["blocks"][0]["text"] for event in ring if event["type"] == "message"]
+        assert texts == ["one", "r", "two"]
+        assert [event["message_id"] for event in ring if event["type"] == "rewind"] == [asked[1]["message_id"]]
+
+        process.feed({"type": "result"})
+        await asyncio.sleep(0.05)
+        process.feed({"type": "result"})
+        await asyncio.sleep(0.05)
+        await manager.retry(session.id, asked[0]["message_id"])  # nothing before it: a new conversation
+        assert "--resume" not in launched[-1][0] and manager.get(session.id).claude_session_id is None
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_messages_typed_during_a_turn_are_steered_or_queued(tmp_path):
+    async def run():
+        processes = []
+
+        async def launcher(argv, env, cwd):
+            processes.append(FakeProcess())
+            return processes[-1]
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        active = manager._sessions[session.id]
+        process = processes[0]
+
+        async def feed(*objects):
+            process.feed(*objects)
+            await asyncio.sleep(0.05)
+
+        def sent():
+            return [line["message"]["content"] for line in process.stdin.lines if "message" in line]
+
+        def users():
+            return [(event["blocks"][0]["text"], event.get("steered", False)) for event in active.ring
+                    if event["type"] == "message" and event["role"] == "user"]
+
+        await manager.add(session.id, "first", None, False)  # idle: an ordinary send
+        await manager.add(session.id, "now", None, False)
+        await manager.add(session.id, "later", None, True)
+        await manager.add(session.id, "dropped", None, True)
+        manager.unqueue(session.id, active.queue[1]["id"])
+        assert sent() == ["first", "now"] and users() == [("first", False)]
+
+        await feed({"type": "user", "isReplay": True, "uuid": process.stdin.lines[1]["uuid"], "message": {"content": "now"}})
+        assert users()[-1] == ("now", True)
+        await feed({"type": "result"})
+        assert sent()[-1] == "/context"  # the queue waits for the context refresh
+        await feed({"type": "result"})
+        assert sent()[-1] == "later" and users()[-1] == ("later", False) and not active.queue
+
+        await manager.add(session.id, "too late", None, False)  # the turn ends before Claude reads it
+        await feed({"type": "result"})
+        assert session.state == "requesting" and sent()[-1] == "too late"  # no /context in between
+        await feed({"type": "user", "isReplay": True, "uuid": process.stdin.lines[-1]["uuid"], "message": {"content": "too late"}})
+        assert users()[-1] == ("too late", False)
+
+        await manager.add(session.id, "never", None, True)
+        stopping = asyncio.create_task(manager.stop(session.id))
+        await feed({"type": "result"})
+        await stopping
+        await feed({"type": "result"})
+        assert not active.queue and "never" not in sent()
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_a_message_read_mid_turn_is_saved_history_and_cannot_be_retried():
+    rows = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"),
+            {"type": "attachment", "uuid": "q", "parentUuid": "a1",
+             "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": "also this"}}]
+    shown = [event for event in history_events(rows) if event["type"] == "message"]
+    assert shown[-1]["blocks"][0]["text"] == "also this" and shown[-1]["steered"]
+    with pytest.raises(ValueError):
+        rewind_point(rows, "also this", 1)

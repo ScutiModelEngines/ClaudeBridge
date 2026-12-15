@@ -240,6 +240,83 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
     return []
 
 
+def _prompt_texts(row: dict) -> list[str]:
+    """The typed text of a saved row; empty when the row is not a request of the user."""
+    message = row.get("message")
+    if row.get("type") != "user" or row.get("isSidechain") or row.get("isMeta") or not isinstance(message, dict):
+        return []
+    content = message.get("content")
+    if isinstance(content, str):
+        content = [{"type": "text", "text": content}]
+    return [str(block.get("text", "")) for block in content if isinstance(block, dict) and block.get("type") == "text"
+            and str(block.get("text", "")).strip() and not str(block["text"]).lstrip().startswith("<")
+            ] if isinstance(content, list) else []
+
+
+def _queued_texts(row: dict) -> list[str]:
+    """The text of a message Claude Code read in the middle of a turn, which it saves as an attachment."""
+    attachment = row.get("attachment")
+    if (row.get("type") != "attachment" or row.get("isSidechain") or not isinstance(attachment, dict)
+            or attachment.get("type") != "queued_command" or attachment.get("commandMode") != "prompt"):
+        return []
+    prompt = attachment.get("prompt")
+    if isinstance(prompt, str):
+        return [prompt]
+    return [str(block.get("text", "")) for block in prompt if isinstance(block, dict)
+            and block.get("type") == "text"][:1] if isinstance(prompt, list) else []
+
+
+def active_rows(rows: list[dict]) -> list[dict]:
+    """The rows of the branch a conversation is on. A rewind keeps the file and continues from an earlier row, so a
+    row whose parent lies before a later request drops everything after that parent."""
+    kept: list[dict] = []
+    at: dict[str, int] = {}
+    for row in rows:
+        position = at.get(row.get("parentUuid")) if not row.get("isSidechain") else None
+        if (position is not None and position < len(kept) and kept[position].get("uuid") == row["parentUuid"]
+                and any(_prompt_texts(later) for later in kept[position + 1:])):
+            del kept[position + 1:]
+        if isinstance(row.get("uuid"), str):
+            at[row["uuid"]] = len(kept)
+        kept.append(row)
+    return kept
+
+
+_ATTACHED = re.compile(r"\n\n\[Attached: [^\n]*\]$")
+
+
+def typed_text(shown: str) -> str:
+    """A shown request without the note that names its attachments."""
+    return _ATTACHED.sub("", shown)
+
+
+def rewind_point(rows: list[dict], shown: str, nth: int) -> tuple[list[dict], str | None, int]:
+    """Content of the nth request from the end that reads `shown`, and the answer to resume at (None: the request
+    opened the conversation) and the position of the request."""
+    wanted = {shown, typed_text(shown)}
+    for index in range(len(rows) - 1, -1, -1):
+        steered = _queued_texts(rows[index])
+        if not wanted.intersection(steered or _prompt_texts(rows[index])):
+            continue
+        nth -= 1
+        if nth:
+            continue
+        if steered:
+            raise ValueError("A message sent while Claude was working cannot be retried.")
+        content = rows[index]["message"]["content"]
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        for before in range(index - 1, -1, -1):
+            row = rows[before]
+            # shortcut: no retry past a compaction, Claude Code cannot resume there.
+            if row.get("subtype") == "compact_boundary":
+                raise ValueError("A request from before the last compaction cannot be retried.")
+            if row.get("type") == "assistant" and not row.get("isSidechain") and isinstance(row.get("uuid"), str):
+                return content, row["uuid"], index
+        return content, None, index
+    raise ValueError("That request is not in the saved conversation.")
+
+
 def history_events(rows: list[dict], state: MapState | None = None) -> list[dict]:
     """Browser events for the saved rows of a Claude Code conversation, oldest first, so a resumed session shows
     what was said before. Claude Code keeps one row per content block; rows of one assistant message are merged."""
@@ -251,6 +328,11 @@ def history_events(rows: list[dict], state: MapState | None = None) -> list[dict
     after_assistant = False  # the row before this one was an assistant row
     count = 0
     for row in rows:
+        for text in _queued_texts(row):
+            count += 1
+            after_assistant = False
+            events.append({"type": "message", "message_id": f"past-user-{count}", "role": "user",
+                           "blocks": [{"type": "text", "text": text}], "steered": True})
         message = row.get("message")
         if not isinstance(message, dict) or row.get("isSidechain") or row.get("isMeta"):
             continue
