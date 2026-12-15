@@ -1,4 +1,8 @@
 # Router metadata lives in Claude Code's same-name session folder, outside the transcript.
+. (Join-Path $PSScriptRoot 'providers.ps1')
+# The names an origin record can hold: the routers and the API providers.
+$originNames = @('FreeLLMAPI', 'OmniRoute') + @((Get-ApiProviders).Values | ForEach-Object { $_.name })
+
 function Get-ConversationMetadata([string]$path) {
     Join-Path ([IO.Path]::ChangeExtension($path, $null)) 'ccb-providers'
 }
@@ -7,7 +11,7 @@ function Get-RecordedOrigin([string]$path) {
     $origin = Join-Path (Get-ConversationMetadata $path) 'origin'
     if (Test-Path -LiteralPath $origin) {
         $provider = [IO.File]::ReadAllText($origin)
-        if ($provider -cin 'FreeLLMAPI', 'OmniRoute') { return $provider }
+        if ($originNames -ccontains $provider) { return $provider }
     }
 }
 
@@ -35,7 +39,7 @@ function Get-AnswerRecord([string]$path, [string]$uuid) {
     $file = $recordFiles[$project][$uuid]
     if (-not $file) { return }
     try { $entry = [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { return }
-    if ($entry.provider -cin 'FreeLLMAPI', 'OmniRoute') { $entry }
+    if ($originNames -ccontains $entry.provider) { $entry }
 }
 
 # The provider and model of the answer in a transcript line; nothing for any other line.

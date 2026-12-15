@@ -1,14 +1,19 @@
 """Web UI: event mapping, the session runner with a fake `claude` process, and the browser access rules."""
 import asyncio
 import json
+import os
 import re
 from pathlib import Path
 
 import httpx
+import pytest
 
 from src.app import build_app
+from src.run import log_config
 from src.ui.events import MapState, map_line, parse_context
-from src.ui.runner import SessionManager
+from src.ui.runner import SessionManager, record_answer
+from src.errors import BridgeError
+from src.ui.api import _api_url, _key_row
 from src.ui.store import Store
 
 CONTEXT = ("## Context Usage\n\n**Model:** gpt-6.1-terra  \n**Tokens:** 61.5k / 200k (31%)\n\n"
@@ -684,3 +689,45 @@ def test_background_work_outlives_reply_and_followup_streams(tmp_path):
 
     asyncio.run(run())
 
+
+def test_sessions_do_not_inherit_the_bridge_venv(tmp_path, monkeypatch):
+    from src.ui import runner
+
+    own = str(tmp_path / ".venv" / ("Scripts" if os.name == "nt" else "bin"))
+    monkeypatch.setattr(runner.sys, "prefix", str(tmp_path / ".venv"))
+    monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / ".venv"))
+    monkeypatch.setenv("PATH", os.pathsep.join([own, str(tmp_path)]))
+    env = asyncio.run(runner.SessionManager._environment(None, "claude"))
+    assert env["PATH"] == str(tmp_path) and "VIRTUAL_ENV" not in env
+
+
+def test_router_answers_are_recorded_and_the_guard_mod_loads(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    transcript = tmp_path / ".claude" / "projects" / "p" / "abc.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("")
+    folder = record_answer(None, "abc", "OmniRoute", "u1", "combo/heavy")
+    assert folder == transcript.with_suffix("") / "ccb-providers"
+    assert (folder / "origin").read_text() == "OmniRoute"
+    assert json.loads((folder / "u1.json").read_text()) == {"provider": "OmniRoute", "model": "combo/heavy"}
+    assert record_answer(None, "missing", "OmniRoute", "u2", "m") is None
+    assert (Path(__file__).parents[1] / "mods" / "session-guard" / "hooks" / "register.ts").is_file()
+
+
+def test_log_file_is_added_and_an_unusable_folder_is_not_fatal(tmp_path):
+    config = log_config(tmp_path / "log")
+    assert config["handlers"]["file"]["filename"] == str(tmp_path / "log" / "bridge.log")
+    assert "file" not in config["loggers"]["uvicorn.access"]["handlers"]
+    (tmp_path / "taken").write_text("")
+    assert "file" not in log_config(tmp_path / "taken")["handlers"]
+
+
+def test_api_key_address_rules_and_saved_window():
+    assert _api_url("https://api.example.com/anthropic/v1/") == "https://api.example.com/anthropic"
+    assert _api_url("http://127.0.0.1:8000") == "http://127.0.0.1:8000"
+    for bad in ("http://api.example.com", "https://me:pw@api.example.com", "https://api.example.com?a=1", "ftp://x"):
+        with pytest.raises(BridgeError):
+            _api_url(bad)
+    row = _key_row("minimax", {"name": "MiniMax API", "window": 1000000, "opus": "a"},
+                   {"url": "https://x", "window": 5000, "key": "0f"})
+    assert (row["window"], row["has_key"], row["opus"]) == (5000, True, "a")

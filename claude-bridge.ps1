@@ -1,11 +1,15 @@
-# Runs Claude Code on Codex through the running bridge, or directly with --plain, --freellmapi or --omniroute.
+# Runs Claude Code on Codex through the running bridge, or directly with --plain, --freellmapi,
+# --omniroute or --<id> of an API provider in providers.json.
 # Quiet view (setup.bat view) applies to all choices until a ".fullview" file exists next to this script.
 # Every choice loads the mods in "mods"; one of them switches the provider of a running session.
 $ErrorActionPreference = 'Stop'
 $claudeArgs = @($args)
 $plain = $claudeArgs.Count -gt 0 -and $claudeArgs[0] -ceq '--plain'
-$router = if ($claudeArgs.Count -gt 0 -and $claudeArgs[0] -cin '--freellmapi', '--omniroute') {
-    $claudeArgs[0].Substring(2)
+$router = $null
+if ($claudeArgs.Count -gt 0 -and $claudeArgs[0] -clike '--*' -and -not $plain) {
+    . (Join-Path $PSScriptRoot 'tools\routers.ps1')
+    $flag = $claudeArgs[0].Substring(2)
+    if (@($routerNames.Keys) -ccontains $flag) { $router = $flag }
 }
 if ($plain -or $router) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
 $provider = if ($plain) { 'Claude' } else { 'Codex' }
@@ -13,16 +17,16 @@ $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $url = "http://127.0.0.1:$port"
 . (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
 if ($router) {
-    . (Join-Path $PSScriptRoot 'tools\routers.ps1')
     $provider = $routerNames[$router]
     try {
         $models = (Read-Routers)[$router]
         if (-not $models.key -or -not $models.url) { throw 'Missing configuration' }
-        $url = ConvertTo-RouterUrl $models.url
+        $url = ConvertTo-ProviderUrl $router $models.url
         $key = ConvertTo-SecureString $models.key
     }
     catch { Write-Host "${provider}: not set up for this Windows user. Run setup.bat routers."; exit 1 }
-    $catalog = Get-RouterCatalog $url $key -Seconds 15
+    $models = Get-ProviderModels $router $models
+    $catalog = Get-ProviderCatalog $router $url $key -Seconds 15
     if ($catalog.error) {
         # A router that does not answer gives way to Codex, then to Claude: the order of the web UI.
         $reason = "${provider}: $($catalog.error)"
@@ -91,7 +95,7 @@ if ($answers.Count) {
 }
 # Whether the arguments already hold an option, as "--name value" or "--name=value".
 function Test-Option([string]$name) { [bool]($claudeArgs | Where-Object { $_ -eq $name -or $_ -like "$name=*" }) }
-if ($router -and -not ((Test-Option '--permission-mode') -or (Test-Option '--dangerously-skip-permissions') -or
+if ($router -and $routerDefaults[$router].ask_guard -and -not ((Test-Option '--permission-mode') -or (Test-Option '--dangerously-skip-permissions') -or
     (Test-Option '--allow-dangerously-skip-permissions') -or (Test-Option '--permission-prompts') -or
     (Test-Option '--permission-prompt-tool'))) {
     $claudeArgs = @('--permission-mode', 'default') + $claudeArgs
@@ -160,7 +164,7 @@ if ($quiet) {
 }
 $append += ('When a request depends on delegated work, wait for its result using the available tool before ending the turn. ' +
     'If you cannot retrieve the result, report that work as pending.')
-if ($router) {
+if ($router -and -not $routerDefaults[$router].api) {
     # Routers do not cache the prompt: every tool call sends the whole conversation again as new input.
     # shortcut: only a nudge, a weak model may ignore it; it applies at launch, not after a switch inside a session.
     $append += ('Every tool call resends the whole conversation and costs tokens, so use few calls. ' +

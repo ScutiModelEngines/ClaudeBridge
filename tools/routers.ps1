@@ -1,14 +1,24 @@
 param([switch]$Edit)
 
-$routerNames = @{
+$routerNames = [ordered]@{
     freellmapi = 'FreeLLMAPI'
     omniroute = 'OmniRoute'
 }
 $routerDefaults = @{
     freellmapi = @{ url = 'http://scutiserver1.local:29652'; opus = 'auto:smart'; sonnet = 'auto'
-        haiku = 'auto:fast'; fable = 'auto:smart' }
+        haiku = 'auto:fast'; fable = 'auto:smart'; ask_guard = $true }
     omniroute = @{ url = 'http://scutiserver1.local:29651'; opus = 'auto/smart'; sonnet = 'auto/coding'
-        haiku = 'auto/fast'; fable = 'auto/smart' }
+        haiku = 'auto/fast'; fable = 'auto/smart'; ask_guard = $true }
+}
+# The API-key providers of providers.json join the two routers.
+. (Join-Path $PSScriptRoot 'providers.ps1')
+$apiProviders = Get-ApiProviders
+foreach ($id in $apiProviders.Keys) {
+    $entry = $apiProviders[$id]
+    $routerNames[$id] = $entry.name
+    $routerDefaults[$id] = @{ api = $true; url = $entry.url; models_url = $entry.models_url
+        ask_guard = [bool]$entry.ask_guard; window = $entry.window
+        opus = $entry.opus; sonnet = $entry.sonnet; haiku = $entry.haiku; fable = $entry.fable }
 }
 $routerTiers = 'opus', 'sonnet', 'haiku', 'fable'
 $routerPath = Join-Path $env:USERPROFILE '.claude-bridge\routers.json'
@@ -19,9 +29,8 @@ function Read-Routers {
         $reader = New-Object IO.StreamReader([IO.File]::Open($routerPath, 'Open', 'Read', 'ReadWrite,Delete'))
         try { $saved = $reader.ReadToEnd() | ConvertFrom-Json }
         finally { $reader.Dispose() }
-        foreach ($id in $routerDefaults.Keys) {
-            if ($saved.$id) { $settings[$id] = $saved.$id }
-        }
+        # Every entry is kept: the web UI may have saved a provider this script does not list.
+        if ($saved) { foreach ($entry in $saved.PSObject.Properties) { $settings[$entry.Name] = $entry.Value } }
     }
     $settings
 }
@@ -36,6 +45,32 @@ function ConvertTo-RouterUrl([string]$value) {
     throw 'Enter an HTTP or HTTPS server URL without credentials, a query, or a fragment.'
 }
 
+# An API provider's key leaves this computer only over HTTPS.
+function ConvertTo-ProviderUrl([string]$id, [string]$value) {
+    $url = ConvertTo-RouterUrl $value
+    if ($routerDefaults[$id].api -and $url -notmatch '^(https://|http://(localhost|127\.0\.0\.1)([:/]|$))') {
+        throw 'An API provider needs an HTTPS URL.'
+    }
+    $url
+}
+
+# The saved tier models and window; an API provider takes the table's where nothing is saved.
+function Get-ProviderModels([string]$id, $saved) {
+    $models = @{}
+    foreach ($name in $routerTiers + 'window') {
+        $models[$name] = if ($saved.$name) { $saved.$name } elseif ($routerDefaults[$id].api) { $routerDefaults[$id][$name] }
+    }
+    [pscustomobject]$models
+}
+
+# The model list to check a provider with: none for an API provider without "models_url".
+function Get-ProviderCatalog([string]$id, [string]$url, [Security.SecureString]$key, [switch]$Available,
+    [int]$Seconds = 30) {
+    $spec = $routerDefaults[$id]
+    if ($spec.api -and -not $spec.models_url) { return @{} }
+    Get-RouterCatalog $url $key -Available:$Available -Seconds $Seconds -ModelsUrl $spec.models_url
+}
+
 function Get-RouterToken([Security.SecureString]$key) {
     $address = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($key)
     try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($address) }
@@ -43,7 +78,7 @@ function Get-RouterToken([Security.SecureString]$key) {
 }
 
 # A router builds its list from every provider, so the answer can take many seconds.
-function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30) {
+function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30, [string]$ModelsUrl) {
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
@@ -57,8 +92,9 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
             New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer', (Get-RouterToken $key))
         $suffix = if ($Available) { '?available=true' } else { '' }
         # 503 means the router is still building its list (OmniRoute catalog_build_timeout): wait and retry.
+        $list = if ($ModelsUrl) { $ModelsUrl } else { "$url/v1/models$suffix" }
         for ($try = 1; $try -le 4; $try++) {
-            $response = $client.GetAsync("$url/v1/models$suffix").GetAwaiter().GetResult()
+            $response = $client.GetAsync($list).GetAwaiter().GetResult()
             if ([int]$response.StatusCode -ne 503 -or $try -eq 4) { break }
             $response.Dispose()
             Start-Sleep -Seconds 10
@@ -141,13 +177,15 @@ function Read-Answer([string]$question, [switch]$Secret) {
 
 function Read-RouterModel([string]$tier, [string]$current, $catalog) {
     while ($true) {
-        $answer = "$(Read-Answer "$tier [Enter = $current, ? = filter catalog, or type an id]")".Trim()
+        $hint = if ($catalog) { '? = filter catalog, or type an id' } else { 'or type an id' }
+        $answer = "$(Read-Answer "$tier [Enter = $current, $hint]")".Trim()
         if (-not $answer) { return $current }
         if ($answer -ne '?') {
             if ($answer -match '^[^\s\x00-\x1f\x7f]+$') { return $answer }
             Write-Host 'Model ids cannot contain spaces or control characters.'
             continue
         }
+        if (-not $catalog) { Write-Host 'No model list for this provider. Type an id.'; continue }
         $filter = [string](Read-Answer 'Model id contains (Enter = all)')
         $matches = @($catalog | Where-Object { $_.id.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
             Sort-Object id -Unique)
@@ -179,21 +217,25 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
 if ($Edit) {
     $ErrorActionPreference = 'Stop'
     try {
-        $choice = Read-Answer 'Router (1 = FreeLLMAPI, 2 = OmniRoute, Enter = back)'
-        $id = switch ($choice) { '1' { 'freellmapi' } '2' { 'omniroute' } default { return } }
+        $ids = @($routerNames.Keys)
+        $list = for ($i = 0; $i -lt $ids.Count; $i++) { "$($i + 1) = $($routerNames[$ids[$i]])" }
+        $choice = Read-Answer "Provider ($($list -join ', '), Enter = back)"
+        $number = 0
+        if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
+        $id = $ids[$number - 1]
         $saved = (Read-Routers)[$id]
         $defaults = $routerDefaults[$id]
         $name = $routerNames[$id]
         $url = if ($saved.url) { $saved.url } else { $defaults.url }
         $entered = Read-Answer "$name server URL (Enter = $url)"
         if ($entered) { $url = $entered }
-        $url = ConvertTo-RouterUrl $url
+        $url = ConvertTo-ProviderUrl $id $url
         if ($url.StartsWith('http://')) { Write-Host 'This URL sends the API key over plain HTTP on the LAN.' }
         # The saved key goes only to the URL it was saved with: a mistyped host never receives it.
         $keep = $saved.key -and $saved.url -ceq $url
-        $question = if ($keep) { 'Router API key (Enter = keep saved key)' }
-            elseif ($saved.key) { 'Router API key (the URL changed: enter the key again)' }
-            else { 'Router API key' }
+        $question = if ($keep) { 'API key (Enter = keep saved key)' }
+            elseif ($saved.key) { 'API key (the URL changed: enter the key again)' }
+            else { 'API key' }
         $key = Read-Answer $question -Secret
         if (-not $key.Length) {
             if (-not $keep) {
@@ -202,15 +244,15 @@ if ($Edit) {
             }
             $key = ConvertTo-SecureString $saved.key
         }
-        Write-Host 'Reading the model list (up to 30 seconds)...'
-        $catalog = Get-RouterCatalog $url $key -Available:($id -eq 'freellmapi')
+        if (-not $defaults.api -or $defaults.models_url) { Write-Host 'Reading the model list (up to 30 seconds)...' }
+        $catalog = Get-ProviderCatalog $id $url $key -Available:($id -eq 'freellmapi')
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
         foreach ($tier in $routerTiers) {
             $current = if ($saved.$tier) { $saved.$tier } else { $defaults[$tier] }
             $settings[$tier] = Read-RouterModel $tier $current $catalog.models
         }
-        $window = if ($saved.window) { [int]$saved.window } else { 128000 }
+        $window = if ($saved.window) { [int]$saved.window } elseif ($defaults.window) { [int]$defaults.window } else { 128000 }
         $maximum = Get-RouterMaxContext $catalog.models @($settings.opus, $settings.sonnet, $settings.haiku, $settings.fable)
         $window = [Math]::Min($window, $maximum)
         while ($true) {
@@ -218,7 +260,7 @@ if ($Edit) {
             if (-not $answer) { break }
             $size = 0
             if ([int]::TryParse($answer, [ref]$size) -and $size -gt 0) {
-                if ($size -gt $maximum) { Write-Host "Note: the router's list says $maximum at most. Using $size as you typed." }
+                if ($size -gt $maximum) { Write-Host "Note: the model list says $maximum at most. Using $size as you typed." }
                 $window = $size
                 break
             }
@@ -229,7 +271,7 @@ if ($Edit) {
         Write-Host "$name settings saved."
     }
     catch {
-        Write-Host "Router setup failed ($($_.Exception.GetBaseException().GetType().Name)). Check the URL and Windows profile access."
+        Write-Host "Provider setup failed ($($_.Exception.GetBaseException().GetType().Name)). Check the URL and Windows profile access."
         exit 1
     }
 }

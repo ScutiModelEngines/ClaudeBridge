@@ -4,6 +4,7 @@ import {renderMarkdown} from "./markdown.mjs";
 import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown, toPromptText} from "./prompt-fences.mjs";
 import {playBoot} from "./boot.mjs";
 import {initMcp} from "./mcp.js";
+import {initKeys} from "./keys.js";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
 
 const byId = (id) => document.getElementById(id);
@@ -335,22 +336,41 @@ export function initChat(store, api, fake) {
   const prompt = byId("prompt");
   const promptHint = prompt.placeholder;
 
-  // The MCP servers page lies over the chat view at #mcp (see mcp.css), so the chat keeps its state.
+  // The MCP servers and API keys pages lie over the chat view at #mcp and #keys (see mcp.css, keys.css), so the chat
+  // keeps its state.
   const app = document.querySelector(".app");
   const mcpPage = byId("mcp-page");
+  const keysPage = byId("keys-page");
   const onMcp = () => app.hasAttribute("data-mcp");
+  const onKeys = () => app.hasAttribute("data-keys");
   let mcp = null;
+  let keys = null;
 
-  function syncMcp() {
-    const open = location.hash === "#mcp";
-    if (open === onMcp()) return;
-    app.toggleAttribute("data-mcp", open);
-    mcpPage.hidden = !open;
-    if (!open) return;
+  // After a key change the provider menus must show the saved models again. The store caches providers for good, so
+  // this swaps the list and re-renders; a page reload would do the same.
+  async function refreshProviders() {
+    state.providers = await api.listProviders();
+    scheduleRender();
+  }
+
+  function syncOverlay() {
+    const mcpOpen = location.hash === "#mcp";
+    const keysOpen = location.hash === "#keys";
+    if (mcpOpen === onMcp() && keysOpen === onKeys()) return;
+    app.toggleAttribute("data-mcp", mcpOpen);
+    app.toggleAttribute("data-keys", keysOpen);
+    mcpPage.hidden = !mcpOpen;
+    keysPage.hidden = !keysOpen;
+    if (!mcpOpen && !keysOpen) return;
     if (sheet.open) sheet.close();
     if (sessions.open) sessions.close();
-    mcp ??= initMcp({api, root: mcpPage});
-    mcp.show();
+    if (mcpOpen) {
+      mcp ??= initMcp({api, root: mcpPage});
+      mcp.show();
+    } else {
+      keys ??= initKeys({api, root: keysPage, refreshProviders, askConfirm});
+      keys.show();
+    }
   }
 
   // Attachments wait as tiles above the box: a picture as a thumbnail, a text file as a chip. They go with the next
@@ -623,8 +643,10 @@ export function initChat(store, api, fake) {
     const session = active();
     const usage = session?.usage;
     setText("band-mode", labelProvider(session?.meta.provider) || "—");
-    setText("total-cost", money(usage?.cost_usd));
-    setText("last-cost", money(usage?.last_cost_usd));
+    // Claude Code prices every answer at Anthropic's rates, which means nothing for Codex or a router.
+    const priced = session?.meta.provider === "claude" ? usage : null;
+    setText("total-cost", money(priced?.cost_usd));
+    setText("last-cost", money(priced?.last_cost_usd));
     startedAt = session?.startedAt ?? session?.startingAt;
     setText("elapsed", session ? elapsed(startedAt != null ? (Date.now() - startedAt) / 1000 : usage.duration_s) : "—");
     byId("run-spinner").hidden = !(busy() && !actionPending("send") && !actionPending("stop"));
@@ -2220,7 +2242,7 @@ export function initChat(store, api, fake) {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (onMcp()) return;
+    if (onMcp() || onKeys()) return;
     if (event.key === "Escape" && sessions.open && !narrow.matches && !document.querySelector("dialog:modal")) {
       sessions.close();
       byId("sessions-button").focus();
@@ -2229,7 +2251,7 @@ export function initChat(store, api, fake) {
 
   // Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
   document.addEventListener("keydown", (event) => {
-    if (onMcp() || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return;
+    if (onMcp() || onKeys() || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return;
     const order = [...tabItems().values()].flat();
     const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
     if (!order.length || !step) return;
@@ -2367,6 +2389,7 @@ export function initChat(store, api, fake) {
   byId("share-button").addEventListener("click", () => openReport("share"));
   byId("action-settings").addEventListener("click", () => settings.open());
   for (const id of ["action-mcp", "welcome-mcp"]) byId(id).addEventListener("click", () => { location.hash = "#mcp"; });
+  byId("welcome-keys").addEventListener("click", () => { location.hash = "#keys"; });
 
   function bindSessionDialog(dialogId, triggerId, kind, operation) {
     const dialog = byId(dialogId);
@@ -2537,12 +2560,12 @@ export function initChat(store, api, fake) {
     } catch { /* the next tick tries again */ }
     finally { pollingSessions = false; }
   }, 3000);
-  window.addEventListener("hashchange", syncMcp);
+  window.addEventListener("hashchange", syncOverlay);
   // Picking or starting a session from the MCP page goes back to the chat.
   for (const id of ["tab-list", "tab-new", "session-rows", "new-button"]) {
-    byId(id).addEventListener("click", () => { if (onMcp()) location.hash = ""; });
+    byId(id).addEventListener("click", () => { if (onMcp() || onKeys()) location.hash = ""; });
   }
-  syncMcp();
+  syncOverlay();
   syncLayout();
   render();
 

@@ -251,7 +251,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     stream = ("--output-format", "stream-json", "--verbose")
     saved.write_text(original.replace(f"{BASE}/free", f"{BASE}/denied"), encoding="utf-8")
     refused = await runner.run("--freellmapi", "-p", "NO REQUEST")
-    assert refused.code and "key refused" in refused.output and not fake.requests, refused.describe()
+    assert "key refused. Continuing on Codex." in refused.output and not fake.requests, refused.describe()
     saved.write_text(original, encoding="utf-8")
     runner.env["ANTHROPIC_API_KEY"] = "inherited-fixture"
     free_run = await runner.run("--freellmapi", "-p", "CHECK-READ", *stream,
@@ -319,6 +319,27 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert all(path != "/quota" for path in fake.paths), fake.paths
     print("Router checks used loopback only.")
 
+    # An API provider of providers.json: no model list, HTTPS or localhost only, and its own key.
+    listed = len(fake.paths)
+    try:
+        await setup(runner, ["3", "http://example.com/anthropic"])
+        raise RuntimeError("plain HTTP was accepted for an API provider")
+    except AssertionError as error:
+        assert "Provider setup failed" in str(error), error
+    assert "minimax" not in json.loads(saved.read_text(encoding="utf-8"))
+    added = await setup(runner, ["3", f"{BASE}/omni", "", "", "", "", ""])
+    assert "MiniMax API settings saved" in added and len(fake.paths) == listed, added
+    assert json.loads(saved.read_text(encoding="utf-8"))["minimax"]["window"] == 1000000
+    sent = len(fake.requests)
+    api_run = await runner.run("--minimax", "-p", "REPLY ONLY", "--output-format", "stream-json", "--verbose")
+    assert not api_run.code, api_run.describe()
+    assert any(body["model"] == "MiniMax-M4" for _, body in fake.requests[sent:]), api_run.describe()
+    assert all(token == f"Bearer {FAKE_KEY}" for _, token in fake.credentials[sent:]), "the saved key was not sent"
+    switched = await powershell(runner, "& ./tools/switch-provider.ps1 -Provider minimax")
+    assert json.loads(switched)["variables"]["CLAUDE_CODE_BRIDGE_ROUTER"] == "MiniMax API"
+    assert json.loads(switched)["variables"]["ANTHROPIC_AUTH_TOKEN"] == FAKE_KEY
+    print("An API provider is set up without a model list, runs with its own key and can be switched to.")
+
 
 async def main() -> None:
     with tempfile.TemporaryDirectory(prefix="ccb-routers-") as directory:
@@ -332,4 +353,4 @@ if __name__ == "__main__":
     # Keep the test inside the Windows check budget even if the CLI stops responding.
     if os.name != "nt":
         raise SystemExit("This check requires Windows PowerShell and DPAPI.")
-    asyncio.run(asyncio.wait_for(main(), 140))
+    asyncio.run(asyncio.wait_for(main(), 170))

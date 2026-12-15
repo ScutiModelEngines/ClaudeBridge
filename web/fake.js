@@ -190,6 +190,21 @@ export async function setMcp(id, enabled) {
   return listMcp();
 }
 
+export async function listKeys() {
+  return {providers: [
+    {id: "minimax", name: "MiniMax API", url: "https://api.minimax.io/anthropic", has_key: true, tiers: true,
+      opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3", fable: "MiniMax-M4", window: 1000000}
+  ]};
+}
+
+export async function putKey(id, fields) {
+  return {id, ...fields, has_key: Boolean(fields.key)};
+}
+
+export async function deleteKey(id) {
+  return {id, has_key: false};
+}
+
 export async function stopBridge() {}
 
 export async function updateStatus() { return {available: false, message: "Up to date (version demo)."}; }

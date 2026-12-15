@@ -53,6 +53,10 @@ Three ways: run `update.bat`, pick option **7** in `setup.bat`, or press the upd
 
 `setup.bat` option **6** sets the server URL, API key and model IDs. The key is stored encrypted for your Windows user in `%USERPROFILE%\.claude-bridge\routers.json`. The default URLs use plain HTTP on the LAN, which sends the key unencrypted: use a trusted network. Claude Code talks to the router directly, not through the bridge.
 
+## API keys
+
+`providers.json` lists API providers (now MiniMax API). Set the key with `setup.bat` option **6** or the web UI's API keys page. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost).
+
 ## What the bridge adds
 
 - **Provider row, model and effort controls, plan and context limits** above the prompt (mods in `mods/`).

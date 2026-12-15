@@ -1,0 +1,5 @@
+{
+  "name": "session-guard",
+  "version": "0.1.0",
+  "description": "Stop repeated identical tool calls and repair tool arguments a router garbled"
+}

@@ -50,14 +50,16 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute): "
+set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute, 5 = MiniMax API): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
 if "%CHOICE%"=="1" goto askchat
 if "%CHOICE%"=="2" (set "PROVIDER=--plain" & goto askchat)
 if "%CHOICE%"=="3" (set "PROVIDER=--freellmapi" & goto askchat)
+rem shortcut: one line per API provider of providers.json, add one with each new entry.
 if "%CHOICE%"=="4" (set "PROVIDER=--omniroute" & goto askchat)
-echo Type 1, 2, 3 or 4, or press Enter.
+if "%CHOICE%"=="5" (set "PROVIDER=--minimax" & goto askchat)
+echo Type 1, 2, 3, 4 or 5, or press Enter.
 goto askmodels
 
 :askchat
@@ -79,6 +81,7 @@ if defined PROVIDER goto session
 if "%~1"=="--plain" goto session
 if "%~1"=="--freellmapi" goto session
 if "%~1"=="--omniroute" goto session
+if "%~1"=="--minimax" goto session
 call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
 curl -s -m 2 "http://127.0.0.1:%PORT%/health" | findstr /r /c:"stale.:false" >nul && goto session

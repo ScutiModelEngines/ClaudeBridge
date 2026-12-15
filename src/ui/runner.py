@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import sys
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from src.mcp_servers.catalog import claude_args
+from src.providers import api_providers
 from src.request_map import PARALLEL_TOOL_HINT
 from src.tiers import ROOT, load_tiers
 from src.ui.events import MapState, control_allow, control_deny, history_events, map_line, parse_context, user_line
@@ -37,8 +39,12 @@ _ROUTER_PROMPT = "\n".join((
     "opus: architecture, hard debugging, a large change across files, or high risk.",
 ))
 _ROUTERS = ("freellmapi", "omniroute")
-PROVIDERS = ("codex", "claude", *_ROUTERS)
-_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute"}
+# API key providers of providers.json: ids in file order, with the table entries that name them.
+_API_TABLE = api_providers()
+_API = tuple(_API_TABLE)
+PROVIDERS = ("codex", "claude", *_ROUTERS, *_API)
+_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
+                 **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 
 
 def mark_origin(provider: str, claude_session_id: str | None) -> None:
@@ -57,6 +63,26 @@ def mark_origin(provider: str, claude_session_id: str | None) -> None:
             pass
 
 
+def record_answer(folder: Path | None, claude_session_id: str, name: str, uuid: str,
+                  model: str) -> Path | None:
+    """Writes the origin file and one answer's provider and model, as the provider-picker mod does in cli.bat
+    sessions. Returns the conversation's record folder for the next call. Blocking; never raises."""
+    try:
+        if folder is None:
+            transcript = next((Path.home() / ".claude" / "projects").glob(f"*/{claude_session_id}.jsonl"), None)
+            if transcript is None:
+                return None
+            folder = transcript.with_suffix("") / "ccb-providers"
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (folder / "origin").exists():
+            (folder / "origin").write_text(name, encoding="utf-8")
+        (folder / f"{uuid}.json").write_text(json.dumps({"provider": name, "model": model}), encoding="utf-8")
+    except OSError:
+        pass
+    return folder
+
+
+_GUARD_MOD = ROOT / "mods" / "session-guard"
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 # The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
 _TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
@@ -110,6 +136,7 @@ class _ActiveSession:
     reload_notice: bool = False
     fork: bool = False  # the first start copies the resumed conversation instead of continuing it
     history_pending: bool = False
+    records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
 
     def emit(self, event: dict, *, touch: bool = True) -> None:
         self.seq += 1
@@ -284,6 +311,12 @@ class SessionManager:
         """The environment of a Claude Code process on one provider."""
         env = {key: value for key, value in os.environ.copy().items()
                if not key.upper().startswith(("ANTHROPIC", "CLAUDE_CODE_"))}
+        # "uv run" puts the bridge's venv first on PATH. A hook's "python" would then be the venv launcher,
+        # which opens a console window when the hook starts it detached.
+        env.pop("VIRTUAL_ENV", None)
+        own = os.path.normcase(os.path.join(sys.prefix, "Scripts" if os.name == "nt" else "bin"))
+        if "PATH" in env and sys.prefix != sys.base_prefix:
+            env["PATH"] = os.pathsep.join(p for p in env["PATH"].split(os.pathsep) if os.path.normcase(p) != own)
         if provider == "codex":
             tiers = await asyncio.to_thread(load_tiers)
             env.update(
@@ -300,7 +333,8 @@ class SessionManager:
             window = os.environ.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") or await asyncio.to_thread(codex_window, tiers)
             if window:
                 env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(window)
-        elif provider in _ROUTERS:
+        elif provider in _ROUTERS or provider in _API:
+            # API key providers ride the same switch script as the routers.
             for name, value in (await _router_variables(provider)).items():
                 if os.name == "nt":
                     name = name.upper()
@@ -330,6 +364,8 @@ class SessionManager:
         except Exception:  # a session starts without the servers rather than not at all
             mcp_args = []
         argv.extend(mcp_args)
+        if _GUARD_MOD.is_dir():
+            argv.append(f"--plugin-dir={_GUARD_MOD}")
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
@@ -634,6 +670,20 @@ class SessionManager:
             active.status("error")
             active.emit({"type": "error", "code": code})
 
+    async def _record(self, active: _ActiveSession, obj: dict) -> None:
+        """Records who gave a main-conversation answer, for router and API-provider sessions."""
+        session = active.session
+        name = _ORIGIN_NAMES.get(session.provider)
+        uuid, message = obj.get("uuid"), obj.get("message") or {}
+        if (not name or not session.claude_session_id or obj.get("parent_tool_use_id") or obj.get("error")
+                or obj.get("isApiErrorMessage") or message.get("model") == "<synthetic>"
+                or not isinstance(uuid, str) or not re.fullmatch(r"[\w-]+", uuid)):
+            return
+        known_id, folder = active.records
+        folder = await asyncio.to_thread(record_answer, folder if known_id == session.claude_session_id else None,
+                                         session.claude_session_id, name, uuid, session.model)
+        active.records = (session.claude_session_id, folder)
+
     async def _receive(self, active: _ActiveSession, obj: dict) -> None:
         kind, subtype = obj.get("type"), obj.get("subtype")
         if kind == "system" and subtype == "background_tasks_changed":
@@ -655,6 +705,8 @@ class SessionManager:
                 active.refreshing_context = False
             return
 
+        if kind == "assistant":
+            await self._record(active, obj)
         active.mapping.now = time()
         task_notification = (obj.get("origin") or {}).get("kind") == "task-notification"
         if kind == "user" and task_notification and active.session.state == "idle":

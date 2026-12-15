@@ -96,7 +96,7 @@ try {
     Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
-    Test-Chat 'another models answer asks again' @('', '5', 'claude', '2', '') ''
+    Test-Chat 'another models answer asks again' @('', '9', 'claude', '2', '') ''
     Check 'the menu names both routers' ($out -match '3 = FreeLLMAPI, 4 = OmniRoute')
     Check 'no delete is offered on Claude' ($out -notmatch 'also delete')
     Test-Chat 'Codex, new conversation' @('', '1', '') '--model sonnet'
@@ -210,10 +210,10 @@ try {
     Check 'menu option 5 switches quiet view off' ((Test-Path "$tool\.fullview") -and $out -match 'now on' -and
         $out -match 'Quiet view is off')
     Test-Chat 'full view, Codex: arguments unchanged' @('') '--model sonnet'
-    Check 'full view, Codex: mods, effort and bridge settings' ((Get-SessionBridge) -match ' added=3$' -and
+    Check 'full view, Codex: mods, effort and bridge settings' ((Get-SessionBridge) -match ' added=4$' -and
         (Get-SessionView) -ceq 'settings=bridge-settings.json todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Test-Chat 'full view, Claude: arguments unchanged' @('', '2') ''
-    Check 'full view, Claude gets mods and effort, no settings' ((Get-SessionBridge) -ceq 'base= added=2' -and
+    Check 'full view, Claude gets mods and effort, no settings' ((Get-SessionBridge) -ceq 'base= added=3' -and
         (Get-SessionView) -ceq 'settings= todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Invoke-Bat 'setup.bat' @('Q')
     Check 'menu shows that quiet view is off' ($out -match 'now off')

@@ -9,6 +9,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, AsyncIterator, Awaitable, TypeVar
+from urllib.parse import urlparse
 
 import anyio
 import httpx
@@ -21,9 +22,10 @@ from starlette.staticfiles import StaticFiles
 
 from src.app import _read_body
 from src.errors import BridgeError
+from src.providers import api_providers, delete, saved, save
 from src.tiers import ROOT, load_tiers
 from src.auth import AuthStore
-from src.ui.runner import _ROUTERS, PROVIDERS
+from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.store import DEFAULT_SETTINGS, Store
 from src.mcp_servers.catalog import set_enabled, states
 from src.mcp_servers.router_settings import bridge_dir
@@ -31,7 +33,8 @@ from src.mcp_servers.router_settings import bridge_dir
 if TYPE_CHECKING:
     from src.ui.runner import Session, SessionManager
 
-PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute"}
+PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
+                   **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 MODELS = ("haiku", "sonnet", "opus", "fable")
 TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": "Extreme"}
 PLAIN_MODELS = ("haiku", "sonnet", "opus")
@@ -198,12 +201,30 @@ async def _cwd(value: object, *, allow_empty: bool = False) -> str:
     return cwd
 
 
+def _api_tier_ids(spec: dict) -> tuple[str, ...]:
+    """The tier ids of an API provider, from its providers.json entry."""
+    return tuple(tier for tier in MODELS if tier in spec)
+
+
+def _api_is_plain(provider: str) -> bool:
+    """An API provider without tier ids shows the plain model ids, like claude."""
+    spec = _API_TABLE.get(provider)
+    return spec is not None and not _api_tier_ids(spec)
+
+
 def _tier_models(provider: str) -> dict[str, str]:
-    """Tier to model id of one provider. Blocking. Reads no key."""
+    """Tier to model id of one provider: the saved choice first, the table default behind it. Blocking. Reads no key."""
     if provider == "codex":
         return load_tiers()
     saved = _router_settings(provider)
-    return {tier: saved[tier] for tier in MODELS if isinstance(saved.get(tier), str)}
+    tiers = {tier: saved[tier] for tier in MODELS if isinstance(saved.get(tier), str)}
+    spec = _API_TABLE.get(provider)
+    if spec:
+        for tier in MODELS:
+            default = spec.get(tier)
+            if tier not in tiers and isinstance(default, str):
+                tiers[tier] = default
+    return tiers
 
 
 def _auth_dir() -> Path:
@@ -220,12 +241,46 @@ def _router_settings(provider: str) -> dict:
 
 
 def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
-    """Model ids and their labels. Claude keeps its own names; the others show the tier and the model behind it."""
-    if provider == "claude":
+    """Model ids and their labels. Claude and API providers without tier ids keep their own names;
+    the others show the tier and the model behind it."""
+    if provider == "claude" or _api_is_plain(provider):
         return PLAIN_MODELS, {model: model.title() for model in PLAIN_MODELS}
     tiers = _tier_models(provider)
     labels = {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
     return MODELS, labels
+
+
+_TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
+
+
+def _api_url(value: object) -> str:
+    """The address of an API provider: https only, http for localhost or 127.0.0.1, no credentials,
+    query or fragment, without a trailing "/" or "/v1"."""
+    text = _text("url", value).strip()
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        raise BridgeError(400, "url must be a valid address.") from None
+    host = parsed.hostname or ""
+    if parsed.scheme not in ("http", "https") or not host:
+        raise BridgeError(400, "url must be an http or https address.")
+    if parsed.scheme == "http" and host not in ("localhost", "127.0.0.1"):
+        raise BridgeError(400, "url must use https outside localhost.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise BridgeError(400, "url must not carry credentials, a query, or a fragment.")
+    url = parsed.geturl().rstrip("/")
+    if url.endswith("/v1"):
+        url = url[: -len("/v1")]
+    return url
+
+
+def _key_row(provider_id: str, spec: dict, entry: dict) -> dict:
+    """One /keys row: the saved value when it has one, else the table value."""
+    row: dict = {"id": provider_id, "name": spec["name"], "has_key": bool(entry.get("key")),
+                 "tiers": bool(_api_tier_ids(spec))}
+    for field in ("url", *MODELS, "window"):
+        row[field] = entry.get(field) or spec.get(field)
+    return row
 
 
 async def _default_folder() -> str:
@@ -295,13 +350,17 @@ def _tail_title(rows: list[dict]) -> str | None:
     return None
 
 
+_ORIGINS = {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute",
+            **{entry["name"]: provider_id for provider_id, entry in _API_TABLE.items()}}
+
+
 def _origin(path: Path) -> str | None:
     """The router a conversation started on, from the record cli.bat keeps next to it."""
     try:
         name = (path.with_suffix("") / "ccb-providers" / "origin").read_text(encoding="utf-8").strip()
     except OSError:
         return None
-    return {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute"}.get(name)
+    return _ORIGINS.get(name)
 
 
 _MEDIA_SUFFIXES = {"png", "jpg", "jpeg", "webp", "gif", "wav", "mp3", "ogg", "flac", "m4a", "aac", "mp4", "webm"}
@@ -369,10 +428,10 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
     """Provider and tier that a model id belongs to, from the saved tier lists. (None, None) when unknown."""
     if not model:
         return None, None
-    for router in _ROUTERS:
-        for tier, known in _tier_models(router).items():
+    for provider in (*_ROUTERS, *_API):
+        for tier, known in _tier_models(provider).items():
             if known == model:
-                return router, tier
+                return provider, tier
     codex = load_tiers()
     for tier in MODELS:
         if codex.get(tier) == model:
@@ -398,17 +457,19 @@ def _codex_ready() -> bool:
 
 
 async def _usable(provider: str) -> bool:
-    """Claude always. Codex when the bridge is logged in. A router when it has a saved key and answers at its address."""
+    """Claude always. Codex when the bridge is logged in. A router or API provider when it has a saved
+    key and answers at its address, an API provider within 5 seconds."""
     if provider == "claude":
         return True
     if provider == "codex":
         return await asyncio.to_thread(_codex_ready)
     saved = await asyncio.to_thread(_router_settings, provider)
-    if not saved.get("key") or not isinstance(saved.get("url"), str):
+    if not saved.get("key") or not isinstance(saved.get("url"), str) or not saved.get("url"):
         return False
     try:
-        async with httpx.AsyncClient(timeout=1.5) as client:
-            await client.get(saved["url"])  # any answer, even a refusal, means the router is up
+        timeout = 5.0 if provider in _API else 1.5
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            await client.get(saved["url"])  # any answer, even a refusal, means the address is up
     except (httpx.HTTPError, ValueError):
         return False
     return True
@@ -576,8 +637,9 @@ class UIApi:
         for candidate in dict.fromkeys([wanted, "codex", "claude"]):
             if await _usable(candidate):
                 break
-        if candidate == "claude" and tier not in PLAIN_MODELS:
-            tier = "opus"
+        if candidate == "claude" or _api_is_plain(candidate):
+            if tier not in PLAIN_MODELS:
+                tier = "opus"  # plain Claude and tierless API providers have no Extreme tier
         fields = {"provider": candidate, "model": tier}
         if info["cwd"]:
             fields["cwd"] = info["cwd"]
@@ -604,8 +666,8 @@ class UIApi:
             # Like /bridge in the terminal: a provider that cannot be reached is an error, never a silent fallback.
             if not await _usable(new):
                 raise BridgeError(409, f"{PROVIDER_LABELS[new]} is not available right now.")
-            if new == "claude" and fields.get("model", current.model) not in PLAIN_MODELS:
-                fields["model"] = "opus"  # plain Claude has no Extreme tier
+            if (new == "claude" or _api_is_plain(new)) and fields.get("model", current.model) not in PLAIN_MODELS:
+                fields["model"] = "opus"  # plain Claude and tierless API providers have no Extreme tier
         session = await _manager_call(self.manager.update(current.id, **fields), conflict=True)
         return JSONResponse(asdict(session))
 
@@ -773,6 +835,58 @@ class UIApi:
         ok, message = await self.manager.probe(provider, _text("model", body["model"]))
         return JSONResponse({"ok": ok, "message": message})
 
+    async def keys(self, request: Request) -> Response:
+        """The API providers of providers.json, with what each has saved."""
+        table = await asyncio.to_thread(api_providers)
+        rows = []
+        for provider_id, spec in table.items():
+            entry = await asyncio.to_thread(saved, provider_id)
+            rows.append(_key_row(provider_id, spec, entry))
+        return JSONResponse({"providers": rows})
+
+    async def key_save(self, request: Request) -> Response:
+        provider_id = request.path_params["id"]
+        table = await asyncio.to_thread(api_providers)
+        spec = table.get(provider_id)
+        if spec is None:
+            raise BridgeError(404, "Unknown provider.")
+        allowed = {"url", "key", *_api_tier_ids(spec)}
+        if spec.get("window") is not None:
+            allowed.add("window")
+        body = await _body(request, allowed)
+        if "url" not in body:
+            raise BridgeError(400, "url is required.")
+        url = _api_url(body["url"])
+        key = body.get("key")
+        if key is not None:
+            key = _text("key", key)
+            if not key:
+                raise BridgeError(400, "key must not be empty.")
+        tiers = {}
+        for tier in _api_tier_ids(spec):
+            if tier in body:
+                text = _text(tier, body[tier])
+                if not _TIER_ID.match(text):
+                    raise BridgeError(400, f"{tier} must not contain spaces or control characters.")
+                tiers[tier] = text
+        window = body.get("window")
+        if "window" in body and (isinstance(window, bool) or type(window) is not int or window <= 0):
+            raise BridgeError(400, "window must be a positive integer.")
+        try:
+            await asyncio.to_thread(save, provider_id, url=url, key=key, tiers=tiers, window=window)
+        except ValueError as error:
+            raise BridgeError(400, str(error)) from None
+        except OSError:
+            raise BridgeError(503, "Unable to save the API key.") from None
+        return JSONResponse(_key_row(provider_id, spec, await asyncio.to_thread(saved, provider_id)))
+
+    async def key_delete(self, request: Request) -> Response:
+        provider_id = request.path_params["id"]
+        if provider_id not in await asyncio.to_thread(api_providers):
+            raise BridgeError(404, "Unknown provider.")
+        await asyncio.to_thread(delete, provider_id)
+        return Response(status_code=204)
+
     async def save_settings(self, request: Request) -> Response:
         body = await _body(request, set(DEFAULT_SETTINGS))
         for name, value in body.items():
@@ -832,6 +946,9 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions/{id}/permission", api.permission, methods=["POST"]),
             Route("/sessions/{id}/events", api.events),
             Route("/providers", api.providers),
+            Route("/keys", api.keys),
+            Route("/keys/{id}", api.key_save, methods=["PUT"]),
+            Route("/keys/{id}", api.key_delete, methods=["DELETE"]),
             Route("/settings", api.settings),
             Route("/settings", api.save_settings, methods=["PUT"]),
             Route("/mcp", api.mcp_list),

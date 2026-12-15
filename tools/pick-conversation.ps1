@@ -19,7 +19,7 @@ function Get-ConversationTitle([string]$path) {
             if (-not $started -and $line.Contains('"type":"assistant"')) {
                 $answer = Get-LineAnswer $path $line
                 if ($answer) {
-                    if ($answer.provider -cin 'FreeLLMAPI', 'OmniRoute') { Save-RecordedOrigin $path $answer.provider }
+                    if ($originNames -ccontains $answer.provider) { Save-RecordedOrigin $path $answer.provider }
                     if ($answer.provider -ceq 'Claude') { return }
                     $started = $true
                 }

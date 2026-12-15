@@ -16,11 +16,11 @@ $stub = Join-Path $base 'stub'
 $session = Join-Path $base 'session.log'
 New-Item -ItemType Directory -Force $tool, $stub, "$base\config", "$base\auth", "$tool\tools", "$tool\src" | Out-Null
 foreach ($file in 'cli.bat', 'setup.bat', 'claude-bridge.ps1', 'models.default.json', 'bridge-settings.json',
-    'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock') { Copy-Item (Join-Path $root $file) $tool }
-Copy-Item "$root\tools\models.ps1", "$root\tools\stop-bridge.ps1", "$root\tools\pick-conversation.ps1",
-    "$root\tools\conversation-provider.ps1", "$root\tools\routers.ps1", "$root\tools\provider-env.ps1",
-    "$root\tools\switch-provider.ps1", "$root\tools\new-session.ps1", "$root\tools\tray.ps1" "$tool\tools"
-Copy-Item "$root\src\*.py" "$tool\src"
+    'bridge-quiet-settings.json', 'quiet-settings.json', 'pyproject.toml', 'uv.lock',
+    'providers.json') { Copy-Item (Join-Path $root $file) $tool }
+Copy-Item "$root\tools\*.ps1" "$tool\tools"
+Copy-Item "$root\src\*" "$tool\src" -Recurse -Exclude '__pycache__'
+Copy-Item "$root\web" $tool -Recurse
 # The stub records where it ran, its arguments without those the script adds on its own (mods, settings, the quiet
 # view instruction), the bridge address with the number of those, and the view: settings file, task tools, whether the
 # instruction arrived as one whole argument.
@@ -29,7 +29,7 @@ $kept = $args | Where-Object { $_ -notlike '--plugin-dir=*' -and $_ -notlike '--
     $_ -notlike '--append-system-prompt=*' -and $_ -ne '--effort=medium' }
 $bridge = "base=$env:ANTHROPIC_BASE_URL added=$(@($args).Count - @($kept).Count)"
 $settings = $args | Where-Object { $_ -like '--settings=*' } | ForEach-Object { Split-Path -Leaf $_ }
-$told = [bool]($args | Where-Object { $_ -like '--append-system-prompt=Quiet view*in the final answer.' })
+$told = [bool]($args | Where-Object { $_ -like '--append-system-prompt=*Quiet view*in the final answer.*' })
 $view = "settings=$settings todo=$env:CLAUDE_CODE_ENABLE_TODO_TOOLS told=$told"
 Set-Content -Encoding utf8 (Join-Path $PSScriptRoot '..\session.log') (Get-Location).Path, ($kept -join ' '), $bridge, $view
 exit 0

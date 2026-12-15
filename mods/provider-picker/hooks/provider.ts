@@ -7,13 +7,17 @@ import { tierOf } from './model'
 const current = atom({ plugin: 'provider-picker', key: 'current' } as const, null)
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
 
-export const PROVIDERS: readonly Provider[] = ['codex', 'claude', 'freellmapi', 'omniroute']
+export const PROVIDERS: readonly Provider[] = ['codex', 'claude', 'freellmapi', 'omniroute', 'minimax']
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
   claude: 'Claude',
   freellmapi: 'FreeLLMAPI',
   omniroute: 'OmniRoute',
+  minimax: 'MiniMax API',
 }
+
+/** The providers that auto mode must not decide for. */
+const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'minimax']
 
 /**
  * Nothing listens here. The address points at it while the other variables change, so no request can take one
@@ -136,7 +140,7 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
 
   await $.env.set('CLAUDE_CODE_BRIDGE_PROVIDER', to)
   await update($, current, () => to)
-  guard.isOn = to === 'freellmapi' || to === 'omniroute'
+  guard.isOn = GUARD_PROVIDERS.includes(to)
   // The tier names the new provider's model. From a timer: "/model" cannot run inside the hook of "/provider".
   $.clock.after(1, () => void $.command.run({ command: 'model', args: tier }))
 
@@ -174,8 +178,8 @@ export async function startProvider($: EngineInterface): Promise<void> {
   await update($, current, () => at)
   await $.command.register({
     name: 'provider',
-    description: 'Move this session to Codex, Claude, FreeLLMAPI or OmniRoute',
-    argumentHint: '[codex|claude|freellmapi|omniroute]',
+    description: 'Move this session to Codex, Claude, FreeLLMAPI, OmniRoute or MiniMax API',
+    argumentHint: '[codex|claude|freellmapi|omniroute|minimax]',
   })
 }
 

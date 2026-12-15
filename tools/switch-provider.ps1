@@ -1,7 +1,7 @@
 # For the provider-picker mod: the environment that moves a running session to Codex or a router, as one line of
 # JSON: {"variables": {...}} or {"error": "..."}. Starts the bridge for Codex when it is not running.
 # The output holds the router's key: it is meant for the mod's pipe only, never for a file or a log.
-param([Parameter(Mandatory)][ValidateSet('codex', 'freellmapi', 'omniroute')][string]$Provider, [int]$Wait = 60)
+param([Parameter(Mandatory)][string]$Provider, [int]$Wait = 60)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 
@@ -22,15 +22,17 @@ try {
     }
     else {
         . (Join-Path $PSScriptRoot 'routers.ps1')
+        if (@($routerNames.Keys) -cnotcontains $Provider) { Write-Answer @{ error = 'Unknown provider.' }; exit 0 }
         $name = $routerNames[$Provider]
         try {
             $models = (Read-Routers)[$Provider]
             if (-not $models.key -or -not $models.url) { throw 'Missing configuration' }
-            $url = ConvertTo-RouterUrl $models.url
+            $url = ConvertTo-ProviderUrl $Provider $models.url
             $key = ConvertTo-SecureString $models.key
         }
         catch { Write-Answer @{ error = "${name}: not set up. Run setup.bat routers." }; exit 0 }
-        $catalog = Get-RouterCatalog $url $key
+        $models = Get-ProviderModels $Provider $models
+        $catalog = Get-ProviderCatalog $Provider $url $key
         if ($catalog.error) { Write-Answer @{ error = "${name}: $($catalog.error)." }; exit 0 }
         $variables = Get-ProviderVariables $url $models $name
         $variables['ANTHROPIC_AUTH_TOKEN'] = Get-RouterToken $key

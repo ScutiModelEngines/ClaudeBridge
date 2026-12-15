@@ -1,0 +1,14 @@
+{
+  "minimax": {
+    "name": "MiniMax API",
+    "url": "https://api.minimax.io/anthropic",
+    "auth": "token",
+    "models_url": null,
+    "ask_guard": true,
+    "window": 1000000,
+    "opus": "MiniMax-M4",
+    "sonnet": "MiniMax-M4",
+    "haiku": "MiniMax-M3",
+    "fable": "MiniMax-M4"
+  }
+}

@@ -237,5 +237,5 @@ test('/bridge says when no session could be opened', async ($, on) => {
   await $.session.start(START)
   const { text } = await typed($, 'bridge')
 
-  expect(text).toMatch(/Start run\.bat by hand/)
+  expect(text).toMatch(/Start cli\.bat by hand/)
 })

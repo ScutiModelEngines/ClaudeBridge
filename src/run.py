@@ -1,8 +1,10 @@
 """Start the bridge: `uv run python -m src.run`."""
+import copy
 import os
 from pathlib import Path
 
 import uvicorn
+from uvicorn.config import LOGGING_CONFIG
 
 from src.app import build_app
 
@@ -14,7 +16,28 @@ def auth_dir() -> Path:
     return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
 
 
+def log_config(folder: Path) -> dict:
+    """uvicorn's console logging plus a rotating file, so an error outlives the bridge window.
+    Without a writable file, the console logging alone."""
+    config = copy.deepcopy(LOGGING_CONFIG)
+    path = folder / "bridge.log"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        path.open("a").close()
+    except OSError:
+        return config
+    config["formatters"]["file"] = {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}
+    config["handlers"]["file"] = {"class": "logging.handlers.RotatingFileHandler", "formatter": "file",
+                                  "filename": str(path), "maxBytes": 1_000_000, "backupCount": 2,
+                                  "encoding": "utf-8"}
+    # Our own modules' warnings reached the console by Python's fallback, which a handler switches off.
+    config["handlers"]["warnings"] = {"class": "logging.StreamHandler", "level": "WARNING"}
+    config["loggers"]["uvicorn"]["handlers"] = ["default", "file"]  # uvicorn.error passes up to it
+    config["loggers"]["src"] = {"handlers": ["warnings", "file"], "level": "INFO", "propagate": False}
+    return config
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("BRIDGE_PORT") or DEFAULT_PORT)
     app = build_app(auth_dir(), tray_port=port if os.name == "nt" else None)
-    uvicorn.run(app, host=HOST, port=port)
+    uvicorn.run(app, host=HOST, port=port, log_config=log_config(auth_dir() / "log"))

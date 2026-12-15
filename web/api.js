@@ -37,6 +37,9 @@ export const pickFolder =(start) => request("folder", "POST", {start});
 export const putSettings = (fields) => request("settings", "PUT", fields);
 export const listMcp = () => request("mcp");
 export const setMcp = (id, enabled) => request("mcp/" + encodeURIComponent(id), "PUT", {enabled});
+export const listKeys = () => request("keys");
+export const putKey = (id, fields) => request("keys/" + encodeURIComponent(id), "PUT", fields);
+export const deleteKey = (id) => request("keys/" + encodeURIComponent(id), "DELETE");
 
 export function openEvents(sessionId, lastSeq, onEvent, onState) {
   // A new EventSource cannot set headers. Subsequent reconnects send Last-Event-ID.

@@ -28,7 +28,7 @@ echo   4  Change the default project folder
 set "VIEW=on"
 if exist "%HERE%.fullview" set "VIEW=off"
 echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
-echo   6  Set up FreeLLMAPI or OmniRoute
+echo   6  Set up FreeLLMAPI, OmniRoute or an API key
 echo   7  Update ClaudeBridge to the latest release
 echo   8  Open the web UI ^(starts the bridge in the background if needed^)
 echo   Q  Quit
