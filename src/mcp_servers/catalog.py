@@ -5,8 +5,11 @@ missing file or a broken file means enabled. Switches are written atomically.
 """
 from __future__ import annotations
 
+import asyncio
+import importlib
 import json
 import sys
+from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +27,7 @@ class Server:
     providers: tuple[str, ...]
     replaces: tuple[str, ...]
     default_on: bool = True
+    timeout_ms: int = 90000
 
 
 SERVERS: tuple[Server, ...] = (
@@ -41,16 +45,16 @@ SERVERS: tuple[Server, ...] = (
            "src.mcp_servers.embeddings", ("freellmapi", "omniroute"), (), False),
     Server("tts", "Text to speech",
            "Speak text aloud as audio.",
-           "src.mcp_servers.tts", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.tts", ("freellmapi", "omniroute"), (), False, 120000),
     Server("stt", "Speech to text",
            "Transcribe audio into text.",
-           "src.mcp_servers.stt", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.stt", ("freellmapi", "omniroute"), (), False, 120000),
     Server("image", "Generate images",
            "Create an image from a text description.",
-           "src.mcp_servers.image", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.image", ("freellmapi", "omniroute"), (), False, 210000),
     Server("video", "Generate video",
            "Create a video from a text description.",
-           "src.mcp_servers.video", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.video", ("freellmapi", "omniroute"), (), False, 630000),
 )
 
 
@@ -96,9 +100,44 @@ def states() -> list[dict]:
             "enabled": enabled,
             "providers": list(server.providers),
             "ready": ready,
+            "timeout_ms": server.timeout_ms,
             "problem": problem,
         })
     return out
+
+
+DESCRIPTOR_WARNING_TOKENS = 1000
+
+
+def descriptor_size(name: str, descriptor: dict) -> dict:
+    """Approximate serialized descriptor size; no model calls or tool invocation."""
+    chars = len(json.dumps(descriptor, ensure_ascii=False, separators=(",", ":")))
+    tokens = (chars + 3) // 4
+    return {"name": name, "characters": chars, "estimated_tokens": tokens,
+            "large": tokens >= DESCRIPTOR_WARNING_TOKENS}
+
+
+@lru_cache(maxsize=32)
+def _module_server(module: str):
+    # Only modules from the built-in catalog are imported; tools are registered but never called.
+    return importlib.import_module(module).server
+
+
+async def states_with_descriptors() -> list[dict]:
+    rows = await asyncio.to_thread(states)
+    catalog = {server.id: server for server in SERVERS}
+    for row in rows:
+        try:
+            server = await asyncio.to_thread(_module_server, catalog[row["id"]].module)
+            tools = await server.list_tools()
+            sizes = [descriptor_size(tool.name, tool.model_dump(mode="json", by_alias=True, exclude_none=True))
+                     for tool in tools]
+            row["descriptors"] = sorted(sizes, key=lambda item: item["estimated_tokens"], reverse=True)
+            row["descriptor_tokens"] = sum(item["estimated_tokens"] for item in sizes)
+        except Exception:
+            row["descriptors"] = []
+            row["descriptor_tokens"] = None
+    return rows
 
 
 def set_enabled(server_id: str, enabled: bool) -> None:
@@ -122,6 +161,7 @@ def _write_mcp_config(provider: str, servers: list[Server], replaces: list[str])
         entries[f"claudebridge-{server.id}"] = {
             "command": sys.executable,
             "args": ["-m", server.module],
+            "timeout": server.timeout_ms,
             "env": {"PYTHONPATH": str(ROOT)},
         }
     payload = {"mcpServers": entries}

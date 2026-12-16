@@ -9,6 +9,10 @@ const panelMarkup = `
     </div>
     <div class="env-links session-actions">
       <button type="button" id="action-rename" disabled><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Rename session</button>
+      <button type="button" id="action-workflow">Task workflow</button>
+      <button type="button" data-report="analytics">Session analytics</button>
+      <button type="button" data-report="insights">CLI and web analytics</button>
+      <button type="button" data-report="diagnostics">Developer diagnostics</button>
       <button type="button" id="action-details" data-report="details"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Session details</button>
       <button type="button" id="share-button"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share session</button>
       <button type="button" id="action-settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
@@ -35,6 +39,7 @@ const panelMarkup = `
         <span class="environment-chip" data-field="provider"></span>
         <span class="environment-chip" data-field="model"></span>
       </div>
+      <p class="small muted" data-field="project"></p>
       <p class="small muted">Permission mode: <span data-field="mode"></span></p>
     </div>
     <div class="env-links">
@@ -59,7 +64,7 @@ const panelMarkup = `
       <div class="context-meter" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100"></div>
     </div>
     <div class="compact-control">
-      <label for="compact">Auto-compact</label>
+      <label for="compact">Bridge auto-compact</label>
       <select id="compact" aria-describedby="compact-help">
         <option value="70">At 70%</option>
         <option value="80">At 80%</option>
@@ -179,11 +184,11 @@ export function initPanel(root, store) {
       meter.setAttribute("aria-valuenow", String(Math.max(0, Math.min(100, context.percent))));
     }
 
-    const threshold = context?.auto_compact ?? 85;
+    const threshold = meta?.auto_compact === "" ? 85 : meta?.auto_compact ?? 85;
     compact.value = String(threshold);
     compact.disabled = !session;
     compactHelp.textContent = threshold === 0
-      ? "Older messages stay in context until you compact manually."
+      ? "Bridge-triggered compaction off; Claude Code may still compact automatically."
       : `Summarizes older messages at ${threshold}% usage.`;
 
     const items = hasContext ? context.categories : undefined;
@@ -216,7 +221,10 @@ export function initPanel(root, store) {
     }
   }
 
-  compact.addEventListener("change", () => store.actions.setAutoCompact(Number(compact.value)));
+  compact.addEventListener("change", async () => {
+    try { await store.actions.setAutoCompact(Number(compact.value)); }
+    catch (error) { render(); compactHelp.textContent = error.message || "Unable to save threshold."; }
+  });
   const unsubscribe = store.subscribe(render);
   render();
   return unsubscribe;

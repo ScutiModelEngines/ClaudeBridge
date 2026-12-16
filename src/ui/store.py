@@ -49,6 +49,7 @@ class Store:
     def __init__(self, directory: Path) -> None:
         self._settings = directory / "settings.json"
         self._sessions = directory / "sessions.json"
+        self._workflows = directory / "workflows.json"
         # Hold the lock in the worker so request cancellation cannot interrupt a transaction.
         self._lock = Lock()
 
@@ -92,3 +93,23 @@ class Store:
             else:
                 index[session_id] = session
             _write(self._sessions, list(index.values()))
+
+    async def workflows(self) -> dict:
+        def read():
+            with self._lock:
+                return _read(self._workflows, {})
+        return await asyncio.to_thread(read)
+
+    async def workflow(self, session_id: str) -> list[dict]:
+        def read():
+            with self._lock:
+                return _read(self._workflows, {}).get(session_id, [])
+        return await asyncio.to_thread(read)
+
+    async def save_workflow(self, session_id: str, tasks: list[dict]) -> None:
+        def save():
+            with self._lock:
+                plans = _read(self._workflows, {})
+                plans[session_id] = tasks
+                _write(self._workflows, plans)
+        await asyncio.to_thread(save)

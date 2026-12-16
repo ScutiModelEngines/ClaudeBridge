@@ -65,3 +65,9 @@ export function openEvents(sessionId, lastSeq, onEvent, onState) {
   };
   return () => source.close();
 }
+
+export const getWorkflow = (id) => request(session(id) + "/workflow");
+export const changeWorkflow = (id, fields) => request(session(id) + "/workflow", "POST", fields);
+
+export const getInsights = () => request("insights");
+export const getDiagnostics = () => request("diagnostics");

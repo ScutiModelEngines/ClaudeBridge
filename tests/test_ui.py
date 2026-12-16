@@ -986,3 +986,84 @@ def test_a_message_read_mid_turn_is_saved_history_and_cannot_be_retried():
     assert shown[-1]["blocks"][0]["text"] == "also this" and shown[-1]["steered"]
     with pytest.raises(ValueError):
         rewind_point(rows, "also this", 1)
+
+def test_project_context_and_workflow_ownership(tmp_path):
+    from src.ui.project import project_context
+    from src.ui.workflow import add_task, check_start, task_prompt
+    (tmp_path / "AGENTS.md").touch()
+    repo = tmp_path / "app"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    source = repo / "src"
+    source.mkdir()
+    (repo / "AGENTS.md").touch()
+    project = project_context(str(source))
+    assert project["git_root"] == str(repo)
+    assert project["instructions"][-1] == str(repo / "AGENTS.md")
+    first = add_task([], {"title": "One", "prompt": "Update", "model": "sonnet", "files": ["src/a.py"]}, str(repo))
+    second = add_task([first], {"title": "Two", "prompt": "Update", "model": "opus",
+                                 "files": ["src/a.py"], "depends_on": [first["id"]]}, str(repo))
+    with pytest.raises(ValueError, match="prerequisite"):
+        check_start([first, second], second, str(repo))
+    first["status"] = "completed"
+    check_start([first, second], second, str(repo))
+    first["status"] = "running"
+    second["depends_on"] = []
+    with pytest.raises(ValueError, match="overlapping"):
+        check_start([first, second], second, str(repo))
+    with pytest.raises(ValueError, match="inside"):
+        add_task([], {"title": "Escape", "prompt": "No", "model": "sonnet", "files": ["../outside"]}, str(repo))
+    assert "Do not write or run tests" in task_prompt(first, str(repo))
+
+
+def test_auto_compact_and_persistent_checkpoint(tmp_path):
+    async def run():
+        process = FakeProcess()
+        async def launcher(*args):
+            return process
+        store = Store(tmp_path / "ui")
+        manager = SessionManager(store, launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        await manager.update(session.id, auto_compact=70)
+        await manager.send(session.id, "task")
+        process.feed({"type": "result", "usage": {"input_tokens": 8, "output_tokens": 2, "cache_read_input_tokens": 4}})
+        await asyncio.sleep(0.05)
+        assert process.stdin.lines[-1]["message"]["content"] == "/context"
+        saved = (await store.sessions())[0]
+        assert saved["auto_compact"] == 70
+        assert saved["metrics"]["cached_tokens"] == 4
+        assert saved["checkpoint"]["outcome"] == "finished"
+        process.feed({"type": "assistant", "message": {"id": "x", "content": [
+            {"type": "text", "text": CONTEXT.replace("61.5k / 200k (31%)", "160k / 200k (80%)")}]}},
+            {"type": "result"})
+        await asyncio.sleep(0.05)
+        assert process.stdin.lines[-1]["message"]["content"] == "/compact"
+        await manager.send(session.id, "next")
+        assert process.stdin.lines[-1]["message"]["content"] == "/compact"
+        process.feed({"type": "system", "subtype": "compact_boundary"}, {"type": "result"})
+        await asyncio.sleep(0.05)
+        assert process.stdin.lines[-1]["message"]["content"] == "next"
+        await manager.shutdown()
+    asyncio.run(run())
+
+def test_context_process_exit_does_not_trap_next_prompt(tmp_path):
+    async def run():
+        launched = []
+        async def launcher(*args):
+            process = FakeProcess()
+            launched.append(process)
+            return process
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        await manager.send(session.id, "first")
+        launched[0].feed({"type": "result"})
+        await asyncio.sleep(0.05)
+        assert launched[0].stdin.lines[-1]["message"]["content"] == "/context"
+        reader = manager._sessions[session.id].reader
+        launched[0].kill()
+        await reader
+        await manager.send(session.id, "next")
+        assert len(launched) == 2
+        assert launched[1].stdin.lines[-1]["message"]["content"] == "next"
+        await manager.shutdown()
+    asyncio.run(run())

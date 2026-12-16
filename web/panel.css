@@ -90,3 +90,11 @@
   .side-panel .category-group summary { min-height: 44px; }
   .side-panel .category-group summary { padding-block: 12px; }
 }
+
+#workflow-dialog { width: min(44rem, calc(100% - 24px)); max-height: 90dvh; overflow: auto; }
+#workflow-dialog form, #workflow-dialog [data-tasks] { display: grid; gap: 12px; }
+#workflow-dialog label { display: grid; gap: 4px; min-width: 0; }
+#workflow-dialog input:not([type="checkbox"]), #workflow-dialog textarea, #workflow-dialog select { width: 100%; }
+#workflow-dialog [data-dependencies] label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+#workflow-dialog [data-tasks] section { border-bottom: 1px solid var(--line, #444); padding-block: 8px; overflow-wrap: anywhere; }
+#workflow-dialog button { min-height: 44px; }

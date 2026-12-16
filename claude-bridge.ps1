@@ -156,28 +156,34 @@ $settings = if (-not $plain) { if ($quiet) { 'bridge-quiet-settings.json' } else
 if ($settings -and -not (Test-Option '--settings')) {
     $claudeArgs = @("--settings=$(Join-Path $PSScriptRoot $settings)") + $claudeArgs
 }
-$append = @('Before making tool calls, group the calls that can safely run together. When parallel tools are enabled, ' +
-    'emit all independent calls in the same assistant message as one parallel batch and wait for the whole ' +
-    'batch of results. Run calls that depend on those results or modify the same state in a later batch.')
+$append = @()
+$projectDir = (Get-Location).ProviderPath
+$variables['CLAUDE_CODE_BRIDGE_NATIVE'] = '1'
+$variables['CLAUDE_CODE_BRIDGE_PROJECT'] = $projectDir
+$variables['CLAUDE_CODE_BRIDGE_LOCAL_PORT'] = "$port"
+try {
+    $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+    $launch = & $python (Join-Path $PSScriptRoot 'tools\session_control.py') launch $projectDir --provider $variables['CLAUDE_CODE_BRIDGE_PROVIDER']
+    if ($LASTEXITCODE) { throw 'Shared session policy unavailable' }
+    $policy = $launch | ConvertFrom-Json
+    if (-not $policy.prompt) { throw 'Missing shared session policy' }
+    $append += $policy.prompt
+    foreach ($setting in $policy.environment_defaults.PSObject.Properties) {
+        if (-not [Environment]::GetEnvironmentVariable($setting.Name, 'Process')) {
+            $variables[$setting.Name] = [string]$setting.Value
+        }
+    }
+    $variables['BRIDGE_PROJECT_HAS_GIT'] = if ($policy.project.git_root) { '1' } else { '0' }
+}
+catch {
+    Write-Warning 'Shared ClaudeBridge session policy unavailable; run setup.bat to restore the virtual environment.'
+}
+# Claude Code offers its task tools to a few models only, unless asked.
+$variables['CLAUDE_CODE_ENABLE_TODO_TOOLS'] = '1'
 if ($quiet) {
-    # The task list shows the progress. Claude Code offers its task tools to a few models only, unless asked.
-    $variables['CLAUDE_CODE_ENABLE_TODO_TOOLS'] = '1'
     # No double quotes in this text: PowerShell would not pass them on.
     $append += ('Quiet view is on: the user does not see tool calls or the text ' +
-        'between them, only the task list and your final answer. For every request that needs more than one tool ' +
-        'call, create the tasks first, mark each one in progress when you start it and completed as soon as it ' +
-        'is done. Before your final answer, check for tasks you finished that are still pending or in progress, ' +
-        'including from earlier turns. Use TaskUpdate (or TodoWrite if that is the task tool available) to mark ' +
-        'them completed. Put everything the user needs to know in the final answer.')
-}
-$append += ('When a request depends on delegated work, wait for its result using the available tool before ending the turn. ' +
-    'If you cannot retrieve the result, report that work as pending.')
-if ($router -and -not $routerDefaults[$router].api) {
-    # Routers do not cache the prompt: every tool call sends the whole conversation again as new input.
-    # shortcut: only a nudge, a weak model may ignore it; it applies at launch, not after a switch inside a session.
-    $append += ('Every tool call resends the whole conversation and costs tokens, so use few calls. ' +
-        'Search before you read, read only the part of a ' +
-        'file you need, and never read a file twice.')
+        'between them, only the task list and your final answer. Put everything the user needs to know in the final answer.')
 }
 if ($append -and -not (Test-Option '--append-system-prompt')) {
     $claudeArgs = @("--append-system-prompt=$($append -join ' ')") + $claudeArgs

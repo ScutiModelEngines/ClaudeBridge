@@ -3,6 +3,7 @@ import {initChatSearch} from "./chat-search.mjs";
 import {renderMarkdown} from "./markdown.mjs";
 import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown, toPromptText} from "./prompt-fences.mjs";
 import {playBoot} from "./boot.mjs";
+import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
@@ -328,6 +329,8 @@ export function initChat(store, api, fake) {
   const labelProvider = (id) => providerLabel(id, state.providers);
   const workspace = document.querySelector(".workspace");
   const panel = byId("side-panel");
+  const openWorkflow = initWorkflow({store, api});
+  panel.addEventListener("click", e => { if (e.target.closest("#action-workflow")) openWorkflow(); });
   const sheet = byId("environment-sheet");
   panel.setAttribute("aria-label", "Environment and context");
   const narrow = matchMedia("(width < 700px)");
@@ -2067,19 +2070,46 @@ export function initChat(store, api, fake) {
     button.querySelector(".spinner").hidden = !busy;
   }
 
-  function openReport(key) {
+  let reportRequest = 0;
+  async function openReport(key) {
+    const stamp = ++reportRequest;
     const session = active();
     const meta = session?.meta;
     const tools = [...(session?.tools?.values() ?? [])];
     const edits = tools.filter(({name}) => name === "Edit" || name === "Write");
     const report = {
+      insights: ["CLI and web analytics", "Loading local transcript statistics…"],
+      diagnostics: ["Developer diagnostics", "Checking local components…"],
+      analytics: ["Session analytics", meta ? [
+        "Current session",
+        "Health: " + (session?.status || "Unknown"),
+        ...Object.values(meta.checkpoint?.active_tools || {}).map(tool => {
+          const seconds = Math.max(0, Math.round(Date.now() / 1000 - tool.started_at));
+          return "Active tool: " + tool.name + " (" + seconds + "s" + (seconds >= 120 ? "; long-running or awaiting permission" : "") + ")";
+        }),
+        ...(meta.checkpoint?.last_error_class ? ["Last classified error: " + meta.checkpoint.last_error_class] : []),
+        ...(meta.checkpoint?.context ? ["Last measured context: " + meta.checkpoint.context.percent + "%",
+          "MCP context share: " + meta.checkpoint.context.mcp_percent + "% (review enabled MCP servers if high)"] : []),
+
+        ...Object.entries(meta.metrics || {}).map(([name, value]) => name.replaceAll("_", " ") + ": " + (typeof value === "number" ? value.toLocaleString(undefined, {maximumFractionDigits: 2}) : value)),
+        ...(meta.checkpoint?.at ? ["Last checkpoint: " + new Date(meta.checkpoint.at * 1000).toLocaleString(),
+          "Outcome: " + meta.checkpoint.outcome, ...Object.entries(meta.checkpoint.task_counts || {}).map(([status, count]) => status + " tasks: " + count)] : []),
+        "", "Open sessions by provider",
+        ...[...new Set(state.sessions.map(row => row.provider))].map(provider => {
+          const rows = state.sessions.filter(row => row.provider === provider);
+          const turns = rows.reduce((total, row) => total + (row.metrics?.turns ?? 0), 0);
+          const errors = rows.reduce((total, row) => total + (row.metrics?.tool_errors ?? 0), 0);
+          return labelProvider(provider) + ": " + rows.length + " sessions, " + turns + " turns, " + errors + " tool errors";
+        })
+      ].join("\n") || "No recorded turns yet." : "Select a session."],
       review: ["Review", edits.map(({name, input}) => name + " · " + (input?.file_path ?? "File change")).join("\n") || "No file changes recorded."],
       audit: ["Audit", tools.filter(({name}) => name).map(({name, complete, is_error: failed}) =>
         name + " · " + (failed ? "Failed" : complete ? "Complete" : "Running")).join("\n") || "No tool calls recorded."],
       board: ["Board", session?.todos.map(({content, status}) => titleCase(status.replaceAll("_", " ")) + " · " + content).join("\n")
         || "No tasks recorded."],
       details: ["Session details", meta ? [labelProvider(meta.provider), modelLabel(state.providers, meta.provider, meta.model),
-        meta.effort ? titleCase(meta.effort) + " effort" : "", modeLabels[meta.permission_mode], meta.cwd].filter(Boolean).join(" · ")
+        meta.effort ? titleCase(meta.effort) + " effort" : "", modeLabels[meta.permission_mode], meta.cwd,
+        ...(meta.project?.markers?.length ? ["Project markers: " + meta.project.markers.join(", ")] : [])].filter(Boolean).join(" · ")
         : "Select a session for details."],
       share: ["Share session", "Copy this link to reopen this session in ClaudeBridge."]
     }[key];
@@ -2095,6 +2125,38 @@ export function initChat(store, api, fake) {
     setText("info-copy", report[1]);
     const dialog = byId("info-dialog");
     if (!dialog.open) dialog.showModal();
+    if (key === "insights" || key === "diagnostics") {
+      try {
+        const load = key === "insights" ? api.getInsights : api.getDiagnostics;
+        const data = load ? await load() : {status: "Unavailable in demo mode."};
+        if (stamp !== reportRequest || !dialog.open) return;
+        if (key === "insights" && data.sessions) {
+          const groups = new Map();
+          for (const row of data.sessions) {
+            const group = groups.get(row.origin) || {sessions: 0, calls: 0, errors: {}, models: {}};
+            group.sessions++; group.calls += row.tool_calls;
+            for (const [name, count] of Object.entries(row.tool_errors)) group.errors[name] = (group.errors[name] || 0) + count;
+            for (const [model, usage] of Object.entries(row.models)) {
+              const total = group.models[model] ||= {messages: 0, input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0};
+              for (const field of Object.keys(total)) total[field] += usage[field] || 0;
+            }
+            groups.set(row.origin, group);
+          }
+          const lines = [data.scope, "", ...[...groups].flatMap(([origin, group]) => [
+            origin + ": " + group.sessions + " conversations, " + group.calls + " tool calls",
+            ...Object.entries(group.errors).map(([name, count]) => "  " + name.replaceAll("_", " ") + ": " + count),
+            ...Object.entries(group.models).map(([name, usage]) => "  " + name + ": " + usage.messages + " responses, " +
+              usage.input_tokens.toLocaleString() + " input, " + usage.output_tokens.toLocaleString() + " output, " +
+              usage.cache_read_input_tokens.toLocaleString() + " cached tokens"), ""])];
+          if (!groups.size) lines.push("No recent transcripts found.");
+          setText("info-copy", lines.join("\n"));
+        } else {
+          setText("info-copy", Object.entries(data).map(([key, value]) => key.replaceAll("_", " ") + ": " + value).join("\n"));
+        }
+      } catch (error) {
+        if (stamp === reportRequest && dialog.open) setText("info-copy", error.message);
+      }
+    }
   }
 
   for (const menu of document.querySelectorAll(".menu")) {

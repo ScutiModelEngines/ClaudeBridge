@@ -5,7 +5,7 @@ export function configureTransport(next) {
   transport = next;
 }
 
-const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_mode", "claude_session_id", "auto"];
+const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_mode", "claude_session_id", "auto", "auto_compact", "project", "metrics", "checkpoint"];
 export const canSend = (status) => ["idle", "stopped", "error"].includes(status);
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const newSession = () => ({
@@ -394,9 +394,11 @@ export function createStore() {
       state.panelOpen = open;
       notify();
     },
-    setAutoCompact(percent) {
-      if (state.activeId === null) return;
-      session(state.activeId).context.auto_compact = percent;
+    async setAutoCompact(percent) {
+      const id = state.activeId;
+      if (id === null) return;
+      const updated = await api.patchSession(id, {auto_compact: percent});
+      snapshot(updated);
       notify();
     }
   };

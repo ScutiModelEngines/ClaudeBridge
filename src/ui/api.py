@@ -28,7 +28,10 @@ from src.ui.launch import register_start_link
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.connections import Connections
 from src.ui.store import DEFAULT_SETTINGS, Store
-from src.mcp_servers.catalog import set_enabled, states
+from src.ui.workflow import add_task, check_start, task_prompt, import_plan, ownership_report, git_workspace_changes
+from src.ui.insights import recent_insights, diagnostics
+from src.ui.session_policy import COMPACT_THRESHOLDS
+from src.mcp_servers.catalog import set_enabled, states_with_descriptors
 from src.mcp_servers.router_settings import bridge_dir
 
 if TYPE_CHECKING:
@@ -47,7 +50,8 @@ CHOICES = {
     "behavior": ("allow", "deny"),
 }
 CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
-UPDATE_FIELDS = {"title", "provider", "model", "effort", "permission_mode", "auto"}
+UPDATE_FIELDS = {"title", "provider", "model", "effort", "permission_mode", "auto", "auto_compact"}
+WORKFLOW_FIELDS = {"action", "title", "prompt", "model", "files", "depends_on", "task_id", "plan", "review", "request_id", "behavior", "message"}
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # the bridge is hidden: a child console would flash
 NO_STORE = {"cache-control": "no-store"}
@@ -565,6 +569,7 @@ class UIApi:
         self.manager = manager
         self.store = store
         self._stop_lock = asyncio.Lock()
+        self._workflow_lock = asyncio.Lock()
         self._stopping: asyncio.Task[None] | None = None
 
     async def repair_models(self) -> None:
@@ -642,7 +647,12 @@ class UIApi:
         for field, value in body.items():
             if field == "auto" and not isinstance(value, bool):
                 raise BridgeError(400, "auto must be true or false.")
-            fields[field] = value if field == "auto" else _text(field, value)
+            if field == "auto_compact":
+                if type(value) is not int or value not in COMPACT_THRESHOLDS:
+                    raise BridgeError(400, "Unsupported auto-compact threshold.")
+                fields[field] = value
+            else:
+                fields[field] = value if field == "auto" else _text(field, value)
         new = fields.get("provider")
         if new is not None and new != current.provider:
             # Like /bridge in the terminal: a provider that cannot be reached is an error, never a silent fallback.
@@ -653,8 +663,160 @@ class UIApi:
         session = await _manager_call(self.manager.update(current.id, **fields), conflict=True)
         return JSONResponse(asdict(session))
 
+    async def _workflow_owner(self, parent) -> str:
+        # Preserve existing plans keyed by web tab ID; new plans follow the Claude conversation.
+        if await self.store.workflow(parent.id):
+            return parent.id
+        conversation = getattr(parent, "claude_session_id", None)
+        return "terminal-" + conversation if conversation else parent.id
+
+    async def workflow(self, request: Request) -> Response:
+        parent = self._session(request)
+        async with self._workflow_lock:
+            return JSONResponse(await self.store.workflow(await self._workflow_owner(parent)))
+
+    async def workflow_change(self, request: Request) -> Response:
+        parent = self._session(request)
+        body = await _body(request, WORKFLOW_FIELDS)
+        return await self._change_workflow(parent, body)
+
+    async def terminal_workflow(self, request: Request) -> Response:
+        """Native CLI parent: do not launch or resume its conversation in the web process."""
+        session_id = request.path_params["id"]
+        if not _SESSION_ID.fullmatch(session_id):
+            raise BridgeError(400, "Invalid conversation ID.")
+        body = await _body(request, WORKFLOW_FIELDS | {"provider", "effort"})
+        info = await asyncio.to_thread(_resume_info, session_id)
+        if not info or not info.get("cwd"):
+            raise BridgeError(404, "No saved terminal conversation. Send a prompt first.")
+        cwd = await _cwd(info["cwd"])
+        provider = _text("provider", body.pop("provider", None))
+        effort = _text("effort", body.pop("effort", "medium"))
+        # Never inherit bypass permissions from external callers. Native children explicitly use default.
+        from types import SimpleNamespace
+        current = next((session for session in self.manager.list() if session.claude_session_id == session_id), None)
+        parent = SimpleNamespace(id=current.id if current else "terminal-" + session_id, cwd=cwd, provider=provider,
+                                 effort=effort, permission_mode="default", claude_session_id=session_id)
+        if body.get("action") == "list":
+            async with self._workflow_lock:
+                return JSONResponse(await self.store.workflow(await self._workflow_owner(parent)))
+        return await self._change_workflow(parent, body)
+
+    async def _change_workflow(self, parent, body: dict) -> Response:
+        async with self._workflow_lock:
+            owner_id = await self._workflow_owner(parent)
+            tasks = await self.store.workflow(owner_id)
+            action = body.get("action")
+            try:
+                if action == "add":
+                    tasks.append(add_task(tasks, body, parent.cwd))
+                elif action == "import":
+                    tasks = import_plan(tasks, body.get("plan"), parent.cwd)
+                else:
+                    task = next((t for t in tasks if t["id"] == body.get("task_id")), None)
+                    if task is None:
+                        raise ValueError("Task not found.")
+                    if action == "start":
+                        check_start(tasks, task, parent.cwd)
+                        plans = await self.store.workflows()
+                        others = []
+                        for owner, plan in plans.items():
+                            if owner == owner_id:
+                                continue
+                            parent_session = self.manager.get(owner)
+                            for entry in plan:
+                                cwd = entry.get("cwd") or (parent_session.cwd if parent_session else None)
+                                if cwd:
+                                    others.append({**entry, "cwd": cwd})
+                        check_start([*tasks, *others], task, parent.cwd)
+                        task["cwd"] = parent.cwd
+                        if (parent.provider == "claude" or _api_is_plain(parent.provider)) and task["model"] not in PLAIN_MODELS:
+                            raise ValueError("This provider does not offer the Extreme tier.")
+                        task["status"] = "starting"
+                        await self.store.save_workflow(owner_id, tasks)
+                        try:
+                            child = await self.manager.create(parent.cwd, parent.provider, task["model"],
+                                                              parent.effort, parent.permission_mode)
+                            task["session_id"] = child.id
+                            task["status"] = "running"
+                            await self.store.save_workflow(owner_id, tasks)
+                            await self.manager.update(child.id, title=task["title"])
+                            await self.manager.send(child.id, task_prompt(task, parent.cwd))
+                        except Exception:
+                            task["status"] = "interrupted"
+                            await self.store.save_workflow(owner_id, tasks)
+                            raise ValueError("Task interrupted during launch; inspect its session before retrying.") from None
+                    elif action in ("permissions", "permission"):
+                        child = self.manager.get(task["session_id"]) if task["session_id"] else None
+                        if not child:
+                            raise ValueError("Task session is not open.")
+                        if action == "permissions":
+                            return JSONResponse({"requests": self.manager.pending_permissions(child.id)})
+                        request_id = _text("request_id", body.get("request_id"))
+                        behavior = _text("behavior", body.get("behavior"))
+                        message = body.get("message")
+                        if message is not None:
+                            message = _text("message", message)
+                        # Only one explicit approval or denial; never alter persistent permissions.
+                        try:
+                            await self.manager.answer(child.id, request_id, behavior, message)
+                        except KeyError:
+                            raise ValueError("Permission request is no longer pending.") from None
+                        return JSONResponse({"requests": self.manager.pending_permissions(child.id)})
+                    elif action == "inspect":
+                        child = self.manager.get(task["session_id"]) if task["session_id"] else None
+                        if child:
+                            return JSONResponse({"task": task["title"], "state": child.state,
+                                                 "asking": self.manager.asking(child.id),
+                                                 "background_tasks": self.manager.background_tasks(child.id),
+                                                 "result": ownership_report({**task, "cwd": task.get("cwd") or parent.cwd}, child.checkpoint)})
+                        return JSONResponse({"task": task["title"], "state": task["status"], "result": task.get("result")})
+                    elif action == "stop":
+                        child = self.manager.get(task["session_id"]) if task["session_id"] else None
+                        if not child:
+                            raise ValueError("Task session is not open.")
+                        await self.manager.stop(child.id)
+                    elif action == "complete":
+                        child = self.manager.get(task["session_id"]) if task["session_id"] else None
+                        if task["status"] not in ("running", "interrupted", "starting") or (child and child.state not in ("idle", "stopped", "error")):
+                            raise ValueError("Wait for the task session to finish before approving it.")
+                        review = body.get("review", "")
+                        if not isinstance(review, str) or len(review) > 4000:
+                            raise ValueError("Review notes must be at most 4,000 characters.")
+                        task.setdefault("cwd", parent.cwd)
+                        if child:
+                            task["result"] = ownership_report(task, child.checkpoint)
+                        task["workspace_changes"] = await asyncio.to_thread(git_workspace_changes, task["cwd"])
+                        task["review"] = review
+                        task["status"] = "completed"
+                    elif action == "reset":
+                        child = self.manager.get(task["session_id"]) if task["session_id"] else None
+                        if task["status"] not in ("interrupted", "starting", "running") or (child and child.state not in ("stopped", "error")):
+                            raise ValueError("Stop the previous session before resetting a task.")
+                        task.update(status="pending", session_id=None)
+                        for field in ("result", "review", "workspace_changes"):
+                            task.pop(field, None)
+                    else:
+                        raise ValueError("Unsupported workflow action.")
+                await self.store.save_workflow(owner_id, tasks)
+            except ValueError as error:
+                raise BridgeError(409, str(error)) from None
+        return JSONResponse(tasks)
+
     async def close(self, request: Request) -> Response:
-        await _manager_call(self.manager.close(self._session(request).id))
+        session = self._session(request)
+        async with self._workflow_lock:
+            for owner, tasks in (await self.store.workflows()).items():
+                changed = False
+                for task in tasks:
+                    if task.get("session_id") == session.id and task.get("status") in ("starting", "running", "interrupted"):
+                        task.setdefault("cwd", session.cwd)
+                        task["result"] = ownership_report(task, session.checkpoint)
+                        task["status"] = "interrupted"
+                        changed = True
+                if changed:
+                    await self.store.save_workflow(owner, tasks)
+            await _manager_call(self.manager.close(session.id))
         return Response(status_code=204)
 
     async def message(self, request: Request) -> Response:
@@ -728,6 +890,12 @@ class UIApi:
 
     async def settings(self, request: Request) -> Response:
         return JSONResponse(await self._settings())
+
+    async def insights(self, request: Request) -> Response:
+        return JSONResponse(await asyncio.to_thread(recent_insights, _claude("projects")))
+
+    async def diagnostics(self, request: Request) -> Response:
+        return JSONResponse(await asyncio.to_thread(diagnostics, ROOT, _claude("projects")))
 
     async def history(self, request: Request) -> Response:
         known = {session.claude_session_id for session in self.manager.list() if session.claude_session_id}
@@ -855,7 +1023,7 @@ class UIApi:
         return await self.settings(request)
 
     async def mcp_list(self, request: Request) -> Response:
-        servers = await asyncio.to_thread(states)
+        servers = await states_with_descriptors()
         return JSONResponse({"servers": servers})
 
     async def media(self, request: Request) -> Response:
@@ -880,7 +1048,7 @@ class UIApi:
             raise BridgeError(404, "MCP server not found.") from None
         except OSError:
             raise BridgeError(503, "Unable to save the MCP server switch.") from None
-        return JSONResponse({"servers": await asyncio.to_thread(states)})
+        return JSONResponse({"servers": await states_with_descriptors()})
 
 
 def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
@@ -895,6 +1063,9 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions", api.sessions),
             Route("/sessions", api.create, methods=["POST"]),
             Route("/sessions/{id}", api.get),
+            Route("/sessions/{id}/workflow", api.workflow),
+            Route("/sessions/{id}/workflow", api.workflow_change, methods=["POST"]),
+            Route("/terminal/{id}/workflow", api.terminal_workflow, methods=["POST"]),
             Route("/sessions/{id}", api.update, methods=["PATCH"]),
             Route("/sessions/{id}", api.close, methods=["DELETE"]),
             Route("/sessions/{id}/message", api.message, methods=["POST"]),
@@ -913,6 +1084,8 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/test", api.test, methods=["POST"]),
             Route("/media/{name}", api.media),
             Route("/history", api.history),
+            Route("/insights", api.insights),
+            Route("/diagnostics", api.diagnostics),
             Route("/stop", api.stop_bridge, methods=["POST"]),
             Route("/restart", api.restart_bridge, methods=["POST"]),
             Route("/update", api.update_status),

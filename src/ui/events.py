@@ -227,6 +227,7 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
                    "last_cost_usd": max(0.0, round(total - state.last_total_cost, 12)),
                    "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
+                   "cached_tokens": usage.get("cache_read_input_tokens", 0),
                    "started_at": state.turn_started_at, "finished_at": state.now, "model": state.model},
                   {"type": "status", "state": "idle"}]
         state.last_total_cost = total

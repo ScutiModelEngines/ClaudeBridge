@@ -41,6 +41,15 @@ export function initMcp({api, root}) {
     const providers = server.providers.map((id) => PROVIDER_NAMES[id] ?? id).join(" and ");
     info.append(el("strong", "mcp-name", server.name), el("p", "mcp-desc small muted", server.description),
       el("p", "mcp-providers small muted", `For ${providers} sessions`), problem);
+    if (server.timeout_ms) info.append(el("p", "small muted", `Execution timeout: ${server.timeout_ms / 1000}s`));
+    if (Array.isArray(server.descriptors) && server.descriptors.length) {
+      const details = el("details", "small muted");
+      details.append(el("summary", "", `Estimated descriptor tokens: ${server.descriptor_tokens}`));
+      const items = el("ul");
+      for (const tool of server.descriptors) items.append(el("li", "", `${tool.name}: ~${tool.estimated_tokens} tokens${tool.large ? " (large — review if unused)" : ""}`));
+      details.append(items);
+      info.append(details);
+    }
 
     const label = el("label", "mcp-switch");
     const input = el("input");
