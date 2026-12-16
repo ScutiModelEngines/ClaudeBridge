@@ -226,7 +226,9 @@ def test_reloaded_session_resumes_on_send_and_says_so(tmp_path):
         await store.save_session({"id": "s1", "title": "t", "cwd": str(tmp_path), "provider": "claude",
                                   "model": "sonnet", "effort": "low", "permission_mode": "default",
                                   "state": "idle", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
-                                  "claude_session_id": "c1"})
+                                  "claude_session_id": "c1",
+                                  "checkpoint": {"context": {"used": 61500, "window": 200000, "percent": 31.0,
+                                                             "categories": [{"name": "Messages", "tokens": 17400, "percent": 8.7}]}}})
         launched = []
 
         async def launcher(argv, env, cwd):
@@ -237,11 +239,45 @@ def test_reloaded_session_resumes_on_send_and_says_so(tmp_path):
         await manager.load()
         assert [(s.id, s.state) for s in manager.list()] == [("s1", "stopped")] and not launched
         stream = manager.subscribe("s1", None)
+        context_event = await anext(stream)
+        assert context_event["type"] == "context" and context_event["used"] == 61500
+        assert context_event["categories"] == [{"name": "Messages", "tokens": 17400, "percent": 8.7}]
         assert (await anext(stream))["text"].startswith("Resumed session")
         await stream.aclose()
         await manager.send("s1", "hello")
         assert launched[0][launched[0].index("--resume") + 1] == "c1"
         assert manager.get("s1").state == "requesting"
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_bypass_permissions_auto_allows_tools_and_declines_questions(tmp_path):
+    async def run():
+        process = FakeProcess()
+
+        async def launcher(argv, env, cwd):
+            return process
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "claude", "sonnet", "medium", "bypassPermissions")
+        await manager.send(session.id, "run it")
+        process.feed(PERMISSION)
+        await asyncio.sleep(0.05)
+        assert manager.get(session.id).state == "requesting"
+        reply = process.stdin.lines[1]["response"]
+        assert reply["request_id"] == "r1" and reply["response"] == {
+            "behavior": "allow", "updatedInput": {"command": "echo spike"}}
+        question = {**PERMISSION, "request_id": "r2", "request": {
+            **PERMISSION["request"], "tool_name": "AskUserQuestion", "input": {"questions": []}}}
+        process.feed(question)
+        await asyncio.sleep(0.05)
+        assert manager.get(session.id).state == "requesting"
+        reply = process.stdin.lines[2]["response"]
+        assert reply["request_id"] == "r2" and reply["response"]["behavior"] == "deny"
+        assert "bypass permissions" in reply["response"]["message"]
+        kinds = [event["type"] for event in manager._sessions[session.id].ring]
+        assert "permission_request" not in kinds
         await manager.shutdown()
 
     asyncio.run(run())
@@ -550,6 +586,40 @@ def test_cli_model_id_never_replaces_the_tier():
     asyncio.run(run())
 
 
+def test_web_ui_skill_discovery(tmp_path, monkeypatch):
+    from src.ui.skills import discover_skills
+    config = tmp_path / "config"
+    def skill(root, folder, name, description, extra=""):
+        path = root / folder / "SKILL.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"---\nname: {name}\ndescription: {description}\n{extra}---\n\n# Body\n", encoding="utf-8")
+    skill(config / "skills", "alpha", "alpha", "Alpha skill")
+    skill(config / "skills", "off-skill", "off-skill", "Off skill")
+    skill(config / "skills", "hidden", "hidden", "Hidden skill", "user-invocable: false\n")
+    project = tmp_path / "project"
+    skill(project / ".claude" / "skills", "project-skill", "project-skill", "Project skill")
+    (project / "sub").mkdir()
+    (config / "settings.json").write_text(json.dumps({"skillOverrides": {"off-skill": "off"}}), encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert discover_skills(str(project / "sub")) == [
+        {"name": "alpha", "description": "Alpha skill"},
+        {"name": "project-skill", "description": "Project skill"},
+    ]
+
+
+def test_session_title_rename_limit():
+    from src.ui.api import _title
+    assert _title("  A chat title  ") == "A chat title"
+    assert _title("x" * 80) == "x" * 80
+    for bad in ("", "   ", "x" * 81, 5):
+        try:
+            _title(bad)
+        except BridgeError as error:
+            assert error.status == 400
+        else:
+            raise AssertionError(bad)
+
+
 def test_web_ui_has_its_flicker_guards():
     web = Path(__file__).resolve().parent.parent / "web"
     index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))
@@ -561,6 +631,28 @@ def test_web_ui_has_its_flicker_guards():
     colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
                re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
     assert len(colours) == 1
+
+
+def test_sessions_and_activity_share_one_tabbed_panel():
+    index = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text(encoding="utf-8")
+    header = re.search(r'<header class="topbar">(.*?)</header>', index, re.S)
+    assert header
+    assert header.group(1).count('aria-controls="side-panel"') == 1
+    assert re.match(r'\s*<button\b[^>]*id="panel-button"[^>]*aria-controls="side-panel"[^>]*>.*?href="#i-bridge"',
+                    header.group(1), re.S)
+    side_panel = re.search(r'<aside\b[^>]*id="side-panel"[^>]*>(.*?)</aside>', index, re.S)
+    assert side_panel
+    assert side_panel.end() < index.index('<main class="conversation"')
+    panel = side_panel.group(1)
+    assert 'role="tablist"' in panel
+    for view in ("sessions", "activity"):
+        assert re.search(fr'<button\b[^>]*id="{view}-tab" role="tab" aria-controls="{view}"', panel)
+        assert re.search(fr'<div\b[^>]*id="{view}" role="tabpanel" aria-labelledby="{view}-tab"', panel)
+    footer = re.search(r'<footer\b[^>]*aria-label="Bridge controls"[^>]*>(.*?)</footer>', panel, re.S)
+    assert footer and footer.start() > panel.index('id="activity"')
+    assert re.findall(r'class="icon-button (\w+-bridge)"', footer.group(1)) == [
+        "update-bridge", "restart-bridge", "stop-bridge",
+    ]
 
 
 def test_task_titles_lose_a_model_placeholder():
@@ -577,6 +669,7 @@ def test_saved_conversation_becomes_events():
     rows = [
         {"type": "user", "message": {"role": "user", "content": "hello"}},
         {"type": "user", "isMeta": True, "message": {"role": "user", "content": "meta"}},
+        {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": "This session is being continued"}},
         {"type": "user", "message": {"role": "user", "content": "<command-name>/x</command-name>"}},
         {"type": "assistant", "message": {"id": "m1", "role": "assistant", "content": [{"type": "text", "text": "hi"}]}},
         {"type": "assistant", "message": {"id": "m1", "role": "assistant",
@@ -587,6 +680,54 @@ def test_saved_conversation_becomes_events():
     events = history_events(rows)
     assert [event["type"] for event in events] == ["message", "message", "tool_use", "tool_result"]
     assert events[0]["role"] == "user" and [block["type"] for block in events[1]["blocks"]] == ["text", "tool_use"]
+
+
+def test_saved_attachments_replay_as_one_request():
+    rows = [
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "text", "text": "look at these"},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "eA=="}},
+            {"type": "text", "text": "File notes.md:\n```\nhello\n```"},
+        ]}},
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "eA=="}},
+        ]}},
+    ]
+    shown = [event for event in history_events(rows) if event["type"] == "message"]
+    assert [event["blocks"][0]["text"] for event in shown] == [
+        "look at these\n\n[Attached: image.png, notes.md]",
+        "[Attached: image.jpg]",
+    ]
+    assert shown[0]["blocks"][1:] == [
+        {"type": "attachment", "name": "image.png", "media_type": "image/png", "data": "eA=="},
+        {"type": "attachment", "name": "notes.md", "media_type": "text/plain", "text": "hello"},
+    ]
+    assert shown[1]["blocks"][1] == {"type": "attachment", "name": "image.jpg", "media_type": "image/jpeg", "data": "eA=="}
+
+
+def test_live_attachment_message_carries_attachment_blocks(tmp_path):
+    async def run():
+        process = FakeProcess()
+
+        async def launcher(*args):
+            return process
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        from src.ui.api import _attachments
+        attachments = _attachments([{"name": "a.png", "type": "image/png", "data": "eA=="},
+                                    {"name": "n.md", "text": "hi"}])
+        await manager.send(session.id, "look", attachments)
+        shown = next(event for event in manager._sessions[session.id].ring
+                     if event["type"] == "message" and event["role"] == "user")
+        assert shown["blocks"] == [
+            {"type": "text", "text": "look\n\n[Attached: a.png, n.md]"},
+            {"type": "attachment", "name": "a.png", "media_type": "image/png", "data": "eA=="},
+            {"type": "attachment", "name": "n.md", "media_type": "text/plain", "text": "hi"},
+        ]
+        await manager.shutdown()
+
+    asyncio.run(run())
 
 
 def test_attachments_become_content_blocks():
@@ -658,6 +799,37 @@ def test_reloaded_session_replays_its_saved_conversation(tmp_path):
                 yield await asyncio.wait_for(anext(stream), 1)
             except (TimeoutError, StopAsyncIteration):
                 return
+
+    asyncio.run(run())
+
+
+def test_reloaded_session_keeps_restored_context_after_long_history(tmp_path):
+    async def run():
+        store = Store(tmp_path / "ui")
+        categories = [{"name": "Messages", "tokens": 61500, "percent": 30.8}]
+        await store.save_session({"id": "s1", "title": "t", "cwd": str(tmp_path), "provider": "claude",
+                                  "model": "sonnet", "effort": "low", "permission_mode": "default",
+                                  "state": "stopped", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
+                                  "claude_session_id": "c1",
+                                  "checkpoint": {"context": {"used": 61500, "window": 200000, "percent": 31.0,
+                                                             "categories": categories}}})
+        rows = [{"type": "user", "message": {"content": "one"}},
+                {"type": "assistant", "message": {"id": "a1", "content": [{"type": "text", "text": "two"}]}},
+                {"type": "user", "message": {"content": "three"}}]
+        manager = SessionManager(store, history=lambda claude_id: rows, ring_size=2)
+        await manager.load()
+        stream = manager.subscribe("s1", None)
+        events = []
+        try:
+            while not events or events[-1]["type"] != "notice":
+                events.append(await asyncio.wait_for(anext(stream), 1))
+        finally:
+            await stream.aclose()
+        assert events[0]["type"] == "context" and events[0]["used"] == 61500
+        assert events[0]["categories"] == categories
+        assert events[-1]["text"] == "Resumed session."
+        assert sum(event["type"] == "message" for event in events) == 3
+        await manager.shutdown()
 
     asyncio.run(run())
 
@@ -793,6 +965,38 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
     asyncio.run(scenario())
 
 
+def test_an_abandoned_login_kills_the_whole_process_tree(monkeypatch):
+    from src.ui import connections
+
+    class Stuck:
+        pid = 4321
+        returncode = None
+        killed = False
+
+        async def wait(self):
+            await asyncio.sleep(60)
+
+        def kill(self):
+            self.killed = True
+
+    class Killer:
+        async def wait(self):
+            return 0
+
+    spawned = []
+
+    async def fake_exec(*argv, **options):
+        spawned.append(argv)
+        return Killer()
+
+    monkeypatch.setattr(connections, "_LOGIN_SECONDS", 0.01)
+    monkeypatch.setattr(connections.os, "name", "nt")
+    monkeypatch.setattr(connections.asyncio, "create_subprocess_exec", fake_exec)
+    process = Stuck()
+    asyncio.run(connections.Connections._end_login(process))
+    assert spawned == [("taskkill", "/PID", "4321", "/T", "/F")] and process.killed
+
+
 def test_api_providers_table_is_complete():
     table = api_providers()
     assert table["deepseek"]["sonnet"] == "deepseek-flash"
@@ -877,7 +1081,23 @@ def test_rewind_point_finds_the_request_and_the_answer_before_it():
             rewind_point(*wrong)
 
 
-def test_retry_rewinds_the_conversation_and_sends_the_request_again(tmp_path):
+def test_rewind_point_resumes_after_compaction_and_refuses_requests_before_it():
+    rows = [_row("user", "u1", None, "go"), _row("assistant", "a1", "u1", "r1"), _row("user", "u2", "a1", "go"),
+            _row("assistant", "a2", "u2", "r2")]
+    boundary = {"type": "system", "subtype": "compact_boundary", "uuid": "b1"}
+    summary = {"type": "user", "uuid": "s1", "parentUuid": "b1", "isCompactSummary": True,
+               "message": {"content": "summary"}}
+    compacted = rows[:2] + [boundary, summary] + rows[2:]
+    assert rewind_point(compacted, "go", 1)[1:] == ("s1", 4)
+    with pytest.raises(ValueError, match="before the last compaction"):
+        rewind_point(compacted, "go", 2)
+    # An answer before the boundary must not be offered as the resume point for a request after it.
+    compacted = [_row("user", "u0", None, "go"), _row("assistant", "a0", "u0", "r0"), boundary, summary,
+                 _row("user", "u1", "s1", "new"), _row("assistant", "a1", "u1", "r1")]
+    assert rewind_point(compacted, "new", 1)[1:] == ("s1", 4)
+
+
+def test_retry_rewinds_the_conversation_and_hands_the_request_back(tmp_path):
     saved = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"),
              _row("user", "u2", "a1", "two"), _row("assistant", "a2", "u2", "r2")]
 
@@ -904,20 +1124,87 @@ def test_retry_rewinds_the_conversation_and_sends_the_request_again(tmp_path):
         await turn("two")
         ring = manager._sessions[session.id].ring
         asked = [event for event in ring if event["type"] == "message" and event["role"] == "user"]
-        await manager.retry(session.id, asked[1]["message_id"])
+        assert await manager.rewind(session.id, asked[1]["message_id"]) == "two"
         argv, process = launched[-1]
         assert argv[argv.index("--resume") + 1] == "c1" and argv[argv.index("--resume-session-at") + 1] == "a1"
-        assert process.stdin.lines[0]["message"]["content"] == [{"type": "text", "text": "two"}]
+        assert process.stdin.lines == []  # nothing is sent until the user resends
         texts = [event["blocks"][0]["text"] for event in ring if event["type"] == "message"]
-        assert texts == ["one", "r", "two"]
+        assert texts == ["one", "r"]
         assert [event["message_id"] for event in ring if event["type"] == "rewind"] == [asked[1]["message_id"]]
 
+        await manager.send(session.id, "two edited")
+        assert process.stdin.lines[0]["message"]["content"] == "two edited"
         process.feed({"type": "result"})
         await asyncio.sleep(0.05)
         process.feed({"type": "result"})
         await asyncio.sleep(0.05)
-        await manager.retry(session.id, asked[0]["message_id"])  # nothing before it: a new conversation
+        assert await manager.rewind(session.id, asked[0]["message_id"]) == "one"  # nothing before it: a new conversation
         assert "--resume" not in launched[-1][0] and manager.get(session.id).claude_session_id is None
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_edit_rewinds_and_sends_the_edited_request_in_its_place(tmp_path):
+    saved = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"),
+             _row("user", "u2", "a1", "two"), _row("assistant", "a2", "u2", "r2")]
+    attachments = [{"name": "note.txt", "block": {"type": "text", "text": "File note.txt:\n```\nhello\n```"}}]
+
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append((argv, FakeProcess()))
+            return launched[-1][1]
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher, history=lambda claude_id: saved)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+
+        async def turn(text):
+            await manager.send(session.id, text)
+            launched[-1][1].feed({"type": "system", "subtype": "init", "session_id": "c1"},
+                                 {"type": "assistant", "message": {"id": "m-" + text, "content": [{"type": "text", "text": "r"}]}},
+                                 {"type": "result"})
+            await asyncio.sleep(0.05)
+            launched[-1][1].feed({"type": "result"})
+            await asyncio.sleep(0.05)
+
+        await turn("one")
+        await turn("two")
+        ring = manager._sessions[session.id].ring
+        asked = [event for event in ring if event["type"] == "message" and event["role"] == "user"]
+        await manager.edit(session.id, asked[1]["message_id"], "two edited", attachments)
+        argv, process = launched[-1]
+        assert argv[argv.index("--resume") + 1] == "c1" and argv[argv.index("--resume-session-at") + 1] == "a1"
+        assert process.stdin.lines[0]["message"]["content"] == [{"type": "text", "text": "two edited"}, attachments[0]["block"]]
+        user = [event for event in ring if event["type"] == "message" and event["role"] == "user"]
+        assert [event["blocks"][0]["text"] for event in user] == ["one", "two edited\n\n[Attached: note.txt]"]
+        assert user[-1]["blocks"][1] == {"type": "attachment", "name": "note.txt", "media_type": "text/plain", "text": "hello"}
+        texts = [event["blocks"][0]["text"] for event in ring if event["type"] == "message"]
+        assert texts == ["one", "r", "two edited\n\n[Attached: note.txt]"]
+        assert [event["message_id"] for event in ring if event["type"] == "rewind"] == [asked[1]["message_id"]]
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
+def test_rewind_and_edit_wait_until_the_run_stops(tmp_path):
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append(FakeProcess())
+            return launched[-1]
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        await manager.send(session.id, "first")
+        asked = [event for event in manager._sessions[session.id].ring
+                 if event["type"] == "message" and event["role"] == "user"]
+        with pytest.raises(ValueError):
+            await manager.rewind(session.id, asked[0]["message_id"])
+        with pytest.raises(ValueError):
+            await manager.edit(session.id, asked[0]["message_id"], "edited", None)
         await manager.shutdown()
 
     asyncio.run(run())
@@ -951,11 +1238,15 @@ def test_messages_typed_during_a_turn_are_steered_or_queued(tmp_path):
         await manager.add(session.id, "now", None, False)
         await manager.add(session.id, "later", None, True)
         await manager.add(session.id, "dropped", None, True)
+        await manager.add(session.id, "steered", None, True)
+        await manager.steer(session.id, active.queue[2]["id"])
         manager.unqueue(session.id, active.queue[1]["id"])
-        assert sent() == ["first", "now"] and users() == [("first", False)]
+        assert sent() == ["first", "now", "steered"] and users() == [("first", False)]
 
         await feed({"type": "user", "isReplay": True, "uuid": process.stdin.lines[1]["uuid"], "message": {"content": "now"}})
         assert users()[-1] == ("now", True)
+        await feed({"type": "user", "isReplay": True, "uuid": process.stdin.lines[2]["uuid"], "message": {"content": "steered"}})
+        assert users()[-1] == ("steered", True)
         await feed({"type": "result"})
         assert sent()[-1] == "/context"  # the queue waits for the context refresh
         await feed({"type": "result"})
@@ -1042,7 +1333,14 @@ def test_auto_compact_and_persistent_checkpoint(tmp_path):
         assert process.stdin.lines[-1]["message"]["content"] == "/compact"
         process.feed({"type": "system", "subtype": "compact_boundary"}, {"type": "result"})
         await asyncio.sleep(0.05)
+        assert process.stdin.lines[-1]["message"]["content"] == "/context"
+        process.feed({"type": "assistant", "message": {"id": "y", "content": [
+            {"type": "text", "text": CONTEXT.replace("61.5k / 200k (31%)", "40k / 200k (20%)")}]}},
+            {"type": "result"})
+        await asyncio.sleep(0.05)
         assert process.stdin.lines[-1]["message"]["content"] == "next"
+        saved = (await store.sessions())[0]
+        assert saved["checkpoint"]["context"]["percent"] == 20.0
         await manager.shutdown()
     asyncio.run(run())
 

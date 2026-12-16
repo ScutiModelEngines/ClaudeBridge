@@ -8,6 +8,12 @@ const demoImageUrlValue = "data:image/svg+xml," + encodeURIComponent(
   + '<path fill="#293b4b" d="M0 245 90 160l66 54 179-84 145 91v49H0z"/></svg>'
 );
 export const demoMediaUrl = (file) => file === demoImage ? demoImageUrlValue : null;
+export async function getQuota() {
+  return {windows: [
+    {used_percent: 3, window_minutes: 300, resets_at: Math.floor(Date.now() / 1000) + 2 * 3600 + 14 * 60},
+    {used_percent: 92.4, window_minutes: 10_080, resets_at: Math.floor(Date.now() / 1000) + 5 * 86400 + 3 * 3600}
+  ]};
+}
 const now = () => Date.now() / 1000;
 const rows = new Map([
   [demoId, {id: demoId, title: "Refine session status and usage", cwd: "D:\\Work\\ClaudeBridge",
@@ -161,6 +167,10 @@ export async function listSessions() {
   return [...rows.values()].map((row) => ({...row}));
 }
 
+export async function listSkills() {
+  return [{name: "impeccable", description: "Design, polish and audit the interface"}];
+}
+
 export async function listProviders() {
   return [
     {id: "codex", label: "Codex", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
@@ -266,6 +276,10 @@ export async function unqueue(id) {
   emit(id, {type: "waiting", items: []});
 }
 
+export async function steer(id) {
+  emit(id, {type: "waiting", items: []});
+}
+
 export async function sendMessage(id, text, attachments, queue) {
   if (queue !== undefined) return emit(id, {type: "waiting", items: [{id: "w1", text, mode: queue ? "queue" : "steer"}]});
   const row = rows.get(id);
@@ -283,7 +297,24 @@ export async function sendMessage(id, text, attachments, queue) {
   streamTurn(id, "I’ve received your message", replies[text] ?? "The sample response is complete.");
 }
 
-export async function retryMessage(id) {
+export async function rewindMessage(id, messageId) {
+  cancelTurn(id);
+  const entry = (journals.get(id) ?? []).find((event) => event.type === "message" && event.role === "user" && event.message_id === messageId);
+  emit(id, {type: "rewind", message_id: messageId});
+  emit(id, status("idle"));
+  return {text: entry?.blocks?.[0]?.text ?? ""};
+}
+
+export async function editMessage(id, messageId, text, attachments = []) {
+  cancelTurn(id);
+  emit(id, {type: "rewind", message_id: messageId});
+  const blocks = [
+    {type: "text", text: text + (attachments.length ? "\n\n[Attached: " + attachments.map((file) => file.name).join(", ") + "]" : "")},
+    ...attachments.map((file) => file.data !== undefined
+      ? {type: "attachment", name: file.name, media_type: file.type ?? "image/png", data: file.data}
+      : {type: "attachment", name: file.name, media_type: "text/plain", text: file.text ?? ""})
+  ];
+  emit(id, {type: "message", message_id: "user-" + ++nextId, role: "user", blocks});
   streamTurn(id, "I’ve received your message", "The sample response is complete.");
 }
 

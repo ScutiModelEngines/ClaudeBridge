@@ -234,5 +234,23 @@ class Connections:
         try:
             await asyncio.wait_for(process.wait(), _LOGIN_SECONDS)
         except TimeoutError:
-            # shortcut: kills the .cmd shim only; a leftover node process ends with its own login timeout.
+            await _kill_tree(process)
+
+
+async def _kill_tree(process: asyncio.subprocess.Process) -> None:
+    """End a sign-in and its child processes (a .cmd shim starts node). Windows taskkill walks the tree."""
+    pid = getattr(process, "pid", None)
+    if os.name == "nt" and isinstance(pid, int):
+        try:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill", "/PID", str(pid), "/T", "/F",
+                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            await asyncio.wait_for(killer.wait(), 10)
+        except (OSError, TimeoutError):
+            pass
+    if process.returncode is None:
+        try:
             process.kill()
+        except ProcessLookupError:
+            pass

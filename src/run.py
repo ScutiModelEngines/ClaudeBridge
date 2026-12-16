@@ -7,13 +7,10 @@ import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
 from src.app import build_app
+from src.mcp_servers.router_settings import bridge_dir
 
 HOST = "127.0.0.1"  # hard-coded: the bridge spends the owner's plan quota
 DEFAULT_PORT = 29654
-
-
-def auth_dir() -> Path:
-    return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
 
 
 def log_config(folder: Path) -> dict:
@@ -39,5 +36,5 @@ def log_config(folder: Path) -> dict:
 
 if __name__ == "__main__":
     port = int(os.environ.get("BRIDGE_PORT") or DEFAULT_PORT)
-    app = build_app(auth_dir(), tray_port=port if os.name == "nt" else None)
-    uvicorn.run(app, host=HOST, port=port, log_config=log_config(auth_dir() / "log"))
+    app = build_app(bridge_dir(), tray_port=port if os.name == "nt" else None)
+    uvicorn.run(app, host=HOST, port=port, log_config=log_config(bridge_dir() / "log"))

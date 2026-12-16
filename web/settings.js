@@ -1,3 +1,5 @@
+import {setButtonBusy} from "./dom.mjs";
+
 export const modeLabels = {
   default: "Ask before changes", acceptEdits: "Accept edits", plan: "Plan mode",
   bypassPermissions: "Bypass permissions"
@@ -65,7 +67,6 @@ export function initSettings({store, api, dialog}) {
   const form = dialog.querySelector("form");
   const fields = form.elements;
   const save = form.querySelector('button[type="submit"]');
-  const spinner = save.querySelector(".spinner");
   const error = dialog.querySelector("#settings-error");
   const warning = dialog.querySelector("#settings-warning");
   let opening = 0;
@@ -76,9 +77,7 @@ export function initSettings({store, api, dialog}) {
   }
 
   function setBusy(busy) {
-    save.disabled = busy || !fields.default_model.value;
-    save.setAttribute("aria-busy", String(busy));
-    spinner.hidden = !busy;
+    setButtonBusy(save, busy, busy || !fields.default_model.value);
   }
 
   function showError(failure) {

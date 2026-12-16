@@ -10,7 +10,7 @@ import httpx
 from src.auth import AuthStore
 from src.errors import BridgeError
 from src.request_map import to_codex
-from src.run import auth_dir
+from src.mcp_servers.router_settings import bridge_dir
 from src.upstream import CodexClient, sse_events
 
 
@@ -21,7 +21,7 @@ async def probe(model: str) -> int:
         "tools": [{"name": "ping", "description": "Answers pong.", "input_schema": {"type": "object", "properties": {}}}]})
     async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=300)) as http:
         try:
-            response = await CodexClient(AuthStore(auth_dir(), http), http).open(payload, None)
+            response = await CodexClient(AuthStore(bridge_dir(), http), http).open(payload, None)
             try:
                 print(f"{model}: HTTP {response.status_code}")
                 async for event in sse_events(response):

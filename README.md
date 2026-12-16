@@ -88,7 +88,7 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no full reasoning text (a short summary only) and no `count_tokens`. A PDF given by URL becomes an "omitted" note.
+No server tools other than web search, and no full reasoning text (a short summary only). `count_tokens` returns a rough local estimate without calling the backend. A PDF given by URL is downloaded by the bridge (http/https only, up to 32 MiB) and sent as a file.
 
 ## Development
 

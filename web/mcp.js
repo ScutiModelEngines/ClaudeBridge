@@ -1,22 +1,9 @@
+import {element as el, pageHead} from "./dom.mjs";
+
 const PROVIDER_NAMES = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"};
 
-function el(tag, className = "", text = "") {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  return node;
-}
-
 export function initMcp({api, root}) {
-  const head = el("div", "mcp-head row spread");
-  const back = el("a", "mcp-back", "Back");
-  back.href = "#";
-  // A plain "#" link would resolve against the page's <base> and reload it.
-  back.addEventListener("click", (event) => {
-    event.preventDefault();
-    location.hash = "";
-  });
-  head.append(el("h2", "", "MCP servers"), back);
+  const head = pageHead("mcp-head", "MCP servers", "mcp-back");
   const error = el("p", "mcp-error small error result-note");
   error.role = "alert";
   const status = el("p", "small muted");

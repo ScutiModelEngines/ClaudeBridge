@@ -49,7 +49,7 @@
   <symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 16h18M5 20V6m14 14V6M5 9c4 0 3 5 7 5s3-5 7-5M9 13v3m6-3v3"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4m-9 4H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01"/></symbol>
-  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
@@ -66,6 +66,8 @@
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-9"/></symbol>
+  <symbol id="i-select-all" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 3v7m4-7v7"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10"/></symbol>
@@ -74,6 +76,9 @@
   <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-12 6"/></symbol>
   <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-tilde" viewBox="0 0 24 24"><path d="M4 14c2.5-6 5.5-6 8 0s5.5 6 8 0"/></symbol>
+  <symbol id="i-steer" viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-circle"viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
@@ -81,13 +86,11 @@
 
 <div class="app">
   <header class="topbar">
-    <button type="button" class="icon-button brand" aria-label="Sessions" title="Sessions" id="sessions-button" aria-controls="sessions" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-bridge"/></svg></button>
+    <button type="button" class="icon-button brand" aria-label="Sessions and activity" title="Sessions and activity" id="panel-button" aria-controls="side-panel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-bridge"/></svg></button>
     <nav class="tabs" id="tabs" aria-label="Open sessions" hidden>
       <div class="tab-list" id="tab-list"></div>
       <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
     </nav>
-    <button type="button" class="icon-button" aria-label="Search this chat" title="Search this chat" id="chat-search-button" aria-controls="chat-search" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
-    <button type="button" class="icon-button" aria-label="Activity panel" title="Activity panel" id="panel-button" aria-controls="side-panel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
   </header>
   <section id="mcp-page" aria-label="MCP servers" hidden></section>
   <section id="providers-page" aria-label="Connections" hidden></section>
@@ -103,7 +106,46 @@
   </section>
 
   <div class="workspace" data-panel="false">
+    <aside class="side-panel" id="side-panel" aria-label="Sessions and activity" hidden>
+      <div class="side-panel-header row">
+        <div id="side-panel-tabs" role="tablist" aria-label="Side panel view">
+          <button type="button" id="sessions-tab" role="tab" aria-controls="sessions" aria-selected="true">Sessions</button>
+          <button type="button" id="activity-tab" role="tab" aria-controls="activity" aria-selected="false" tabindex="-1">Activity</button>
+        </div>
+        <button type="button" class="icon-button sheet-close" id="close-sheet" aria-label="Close side panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="session-list" id="sessions" role="tabpanel" aria-labelledby="sessions-tab">
+        <div class="row session-search-row">
+          <input type="search" id="session-search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off">
+          <button type="button" class="icon-button primary" id="new-button" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        </div>
+        <div id="session-rows"></div>
+        <p class="small muted result-note" id="sessions-empty" role="status" hidden></p>
+      </div>
+      <div id="activity" role="tabpanel" aria-labelledby="activity-tab" hidden></div>
+      <footer class="side-panel-footer row" role="group" aria-label="Bridge controls">
+        <button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button>
+        <button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button>
+        <button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
+        <div class="row session-list-heading" id="session-selection" role="group" aria-label="Session selection">
+          <button type="button" class="icon-button" id="sessions-select-all" aria-label="Select all sessions" title="Select all sessions" disabled><svg class="icon" aria-hidden="true"><use href="#i-select-all"/></svg></button>
+          <button type="button" class="icon-button" id="sessions-clear" aria-label="Clear selection" title="Clear selection" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <button type="button" class="icon-button error" id="sessions-delete" aria-label="Delete selected sessions" title="Delete selected sessions" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+        </div>
+      </footer>
+    </aside>
     <main class="conversation" aria-label="Session conversation">
+      <header class="chat-name-bar">
+        <button type="button" class="icon-button" id="chat-rename" aria-label="Rename chat" title="Rename chat" disabled><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+        <button type="button" class="icon-button" id="chat-save" aria-label="Save chat name" title="Save chat name" hidden><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <h2 class="chat-name" id="chat-name"></h2>
+        <input class="chat-name-input" id="chat-name-input" type="text" maxlength="80" aria-label="Chat name" autocomplete="off" spellcheck="false" hidden>
+        <div class="chat-metrics" id="chat-metrics" aria-label="Context and plan usage">
+          <button type="button" class="chat-metric" id="chat-context"><span class="metric-label">Ctx</span><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span></button>
+          <span class="chat-metric" id="chat-limit-five" hidden><span class="metric-label">5h</span><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-reset"></span></span>
+          <span class="chat-metric" id="chat-limit-weekly" hidden><span class="metric-label">7d</span><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-reset"></span></span>
+        </div>
+      </header>
       <form class="chat-search row wrap" id="chat-search" role="search" aria-label="Search this chat" hidden>
         <input type="search" id="chat-query" aria-label="Find in this chat" autocomplete="off" placeholder="Find in this chat">
         <span class="small muted" id="chat-match-count" role="status"></span>
@@ -176,7 +218,7 @@
         </section>
         <ul class="waiting-list" id="waiting-list" aria-label="Messages waiting to be sent" hidden></ul>
         <form class="composer" id="composer" aria-label="Message composer">
-          <label for="prompt">Message</label>
+          <label for="prompt">Message <span class="prompt-history-count" id="prompt-history-count" hidden></span></label>
           <ul class="tiles" id="tiles" aria-label="Attachments" hidden></ul>
           <div class="prompt-wrap">
             <div class="prompt-mirror" id="prompt-mirror" aria-hidden="true"></div>
@@ -200,7 +242,6 @@
         </footer>
       </div>
     </main>
-    <aside class="side-panel" id="side-panel"></aside>
   </div>
 </div>
 
@@ -217,15 +258,6 @@
   </select>
 </div>
 
-<dialog class="session-list" id="sessions" aria-labelledby="sessions-heading">
-  <div class="row spread">
-    <h2 id="sessions-heading">Sessions</h2>
-    <div class="row"><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button><button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button><button type="button" class="primary" id="new-button">New session</button><button type="button" class="icon-button" aria-label="Close sessions" title="Close sessions" id="close-sessions"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  </div>
-  <input type="search" id="session-search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off">
-  <div id="session-rows"></div>
-  <p class="small muted result-note" id="sessions-empty" role="status" hidden></p>
-</dialog>
 <dialog id="new-session" aria-labelledby="new-heading">
   <h2 id="new-heading">New session</h2>
   <form id="new-form" data-mode="new">
@@ -233,7 +265,7 @@
       <button type="button" data-mode="new" aria-pressed="true">New session</button>
       <button type="button" data-mode="resume" aria-pressed="false">Continue a conversation</button>
     </div>
-    <section class="history" id="cli-history" aria-label="Earlier conversations">
+    <section class="history" aria-label="Earlier conversations">
       <p class="small muted">Pick a conversation saved by the terminal. It continues with the folder, provider and model it used; if that provider is down, Codex or Claude takes over. Close its terminal tab first: two sessions on one conversation overwrite each other.</p>
       <div class="history-bar row" id="cli-bar" hidden>
         <span class="small muted" id="cli-hint">Ctrl-click picks several, Ctrl+Shift-click a range.</span>
@@ -254,9 +286,7 @@
     <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>
 </dialog>
-<dialog id="environment-sheet" aria-label="Environment and context">
-  <div class="row spread sheet-heading"><h2>Environment and context</h2><button type="button" class="icon-button" id="close-environment-sheet" aria-label="Close environment and context" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-</dialog>
+<dialog id="environment-sheet" aria-label="Sessions and activity"></dialog>
 <dialog id="info-dialog" aria-labelledby="info-title">
   <h2 id="info-title"></h2>
   <p id="info-copy"></p>
@@ -265,25 +295,20 @@
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-heading">
   <h2 id="settings-heading">Settings</h2>
+  <p class="small muted settings-note">Defaults for new sessions. Existing sessions keep their own choices.</p>
   <form aria-describedby="settings-error">
-    <div class="fields">
+    <div class="fields settings-grid">
       <label>Default provider <select name="default_provider" required autofocus></select></label>
       <label>Default model <select name="default_model" required></select></label>
       <label>Default effort <select name="default_effort" required></select></label>
       <label>Default permission mode <select name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
-      <p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p>
+    </div>
+    <p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p>
+    <div class="fields settings-folder">
       <label>Default folder <span class="row"><input name="default_cwd"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
     </div>
     <p class="small error result-note" id="settings-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" data-close="settings-dialog">Cancel</button><button type="submit" class="primary" id="save-settings" aria-label="Save"><span>Save</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
-  </form>
-</dialog>
-<dialog id="rename-session" aria-labelledby="rename-heading">
-  <h2 id="rename-heading">Rename session</h2>
-  <form>
-    <div class="fields"><label>Title <input name="title" required autofocus aria-describedby="rename-error"></label></div>
-    <p class="small error result-note" id="rename-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="rename-session">Cancel</button><button type="submit" class="primary">Save</button></div>
   </form>
 </dialog>
 <dialog id="end-session" aria-labelledby="end-heading" aria-describedby="end-copy">
@@ -302,15 +327,33 @@
     <div class="dialog-actions"><button type="button" data-close="confirm-action" autofocus>Cancel</button><button type="submit" class="secondary error" id="confirm-yes"></button></div>
   </form>
 </dialog>
+<dialog id="attachment-preview" aria-labelledby="attachment-preview-name">
+  <form method="dialog">
+    <div class="row spread">
+      <h2 id="attachment-preview-name"></h2>
+      <div class="row">
+        <button type="button" class="secondary" id="attachment-preview-download">Download</button>
+        <button type="submit" class="icon-button" aria-label="Close preview" title="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+    </div>
+    <div class="attachment-preview-body" id="attachment-preview-body"></div>
+  </form>
+</dialog>
 <div class="menu" popover id="add-menu" aria-label="Add to message">
   <button type="button" id="attach-example">Attach file</button>
   <button type="button" id="show-slash">Slash commands</button>
 </div>
 <div class="menu" popover id="slash-menu" aria-label="Slash commands">
-  <button type="button" data-command="/help">/help <span class="muted">· Show commands</span></button>
-  <button type="button" data-command="/context">/context <span class="muted">· Show context usage</span></button>
-  <button type="button" data-command="/compact">/compact <span class="muted">· Summarize conversation</span></button>
-  <button type="button" data-command="/review">/review <span class="muted">· Review session changes</span></button>
+  <div class="menu-group" role="group" aria-labelledby="slash-commands-label">
+    <div class="menu-label" id="slash-commands-label">Commands</div>
+    <button type="button" data-command="/help"><span class="slash-name">/help</span><span class="slash-desc muted">Show commands</span></button>
+    <button type="button" data-command="/context"><span class="slash-name">/context</span><span class="slash-desc muted">Show context usage</span></button>
+    <button type="button" data-command="/compact"><span class="slash-name">/compact</span><span class="slash-desc muted">Summarize conversation</span></button>
+    <button type="button" data-command="/review"><span class="slash-name">/review</span><span class="slash-desc muted">Review session changes</span></button>
+  </div>
+  <div class="menu-group" id="slash-skills" role="group" aria-labelledby="slash-skills-label" hidden>
+    <div class="menu-label" id="slash-skills-label">Skills</div>
+  </div>
 </div>
 <div class="slow-toast row task-toast" id="task-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
 <div class="slow-toast row" id="slow-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>Loading your session. This might take a while.</span></div>
@@ -321,7 +364,7 @@
 <div class="menu" popover id="context-menu" aria-label="Context actions"></div>
 <template id="session-row">
   <button type="button" class="session-row">
-    <span class="row spread"><strong data-title></strong><span class="provider" data-provider></span></span>
+    <span class="row spread"><strong data-title></strong><span class="row"><span class="provider" data-provider></span><svg class="icon session-picked" aria-hidden="true" hidden><use href="#i-check"/></svg></span></span>
     <span data-folder class="small muted mono"></span>
     <span class="row small muted"><span class="dot" aria-hidden="true"></span><span data-state></span><span aria-hidden="true">·</span><span data-activity></span></span>
   </button>
@@ -337,7 +380,7 @@
   const transport = fake ? await import("./fake.js") : api;
   configureTransport(transport);
   const store = createStore();
-  initPanel(document.getElementById("side-panel"), store);
+  initPanel(document.getElementById("activity"), store);
   const chat = initChat(store, transport, fake);
   if (fake) transport.initDemo(store, chat);
 </script>

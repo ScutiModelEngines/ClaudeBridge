@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -106,6 +107,39 @@ def test_plan_limit_without_a_usable_reset_time(resets_at):
 def test_ordinary_rate_limit_may_retry(tmp_path):
     reply = httpx.Response(429, json={"error": {"code": "rate_limit_exceeded", "message": "slow"}})
     assert "x-should-retry" not in post(tmp_path, lambda request: reply).headers
+
+
+def test_transient_5xx_is_retried_before_the_stream_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.upstream.RETRY_DELAYS", (0.0, 0.0))
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(503, json={"error": {"message": "busy"}}) if len(seen) == 1 \
+            else httpx.Response(200, content=OK)
+
+    response = post(tmp_path, handler, {**REQUEST, "stream": True})
+    assert response.status_code == 200 and len(seen) == 2
+
+
+def test_a_short_retry_after_is_waited_out_but_a_long_one_passes_through(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.upstream.RETRY_DELAYS", (0.0, 0.0))
+    seen = []
+
+    def short(request):
+        seen.append(request)
+        return httpx.Response(429, headers={"retry-after": "0"}, json={"error": {"message": "slow"}}) \
+            if len(seen) == 1 else httpx.Response(200, content=OK)
+
+    assert post(tmp_path, short).status_code == 200 and len(seen) == 2
+    long_seen = []
+
+    def long(request):
+        long_seen.append(request)
+        return httpx.Response(429, headers={"retry-after": "60"}, json={"error": {"message": "slow"}})
+
+    response = post(tmp_path, long)
+    assert response.status_code == 429 and len(long_seen) == 1 and response.headers["retry-after"] == "60"
 
 
 def test_reasoning_comes_back_as_a_block(tmp_path):
@@ -217,7 +251,52 @@ def test_bad_requests(tmp_path, body):
 
 
 def test_unknown_path(tmp_path):
-    assert post(tmp_path, never, path="/v1/messages/count_tokens").status_code == 404
+    assert post(tmp_path, never, path="/v1/messages/unknown").status_code == 404
+
+
+def test_count_tokens_is_a_local_estimate(tmp_path):
+    body = {**REQUEST, "messages": [{"role": "user", "content": [
+        {"type": "text", "text": "hello world"},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]}]}
+    response = post(tmp_path, never, body, path="/v1/messages/count_tokens")
+    assert response.status_code == 200 and response.json()["input_tokens"] >= 1000
+    assert post(tmp_path, never, body, path="/openai/v1/messages/count_tokens").status_code == 200
+    assert post(tmp_path, never, {"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+                path="/v1/messages/count_tokens").status_code == 200
+    assert post(tmp_path, never, {**REQUEST, "model": "other-model"},
+                path="/v1/messages/count_tokens").status_code == 400
+
+
+def test_pdf_url_is_downloaded_and_inlined(tmp_path):
+    pdf = b"%PDF-1.4 test document"
+    sent = []
+
+    def handler(request):
+        if request.method == "GET":
+            assert str(request.url) == "https://example.com/a.pdf"
+            return httpx.Response(200, content=pdf)
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, content=OK)
+
+    body = {**REQUEST, "messages": [{"role": "user", "content": [
+        {"type": "document", "source": {"type": "url", "url": "https://example.com/a.pdf",
+                                        "media_type": "application/pdf"}}]}]}
+    assert post(tmp_path, handler, body).status_code == 200
+    part = sent[0]["input"][0]["content"][0]
+    assert part["type"] == "input_file" and part["filename"] == "document.pdf"
+    assert part["file_data"].startswith("data:application/pdf;base64,")
+    assert base64.b64decode(part["file_data"].split(",", 1)[1]) == pdf
+
+
+def test_pdf_url_that_is_not_a_pdf_is_refused(tmp_path):
+    def handler(request):
+        assert request.method == "GET"
+        return httpx.Response(200, content=b"<html>not a pdf</html>")
+
+    body = {**REQUEST, "messages": [{"role": "user", "content": [
+        {"type": "document", "source": {"type": "url", "url": "https://example.com/a.pdf"}}]}]}
+    response = post(tmp_path, handler, body)
+    assert response.status_code == 400 and "not return a PDF" in response.json()["error"]["message"]
 
 
 def test_idle_ticks():
@@ -280,7 +359,7 @@ def test_quota_serves_the_latest_plan_numbers(tmp_path, status):
                "x-codex-primary-reset-at": "1795853110", "x-codex-secondary-used-percent": "nan",
                "x-codex-secondary-window-minutes": "10080", "x-codex-turn-state": "private"}
     write_auth(tmp_path, token(3600))
-    replies = iter([httpx.Response(status, headers=headers, content=OK), httpx.Response(500, content=b"")])
+    replies = iter([httpx.Response(status, headers=headers, content=OK), httpx.Response(400, content=b"")])
     app = build_app(tmp_path, httpx.MockTransport(lambda request: next(replies)))
 
     async def run():

@@ -19,10 +19,11 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import BaseRoute, Route
 
 from src.auth import AuthStore
+from src.documents import inline_pdf_documents
 from src.errors import BridgeError
 from src.openai_api import OpenAIClient, openai_tiers
 from src.quota import quota_note
-from src.request_map import to_codex
+from src.request_map import count_tokens, to_codex
 from src.stream_map import Event, StreamTranslator
 from src.tiers import load_tiers
 from src.tray import windows_tray
@@ -147,7 +148,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
 
     async def relay(request: Request, client: ResponsesClient,
                     tiers: Callable[[], dict[str, str]]) -> Response:
-        body = await _read_body(request)
+        body = await inline_pdf_documents(await _read_body(request), http)
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
         payload, names = to_codex(body, session, await asyncio.to_thread(tiers))
@@ -178,6 +179,16 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     async def openai_messages(request: Request) -> Response:
         return await relay(request, openai, openai_tiers)
 
+    async def count(request: Request, tiers: Callable[[], dict[str, str]]) -> Response:
+        body = await _read_body(request)
+        return JSONResponse({"input_tokens": count_tokens(body, None, await asyncio.to_thread(tiers))})
+
+    async def messages_count(request: Request) -> Response:
+        return await count(request, load_tiers)
+
+    async def openai_count(request: Request) -> Response:
+        return await count(request, openai_tiers)
+
     async def health(request: Request) -> Response:
         # cli.bat reads "stale": the source files changed after this process started. "login": Codex can be used.
         # "pid": the web page tells a restarted bridge from the one it left.
@@ -196,7 +207,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         return JSONResponse(error.body(), error.status, headers)
 
     routes: list[BaseRoute] = [Route("/v1/messages", messages, methods=["POST"]), Route("/health", health),
+                               Route("/v1/messages/count_tokens", messages_count, methods=["POST"]),
                                Route("/openai/v1/messages", openai_messages, methods=["POST"]),
+                               Route("/openai/v1/messages/count_tokens", openai_count, methods=["POST"]),
                                Route("/quota", quota)]
     manager = None
     api = None

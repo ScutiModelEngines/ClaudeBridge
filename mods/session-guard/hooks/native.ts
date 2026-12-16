@@ -23,7 +23,7 @@ async function event($: EngineInterface, action: string, extra: Record<string, u
 }
 
 async function enabled($: EngineInterface) { return await $.env.get('CLAUDE_CODE_BRIDGE_NATIVE') === '1' }
-const help = 'Usage: /bridge-session [health | threshold 0/70/80/85/90 | context | analytics | diagnostics | mcp list | mcp enable SERVER-ID | mcp disable SERVER-ID | workflow list | workflow import JSON-array | workflow start TASK-ID | workflow complete TASK-ID [review] | workflow permissions TASK-ID | workflow allow TASK-ID REQUEST-ID | workflow deny TASK-ID REQUEST-ID [reason] | workflow inspect TASK-ID | workflow stop TASK-ID | workflow reset TASK-ID]'
+const help = 'Usage: /bridge-session [health | threshold 0/30-100-by-5 | context | analytics | diagnostics | mcp list | mcp enable SERVER-ID | mcp disable SERVER-ID | workflow list | workflow import JSON-array | workflow start TASK-ID | workflow complete TASK-ID [review] | workflow permissions TASK-ID | workflow allow TASK-ID REQUEST-ID | workflow deny TASK-ID REQUEST-ID [reason] | workflow inspect TASK-ID | workflow stop TASK-ID | workflow reset TASK-ID]'
 
 let serial = Promise.resolve<unknown>(undefined)
 let sequence = 0

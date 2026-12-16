@@ -5,9 +5,9 @@ $routerNames = [ordered]@{
     omniroute = 'OmniRoute'
 }
 $routerDefaults = @{
-    freellmapi = @{ url = 'http://scutiserver1.local:29652'; opus = 'auto:smart'; sonnet = 'auto'
+    freellmapi = @{ url = 'http://scutiserver1.local:29652'; window = 128000; opus = 'auto:smart'; sonnet = 'auto'
         haiku = 'auto:fast'; fable = 'auto:smart'; ask_guard = $true; auth = 'token' }
-    omniroute = @{ url = 'http://scutiserver1.local:29651'; opus = 'auto/smart'; sonnet = 'auto/coding'
+    omniroute = @{ url = 'http://scutiserver1.local:29651'; window = 128000; opus = 'auto/smart'; sonnet = 'auto/coding'
         haiku = 'auto/fast'; fable = 'auto/smart'; ask_guard = $true; auth = 'token' }
 }
 # The API-key providers of providers.json join the two routers.

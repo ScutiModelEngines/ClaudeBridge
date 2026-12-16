@@ -6,12 +6,10 @@ import json
 import os
 import re
 from dataclasses import asdict
-from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, AsyncIterator, Awaitable, TypeVar
+from typing import TYPE_CHECKING, AsyncIterator
 
 import anyio
-import httpx
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -19,44 +17,28 @@ from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from src.app import _read_body
 from src.errors import BridgeError
-from src.tiers import ROOT, load_tiers
-from src.auth import AuthStore
-from src.ui.events import active_rows
-from src.ui.launch import register_start_link
-from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
+from src.tiers import ROOT
 from src.ui.connections import Connections
+from src.ui.insights import recent_insights, diagnostics
+from src.ui.launch import register_start_link
+from src.ui.queries import (CHOICES, CREATE_FIELDS, MODELS, PLAIN_MODELS, PROVIDER_LABELS, TIER_NAMES, UPDATE_FIELDS,
+                            WORKFLOW_FIELDS, _MEDIA_TYPES, _NO_WINDOW, _SESSION_ID, _api_is_plain, _attachments,
+                            _body, _cwd, _guess_provider, _history, _infer_provider, _is_open, _manager_call,
+                            _media_file, _origin, _provider_models, _resume_info, _tier_models, _text, _title, _usable,
+                            pick_folder, saved_history)
+from src.ui.runner import PROVIDERS
+from src.ui.session_policy import COMPACT_THRESHOLDS, claude_dir
+from src.ui.skills import discover_skills
 from src.ui.store import DEFAULT_SETTINGS, Store
 from src.ui.workflow import add_task, check_start, task_prompt, import_plan, ownership_report, git_workspace_changes
-from src.ui.insights import recent_insights, diagnostics
-from src.ui.session_policy import COMPACT_THRESHOLDS
 from src.mcp_servers.catalog import set_enabled, states_with_descriptors
-from src.mcp_servers.router_settings import bridge_dir
 
 if TYPE_CHECKING:
     from src.ui.runner import Session, SessionManager
 
-PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
-                   **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
-MODELS = ("haiku", "sonnet", "opus", "fable")
-TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": "Extreme"}
-PLAIN_MODELS = ("haiku", "sonnet", "opus")
-CHOICES = {
-    "provider": PROVIDERS,
-    "model": MODELS,
-    "effort": ("low", "medium", "high", "xhigh", "max"),
-    "permission_mode": ("default", "acceptEdits", "plan", "bypassPermissions"),
-    "behavior": ("allow", "deny"),
-}
-CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
-UPDATE_FIELDS = {"title", "provider", "model", "effort", "permission_mode", "auto", "auto_compact"}
-WORKFLOW_FIELDS = {"action", "title", "prompt", "model", "files", "depends_on", "task_id", "plan", "review", "request_id", "behavior", "message"}
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-_NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # the bridge is hidden: a child console would flash
 NO_STORE = {"cache-control": "no-store"}
-T = TypeVar("T")
-
 
 class RequireUIHeader:
     """Require a header that cross-origin HTML forms cannot set."""
@@ -144,115 +126,6 @@ async def _event_frames(events: AsyncIterator[dict]) -> AsyncIterator[bytes]:
                 await asyncio.gather(pending, return_exceptions=True)
 
 
-async def _body(request: Request, allowed: set[str]) -> dict:
-    try:
-        body = await _read_body(request)
-    except RecursionError:
-        raise BridgeError(400, "The request body is nested too deeply.") from None
-    if not isinstance(body, dict) or body.keys() - allowed:
-        raise BridgeError(400, "Expected a JSON object with supported fields.")
-    return body
-
-
-_IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
-_MAX_ATTACHMENTS, _MAX_IMAGE, _MAX_TEXT = 5, 5_000_000, 200_000
-
-
-def _attachments(items: object) -> list[dict]:
-    """Content blocks for what the user attached: a picture as base64 data, a text file written out in a code fence.
-    Each item is {name, type, data} (a picture) or {name, text}."""
-    if not isinstance(items, list) or len(items) > _MAX_ATTACHMENTS:
-        raise BridgeError(400, f"Expected at most {_MAX_ATTACHMENTS} attachments.")
-    result = []
-    for item in items:
-        if not isinstance(item, dict) or item.keys() - {"name", "type", "data", "text"}:
-            raise BridgeError(400, "Invalid attachment.")
-        name = _text("name", item.get("name"))[:200] or "file"
-        if "data" in item:
-            kind, data = _text("type", item.get("type")), _text("data", item["data"])
-            if kind not in _IMAGE_TYPES or len(data) > _MAX_IMAGE * 4 // 3 + 4:
-                raise BridgeError(400, f"{name}: unsupported or too large picture.")
-            result.append({"name": name, "block": {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}})
-        else:
-            text = _text("text", item.get("text"))
-            if len(text) > _MAX_TEXT:
-                raise BridgeError(400, f"{name}: the file is too large.")
-            result.append({"name": name, "block": {"type": "text", "text": f"File {name}:\n```\n{text}\n```"}})
-    return result
-
-
-def _text(field: str, value: object) -> str:
-    if not isinstance(value, str):
-        raise BridgeError(400, f"{field} must be a string.")
-    try:
-        value.encode("utf-8")
-    except UnicodeError:
-        raise BridgeError(400, f"{field} must contain valid Unicode.") from None
-    if field in CHOICES and value not in CHOICES[field]:
-        raise BridgeError(400, f"Unsupported {field}.")
-    return value
-
-
-async def _cwd(value: object, *, allow_empty: bool = False) -> str:
-    cwd = _text("cwd", value)
-    if allow_empty and cwd == "":
-        return cwd
-    try:
-        exists = cwd.strip() and "\0" not in cwd and await asyncio.to_thread(Path(cwd).is_dir)
-    except OSError:
-        exists = False
-    if not exists:
-        raise BridgeError(400, "cwd must be an existing directory.")
-    return cwd
-
-
-def _api_tier_ids(spec: dict) -> tuple[str, ...]:
-    """The tier ids of an API provider, from its providers.json entry."""
-    return tuple(tier for tier in MODELS if tier in spec)
-
-
-def _api_is_plain(provider: str) -> bool:
-    """An API provider without tier ids shows the plain model ids, like claude."""
-    spec = _API_TABLE.get(provider)
-    return spec is not None and not _api_tier_ids(spec)
-
-
-def _tier_models(provider: str) -> dict[str, str]:
-    """Tier to model id of one provider: the saved choice first, the table default behind it. Blocking. Reads no key."""
-    if provider == "codex":
-        return load_tiers()
-    saved = _router_settings(provider)
-    tiers = {tier: saved[tier] for tier in MODELS if isinstance(saved.get(tier), str)}
-    spec = _API_TABLE.get(provider)
-    if spec:
-        for tier in MODELS:
-            default = spec.get(tier)
-            if tier not in tiers and isinstance(default, str):
-                tiers[tier] = default
-    return tiers
-
-
-def _auth_dir() -> Path:
-    return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
-
-
-def _router_settings(provider: str) -> dict:
-    """The saved router entry (it holds an encrypted key: callers read only the url and the tier ids)."""
-    try:
-        saved = json.loads((_auth_dir() / "routers.json").read_bytes().decode("utf-8-sig"))[provider]
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
-    return saved if isinstance(saved, dict) else {}
-
-
-def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
-    """Model ids and their labels. Claude and API providers without tier ids keep their own names;
-    the others show the tier and the model behind it."""
-    if provider == "claude" or _api_is_plain(provider):
-        return PLAIN_MODELS, {model: model.title() for model in PLAIN_MODELS}
-    tiers = _tier_models(provider)
-    labels = {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
-    return MODELS, labels
 
 
 async def _default_folder() -> str:
@@ -265,303 +138,6 @@ async def _default_folder() -> str:
             return ""
     return await asyncio.to_thread(read)
 
-
-def _head(path: Path) -> tuple[str | None, str | None]:
-    """Folder and first user message of a Claude Code conversation file. Reads only its first 64 KB."""
-    cwd = title = None
-    with path.open("rb") as file:
-        lines = file.read(65536).split(b"\n")[:80]
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(row, dict):
-            continue
-        cwd = cwd or (row.get("cwd") if isinstance(row.get("cwd"), str) else None)
-        message = row.get("message")
-        if not title and row.get("type") == "user" and isinstance(message, dict):
-            content = message.get("content")
-            if isinstance(content, list):
-                content = next((part.get("text") for part in content
-                                if isinstance(part, dict) and part.get("type") == "text"), None)
-            # Text that starts with "<" is a command notice, not what the user typed.
-            if isinstance(content, str) and content.strip() and not content.lstrip().startswith("<"):
-                title = " ".join(content.split())[:80]
-    return cwd, title
-
-
-def _tail_rows(path: Path) -> list[dict]:
-    """The rows in the last 128 KB of a conversation file, newest first. Blocking."""
-    with path.open("rb") as file:
-        end = file.seek(0, 2)
-        file.seek(max(0, end - 131072))
-        lines = file.read().split(b"\n")
-    rows = []
-    for line in reversed(lines[1:] if end > 131072 else lines):
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
-
-
-# As cli.bat's list does: a name from /rename, else Claude Code's own title, else the last prompt.
-_TITLE_KEYS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("last-prompt", "lastPrompt"))
-
-
-def _tail_title(rows: list[dict]) -> str | None:
-    for kind, key in _TITLE_KEYS:
-        for row in rows:
-            if row.get("type") == kind and isinstance(row.get(key), str):
-                text = re.sub(r"[\x00-\x20\x7f-\x9f]+", " ", row[key]).strip()
-                if text:
-                    return text[:67] + "..." if len(text) > 70 else text
-    return None
-
-
-_ORIGINS = {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute",
-            **{entry["name"]: provider_id for provider_id, entry in _API_TABLE.items()}}
-
-
-def _origin(path: Path) -> str | None:
-    """The router a conversation started on, from the record cli.bat keeps next to it."""
-    try:
-        name = (path.with_suffix("") / "ccb-providers" / "origin").read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return _ORIGINS.get(name)
-
-
-_MEDIA_SUFFIXES = {"png", "jpg", "jpeg", "webp", "gif", "wav", "mp3", "ogg", "flac", "m4a", "aac", "mp4", "webm"}
-_MEDIA_TYPES = {
-    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-    "webp": "image/webp", "gif": "image/gif",
-    "wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg",
-    "flac": "audio/flac", "m4a": "audio/mp4", "aac": "audio/aac",
-    "mp4": "video/mp4", "webm": "video/webm",
-}
-
-
-def _media_file(name: str) -> Path | None:
-    """A plain file name with an allowed media suffix under the bridge dir; None when it is unsafe to serve."""
-    if not name or "/" in name or "\\" in name or name in (".", ".."):
-        return None
-    if "." not in name:
-        return None
-    suffix = name.rsplit(".", 1)[-1].lower()
-    if suffix not in _MEDIA_SUFFIXES:
-        return None
-    return bridge_dir() / "media" / name
-
-
-_SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
-
-
-def _claude(name: str) -> Path:
-    """A folder of Claude Code's own data: its saved conversations or its running-session records."""
-    return Path.home() / ".claude" / name
-
-
-def _resume_info(session_id: str) -> dict | None:
-    """What a saved conversation used last: folder, model, permission mode and router. Blocking."""
-    for path in _claude("projects").glob(f"*/{session_id}.jsonl"):
-        cwd, _ = _head(path)
-        model = mode = None
-        for row in _tail_rows(path):
-            message = row.get("message")
-            if model is None and row.get("type") == "assistant" and isinstance(message, dict) and isinstance(message.get("model"), str):
-                model = message["model"]
-            if mode is None and isinstance(row.get("permissionMode"), str):
-                mode = row["permissionMode"]
-        return {"cwd": cwd, "model": model, "permission_mode": mode, "origin": _origin(path)}
-    return None
-
-
-def saved_history(session_id: str) -> list[dict]:
-    """The saved conversation rows in transcript order. Blocking."""
-    for path in _claude("projects").glob(f"*/{session_id}.jsonl"):
-        rows = []
-        with path.open("rb") as file:
-            for line in file:
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(row, dict):
-                    rows.append(row)
-        return active_rows(rows)
-    return []
-
-
-def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
-    """Provider and tier that a model id belongs to, from the saved tier lists. (None, None) when unknown."""
-    if not model:
-        return None, None
-    for provider in (*_ROUTERS, *_API):
-        # A "bridge" provider takes the same GPT ids as Codex: only its origin record names it.
-        if _API_TABLE.get(provider, {}).get("auth") == "bridge":
-            continue
-        for tier, known in _tier_models(provider).items():
-            if known == model:
-                return provider, tier
-    codex = load_tiers()
-    for tier in MODELS:
-        if codex.get(tier) == model:
-            return "codex", tier
-    if model.startswith("gpt-"):
-        return "codex", None
-    for tier in PLAIN_MODELS:
-        if tier in model:
-            return "claude", tier
-    return None, None
-
-
-def _infer_provider(info: dict) -> tuple[str | None, str | None]:
-    """Provider and tier of a conversation. The router record cli.bat keeps wins over the model id."""
-    if info["origin"]:
-        tiers = _tier_models(info["origin"])
-        tier = next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
-        if tier is None and _api_is_plain(info["origin"]):  # its model ids are Claude's own
-            tier = next((name for name in PLAIN_MODELS if name in (info["model"] or "")), None)
-        return info["origin"], tier
-    return _guess_provider(info["model"])
-
-
-def _codex_ready() -> bool:
-    return AuthStore(_auth_dir(), None).logged_in()
-
-
-async def _usable(provider: str) -> bool:
-    """Claude always. Codex when the bridge is logged in. A router or API provider when it has a saved
-    key and answers at its address, an API provider within 5 seconds."""
-    if provider == "claude":
-        return True
-    if provider == "codex":
-        return await asyncio.to_thread(_codex_ready)
-    saved = await asyncio.to_thread(_router_settings, provider)
-    if not saved.get("key") or not isinstance(saved.get("url"), str) or not saved.get("url"):
-        return False
-    try:
-        timeout = 5.0 if provider in _API else 1.5
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            await client.get(saved["url"])  # any answer, even a refusal, means the address is up
-    except (httpx.HTTPError, ValueError):
-        return False
-    return True
-
-
-def _bridge_started(path: Path) -> bool:
-    """Whether a conversation started on the bridge, on any of its providers, as cli.bat's list decides: a router
-    origin record, else a GPT model giving the first answer. Plain Claude conversations are not. Blocking."""
-    if _origin(path) is not None:
-        return True
-    with path.open("rb") as stream:
-        for raw in stream:
-            if b'"type":"assistant"' in raw:
-                found = re.search(rb'"model":"([^"]+)"', raw)
-                if found and found.group(1) != b"<synthetic>":
-                    return found.group(1).startswith(b"gpt-")
-    return False
-
-
-def _last_message_time(rows: list[dict], fallback: float) -> float:
-    """When the newest request or response of a conversation was written. Claude Code also rewrites titles and
-    other rows on open, which touch the file without anyone talking, so the file time alone misleads."""
-    for row in rows:  # newest first
-        if row.get("type") in ("user", "assistant") and isinstance(row.get("timestamp"), str):
-            try:
-                return datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp()
-            except ValueError:
-                continue
-    return fallback
-
-
-def _history(known: set[str], limit: int = 30) -> list[dict]:
-    """The newest bridge conversations Claude Code saved on disk (cli.bat tabs), minus those the UI already has.
-    Blocking."""
-    files = []
-    for path in _claude("projects").glob("*/*.jsonl"):
-        try:
-            files.append((path.stat().st_mtime, path))
-        except OSError:
-            continue
-    rows = []
-    for modified, path in sorted(files, key=lambda item: item[0], reverse=True):
-        if len(rows) >= limit * 2:  # newest by file time; the real order is decided below
-            break
-        if path.stem in known or not _SESSION_ID.fullmatch(path.stem):
-            continue
-        try:
-            cwd, title = _head(path)
-            tail = _tail_rows(path)
-            title = _tail_title(tail) or title
-            if cwd and title and Path(cwd).is_dir() and _bridge_started(path):
-                rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": _last_message_time(tail, modified)})
-        except OSError:
-            continue
-    return sorted(rows, key=lambda row: row["modified"], reverse=True)[:limit]
-
-
-def _pid_alive(pid: int) -> bool:
-    if os.name != "nt":
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return False
-        return True
-    import ctypes
-    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # query only: never ends the process
-    if not handle:
-        return False
-    code = ctypes.c_ulong()
-    ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-    ctypes.windll.kernel32.CloseHandle(handle)
-    return bool(ok) and code.value == 259  # STILL_ACTIVE
-
-
-def _is_open(session_id: str) -> bool:
-    """Whether a running Claude Code has the conversation open. It keeps one record per session. Blocking."""
-    for record in _claude("sessions").glob("*.json"):
-        try:
-            session = json.loads(record.read_bytes())
-        except (OSError, ValueError):
-            continue
-        if isinstance(session, dict) and session.get("sessionId") == session_id                 and isinstance(session.get("pid"), int) and _pid_alive(session["pid"]):
-            return True
-    return False
-
-
-async def pick_folder(start: str) -> str | None:
-    """Ask Windows for a folder. The bridge runs on the same machine as the browser. None when cancelled."""
-    try:
-        process = await asyncio.create_subprocess_exec(
-            "powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "pick-folder.ps1"),
-            env={**os.environ, "BRIDGE_PICK_START": start},
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=_NO_WINDOW)
-    except OSError:
-        raise BridgeError(503, "Unable to open the folder dialog.") from None
-    try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=300)
-    except TimeoutError:
-        process.kill()
-        raise BridgeError(504, "The folder dialog timed out.") from None
-    return stdout.decode("utf-8", "replace").strip() or None
-
-
-async def _manager_call(operation: Awaitable[T], *, conflict: bool = False, show_message: bool = False) -> T:
-    try:
-        return await operation
-    except KeyError:
-        raise BridgeError(404, "Session or permission request not found.") from None
-    except ValueError as error:
-        if conflict:
-            raise BridgeError(409, "Session is busy or unavailable.") from None
-        raise BridgeError(400, str(error) if show_message else "Invalid session operation.") from None
-    except OSError:
-        raise BridgeError(503, "Unable to complete the session operation.") from None
 
 
 class UIApi:
@@ -651,6 +227,8 @@ class UIApi:
                 if type(value) is not int or value not in COMPACT_THRESHOLDS:
                     raise BridgeError(400, "Unsupported auto-compact threshold.")
                 fields[field] = value
+            elif field == "title":
+                fields[field] = _title(value)
             else:
                 fields[field] = value if field == "auto" else _text(field, value)
         new = fields.get("provider")
@@ -839,11 +417,26 @@ class UIApi:
         self.manager.unqueue(self._session(request).id, request.path_params["item"])
         return Response(status_code=204)
 
-    async def retry(self, request: Request) -> Response:
+    async def steer(self, request: Request) -> Response:
+        await _manager_call(self.manager.steer(self._session(request).id, request.path_params["item"]), show_message=True)
+        return Response(status_code=204)
+
+    async def rewind(self, request: Request) -> Response:
         session_id = self._session(request).id
         body = await _body(request, {"message_id"})
         message_id = _text("message_id", body.get("message_id"))
-        await _manager_call(self.manager.retry(session_id, message_id), show_message=True)
+        text = await _manager_call(self.manager.rewind(session_id, message_id), show_message=True)
+        return JSONResponse({"text": text})
+
+    async def edit(self, request: Request) -> Response:
+        session_id = self._session(request).id
+        body = await _body(request, {"message_id", "text", "attachments"})
+        message_id = _text("message_id", body.get("message_id"))
+        text = _text("text", body.get("text"))
+        if not text.strip():
+            raise BridgeError(400, "Expected non-empty message text.")
+        attachments = _attachments(body.get("attachments", []))
+        await _manager_call(self.manager.edit(session_id, message_id, text, attachments), show_message=True)
         return Response(status_code=204)
 
     async def stop(self, request: Request) -> Response:
@@ -875,6 +468,10 @@ class UIApi:
             raise BridgeError(400, "The event cursor must be a non-negative integer.") from None
         return EventResponse(self.manager.subscribe(session_id, last_seq))
 
+    async def skills(self, request: Request) -> Response:
+        cwd = request.query_params.get("cwd") or None
+        return JSONResponse(await asyncio.to_thread(discover_skills, cwd))
+
     async def providers(self, request: Request) -> Response:
         rows = []
         for provider in PROVIDERS:
@@ -892,10 +489,10 @@ class UIApi:
         return JSONResponse(await self._settings())
 
     async def insights(self, request: Request) -> Response:
-        return JSONResponse(await asyncio.to_thread(recent_insights, _claude("projects")))
+        return JSONResponse(await asyncio.to_thread(recent_insights, claude_dir("projects")))
 
     async def diagnostics(self, request: Request) -> Response:
-        return JSONResponse(await asyncio.to_thread(diagnostics, ROOT, _claude("projects")))
+        return JSONResponse(await asyncio.to_thread(diagnostics, ROOT, claude_dir("projects")))
 
     async def history(self, request: Request) -> Response:
         known = {session.claude_session_id for session in self.manager.list() if session.claude_session_id}
@@ -978,7 +575,7 @@ class UIApi:
             raise BridgeError(400, "Invalid conversation ID.")
         if any(session.claude_session_id == session_id for session in self.manager.list()):
             raise BridgeError(409, "A session here has this conversation. Close that session first.")
-        found = await asyncio.to_thread(lambda: next(_claude("projects").glob(f"*/{session_id}.jsonl"), None))
+        found = await asyncio.to_thread(lambda: next(claude_dir("projects").glob(f"*/{session_id}.jsonl"), None))
         if found is None:
             raise BridgeError(404, "Conversation not found.")
         if await asyncio.to_thread(_is_open, session_id):
@@ -1069,11 +666,14 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions/{id}", api.update, methods=["PATCH"]),
             Route("/sessions/{id}", api.close, methods=["DELETE"]),
             Route("/sessions/{id}/message", api.message, methods=["POST"]),
-            Route("/sessions/{id}/retry", api.retry, methods=["POST"]),
+            Route("/sessions/{id}/rewind", api.rewind, methods=["POST"]),
+            Route("/sessions/{id}/edit", api.edit, methods=["POST"]),
             Route("/sessions/{id}/waiting/{item}", api.unqueue, methods=["DELETE"]),
+            Route("/sessions/{id}/waiting/{item}/steer", api.steer, methods=["POST"]),
             Route("/sessions/{id}/stop", api.stop, methods=["POST"]),
             Route("/sessions/{id}/permission", api.permission, methods=["POST"]),
             Route("/sessions/{id}/events", api.events),
+            Route("/skills", api.skills),
             Route("/providers", api.providers),
             *Connections().routes(),
             Route("/settings", api.settings),
@@ -1096,3 +696,4 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
         Route("/ui", index),
         Mount("/ui", app=static),
     ]
+

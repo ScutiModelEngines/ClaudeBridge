@@ -1,5 +1,6 @@
 import {canSend} from "./store.js";
 import {initChatSearch} from "./chat-search.mjs";
+import {pickListItem} from "./list-selection.mjs";
 import {renderMarkdown} from "./markdown.mjs";
 import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown, toPromptText} from "./prompt-fences.mjs";
 import {playBoot} from "./boot.mjs";
@@ -7,6 +8,7 @@ import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
+import {element} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -14,15 +16,8 @@ const stateLabels = {
   idle: "Idle", requesting: "Requesting", streaming: "Streaming",
   waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error"
 };
-const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy";
+const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy, .message-edit textarea";
 const taskDone = ({status}) => status === "completed" || status === "done";
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
 
 function icon(name, extra = "") {
   const ns = "http://www.w3.org/2000/svg";
@@ -251,7 +246,7 @@ function replaceReordered(parent, nodes, animate) {
   parent.replaceChildren(...nodes);
   if (animate) for (const node of nodes) {
     const old = before.get(node.dataset.positionKey);
-    if (!old) continue;
+    if (!old || (!old.width && !old.height)) continue;
     const {left, top} = node.getBoundingClientRect();
     if (left !== old.left || top !== old.top) {
       node.animate([{transform: `translate(${old.left - left}px, ${old.top - top}px)`}, {transform: "none"}],
@@ -261,28 +256,126 @@ function replaceReordered(parent, nodes, animate) {
 }
 
 function bindReorder(container, axis, drop) {
+  const zone = axis === "x" ? container.closest(".tabs") ?? container : container;
   let source;
   let marker;
+  let slot;
+  let dragItem;
+  let sourceGroupRect;
+  let layoutAnimations = [];
+  let tabPoints = [];
+
   function clearMarker() {
     if (marker) delete marker.dataset.dropPosition;
     marker = undefined;
   }
+  function reflow(change) {
+    const before = new Map([...container.children].filter((el) => el.getClientRects().length)
+      .map((el) => [el, el.getBoundingClientRect()]));
+    change();
+    for (const animation of layoutAnimations) animation.cancel();
+    layoutAnimations = [];
+    if (axis !== "x") return;
+    for (const [el, old] of before) {
+      if (!el.isConnected || !el.getClientRects().length) continue;
+      const now = el.getBoundingClientRect();
+      const dx = old.left - now.left;
+      if (Math.abs(dx) > 1) layoutAnimations.push(el.animate(
+        [{transform: `translateX(${dx}px)`}, {transform: "none"}], {duration: 160, easing: "ease-out"}));
+    }
+  }
+  function removeSlot() {
+    if (slot?.isConnected) reflow(() => slot.remove());
+  }
+  function discardSlot() {
+    for (const animation of layoutAnimations) animation.cancel();
+    layoutAnimations = [];
+    slot?.remove();
+    slot = undefined;
+  }
+  function clearDrag() {
+    dragItem?.classList.remove("tab-dragging");
+    dragItem = undefined;
+    sourceGroupRect = undefined;
+    delete container.dataset.dragging;
+    discardSlot();
+    tabPoints = [];
+  }
+  function placeSlot(point) {
+    if (!slot) return;
+    if (point.position === "merge") { removeSlot(); return; }
+    const flowTarget = point.target.closest(".tab-stack") ?? point.target;
+    const ref = point.position === "after" ? flowTarget.nextElementSibling : flowTarget;
+    if (slot.isConnected && (ref === slot || slot.nextElementSibling === ref)) return;
+    const entering = !slot.isConnected;
+    reflow(() => container.insertBefore(slot, ref));
+    if (entering) slot.animate([{opacity: 0}, {opacity: 1}], {duration: 140, easing: "ease-out"});
+  }
+  function captureTabPoints() {
+    tabPoints = [
+      ...[...container.querySelectorAll(".tab[data-drop-id]")],
+      ...[...container.querySelectorAll(".tab-stack[data-drop-id]")]
+    ].map((el) => ({el, rect: el.getBoundingClientRect()}));
+  }
   function targetAt(event) {
+    if (axis === "x") {
+      if (!source) return null;
+      const x = event.clientX;
+      const ungroup = Boolean(sourceGroupRect && (x < sourceGroupRect.left || x > sourceGroupRect.right));
+      for (const {el, rect} of tabPoints) {
+        if (x <= rect.left || x >= rect.right || el.dataset.dropId === source) continue;
+        const ratio = (x - rect.left) / rect.width;
+        const position = el.dataset.dropId.startsWith("tab:") && ratio >= 0.25 && ratio <= 0.75
+          ? "merge" : ratio >= 0.5 ? "after" : "before";
+        return {target: el, position, ungroup};
+      }
+      const others = tabPoints.filter(({el}) => el.dataset.dropId !== source);
+      if (!others.length) return null;
+      const first = others.reduce((best, point) => point.rect.left < best.rect.left ? point : best);
+      if (x < first.rect.left) return {target: first.el, position: "before", ungroup};
+      const last = others.reduce((best, point) => point.rect.right > best.rect.right ? point : best);
+      if (x > last.rect.right) return {target: last.el, position: "after", ungroup};
+      return null;
+    }
     const target = event.target.closest("[data-drop-id]");
     if (!source || !target || target.dataset.dropId === source) return null;
     const rect = target.getBoundingClientRect();
-    const ratio = axis === "x" ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
-    const position = target.dataset.dropId.startsWith("tab:") && ratio >= 0.25 && ratio <= 0.75
-      ? "merge" : ratio >= 0.5 ? "after" : "before";
-    return {target, position};
+    const ratio = (event.clientY - rect.top) / rect.height;
+    return {target, position: ratio >= 0.5 ? "after" : "before"};
   }
-  container.addEventListener("dragstart", (event) => {
+  zone.addEventListener("dragstart", (event) => {
     source = event.target.closest("[data-drag-id]")?.dataset.dragId;
     if (!source) return;
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", source);
+    if (axis === "x") {
+      const dragEl = event.target.closest("[data-drag-id]");
+      const item = (source.startsWith("group:") ? dragEl.closest(".tab-stack") : dragEl.closest(".tab")) ?? dragEl;
+      const stack = source.startsWith("tab:") ? dragEl.closest(".tab-stack") : null;
+      sourceGroupRect = stack?.getBoundingClientRect();
+      const rect = item.getBoundingClientRect();
+      const style = getComputedStyle(item);
+      slot = document.createElement("div");
+      slot.className = "tab-drop-placeholder";
+      slot.setAttribute("aria-hidden", "true");
+      slot.style.width = `${rect.width}px`;
+      slot.style.height = `${rect.height}px`;
+      slot.style.marginBlockStart = style.marginBlockStart;
+      slot.style.marginBlockEnd = style.marginBlockEnd;
+      slot.style.borderRadius = style.borderRadius;
+      const host = item.parentElement === container ? item : item.closest(".tab-stack");
+      dragItem = item;
+      container.dataset.dragging = "";
+      captureTabPoints();
+      // Swap the source for the placeholder after the browser has taken its drag image.
+      setTimeout(() => {
+        if (dragItem !== item || !slot) return;
+        if (host?.parentElement === container && !slot.isConnected) container.insertBefore(slot, host);
+        item.classList.add("tab-dragging");
+      }, 0);
+    }
   });
-  container.addEventListener("dragover", (event) => {
+  zone.addEventListener("dragover", (event) => {
     const point = targetAt(event);
     if (!point) { clearMarker(); return; }
     event.preventDefault();
@@ -290,19 +383,33 @@ function bindReorder(container, axis, drop) {
     if (marker !== point.target) clearMarker();
     marker = point.target;
     marker.dataset.dropPosition = point.position;
+    if (axis === "x") placeSlot(point);
   });
-  container.addEventListener("dragleave", (event) => {
-    if (!container.contains(event.relatedTarget)) clearMarker();
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) { clearMarker(); removeSlot(); }
   });
-  container.addEventListener("drop", (event) => {
+  zone.addEventListener("drop", (event) => {
     const point = targetAt(event);
     clearMarker();
+    const sourceId = source;
     if (!point) return;
     event.preventDefault();
-    drop(source, point.target.dataset.dropId, point.position);
+    const tabDrag = axis === "x";
+    drop(sourceId, point.target.dataset.dropId, point.position, Boolean(point.ungroup));
     source = undefined;
+    if (tabDrag) clearDrag();
   });
-  container.addEventListener("dragend", () => { source = undefined; clearMarker(); });
+  zone.addEventListener("dragend", (event) => {
+    const sourceId = source;
+    const outside = Boolean(sourceGroupRect && (event.clientX < sourceGroupRect.left || event.clientX > sourceGroupRect.right
+      || event.clientY < sourceGroupRect.top || event.clientY > sourceGroupRect.bottom));
+    source = undefined;
+    clearMarker();
+    if (axis === "x") {
+      clearDrag();
+      if (sourceId && outside) drop(sourceId, null, null, true);
+    }
+  });
 }
 
 function dateOf(value) {
@@ -332,14 +439,79 @@ export function initChat(store, api, fake) {
   const openWorkflow = initWorkflow({store, api});
   panel.addEventListener("click", e => { if (e.target.closest("#action-workflow")) openWorkflow(); });
   const sheet = byId("environment-sheet");
-  panel.setAttribute("aria-label", "Environment and context");
+  const panelTabs = [...byId("side-panel-tabs").querySelectorAll("[role=tab]")];
+  const panelButton = byId("panel-button");
+  const panelPrefsKey = fake ? "bridge-demo-panel" : "bridge-ui-panel";
+  let panelPrefs = {};
+  try { panelPrefs = JSON.parse(localStorage.getItem(panelPrefsKey) ?? "{}") ?? {}; } catch { /* defaults */ }
+  let panelMode = panelPrefs.mode === "activity" ? "activity" : "sessions";
   const narrow = matchMedia("(width < 700px)");
+  if (!narrow.matches && panelPrefs.open === true) state.panelOpen = true;
   const thread = byId("thread");
   const history = byId("history");
   const search = initChatSearch(thread, history);
   const jump = byId("jump-latest");
   const prompt = byId("prompt");
   const promptHint = prompt.placeholder;
+  const slash = byId("slash-menu");
+  const slashSkills = byId("slash-skills");
+  let commandButtons = Array.from(slash.querySelectorAll("button"));
+  let slashActive = null;
+  let acceptingSlash = false;
+  let promptHistory = null;
+  const historyCount = byId("prompt-history-count");
+  function syncPromptHistoryIndicator(entries) {
+    const list = promptHistory ? (entries ?? promptHistoryEntries()) : [];
+    if (!promptHistory || !list.length) {
+      historyCount.hidden = true;
+      historyCount.textContent = "";
+      historyCount.removeAttribute("title");
+      historyCount.removeAttribute("aria-label");
+      return;
+    }
+    const index = Math.max(0, Math.min(promptHistory.index, list.length - 1));
+    const older = index;
+    const newer = list.length - 1 - index;
+    historyCount.hidden = false;
+    historyCount.textContent = `History ${index + 1} / ${list.length}`;
+    historyCount.title = `${older} older · ${newer} newer`;
+    historyCount.setAttribute("aria-label", `History message ${index + 1} of ${list.length}, ${older} older, ${newer} newer`);
+  }
+  function resetPromptHistory() {
+    promptHistory = null;
+    syncPromptHistoryIndicator();
+  }
+
+  // Scroll fades go on the content inside a framed container, so borders and rounded corners stay untouched.
+  const menuContent = (menu) => menu.querySelector(":scope > .menu-body") ?? menu;
+  function wrapScrollBody(container, className) {
+    const body = element("div", className);
+    body.append(...container.childNodes);
+    container.append(body);
+    return body;
+  }
+  for (const menu of document.querySelectorAll(".menu")) wrapScrollBody(menu, "menu-body");
+  const workflowDialog = byId("workflow-dialog");
+  if (workflowDialog && !workflowDialog.querySelector(":scope > .dialog-body")) wrapScrollBody(workflowDialog, "dialog-body");
+
+  function setupScrollFade(element) {
+    const update = () => {
+      const scrollable = element.scrollHeight - element.clientHeight > 1;
+      element.toggleAttribute("data-fade-top", scrollable && element.scrollTop > 1);
+      element.toggleAttribute("data-fade-bottom", scrollable && element.scrollTop + element.clientHeight < element.scrollHeight - 1);
+    };
+    const resize = new ResizeObserver(update);
+    const observeChildren = () => {
+      resize.disconnect();
+      resize.observe(element);
+      for (const child of element.children) resize.observe(child);
+    };
+    observeChildren();
+    element.addEventListener("scroll", update, {passive: true});
+    new MutationObserver(() => { observeChildren(); update(); }).observe(element, {childList: true});
+    update();
+  }
+  document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #mcp-page, #providers-page, #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
 
   // The MCP servers and Connections pages lie over the chat view at #mcp and #providers (see mcp.css, connections.css), so the chat
   // keeps its state.
@@ -366,9 +538,9 @@ export function initChat(store, api, fake) {
     app.toggleAttribute("data-providers", providersOpen);
     mcpPage.hidden = !mcpOpen;
     providersPage.hidden = !providersOpen;
+    if ((mcpOpen || providersOpen) && sheet.open) showPanel(false);
+    syncPanel();
     if (!mcpOpen && !providersOpen) return;
-    if (sheet.open) sheet.close();
-    if (sessions.open) sessions.close();
     if (mcpOpen) {
       mcp ??= initMcp({api, root: mcpPage});
       mcp.show();
@@ -383,18 +555,62 @@ export function initChat(store, api, fake) {
   const attachments = new Map();
   const limits = {count: 5, image: 5_000_000, text: 200_000};
   const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  const attachmentPreview = byId("attachment-preview");
+  const attachmentType = (file) => file.media_type ?? file.type ?? "text/plain";
+  let previewAttachment;
+  function showAttachmentPreview(file) {
+    previewAttachment = file;
+    byId("attachment-preview-name").textContent = file.name;
+    const body = byId("attachment-preview-body");
+    if (file.data) {
+      const image = element("img");
+      image.src = "data:" + attachmentType(file) + ";base64," + file.data;
+      image.alt = file.name;
+      body.replaceChildren(image);
+    } else body.replaceChildren(element("pre", "", file.text ?? ""));
+    if (!attachmentPreview.open) attachmentPreview.showModal();
+  }
+  byId("attachment-preview-download").addEventListener("click", () => {
+    if (!previewAttachment) return;
+    const file = previewAttachment;
+    let href;
+    let created = false;
+    if (file.data) href = "data:" + attachmentType(file) + ";base64," + file.data;
+    else {
+      href = URL.createObjectURL(new Blob([file.text ?? ""], {type: "text/plain"}));
+      created = true;
+    }
+    const link = element("a");
+    link.href = href;
+    link.download = file.name || "attachment";
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if (created) setTimeout(() => URL.revokeObjectURL(href), 1000);
+  });
+  function attachmentTile(file, tag = "div", removable = false) {
+    const tile = element(tag, (file.data ? "tile picture" : "tile") + (removable ? "" : " no-remove"));
+    const preview = element("button", "tile-preview");
+    preview.type = "button";
+    preview.title = "Preview " + file.name;
+    preview.setAttribute("aria-label", "Preview " + file.name);
+    if (file.data) {
+      const image = element("img");
+      image.src = "data:" + attachmentType(file) + ";base64," + file.data;
+      image.alt = file.name;
+      preview.append(image);
+    } else preview.append(icon("file", "muted"), element("span", "tile-name", file.name));
+    preview.addEventListener("click", () => showAttachmentPreview(file));
+    tile.append(preview);
+    return tile;
+  }
   function renderTiles() {
     const list = attachments.get(state.activeId) ?? [];
     const tiles = byId("tiles");
     tiles.hidden = !list.length;
     tiles.replaceChildren(...list.map((file, index) => {
-      const tile = element("li", file.data ? "tile picture" : "tile");
-      if (file.data) {
-        const image = element("img");
-        image.src = "data:" + file.type + ";base64," + file.data;
-        image.alt = file.name;
-        tile.append(image);
-      } else tile.append(icon("file", "muted"), element("span", "tile-name", file.name));
+      const tile = attachmentTile(file, "li", true);
       const remove = element("button", "icon-button tile-remove");
       remove.type = "button";
       remove.setAttribute("aria-label", "Remove " + file.name);
@@ -442,6 +658,31 @@ export function initChat(store, api, fake) {
   const editorText = () => valueProperty.get.call(prompt);
   const tokens = /(^\u2063[^\u2063\u2064]*\u2064$|^```[^\n]*(?:\n(?:[^\n]*\n)*?```[^\n]*|(?:\n[\s\S]*)?(?![\s\S])))|(^\/[\w:-]+)|(@[^\s@]+)|(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)/gm;
   const tokenClass = ["tok-fence", "chip command", "chip mention", "tok-code", "tok-bold", "tok-italic"];
+  function slashSuggestion() {
+    if (prompt.disabled || !slash.matches(":popover-open")) return null;
+    const focus = document.activeElement;
+    const inPrompt = focus === prompt;
+    if (!inPrompt && !slash.contains(focus)) return null;
+    const text = editorText();
+    const caret = inPrompt ? prompt.selectionStart : text.length;
+    if (inPrompt && (prompt.selectionEnd !== caret || caret !== text.length)) return null;
+    let start, typed;
+    if (/^[ \t]*$/.test(text)) {
+      start = text.length;
+      typed = "";
+    } else if (/^[ \t]*\/[\w:-]*$/.test(text)) {
+      typed = text.slice(text.lastIndexOf("/"));
+      start = text.length - typed.length;
+    } else return null;
+    const prefix = typed.toLowerCase();
+    const command = slashActive && !slashActive.hidden && slashActive.dataset.command.toLowerCase().startsWith(prefix)
+      ? slashActive
+      : commandButtons.find((option) => !option.hidden && option.dataset.command.toLowerCase().startsWith(prefix));
+    if (!command) return null;
+    const value = command.dataset.command;
+    if (value.length <= typed.length) return null;
+    return {start, end: caret, text: value, suffix: value.slice(typed.length)};
+  }
   function renderMirror() {
     const text = editorText();
     const nodes = [];
@@ -476,9 +717,16 @@ export function initChat(store, api, fake) {
     if (!afterFence || last < text.length) {
       nodes.push(text.slice(last + Number(afterFence)) + "\u200b"); // keeps a trailing newline's line
     }
+    const suggestion = slashSuggestion();
+    if (suggestion) nodes.push(element("span", "prompt-suggestion", suggestion.suffix));
     mirror.replaceChildren(...nodes);
     mirror.scrollTop = prompt.scrollTop;
   }
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement === prompt) renderMirror();
+  });
+  prompt.addEventListener("focus", renderMirror);
+  prompt.addEventListener("blur", () => requestAnimationFrame(renderMirror));
   // The textarea edits compact blocks. Drafts and messages still use Markdown.
   Object.defineProperty(prompt, "value", {
     configurable: true,
@@ -513,6 +761,7 @@ export function initChat(store, api, fake) {
   });
 
   prompt.addEventListener("input", (event) => {
+    resetPromptHistory();
     if (!event.isComposing) {
       for (const offset of orphanedFenceOffsets(editorText())) {
         prompt.setRangeText("", offset, offset + 1, "preserve");
@@ -546,7 +795,6 @@ export function initChat(store, api, fake) {
   prompt.addEventListener("cut", copyPrompt);
   prompt.addEventListener("scroll", () => { mirror.scrollTop = prompt.scrollTop; });
   const send = byId("send");
-  const slash = byId("slash-menu");
   const sessions = byId("sessions");
   const newDialog = byId("new-session");
   const form = byId("new-form");
@@ -593,7 +841,6 @@ export function initChat(store, api, fake) {
     }
     return fold;
   }
-  const commandButtons = Array.from(slash.querySelectorAll("button"));
   let currentId;
   let currentSession;
   let permission;
@@ -603,6 +850,9 @@ export function initChat(store, api, fake) {
   let lastTodos;
   let lastHistory;
   let lastRows;
+  const pickedSessions = new Set();
+  let matchingSessionIds = new Set();
+  let sessionSelectionAnchor;
   let lastChoices;
   let messageIndex = 0;
   let startedAt;
@@ -611,6 +861,9 @@ export function initChat(store, api, fake) {
   let renderFrame;
   let initialError = "";
   let sessionLoading = true;
+  const CHAT_TITLE_LIMIT = 80;
+  let renaming = false;
+  let editing = null; // {messageId, text} while a user message is edited in place
 
   const busy = () => ["requesting", "streaming"].includes(active()?.status);
   const waiting = () => active()?.status === "waiting_permission" || Boolean(active()?.pendingPermission);
@@ -661,12 +914,18 @@ export function initChat(store, api, fake) {
       text.title = item.text;
       row.append(element("span", "small muted", item.mode === "queue" ? "Queued" : "Sending"), text);
       // What is already inside the turn cannot be taken back.
-      if (item.mode === "queue") row.append(actionButton("close", "Remove from queue", () => {
-        prompt.value = [item.text, prompt.value].filter(Boolean).join("\n");
-        syncComposer();
-        prompt.focus();
-        runAction("unqueue", () => actions.unqueue(item.id));
-      }));
+      if (item.mode === "queue") {
+        row.append(
+          actionButton("edit", "Edit queued message", () => {
+            prompt.value = [item.text, prompt.value].filter(Boolean).join("\n");
+            syncComposer();
+            prompt.focus();
+            runAction("unqueue", () => actions.unqueue(item.id));
+          }),
+          actionButton("close", "Remove from queue", () => runAction("unqueue", () => actions.unqueue(item.id)))
+        );
+        if (!item.text.startsWith("/")) row.append(actionButton("steer", "Steer into current turn", () => runAction("steer", () => actions.steer(item.id))));
+      }
       return row;
     }));
   }
@@ -691,10 +950,24 @@ export function initChat(store, api, fake) {
     if (byId("run-label").textContent !== label) setText("run-label", label);
   }
 
+  let bannerTimer = 0;
+  let bannerNotice;
   function renderBanner() {
     const notice = active()?.notice ?? (initialError ? {type: "error", text: initialError} : null);
     const banner = byId("banner");
     banner.hidden = !notice;
+    if (notice !== bannerNotice) {
+      bannerNotice = notice;
+      clearTimeout(bannerTimer);
+      bannerTimer = 0;
+      if (notice?.text === "Resumed session.") {
+        const id = state.activeId;
+        bannerTimer = setTimeout(() => {
+          bannerTimer = 0;
+          if (active()?.notice === notice) dispatch({type: "ui:dismiss", session_id: id});
+        }, 4000);
+      }
+    }
     if (!notice) return;
     banner.dataset.kind = notice.type === "error" ? "provider" : "usage";
     if (byId("banner-title").textContent !== notice.text) setText("banner-title", notice.text);
@@ -844,18 +1117,29 @@ export function initChat(store, api, fake) {
   // Fork copies the whole conversation (Claude Code cannot fork at one message). Pins are kept in this browser.
   const pinKey = () => "bridge-pins:" + state.activeId;
   const pinned = () => { try { return new Set(JSON.parse(localStorage.getItem(pinKey()) ?? "[]")); } catch { return new Set(); } };
-  const textOf = (message) => (message.blocks ?? []).filter((block) => block?.type === "text").map((block) => block.text).join("\n\n");
+  const withoutAttachmentNote = (text) => String(text ?? "").replace(/(?:^|\n\n)\[Attached: [^\n]*\]$/, "");
+  const textOf = (message) => {
+    const hasAttachments = (message.blocks ?? []).some((block) => block?.type === "attachment");
+    return (message.blocks ?? []).filter((block) => block?.type === "text")
+      .map((block) => hasAttachments ? withoutAttachmentNote(block.text) : (block.text ?? "")).join("\n\n");
+  };
+  const filesOf = (message) => (message.blocks ?? []).filter((block) => block?.type === "attachment")
+    .map((block) => block.data !== undefined ? {name: block.name, type: block.media_type, data: block.data}
+      : {name: block.name, text: block.text ?? ""});
+  // Retry and edit rewind the conversation, so they wait until the current run has stopped.
+  const canRework = () => canSend(active()?.status) && !active()?.starting && !waiting();
   const ago = (seconds) => {
     if (seconds == null) return "";
     const gap = Date.now() / 1000 - seconds;
     return gap < 60 ? "Just now" : gap < 3600 ? Math.floor(gap / 60) + " min ago" : clock(seconds);
   };
-  function actionButton(name, label, onClick, pressed) {
+  function actionButton(name, label, onClick, pressed, disabled = false) {
     const button = element("button", "icon-button msg-action");
     button.type = "button";
     button.title = label;
     button.setAttribute("aria-label", label);
     if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
+    button.disabled = Boolean(disabled);
     button.append(icon(name));
     button.addEventListener("click", () => onClick(button));
     return button;
@@ -879,15 +1163,30 @@ export function initChat(store, api, fake) {
     });
     const time = element("span", "small muted msg-time", ago(message.sent_at ?? message.done?.finished_at));
     if (role === "user") {
-      bar.append(time,
-        message.steered ? "" : actionButton("retry", "Retry from here", () => {
-          if (canSend(active()?.status)) runAction("send", () => actions.retry(message.message_id));
-        }),
-        actionButton("edit", "Edit in the message box", () => {
-          prompt.value = text;
-          prompt.focus();
-          syncComposer();
-        }), copy, fork);
+      const rework = canRework();
+      const retry = actionButton("retry", "Retry from here", async () => {
+        if (!canRework()) return;
+        const id = state.activeId;
+        let rewound;
+        const ok = await runAction("retry", async () => {
+          rewound = await actions.retry(message.message_id);
+        });
+        if (!ok || !rewound || state.activeId !== id) return;
+        prompt.value = rewound.text ?? text;
+        resetPromptHistory();
+        const files = filesOf(message);
+        if (files.length) attachments.set(id, files); else attachments.delete(id);
+        renderTiles();
+        syncComposer();
+        persistDraft(id, prompt.value);
+        prompt.focus();
+      }, undefined, !rework);
+      const edit = actionButton("edit", "Edit message", () => {
+        if (!canRework()) return;
+        editing = {messageId: message.message_id, text};
+        scheduleRender();
+      }, undefined, !rework);
+      bar.append(time, message.steered ? "" : retry, message.steered ? "" : edit, copy, fork);
     } else {
       const id = message.message_id;
       const pin = actionButton("pin", "Pin", (button) => {
@@ -907,6 +1206,50 @@ export function initChat(store, api, fake) {
       bar.append(copy, fork, pin, speak, time);
     }
     return bar;
+  }
+
+  // Direct editor inside a request: Resend rewinds and sends the edited text in its place, Cancel leaves it as it was.
+  function messageEditor(message) {
+    const form = element("form", "message-edit");
+    const input = element("textarea");
+    input.value = editing.text;
+    input.rows = 2;
+    input.setAttribute("aria-label", "Edit message");
+    const row = element("div", "message-edit-actions row");
+    const resend = element("button", "primary", "Resend");
+    resend.type = "submit";
+    const cancel = element("button", "secondary", "Cancel");
+    cancel.type = "button";
+    const sync = () => { resend.disabled = !input.value.trim() || !canRework(); };
+    const close = () => { editing = null; scheduleRender(); };
+    input.addEventListener("input", () => { editing.text = input.value; sync(); });
+    input.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        if (!resend.disabled) form.requestSubmit();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+    });
+    cancel.addEventListener("click", close);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text || !canRework()) return;
+      editing.text = input.value;
+      const files = filesOf(message);
+      const ok = await runAction("edit", async () => {
+        const done = await actions.edit(message.message_id, text, files);
+        if (!done) throw new Error("Stop the current response before editing a message.");
+      });
+      if (ok) close();
+    });
+    row.append(cancel, resend);
+    form.append(input, row);
+    sync();
+    return form;
   }
 
   // Of a finished turn, everything but your request and the closing reply (thinking, short notes, tool calls and the
@@ -949,7 +1292,9 @@ export function initChat(store, api, fake) {
   }
 
   function renderHistory(session) {
-    const inputs = [session, session?.historyRevision, session?.status, state.providers];
+    const rework = canRework();
+    const inputs = [session, session?.historyRevision, session?.status, state.providers,
+      editing?.messageId ?? null, rework];
     if (lastHistory && inputs.every((value, index) => value === lastHistory[index])) return;
     lastHistory = inputs;
     const entries = session?.messages ?? [];
@@ -1007,13 +1352,15 @@ export function initChat(store, api, fake) {
       let named = !tools && !shownName;
       if (!tools) shownName = true;
       const caret = busy() && message === streamingTail && message.partial;
+      const editingThis = editing?.messageId === id;
       // One set of buttons per turn: under a request, and under the last reply before the next request.
       const final = Boolean(finalFlags[index]);
       // The closing reply stays visible when run details collapse.
       const closing = role === "assistant" && final && !tools && (index < lastUserIndex || canSend(active()?.status)) && textOf(message).trim() !== "";
       if (closing) named = true;
       let cached = messages.get(id);
-      if (cached?.message !== message || cached.caret !== caret || cached.named !== named || cached.final !== final) {
+      if (cached?.message !== message || cached.caret !== caret || cached.named !== named || cached.final !== final
+          || cached.editing !== editingThis || cached.rework !== rework) {
         const previous = cached?.node;
         const wasOpen = cached?.thinking?.[0]?.open;
         // The article and its thinking blocks live on while text streams in, so hover and clicks are not lost.
@@ -1031,6 +1378,8 @@ export function initChat(store, api, fake) {
           parts.push(heading);
         } else node.classList.add(tools ? "tools-only" : "continued");
         const slots = [];
+        const hasAttachments = blocks.some((block) => block?.type === "attachment");
+        const attachmentRow = element("div", "message-attachments row wrap");
         let toolGroup;
         for (const block of blocks) {
           if (!block) continue;
@@ -1055,17 +1404,31 @@ export function initChat(store, api, fake) {
             }
             toolGroup.blocks.push(block);
           } else if (block.type === "text") {
-            const body = markdownBlock(block.text ?? "");
+            if (editingThis) continue;
+            const body = markdownBlock(hasAttachments ? withoutAttachmentNote(block.text) : (block.text ?? ""));
             if (body.firstElementChild) parts.push(body);
+          } else if (block.type === "attachment") {
+            attachmentRow.append(attachmentTile(block));
           }
         }
+        if (editingThis) {
+          const editor = messageEditor(message);
+          parts.push(editor);
+          if (!cached?.editing) queueMicrotask(() => {
+            if (editing?.messageId !== id) return;
+            const input = editor.querySelector("textarea");
+            input.focus({preventScroll: true});
+            input.setSelectionRange(input.value.length, input.value.length);
+          });
+        }
+        if (attachmentRow.children.length) parts.push(attachmentRow);
         if (message.done && !caret) {
           const {duration_s: duration, finished_at: finished, provider, model} = message.done;
           const summary = ["Replied in " + spoken(duration), clock(finished),
             [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
           parts.push(element("p", "turn-done small muted", summary.filter(Boolean).join(" · ")));
         }
-        if (final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {
+        if (!editingThis && final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {
           let turn = textOf(message);
           if (role === "assistant") {
             const texts = [];
@@ -1085,7 +1448,7 @@ export function initChat(store, api, fake) {
           else node.append(mark);
         }
         if (focused >= 0) queueMicrotask(() => node.querySelectorAll(messageFocusSelector)[focused]?.focus({preventScroll: true}));
-        cached = {message, caret, named, final, node, slots, thinking: thoughts};
+        cached = {message, caret, named, final, editing: editingThis, rework, node, slots, thinking: thoughts};
         messages.set(id, cached);
       }
       if (closing) closers.set(cached.node, cached);
@@ -1176,7 +1539,7 @@ export function initChat(store, api, fake) {
         });
         return option;
       })()];
-      menu.replaceChildren(...auto, ...choices.map((value) => {
+      menuContent(menu).replaceChildren(...auto, ...choices.map((value) => {
         const option = element("button", "", label(value));
         option.type = "button";
         option.setAttribute("aria-pressed", String(value === meta?.[key]));
@@ -1197,27 +1560,38 @@ export function initChat(store, api, fake) {
   }
 
   function syncRows() {
-    if (!sessions.open) return;
+    if (panel.hidden || sessions.hidden) return;
     const query = byId("session-search").value.trim().toLowerCase();
-    const signature = JSON.stringify([state.sessions, state.providers, state.activeId, sessionLoading, initialError, query, [...collapsed], folderOrder]);
+    const signature = JSON.stringify([state.sessions, state.providers, state.activeId, sessionLoading, initialError, query, [...collapsed], folderOrder, [...pickedSessions]]);
     if (signature === lastRows) return;
     lastRows = signature;
     const rows = byId("session-rows");
     const activeRowId = document.activeElement?.dataset.session;
     const shown = state.sessions.filter((session) => !query
       || [session.title, session.cwd, labelProvider(session.provider)].some((text) => text?.toLowerCase().includes(query)));
+    matchingSessionIds = new Set(shown.map(({id}) => id));
+    if (!matchingSessionIds.has(sessionSelectionAnchor)) sessionSelectionAnchor = undefined;
+    for (const id of pickedSessions) {
+      if (!matchingSessionIds.has(id)) pickedSessions.delete(id);
+    }
+    const selecting = pickedSessions.size > 0;
+    byId("sessions-select-all").disabled = !matchingSessionIds.size;
+    byId("sessions-clear").hidden = byId("sessions-delete").hidden = !selecting;
     const groups = groupByFolder(shown);
     const nodes = [];
     for (const cwd of arranged(groups.keys(), folderOrder, (folder) => folder)) {
       const items = groups.get(cwd);
-      // A search opens every group, so a match is never hidden.
-      const shut = groups.size > 1 && !query && collapsed.has(cwd);
+      // Keep all matching rows reachable while searching or selecting.
+      const shut = groups.size > 1 && !query && !selecting && collapsed.has(cwd);
       if (groups.size > 1) nodes.push(groupHeader(cwd, items.length, shut, "tab-group row-group"));
       if (!shut) nodes.push(...items.map(sessionRow));
     }
     replaceReordered(rows, nodes, animateFolders);
     animateFolders = false;
-    if (activeRowId) [...rows.querySelectorAll("[data-session]")].find((row) => row.dataset.session === activeRowId)?.focus();
+    if (activeRowId) {
+      const next = [...rows.querySelectorAll("[data-session]")].find((row) => row.dataset.session === activeRowId);
+      (next ?? byId("session-search")).focus();
+    }
     const empty = byId("sessions-empty");
     empty.hidden = shown.length > 0;
     empty.textContent = sessionLoading ? "Loading sessions…" : initialError || (query ? "No matching sessions." : "No sessions yet.");
@@ -1235,12 +1609,19 @@ export function initChat(store, api, fake) {
     row.querySelector("[data-activity]").textContent = session.display_activity
       ?? (session.last_activity == null ? "—" : dateOf(session.last_activity).toLocaleString());
     if (session.id === state.activeId) row.setAttribute("aria-current", "true");
+    if (pickedSessions.size) row.setAttribute("aria-pressed", String(pickedSessions.has(session.id)));
+    row.querySelector(".session-picked").toggleAttribute("hidden", !pickedSessions.has(session.id));
     row.querySelector(".dot").classList.add(session.state === "error" ? "fail"
       : session.state === "idle" ? "ok" : session.state === "stopped" ? "stopped" : "running");
-    row.addEventListener("click", () => {
-      sessions.close();
+    row.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || pickedSessions.size) {
+        const ids = [...byId("session-rows").querySelectorAll(".session-row")].map(({dataset}) => dataset.session);
+        sessionSelectionAnchor = pickListItem(pickedSessions, ids, session.id, sessionSelectionAnchor, event);
+        syncRows();
+        return;
+      }
       actions.select(session.id);
-      byId("sessions-button").focus();
+      if (sheet.open) showPanel(false);
     });
     return row;
   }
@@ -1259,7 +1640,6 @@ export function initChat(store, api, fake) {
       welcome.querySelector(".welcome-card").style.animation = "";
       welcome.hidden = !empty;
       workspace.hidden = empty;
-      byId("panel-button").hidden = empty;
       document.querySelector(".topbar").hidden = empty;
       if (empty) {
         if (newDialog.open) newDialog.close();
@@ -1284,6 +1664,47 @@ export function initChat(store, api, fake) {
   // Tab order and visual groups belong to this browser. Session folders still come from the bridge.
   let lastTabs = "";
   const tabList = byId("tab-list");
+  let hoveredTab = null;
+
+  function indicatorTab() {
+    if (hoveredTab?.isConnected) return hoveredTab;
+    const focused = document.activeElement;
+    if (focused && tabList.contains(focused) && focused.matches(":focus-visible")) {
+      const focusedTab = focused.closest(".tab");
+      if (focusedTab) return focusedTab;
+    }
+    return tabList.querySelector(".tab[data-active]");
+  }
+
+  function placeTabIndicator() {
+    const tab = indicatorTab();
+    if (!tab) {
+      tabList.style.setProperty("--tab-indicator-opacity", "0");
+      return;
+    }
+    const list = tabList.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    tabList.style.setProperty("--tab-indicator-x", `${rect.left - list.left + tabList.scrollLeft}px`);
+    tabList.style.setProperty("--tab-indicator-y", `${rect.top - list.top + tabList.scrollTop}px`);
+    tabList.style.setProperty("--tab-indicator-w", `${rect.width}px`);
+    tabList.style.setProperty("--tab-indicator-h", `${rect.height}px`);
+    tabList.style.setProperty("--tab-indicator-opacity", "1");
+  }
+
+  tabList.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    const tab = event.target.closest(".tab");
+    if (!tab || tab === hoveredTab) return;
+    hoveredTab = tab;
+    placeTabIndicator();
+  });
+  tabList.addEventListener("pointerleave", () => {
+    if (hoveredTab === null) return;
+    hoveredTab = null;
+    placeTabIndicator();
+  });
+  tabList.addEventListener("focusin", placeTabIndicator);
+  tabList.addEventListener("focusout", () => requestAnimationFrame(placeTabIndicator));
   const layoutKey = fake ? "bridge-demo-layout" : "bridge-ui-layout";
   let layout = {};
   try { layout = JSON.parse(localStorage.getItem(layoutKey) ?? "{}") ?? {}; } catch { /* use default order */ }
@@ -1331,6 +1752,25 @@ export function initChat(store, api, fake) {
   }
   bindReorder(byId("session-rows"), "y", moveFolder);
 
+  function pruneGroups() {
+    let changed = false;
+    const live = state.sessions.length ? new Set(state.sessions.map(({id}) => id)) : null;
+    const counts = new Map();
+    for (const [id, group] of [...tabGroups]) {
+      if (live && !live.has(id)) {
+        tabGroups.delete(id);
+        changed = true;
+      } else counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    for (const [id, group] of [...tabGroups]) {
+      if ((counts.get(group) ?? 0) < 2) {
+        tabGroups.delete(id);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function tabItems() {
     const items = new Map();
     for (const session of arranged(state.sessions, tabOrder, ({id}) => id)) {
@@ -1342,9 +1782,19 @@ export function initChat(store, api, fake) {
     return items;
   }
 
-  function moveTab(source, target, position) {
+  function moveTab(source, target, position, ungroup = false) {
     const items = tabItems();
     const sourceId = source.slice(4);
+    if (!target) {
+      if (ungroup && source.startsWith("tab:")) {
+        tabGroups.delete(sourceId);
+        pruneGroups();
+        saveLayout();
+        animateTabs = true;
+        syncTabs();
+      }
+      return;
+    }
     const targetId = target.slice(4);
     const moving = source.startsWith("tab:") ? state.sessions.filter(({id}) => id === sourceId) : items.get(source);
     if (!moving?.length || source === target) return;
@@ -1356,7 +1806,7 @@ export function initChat(store, api, fake) {
       const group = tabGroups.get(targetId) ?? crypto.randomUUID();
       tabGroups.set(targetId, group);
       for (const {id} of moving) tabGroups.set(id, group);
-    } else if (source.startsWith("tab:") && targetKey !== sourceKey) {
+    } else if (source.startsWith("tab:") && (ungroup || targetKey !== sourceKey)) {
       tabGroups.delete(sourceId);
     }
     const moved = new Set(moving.map(({id}) => id));
@@ -1369,6 +1819,7 @@ export function initChat(store, api, fake) {
     if (at < 0) return;
     remaining.splice(at + Number(after), 0, ...moved);
     tabOrder = remaining;
+    pruneGroups();
     animateTabs = true;
     saveLayout();
     syncTabs();
@@ -1388,6 +1839,7 @@ export function initChat(store, api, fake) {
     delete tabList.dataset.compact;
     if (tabList.scrollWidth > tabList.clientWidth) tabList.dataset.compact = "";
     tabList.querySelector("[data-active]")?.scrollIntoView({block: "nearest", inline: "nearest"});
+    placeTabIndicator();
   }
 
   // What a tab asks of the user: a permission, a question, or a finished run nobody has looked at yet.
@@ -1517,6 +1969,7 @@ export function initChat(store, api, fake) {
     const list = state.sessions;
     byId("tabs").hidden = !list.length;
     trackFinished(list);
+    if (pruneGroups()) saveLayout();
     const items = tabItems();
     const signature = JSON.stringify([[...items].map(([key, tabs]) => [key, tabs.map((session) =>
       [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd])]), state.activeId]);
@@ -1579,11 +2032,67 @@ export function initChat(store, api, fake) {
   });
   window.addEventListener("pagehide", () => persistDraft(currentId, prompt.value));
 
+  const shortCount = (tokens) => tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`;
+  const severityClass = (percent) => percent >= 90 ? " crit" : percent >= 70 ? " warn" : "";
+  const resetSpan = (seconds) => {
+    const minutes = Math.ceil(seconds / 60);
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor(minutes / 60);
+    return days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+  };
+  let quotaWindows = [];
+  let lastQuotaKey = "";
+  async function refreshQuota() {
+    try {
+      const data = await api.getQuota?.();
+      if (Array.isArray(data?.windows)) {
+        quotaWindows = data.windows.filter((window) => typeof window?.used_percent === "number"
+          && typeof window.window_minutes === "number"
+          && (window.resets_at === null || typeof window.resets_at === "number"));
+        scheduleRender();
+      }
+    } catch { /* keep the last reading */ }
+  }
+  function setMetric(node, percent, title) {
+    node.hidden = false;
+    node.className = "chat-metric" + (percent == null ? "" : severityClass(percent));
+    node.querySelector(".metric-value").textContent = percent == null ? "—" : `${percent}%`;
+    node.querySelector(".ring-value").style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, percent ?? 0)));
+    node.title = title;
+  }
+  function setLimitMetric(node, window, name) {
+    if (!window) {
+      node.hidden = true;
+      return;
+    }
+    const left = window.resets_at == null ? null : window.resets_at - Date.now() / 1000;
+    const expired = left !== null && left <= 0;
+    const percent = expired ? null : Math.round(window.used_percent);
+    node.querySelector(".metric-reset").textContent = left === null ? "" : expired ? "reset" : `resets in ${resetSpan(left)}`;
+    setMetric(node, percent, `${name} limit · ${percent == null ? "reset · no new reading" : `${percent}% used · resets in ${resetSpan(left)}`}`);
+  }
+  function renderChatMetrics(session) {
+    const context = session?.context;
+    if (context?.window > 0) {
+      const percent = Math.round(context.percent ?? 100 * context.used / context.window);
+      setMetric(byId("chat-context"), percent,
+        `Context: ${percent}% · ${shortCount(context.used)} / ${shortCount(context.window)} tokens`);
+    } else {
+      setMetric(byId("chat-context"), null, "Context: no reading yet");
+    }
+    const limits = session?.meta.provider === "codex" ? quotaWindows : [];
+    setLimitMetric(byId("chat-limit-five"), limits.find((window) => window.window_minutes === 300), "5 hour");
+    setLimitMetric(byId("chat-limit-weekly"), limits.find((window) => window.window_minutes === 10_080), "weekly");
+  }
+
   function render() {
     const session = active();
     const changed = currentId !== state.activeId || currentSession !== session;
     const nearEnd = nearLatest();
+    if (editing && !session?.messages.some((message) => message.message_id === editing.messageId)) editing = null;
     if (changed) {
+      editing = null;
+      stopRename();
       if (currentId != null && state.byId[currentId]) {
         drafts.set(currentId, {text: prompt.value, scroll: thread.scrollTop});
         persistDraft(currentId, prompt.value);
@@ -1593,6 +2102,7 @@ export function initChat(store, api, fake) {
       currentSession = session;
       const draft = drafts.get(currentId);
       prompt.value = draft?.text ?? readDraft(currentId);
+      resetPromptHistory();
       renderTiles();
       permission = undefined;
       expanded.clear();
@@ -1604,21 +2114,30 @@ export function initChat(store, api, fake) {
       history.replaceChildren();
       if (slash.matches(":popover-open")) slash.hidePopover();
     }
+    const chatName = byId("chat-name");
+    chatName.textContent = session ? (session.meta?.title || session.title || "New session") : "";
+    chatName.title = chatName.textContent;
+    renderChatMetrics(session);
+    if (!sessionLoading) loadSkills(session?.meta?.cwd ?? "");
+    if (session?.meta.provider === "codex") {
+      const key = `${session.id}:${session.usage?.finished_at ?? ""}`;
+      if (key !== lastQuotaKey) {
+        lastQuotaKey = key;
+        refreshQuota();
+      }
+    }
     byId("share-button").disabled = !session;
     byId("chat-search-button").hidden = !session;
+    byId("chat-rename").disabled = !session || Boolean(actionPending("patch"));
+    byId("chat-save").disabled = Boolean(actionPending("patch"));
     byId("action-details").disabled = !session;
-    byId("action-rename").disabled = !session || Boolean(actionPending("patch"));
     byId("action-end").disabled = !session;
     syncComposer();
     setStatus();
     renderBanner();
     renderHistory(session);
     renderLive(session);
-    if (!narrow.matches) {
-      panel.hidden = !state.panelOpen;
-      workspace.dataset.panel = String(state.panelOpen);
-      byId("panel-button").setAttribute("aria-expanded", String(state.panelOpen));
-    }
+    syncPanel();
     syncChoices();
     syncRows();
     syncTabs();
@@ -1657,43 +2176,60 @@ export function initChat(store, api, fake) {
     }
   }
 
-  function showSessions() {
-    if (sessions.open) return;
-    if (narrow.matches) sessions.showModal();
-    else sessions.show();
-    byId("sessions-button").setAttribute("aria-expanded", "true");
-    byId("session-search").focus();
+  function syncPanel() {
+    const open = (narrow.matches ? sheet.open : state.panelOpen) && !onMcp() && !onProviders();
+    panel.hidden = !open;
+    workspace.dataset.panel = String(open && !narrow.matches);
+    panelButton.setAttribute("aria-expanded", String(open));
+  }
+
+  function savePanelPrefs() {
+    try { localStorage.setItem(panelPrefsKey, JSON.stringify({open: state.panelOpen, mode: panelMode})); } catch { /* private mode */ }
+  }
+
+  function switchPanel(mode) {
+    panelMode = mode;
+    savePanelPrefs();
+    byId("session-selection").hidden = mode !== "sessions";
+    for (const tab of panelTabs) {
+      const view = byId(tab.getAttribute("aria-controls"));
+      const selected = view.id === mode;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      view.hidden = !selected;
+    }
+    syncPanel();
     syncRows();
   }
 
-  function showPanel(open) {
+  function showPanel(open, mode = panelMode) {
+    if (open && (onMcp() || onProviders())) {
+      location.hash = "";
+      syncOverlay();
+    }
+    actions.setPanelOpen(open);
+    savePanelPrefs();
     if (narrow.matches) {
       if (open && !sheet.open) {
-        const panelClose = panel.querySelector("button.sheet-close");
-        sheet.querySelector(".sheet-heading").hidden = Boolean(panelClose);
+        panel.hidden = false;
         sheet.showModal();
-        panelClose?.focus();
-      }
-      else if (!open && sheet.open) sheet.close();
-      byId("panel-button").setAttribute("aria-expanded", String(sheet.open));
-    } else {
-      actions.setPanelOpen(open);
+      } else if (!open && sheet.open) sheet.close();
     }
+    if (open) {
+      switchPanel(mode);
+      byId(mode + "-tab").focus();
+    } else syncPanel();
   }
 
   function syncLayout() {
-    const drawerOpen = sessions.open;
-    if (drawerOpen) sessions.close();
-    if (sheet.open) sheet.close();
     if (narrow.matches) {
       sheet.append(panel);
-      panel.hidden = false;
-      workspace.dataset.panel = "false";
-      byId("panel-button").setAttribute("aria-expanded", "false");
+      if (state.panelOpen && !onMcp() && !onProviders()) showPanel(true);
     } else {
-      workspace.append(panel);
+      if (sheet.open) sheet.close();
+      workspace.prepend(panel);
     }
-    if (drawerOpen) showSessions();
+    syncPanel();
     scheduleRender();
     scheduleViewport();
   }
@@ -1716,7 +2252,7 @@ export function initChat(store, api, fake) {
   }
 
   const menuAnchors = {
-    "add-menu": "add-button", "slash-menu": "prompt",
+    "add-menu": "add-button", "slash-menu": "composer",
     "provider-menu": "provider-button", "model-menu": "model-button", "effort-menu": "effort-button", "mode-menu": "mode-button"
   };
   const contextMenu = byId("context-menu");
@@ -1728,6 +2264,7 @@ export function initChat(store, api, fake) {
     const anchor = context ? contextAnchor : byId(menuAnchors[menu.id]);
     if (!anchor) return;
     const bounds = anchor.getBoundingClientRect();
+    if (menu === slash) menu.style.width = bounds.width + "px";
     const height = window.visualViewport?.height ?? innerHeight;
     const above = bounds.top - menu.offsetHeight - 6;
     const below = bounds.bottom + 6;
@@ -1751,68 +2288,297 @@ export function initChat(store, api, fake) {
   }
 
   function openContextMenu(target, point) {
-    const anchor = target.closest(".tab-handle, .tab, .row-group, .session-row, .tool-card, .diff-card, .message, #prompt");
+    const anchor = target.closest([
+      ".tab-handle", ".tab", ".tab-stack", ".tab-list", ".tabs",
+      ".chat-name-bar", ".row-group", ".session-row",
+      ".tool-card", ".diff-card", ".message", "#prompt",
+      ".tile", "#chat-search", "#permission", ".live", ".jump-latest",
+      "#banner", ".status-band", ".footer-line", ".composer", ".waiting-list li",
+      ".session-search-row", ".session-list", "#side-panel-tabs", ".side-panel-header", ".side-panel-footer",
+      ".session-section", ".env-section", ".context-section", ".panel-accordion > summary", ".panel-accordion",
+      ".mcp-row", "#mcp-page", ".connections-item", ".connections-card", "#providers-page",
+      "#welcome", ".welcome-card",
+      "dialog[open]", "#thread", "#history", ".dock", ".conversation", ".topbar",
+      "#side-panel", ".menu", ".app", "input, textarea"
+    ].join(", "));
     if (!anchor) return false;
     const copy = (text) => navigator.clipboard.writeText(text);
+    const isEditable = (node) => !node.disabled && !node.readOnly;
+    const go = (hash) => () => { location.hash = hash; };
+    const panelView = (mode) => () => showPanel(true, mode);
+    const searchSessions = () => {
+      showPanel(true, "sessions");
+      byId("session-search").focus();
+    };
     let commands = [];
     if (anchor.matches(".tab, .session-row")) {
       const id = anchor.dataset.session;
-      commands = [["Open session", () => { sessions.close(); actions.select(id); }],
-        ["Rename session", () => { actions.select(id); byId("action-rename").click(); }],
-        ["Close session", () => { actions.select(id); byId("action-end").click(); }]];
-      if (anchor.matches(".tab")) {
+      const tab = anchor.matches(".tab");
+      commands = [["Open session", () => { actions.select(id); if (sheet.open) showPanel(false); }],
+        ...(tab ? [["New tab", openNew]] : []),
+        [tab ? "Rename tab" : "Rename session", () => { actions.select(id); byId("chat-rename").click(); }],
+        [tab ? "Close tab" : "Close session", () => { actions.select(id); byId("action-end").click(); }]];
+      if (tab) {
         const group = tabGroups.get(id);
-        if (group) commands.push(["Remove from tab group", () => { tabGroups.delete(id); saveLayout(); syncTabs(); }]);
+        if (group) commands.push(["Remove from tab group", () => { tabGroups.delete(id); pruneGroups(); saveLayout(); animateTabs = true; syncTabs(); }]);
         else commands.push(...orderActions([...tabItems().keys()], "tab:" + id, moveTab));
       }
-    } else if (anchor.matches(".tab-handle")) {
-      commands = orderActions([...tabItems().keys()], anchor.dataset.dragId, moveTab);
-    } else if (anchor.matches(".row-group")) {
-      const order = arranged(groupByFolder(state.sessions).keys(), folderOrder, (cwd) => cwd);
-      commands = orderActions(order, anchor.dataset.dragId, moveFolder);
-    } else if (anchor.matches(".tool-card, .diff-card")) {
-      const toggle = anchor.querySelector(".card-toggle");
-      const diff = [...anchor.querySelectorAll(".diff-row code")].map((line) => line.textContent).join("\n");
-      const output = [...anchor.querySelectorAll(".card-body pre")].map((pre) => pre.textContent).join("\n\n");
-      commands.push([toggle.getAttribute("aria-expanded") === "true" ? "Collapse tool call" : "Expand tool call", () => toggle.click()]);
-      if (diff || output) commands.push([diff ? "Copy diff" : "Copy tool details", () => copy(diff || output)]);
+    } else if (anchor.matches(".tab-handle, .tab-stack")) {
+      const key = anchor.matches(".tab-handle") ? anchor.dataset.dragId : anchor.dataset.dropId;
+      commands = [...orderActions([...tabItems().keys()], key, moveTab), ["New tab", openNew]];
+      if (key.startsWith("group:")) {
+        const group = key.slice(6);
+        commands.push(["Ungroup tabs", () => {
+          for (const [id, value] of [...tabGroups]) if (value === group) tabGroups.delete(id);
+          saveLayout();
+          animateTabs = true;
+          syncTabs();
+        }]);
+      }
+    } else if (anchor.matches(".tab-list, .tabs")) {
+      commands = [["New tab", openNew], ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")]];
+    } else if (anchor.matches(".chat-name-bar")) {
+      commands = [["Rename chat", () => byId("chat-rename").click(), byId("chat-rename").disabled],
+        ["New tab", openNew],
+        ["Close tab", () => byId("action-end").click(), byId("action-end").disabled],
+        ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden]];
     } else if (anchor === prompt) {
       const {selectionStart: start, selectionEnd: end} = prompt;
       const id = state.activeId;
       const draft = editorText();
       const selected = promptClipboardText(draft.slice(start, end));
-      const editable = () => !prompt.disabled && !prompt.readOnly;
       const replaceSelection = (text, inputType) => {
         // Clipboard permission prompts can outlive the current draft or selection.
-        if (!editable() || state.activeId !== id || currentId !== id || editorText() !== draft
+        if (!isEditable(prompt) || state.activeId !== id || currentId !== id || editorText() !== draft
           || prompt.selectionStart !== start || prompt.selectionEnd !== end) return;
         const insertion = start === end ? promptInsertionCaret(draft, start) : start;
         prompt.setRangeText(text, insertion, start === end ? insertion : end, "end");
         prompt.dispatchEvent(new InputEvent("input", {bubbles: true, inputType, data: text || null}));
       };
       commands = [
-        ["Cut", async () => { await copy(selected); replaceSelection("", "deleteByCut"); }, !editable() || !selected],
+        ["Cut", async () => { await copy(selected); replaceSelection("", "deleteByCut"); }, !isEditable(prompt) || !selected],
         ["Copy", () => copy(selected), !selected],
         ["Paste", async () => {
           const text = await navigator.clipboard.readText();
           if (text) replaceSelection(text.replace(/\r\n?/g, "\n"), "insertFromPaste");
-        }, !editable()],
+        }, !isEditable(prompt)],
         ["Select all", () => { prompt.focus(); prompt.select(); }]
       ];
-    } else {
+    } else if (anchor.matches("input, textarea")) {
+      const hasRange = typeof anchor.selectionStart === "number";
+      const start = hasRange ? anchor.selectionStart : 0;
+      const end = hasRange ? anchor.selectionEnd : 0;
+      const selected = hasRange ? anchor.value.slice(start, end) : "";
+      const insert = (text) => {
+        if (!isEditable(anchor)) return;
+        if (hasRange) anchor.setRangeText(text, start, end, "end");
+        else anchor.value += text;
+        anchor.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertFromPaste", data: text}));
+      };
+      commands = [
+        ["Cut", async () => {
+          await copy(selected);
+          if (!hasRange || !isEditable(anchor)) return;
+          anchor.setRangeText("", start, end, "start");
+          anchor.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "deleteByCut"}));
+        }, !hasRange || !isEditable(anchor) || !selected],
+        ["Copy", () => copy(selected), !selected],
+        ["Paste", async () => {
+          const text = await navigator.clipboard.readText();
+          if (text) insert(text);
+        }, !isEditable(anchor)],
+        ["Select all", () => { anchor.focus(); anchor.select?.(); }]
+      ];
+    } else if (anchor.matches(".tile")) {
+      const preview = anchor.querySelector(".tile-preview");
+      const remove = anchor.querySelector(".tile-remove");
+      commands = [["Preview attachment", () => preview?.click(), !preview],
+        ...(remove ? [["Remove attachment", () => remove.click()]] : [])];
+    } else if (anchor.matches("#chat-search")) {
+      commands = [["Previous match", () => byId("chat-match-previous").click(), byId("chat-match-previous").disabled],
+        ["Next match", () => byId("chat-match-next").click(), byId("chat-match-next").disabled],
+        ["Close search", () => byId("chat-search-close").click()]];
+    } else if (anchor.matches("#permission")) {
+      const command = anchor.querySelector("pre")?.textContent ?? "";
+      commands = [["Allow", () => anchor.querySelector('[data-permission="allow"]')?.click()],
+        ["Allow always", () => anchor.querySelector('[data-permission="always"]')?.click()],
+        ["Deny", () => anchor.querySelector('[data-permission="deny"]')?.click()],
+        ...(command ? [["Copy command", () => copy(command)]] : [])];
+    } else if (anchor.matches(".live")) {
+      const summary = anchor.querySelector(":scope > summary");
+      commands = [[anchor.open ? "Collapse tasks" : "Expand tasks", () => summary?.click()],
+        ["Session details", () => openReport("details")]];
+    } else if (anchor.matches(".jump-latest")) {
+      commands = [["Jump to latest", () => anchor.click()]];
+    } else if (anchor.matches("#banner")) {
+      const title = byId("banner-title").textContent;
+      const detail = byId("banner-copy").textContent;
+      commands = [["Dismiss notice", () => byId("dismiss-banner").click()]];
+      if (title) commands.push(["Copy notice", () => copy([title, detail].filter(Boolean).join(" "))]);
+    } else if (anchor.matches(".status-band")) {
+      commands = [["Toggle session details", () => byId("session-status-toggle").click()],
+        ["Session details", () => openReport("details")],
+        ["Session analytics", () => openReport("analytics")],
+        ["Review", () => openReport("review")],
+        ["Audit", () => openReport("audit")],
+        ["Board", () => openReport("board")]];
+    } else if (anchor.matches(".footer-line")) {
+      commands = [["Provider options", () => byId("provider-button").click()],
+        ["Model options", () => byId("model-button").click()],
+        ["Effort options", () => byId("effort-button").click()],
+        ["Permission mode options", () => byId("mode-button").click()]];
+    } else if (anchor.matches(".composer")) {
+      commands = [["Focus message", () => prompt.focus()],
+        ["Attach file", () => byId("file-input").click()],
+        ["Slash commands", () => showSlash()],
+        ["Paste into message", async () => {
+          const text = await navigator.clipboard.readText();
+          if (!text || prompt.disabled) return;
+          prompt.focus();
+          prompt.setRangeText(toPromptText(text.replace(/\r\n?/g, "\n")), prompt.selectionStart, prompt.selectionEnd, "end");
+          prompt.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertFromPaste", data: text}));
+        }, prompt.disabled]];
+    } else if (anchor.matches(".waiting-list li")) {
+      for (const button of anchor.querySelectorAll("button")) {
+        commands.push([button.getAttribute("aria-label") || button.title || "Action", () => button.click(), button.disabled]);
+      }
+      const text = anchor.querySelector(".waiting-text")?.textContent;
+      if (text) commands.push(["Copy queued message", () => copy(text)]);
+    } else if (anchor.matches(".tool-card, .diff-card")) {
+      const toggle = anchor.querySelector(".card-toggle");
+      const diff = [...anchor.querySelectorAll(".diff-row code")].map((line) => line.textContent).join("\n");
+      const output = [...anchor.querySelectorAll(".card-body pre")].map((pre) => pre.textContent).join("\n\n");
+      commands.push([toggle.getAttribute("aria-expanded") === "true" ? "Collapse tool call" : "Expand tool call", () => toggle.click()]);
+      if (diff || output) commands.push([diff ? "Copy diff" : "Copy tool details", () => copy(diff || output)]);
+    } else if (anchor.matches(".message")) {
       const selection = getSelection();
       if (selection?.toString() && anchor.contains(selection.anchorNode)) commands.push(["Copy selection", () => copy(selection.toString())]);
       for (const button of anchor.querySelectorAll(".msg-actions button")) {
         commands.push([button.getAttribute("aria-label"), () => button.click()]);
       }
       if (!commands.length) commands.push(["Copy message", () => copy(anchor.querySelector(".message-markdown")?.textContent ?? "")]);
+    } else if (anchor.matches("#thread, #history")) {
+      commands = [["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["Jump to latest", () => byId("jump-latest").click(), byId("jump-latest").hidden],
+        ["Collapse tool calls", () => { for (const toggle of document.querySelectorAll("#history .card-toggle[aria-expanded=true]")) toggle.click(); }],
+        ["New tab", openNew]];
+    } else if (anchor.matches(".dock")) {
+      commands = [["Focus message", () => prompt.focus()],
+        ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["Session details", () => openReport("details")],
+        ["New tab", openNew],
+        ["Close tab", () => byId("action-end").click(), byId("action-end").disabled]];
+    } else if (anchor.matches(".topbar")) {
+      commands = [["New tab", openNew],
+        ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["Show sessions", panelView("sessions")],
+        ["Show activity", panelView("activity")],
+        ["Settings", () => settings.open()]];
+    } else if (anchor.matches(".side-panel-header, #side-panel-tabs")) {
+      commands = [["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")],
+        ["New session", openNew], ["Search sessions", searchSessions], ["Close panel", () => showPanel(false)]];
+    } else if (anchor.matches(".session-search-row, .session-list")) {
+      const selectAll = byId("sessions-select-all");
+      const clear = byId("sessions-clear");
+      const remove = byId("sessions-delete");
+      commands = [["New session", openNew], ["Search sessions", () => byId("session-search").focus()],
+        ["Select all sessions", () => selectAll.click(), selectAll.disabled],
+        ["Clear selection", () => clear.click(), clear.hidden],
+        ["Delete selected sessions", () => remove.click(), remove.hidden]];
+    } else if (anchor.matches(".side-panel-footer")) {
+      commands = [["Update ClaudeBridge", () => document.querySelector(".side-panel-footer .update-bridge")?.click()],
+        ["Restart bridge", () => document.querySelector(".side-panel-footer .restart-bridge")?.click()],
+        ["Stop bridge", () => document.querySelector(".side-panel-footer .stop-bridge")?.click()],
+        ["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")]];
+    } else if (anchor.matches(".session-section, .env-section, .context-section")) {
+      const details = anchor.querySelector(".panel-accordion");
+      const summary = details?.querySelector(":scope > summary");
+      commands = details ? [[details.open ? "Collapse section" : "Expand section", () => summary?.click()]] : [];
+      if (anchor.classList.contains("context-section")) commands.push(["Compact now", () => byId("compact-now").click()]);
+      commands.push(["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")]);
+    } else if (anchor.matches(".panel-accordion > summary, .panel-accordion")) {
+      const details = anchor.matches("details") ? anchor : anchor.closest("details");
+      const summary = details?.querySelector(":scope > summary");
+      if (details) commands = [[details.open ? "Collapse section" : "Expand section", () => summary?.click()]];
+      if (details?.dataset.section === "context") commands.push(["Compact now", () => byId("compact-now").click()]);
+    } else if (anchor.matches(".mcp-row")) {
+      const input = anchor.querySelector('input[role="switch"]');
+      if (input) commands.push([input.checked ? "Disable server" : "Enable server", () => input.click()]);
+      commands.push(["Reload servers", () => mcp?.show()], ["Back to chat", go("")],
+        ["Connections", go("#providers")], ["Settings", () => settings.open()]);
+    } else if (anchor.matches("#mcp-page")) {
+      commands = [["Reload servers", () => mcp?.show()], ["Back to chat", go("")],
+        ["Connections", go("#providers")], ["Settings", () => settings.open()]];
+    } else if (anchor.matches(".connections-item")) {
+      commands = [["Open provider", () => anchor.click()], ["Reload connections", () => connections?.show()],
+        ["Back to chat", go("")], ["MCP servers", go("#mcp")]];
+    } else if (anchor.matches(".connections-card")) {
+      commands = [...anchor.querySelectorAll("button")].filter((button) => !button.hidden).map((button) =>
+        [button.textContent.trim() || button.getAttribute("aria-label") || "Action", () => button.click(), button.disabled]);
+      commands.push(["Reload connections", () => connections?.show()], ["Back to chat", go("")]);
+    } else if (anchor.matches("#providers-page")) {
+      commands = [["Reload connections", () => connections?.show()], ["Back to chat", go("")],
+        ["MCP servers", go("#mcp")], ["Settings", () => settings.open()]];
+    } else if (anchor.matches("#welcome, .welcome-card")) {
+      commands = [["Start session", () => byId("start-session").click(), byId("start-session").disabled],
+        ["New session", () => document.querySelector('.mode-switch [data-mode="new"]')?.click()],
+        ["Continue a conversation", () => document.querySelector('.mode-switch [data-mode="resume"]')?.click()],
+        ["Settings", () => settings.open()], ["MCP servers", go("#mcp")], ["Connections", go("#providers")],
+        ["Check for update", () => document.querySelector(".welcome .update-bridge")?.click()],
+        ["Restart bridge", () => document.querySelector(".welcome .restart-bridge")?.click()],
+        ["Stop bridge", () => document.querySelector(".welcome .stop-bridge")?.click()]];
+    } else if (anchor.matches("dialog[open]")) {
+      const submit = anchor.querySelector('button[type="submit"]');
+      const cancel = anchor.querySelector("[data-close], [data-dismiss]");
+      if (anchor.id === "attachment-preview") {
+        commands = [["Download", () => byId("attachment-preview-download").click()],
+          ["Close", () => anchor.querySelector('button[type="submit"]')?.click()]];
+      } else if (anchor.id === "workflow-dialog") {
+        const add = anchor.querySelector('form[data-add] button[type="submit"]');
+        commands = [["Add task", () => add?.click(), add?.disabled], ["Close", () => cancel?.click()]];
+      } else {
+        if (cancel) commands.push(["Cancel", () => cancel.click(), cancel.disabled]);
+        if (submit) {
+          const label = anchor.id === "end-session" ? "Close session"
+            : anchor.id === "confirm-action" ? submit.textContent.trim() || "Confirm" : "Save";
+          commands.push([label, () => submit.click(), submit.disabled]);
+        }
+        if (!commands.length) {
+          for (const button of anchor.querySelectorAll("button")) {
+            commands.push([button.getAttribute("aria-label") || button.textContent.trim() || "Action", () => button.click(), button.disabled]);
+          }
+        }
+      }
+    } else if (anchor.matches(".row-group")) {
+      const order = arranged(groupByFolder(state.sessions).keys(), folderOrder, (cwd) => cwd);
+      commands = [...orderActions(order, anchor.dataset.dragId, moveFolder),
+        ["Toggle folder", () => anchor.click()], ["New session", openNew]];
+    } else if (anchor.matches("#side-panel")) {
+      commands = [["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")],
+        ["New session", openNew], ["Search sessions", searchSessions], ["Close panel", () => showPanel(false)]];
+    } else if (anchor.matches(".conversation")) {
+      commands = [["Rename chat", () => byId("chat-rename").click(), byId("chat-rename").disabled],
+        ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["New tab", openNew], ["Close tab", () => byId("action-end").click(), byId("action-end").disabled]];
+    } else if (anchor.matches(".menu")) {
+      commands = [["Close menu", () => anchor.hidePopover()]];
+    } else {
+      commands = [["New tab", openNew],
+        ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
+        ["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")],
+        ["Settings", () => settings.open()], ["MCP servers", go("#mcp")], ["Connections", go("#providers")]];
     }
     if (!commands.length) return false;
     if (contextMenu.matches(":popover-open")) contextMenu.hidePopover();
-    contextAnchor = anchor.matches(".tab") ? anchor.querySelector(".tab-select") : anchor;
+    contextAnchor = anchor.matches(".tab") ? anchor.querySelector(".tab-select")
+      : anchor.matches(".tab-stack") ? anchor.querySelector(".tab-handle, .tab-select")
+      : anchor.matches(".tab-list, .tabs") ? byId("tab-new")
+      : anchor.matches(".chat-name-bar") ? (byId("chat-save").hidden ? byId("chat-rename") : byId("chat-save"))
+      : anchor.matches(".composer") ? prompt : anchor;
     contextPoint = point;
     (anchor.closest("dialog[open]") ?? document.body).append(contextMenu);
-    contextMenu.replaceChildren(...commands.map(([label, run, disabled = false]) => {
+    menuContent(contextMenu).replaceChildren(...commands.map(([label, run, disabled = false]) => {
       const button = element("button", "", label);
       button.type = "button";
       button.disabled = disabled;
@@ -1836,15 +2602,84 @@ export function initChat(store, api, fake) {
     if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) && openContextMenu(event.target)) event.preventDefault();
   });
 
+  let skillsCwd = null;
+  function addSkillCommands(skills) {
+    let added = false;
+    for (const skill of skills) {
+      const name = typeof skill?.name === "string" ? skill.name : "";
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(name)) continue;
+      const command = "/" + name;
+      if (commandButtons.some((option) => option.dataset.command === command)) continue;
+      const button = element("button", "");
+      button.type = "button";
+      button.dataset.command = command;
+      const label = typeof skill.description === "string" && skill.description ? skill.description : "Skill";
+      button.append(element("span", "slash-name", command), element("span", "slash-desc muted", label));
+      slashSkills.append(button);
+      commandButtons.push(button);
+      added = true;
+    }
+    if (!added) return;
+    renderMirror();
+    if (slash.matches(":popover-open")) showSlash(prompt.value.trimStart(), false);
+  }
+  async function loadSkills(cwd) {
+    if (skillsCwd === cwd) return;
+    skillsCwd = cwd;
+    try {
+      const skills = await api.listSkills?.(cwd);
+      if (Array.isArray(skills)) addSkillCommands(skills);
+    } catch { /* keep the built-in commands */ }
+  }
+
+  function setSlashActive(option) {
+    if (slashActive === option) return;
+    if (slashActive) slashActive.removeAttribute("data-active");
+    slashActive = option ?? null;
+    if (slashActive) slashActive.setAttribute("data-active", "");
+    renderMirror();
+  }
+
+  function moveSlashActive(step) {
+    const options = commandButtons.filter((option) => !option.hidden && !option.disabled);
+    if (!options.length) return;
+    const index = options.indexOf(slashActive);
+    const next = options[index < 0 ? (step > 0 ? 0 : options.length - 1) : (index + step + options.length) % options.length];
+    setSlashActive(next);
+    next.focus();
+  }
+
+  function acceptSlashSuggestion() {
+    const suggestion = slashSuggestion();
+    if (!suggestion) return false;
+    acceptingSlash = true;
+    prompt.focus();
+    prompt.setRangeText(suggestion.text, suggestion.start, suggestion.end, "end");
+    prompt.dispatchEvent(new Event("input", {bubbles: true}));
+    acceptingSlash = false;
+    if (slash.matches(":popover-open")) slash.hidePopover();
+    renderMirror();
+    return true;
+  }
+
   function showSlash(filter = "/", moveFocus = true) {
     if (prompt.disabled) return;
-    for (const option of commandButtons) option.hidden = !option.dataset.command.startsWith(filter.toLowerCase());
+    for (const option of commandButtons) option.hidden = !option.dataset.command.toLowerCase().startsWith(filter.toLowerCase());
+    let previous = false;
+    for (const group of slash.querySelectorAll(".menu-group")) {
+      const shown = Boolean(group.querySelector("button:not([hidden])"));
+      group.hidden = !shown;
+      group.classList.toggle("has-divider", shown && previous);
+      previous ||= shown;
+    }
     const first = commandButtons.find((option) => !option.hidden);
     if (!first) {
+      setSlashActive(null);
       if (slash.matches(":popover-open")) slash.hidePopover();
       return;
     }
     if (!slash.matches(":popover-open")) slash.showPopover({source: prompt});
+    setSlashActive(first);
     positionMenu(slash);
     if (moveFocus) first.focus();
   }
@@ -1854,6 +2689,7 @@ export function initChat(store, api, fake) {
     if (!copy || waiting() || active()?.starting || actionPending("send")) return;
     const running = !canSend(active()?.status);
     const id = state.activeId;
+    if (active()?.notice?.text === "Resumed session.") dispatch({type: "ui:dismiss", session_id: id});
     if (slash.matches(":popover-open")) slash.hidePopover();
     const previous = prompt.value;
     sendingDrafts.set(id, previous || value);
@@ -1861,6 +2697,7 @@ export function initChat(store, api, fake) {
     attachments.delete(id);
     renderTiles();
     prompt.value = "";
+    resetPromptHistory();
     const success = await runAction("send", () => running ? actions.add(copy, sentFiles, queue) : actions.send(copy, sentFiles));
     sendingDrafts.delete(id);
     if (!success) {
@@ -1889,7 +2726,7 @@ export function initChat(store, api, fake) {
   // and the bar deletes the picked ones, or all of them, after one confirmation.
   const picked = new Set();
   let historyRows = [];
-  let anchor = -1;
+  let historySelectionAnchor;
   function syncPicked() {
     historyRows.forEach(({entry, item, row}) => {
       const on = picked.has(entry.id);
@@ -1904,28 +2741,6 @@ export function initChat(store, api, fake) {
     byId("cli-delete").hidden = !count;
     byId("cli-delete").textContent = "Delete " + count;
   }
-  // As in Windows Explorer: click selects only that row; Ctrl-click toggles it; Shift-click selects the range from the
-  // anchor (replacing the selection); Ctrl+Shift-click adds that range to the selection. The anchor moves on a click
-  // without Shift.
-  function pick(index, event) {
-    const ctrl = event.ctrlKey || event.metaKey;
-    const id = historyRows[index].entry.id;
-    if (event.shiftKey) {
-      const from = Math.min(anchor < 0 ? index : anchor, index);
-      const to = Math.max(anchor < 0 ? index : anchor, index);
-      if (!ctrl) picked.clear();
-      for (let i = from; i <= to; i++) picked.add(historyRows[i].entry.id);
-      if (anchor < 0) anchor = index;
-    } else if (ctrl) {
-      if (picked.has(id)) picked.delete(id); else picked.add(id);
-      anchor = index;
-    } else {
-      picked.clear();
-      picked.add(id);
-      anchor = index;
-    }
-    syncPicked();
-  }
   function removeFromList(ids) {
     for (const id of ids) picked.delete(id);
     historyRows = historyRows.filter(({entry, item}) => {
@@ -1933,7 +2748,7 @@ export function initChat(store, api, fake) {
       item.remove();
       return false;
     });
-    anchor = -1;
+    historySelectionAnchor = undefined;
     byId("cli-empty").hidden = historyRows.length > 0;
     syncPicked();
   }
@@ -1969,9 +2784,9 @@ export function initChat(store, api, fake) {
   }
   function renderCliHistory(list) {
     picked.clear();
-    anchor = -1;
+    historySelectionAnchor = undefined;
     byId("cli-empty").hidden = list.length > 0;
-    historyRows = [...list].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((entry, index) => {
+    historyRows = [...list].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((entry) => {
       const item = element("div", "history-item");
       const row = element("button", "history-row");
       row.type = "button";
@@ -1979,7 +2794,9 @@ export function initChat(store, api, fake) {
       row.addEventListener("click", (event) => {
         if (dialogBusy) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || picked.size) {
-          pick(index, event);
+          const ids = historyRows.map(({entry}) => entry.id);
+          historySelectionAnchor = pickListItem(picked, ids, entry.id, historySelectionAnchor, event);
+          syncPicked();
           return;
         }
         form.dataset.resume = entry.id;
@@ -2032,7 +2849,7 @@ export function initChat(store, api, fake) {
   async function openNew() {
     const inline = form.parentElement.id === "welcome-form";
     if ((!inline && newDialog.open) || dialogBusy) return;
-    if (sessions.open) sessions.close();
+    if (sheet.open) showPanel(false);
     const error = byId("new-error");
     error.hidden = true;
     setMode("new");
@@ -2162,10 +2979,24 @@ export function initChat(store, api, fake) {
   for (const menu of document.querySelectorAll(".menu")) {
     menu.addEventListener("toggle", (event) => {
       if (event.newState === "open") positionMenu(menu);
-      else delete menu.dataset.placed;
+      else {
+        delete menu.dataset.placed;
+        if (menu === slash) setSlashActive(null);
+      }
     });
     menu.addEventListener("keydown", (event) => {
+      if (menu === slash && ["Tab", "ArrowRight", "Enter"].includes(event.key)
+          && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+          && acceptSlashSuggestion()) {
+        event.preventDefault();
+        return;
+      }
       if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      if (menu === slash) {
+        event.preventDefault();
+        moveSlashActive(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
       const options = [...menu.querySelectorAll("button:not([hidden]):not(:disabled)")];
       if (!options.length) return;
       event.preventDefault();
@@ -2192,58 +3023,89 @@ export function initChat(store, api, fake) {
     if (report) openReport(report.dataset.report);
     const close = event.target.closest("[data-close]");
     if (close) byId(close.dataset.close).close();
-    if (sessions.open && !narrow.matches && !event.target.closest("#sessions, #sessions-button")) sessions.close();
   });
 
-  for (const dialog of [sheet, sessions]) {
-    dialog.addEventListener("click", (event) => {
-      if (event.target !== dialog || !dialog.matches(":modal")) return;
-      const rect = dialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right
-        || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
-    });
-  }
+  sheet.addEventListener("click", (event) => {
+    if (event.target !== sheet) return;
+    const rect = sheet.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom) sheet.close();
+  });
 
-  // A click on the backdrop closes a form dialog. Both press and release must land there, so that
+  // A click on a dialog's backdrop closes it. Both press and release must land there, so that
   // selecting text in a field and letting go outside does not close it.
-  for (const dialog of [newDialog, byId("settings-dialog"), byId("confirm-action")]) {
-    let pressedBackdrop = false;
-    dialog.addEventListener("pointerdown", (event) => { pressedBackdrop = event.target === dialog; });
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog && pressedBackdrop && !(dialog === newDialog && creating)) dialog.close();
+  const backdropPress = new WeakSet();
+  const outsideDialog = (dialog, event) => {
+    const rect = dialog.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom;
+  };
+  function canDismissDialog(dialog) {
+    if (dialog === newDialog && creating) return false;
+    if (dialog === confirmDialog && byId("confirm-yes").disabled) return false;
+    return !dialog.querySelector("[data-close]:disabled, [data-dismiss]:disabled");
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const dialog = event.target instanceof Element ? event.target.closest("dialog[open]") : null;
+    if (dialog && event.target === dialog && outsideDialog(dialog, event)) backdropPress.add(dialog);
+  });
+  document.addEventListener("click", (event) => {
+    const dialog = event.target instanceof Element ? event.target.closest("dialog[open]") : null;
+    if (!dialog || event.target !== dialog || !backdropPress.has(dialog)) return;
+    backdropPress.delete(dialog);
+    if (outsideDialog(dialog, event) && canDismissDialog(dialog)) dialog.close();
+  });
+
+  panelButton.addEventListener("click", () => showPanel(panel.hidden));
+  byId("chat-context").addEventListener("click", () => {
+    showPanel(true, "activity");
+    byId("activity").dispatchEvent(new CustomEvent("reveal-section", {detail: "context"}));
+  });
+  for (const tab of panelTabs) {
+    tab.addEventListener("click", () => switchPanel(tab.getAttribute("aria-controls")));
+    tab.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const index = panelTabs.indexOf(tab);
+      const other = (index + 1) % panelTabs.length;
+      const target = {ArrowLeft: other, ArrowRight: other, Home: 0, End: panelTabs.length - 1}[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      panelTabs[target].click();
+      panelTabs[target].focus();
     });
   }
-
-  panel.addEventListener("click", (event) => {
-    if (event.target.closest("#close-sheet")) sheet.close();
-  });
-  byId("panel-button").addEventListener("click", () => showPanel(narrow.matches ? !sheet.open : !state.panelOpen));
-  byId("close-environment-sheet").addEventListener("click", () => sheet.close());
+  byId("close-sheet").addEventListener("click", () => showPanel(false));
   sheet.addEventListener("close", () => {
     if (narrow.matches && !sheet.open) {
-      byId("panel-button").setAttribute("aria-expanded", "false");
-      if (!document.querySelector("dialog:modal")) byId("panel-button").focus();
+      actions.setPanelOpen(false);
+      savePanelPrefs();
+      syncPanel();
+      if (document.activeElement !== byId("chat-query") && !document.querySelector("dialog:modal")) panelButton.focus();
     }
   });
 
   const confirmDialog = byId("confirm-action");
+  const confirmCancel = confirmDialog.querySelector("[data-close]");
   let confirmRun = null;
   function askConfirm({title, text, label, run, danger = true}) {
     byId("confirm-heading").textContent = title;
     byId("confirm-copy").textContent = text;
     byId("confirm-yes").textContent = label;
     byId("confirm-yes").classList.toggle("error", danger);
-    confirmDialog.querySelector('[data-close]').toggleAttribute("autofocus", danger);
+    confirmCancel.toggleAttribute("autofocus", danger);
     byId("confirm-yes").toggleAttribute("autofocus", !danger);
     byId("confirm-error").hidden = true;
     confirmRun = run;
     confirmDialog.showModal();
   }
+  confirmDialog.addEventListener("cancel", (event) => {
+    if (byId("confirm-yes").disabled) event.preventDefault();
+  });
   confirmDialog.querySelector("form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const yes = byId("confirm-yes");
     if (yes.disabled) return;
-    yes.disabled = true;
+    yes.disabled = confirmCancel.disabled = true;
     try {
       await confirmRun();
       confirmDialog.close();
@@ -2251,7 +3113,8 @@ export function initChat(store, api, fake) {
       byId("confirm-error").textContent = failure.message;
       byId("confirm-error").hidden = false;
     } finally {
-      yes.disabled = false;
+      yes.disabled = confirmCancel.disabled = false;
+      if (confirmDialog.open && document.activeElement === document.body) yes.focus();
     }
   });
 
@@ -2359,20 +3222,43 @@ export function initChat(store, api, fake) {
     }));
   }
   byId("session-search").addEventListener("input", syncRows);
-  byId("sessions-button").addEventListener("click", () => sessions.open ? sessions.close() : showSessions());
-  byId("close-sessions").addEventListener("click", () => sessions.close());
-  sessions.addEventListener("close", () => {
-    if (!sessions.open) {
-      byId("sessions-button").setAttribute("aria-expanded", "false");
-      if (!document.querySelector("dialog:modal") && document.activeElement === document.body) byId("sessions-button").focus();
+  function selectMatchingSessions() {
+    for (const id of matchingSessionIds) pickedSessions.add(id);
+    syncRows();
+  }
+  byId("session-rows").addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      selectMatchingSessions();
     }
   });
-  document.addEventListener("keydown", (event) => {
-    if (onMcp() || onProviders()) return;
-    if (event.key === "Escape" && sessions.open && !narrow.matches && !document.querySelector("dialog:modal")) {
-      sessions.close();
-      byId("sessions-button").focus();
-    }
+  const selectAllSessions = byId("sessions-select-all");
+  selectAllSessions.addEventListener("click", selectMatchingSessions);
+  byId("sessions-clear").addEventListener("click", () => {
+    pickedSessions.clear();
+    sessionSelectionAnchor = undefined;
+    syncRows();
+    selectAllSessions.focus();
+  });
+  byId("sessions-delete").addEventListener("click", () => {
+    const ids = new Set(pickedSessions);
+    askConfirm({
+      title: ids.size === 1 ? "Delete session?" : "Delete " + ids.size + " sessions?",
+      text: "Saved Claude conversation files stay on disk.",
+      label: "Delete",
+      run: async () => {
+        for (const id of ids) {
+          if (state.sessions.some((session) => session.id === id)) await closeSession(id);
+          ids.delete(id);
+          pickedSessions.delete(id);
+        }
+        syncRows();
+        if (!state.sessions.length) showPanel(false);
+        else confirmDialog.addEventListener("close", () => {
+          if (!panel.hidden && !sessions.hidden) byId("session-search").focus();
+        }, {once: true});
+      }
+    });
   });
 
   // Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
@@ -2393,7 +3279,7 @@ export function initChat(store, api, fake) {
     setNewBusy(false);
   });
   newDialog.addEventListener("close", () => {
-    if (document.activeElement === document.body) byId("sessions-button").focus();
+    if (document.activeElement === document.body) panelButton.focus();
   });
   newDialog.addEventListener("cancel", (event) => {
     if (creating) event.preventDefault();
@@ -2560,22 +3446,79 @@ export function initChat(store, api, fake) {
     });
   }
 
-  bindSessionDialog("rename-session", "action-rename", "patch", async (id, title) => {
-    const session = await api.patchSession(id, {title});
-    dispatch({type: "ui:session", session});
+  function startRename() {
+    const session = active();
+    if (!session || actionPending("patch")) return;
+    const input = byId("chat-name-input");
+    if (!renaming) {
+      renaming = true;
+      input.value = session.meta.title || "";
+      input.maxLength = CHAT_TITLE_LIMIT;
+      byId("chat-name").hidden = true;
+      input.hidden = false;
+      byId("chat-rename").hidden = true;
+      byId("chat-save").hidden = false;
+    }
+    input.focus();
+    input.select();
+  }
+  function stopRename() {
+    renaming = false;
+    const input = byId("chat-name-input");
+    input.hidden = true;
+    input.disabled = false;
+    byId("chat-name").hidden = false;
+    byId("chat-rename").hidden = false;
+    byId("chat-save").hidden = true;
+  }
+  async function commitRename() {
+    if (!renaming) return;
+    const input = byId("chat-name-input");
+    const session = active();
+    const raw = input.value.trim();
+    const title = raw.slice(0, CHAT_TITLE_LIMIT);
+    if (!session || !title || raw === (session.meta.title || "")) {
+      stopRename();
+      render();
+      return;
+    }
+    renaming = false;
+    input.disabled = true;
+    await runAction("patch", async (id) => {
+      const updated = await api.patchSession(id, {title});
+      dispatch({type: "ui:session", session: updated});
+    });
+    stopRename();
+    render();
+  }
+  byId("chat-rename").addEventListener("click", startRename);
+  byId("chat-save").addEventListener("click", commitRename);
+  byId("chat-name-input").addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitRename();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      stopRename();
+      render();
+      byId("chat-rename").focus();
+    }
   });
-  bindSessionDialog("end-session", "action-end", "delete", async (id) => {
+  async function closeSession(id) {
     await actions.closeSession(id);
     drafts.delete(id);
     sendingDrafts.delete(id);
     persistDraft(id, "");
-  });
+  }
+
+  bindSessionDialog("end-session", "action-end", "delete", closeSession);
   byId("dismiss-banner").addEventListener("click", () => {
     if (active()?.notice) dispatch({type: "ui:dismiss", session_id: state.activeId});
     else initialError = "";
     render();
     const target = waiting() && !byId("permission").hidden ? byId("allow")
-      : prompt.disabled ? byId("sessions-button") : byId("add-button");
+      : prompt.disabled ? panelButton : byId("add-button");
     target.focus();
   });
   byId("permission-prev").addEventListener("click", () => actions.setPermissionPage((active()?.permissionPage ?? 0) - 1));
@@ -2626,26 +3569,84 @@ export function initChat(store, api, fake) {
     byId("add-menu").hidePopover();
     showSlash();
   });
-  for (const command of commandButtons) command.addEventListener("click", () => {
+  slash.addEventListener("click", (event) => {
+    const command = event.target.closest("button[data-command]");
+    if (!command) return;
     sendText(command.dataset.command);
     if (!prompt.disabled) prompt.focus();
+  });
+  slash.addEventListener("focusin", (event) => {
+    const option = event.target.closest("button[data-command]");
+    if (option && !option.hidden) setSlashActive(option);
+  });
+  slash.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    const option = event.target.closest("button[data-command]");
+    if (option && !option.hidden) setSlashActive(option);
   });
 
   function filterSlash() {
     syncComposer();
+    if (acceptingSlash) return;
     const value = prompt.value.trimStart();
     if (/^\/\S*$/.test(value)) showSlash(value, false);
     else if (slash.matches(":popover-open")) slash.hidePopover();
   }
+  const promptHistoryEntries = () => (active()?.messages ?? [])
+    .filter((message) => message.role === "user")
+    .map((message) => textOf(message))
+    .filter((text) => text.trim() !== "");
+  const setPromptHistoryText = (text) => {
+    prompt.value = text;
+    const end = editorText().length;
+    prompt.setSelectionRange(end, end);
+    syncComposer();
+  };
   prompt.addEventListener("compositionend", filterSlash);
   prompt.addEventListener("input", (event) => {
     if (!event.isComposing) filterSlash();
   });
   prompt.addEventListener("keydown", (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === "ArrowDown" && slash.matches(":popover-open")) {
+    const suggestion = slashSuggestion();
+    if (suggestion && ["Tab", "ArrowRight", "Enter"].includes(event.key)
+        && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      commandButtons.find((option) => !option.hidden)?.focus();
+      acceptSlashSuggestion();
+      return;
+    }
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && slash.matches(":popover-open")) {
+      event.preventDefault();
+      moveSlashActive(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const entries = promptHistoryEntries();
+      if (event.key === "ArrowUp") {
+        if (!promptHistory) {
+          if (prompt.value !== "" || !entries.length) return;
+          promptHistory = {index: entries.length, draft: prompt.value};
+        }
+        event.preventDefault();
+        if (promptHistory.index > 0) {
+          promptHistory.index -= 1;
+          setPromptHistoryText(entries[promptHistory.index]);
+        }
+        syncPromptHistoryIndicator(entries);
+        return;
+      }
+      if (!promptHistory) return;
+      event.preventDefault();
+      if (promptHistory.index >= entries.length - 1) {
+        const draft = promptHistory.draft;
+        promptHistory = null;
+        setPromptHistoryText(draft);
+      } else {
+        promptHistory.index += 1;
+        setPromptHistoryText(entries[promptHistory.index]);
+      }
+      syncPromptHistoryIndicator(entries);
+      return;
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -2679,23 +3680,27 @@ export function initChat(store, api, fake) {
     if (startedAt != null) setText("elapsed", elapsed((Date.now() - startedAt) / 1000));
     if (liveSince != null) tickLive();
   }, 1000);
+  setInterval(() => { if (active()?.meta.provider === "codex") refreshQuota(); }, 60000);
   // Only the open session streams events; the other tabs learn their state (for the dots) from the list.
   let pollingSessions = false;
   setInterval(async () => {
     if (document.hidden || state.sessions.length < 2 || pollingSessions) return;
     pollingSessions = true;
     try {
+      const known = new Set(state.sessions.map(({id}) => id));
       const rows = await api.listSessions();
-      dispatch({type: "ui:sessions", sessions: rows.filter(({id}) => id !== state.activeId)});
+      const current = new Set(state.sessions.map(({id}) => id));
+      dispatch({type: "ui:sessions", sessions: rows.filter(({id}) => id !== state.activeId && (!known.has(id) || current.has(id)))});
     } catch { /* the next tick tries again */ }
     finally { pollingSessions = false; }
   }, 3000);
   window.addEventListener("hashchange", syncOverlay);
   // Picking or starting a session from the MCP page goes back to the chat.
-  for (const id of ["tab-list", "tab-new", "session-rows", "new-button"]) {
+  for (const id of ["tab-list", "tab-new", "new-button"]) {
     byId(id).addEventListener("click", () => { if (onMcp() || onProviders()) location.hash = ""; });
   }
   syncOverlay();
+  switchPanel(panelMode);
   syncLayout();
   render();
 
@@ -2729,8 +3734,7 @@ export function initChat(store, api, fake) {
   return {
     ready,
     showPreview(name) {
-      if (sessions.open) sessions.close();
-      if (sheet.open) sheet.close();
+      showPanel(false);
       if (slash.matches(":popover-open")) slash.hidePopover();
       render();
       if (name === "tools" || name === "diffs") {
@@ -2742,10 +3746,10 @@ export function initChat(store, api, fake) {
       render();
       if (name === "idle") thread.scrollTop = 0;
       if (name === "commands") showSlash();
-      if (name === "sessions") showSessions();
+      if (name === "sessions") showPanel(true, "sessions");
       if (name === "new") openNew();
       if (name === "environment" || name === "context") {
-        showPanel(true);
+        showPanel(true, "activity");
         requestAnimationFrame(() => panel.querySelector(name === "context" ? ".context-section" : ".env-section")
           ?.scrollIntoView({block: "start"}));
       }

@@ -19,9 +19,10 @@ from src.ui.insights import context_summary, diagnostics, recent_insights, summa
 from src.ui.project import project_context
 from src.ui.session_policy import (COMPACT_THRESHOLDS, DEFAULT_COMPACT, begin_checkpoint,
                                    checkpoint_event, compact_due, finish_checkpoint, session_prompt,
-                                   conversation_state, save_conversation_state, live_health, RUNTIME_DEFAULTS)
+                                   conversation_state, save_conversation_state, live_health, RUNTIME_DEFAULTS,
+                                   claude_dir)
 
-PROJECTS = Path.home() / ".claude" / "projects"
+PROJECTS = claude_dir("projects")
 
 
 def transcript_path(value: str, projects: Path = PROJECTS) -> Path:
@@ -59,7 +60,7 @@ def native_event(path: Path, cwd: str, event: dict, now: float) -> dict:
     if action == "threshold":
         threshold = event.get("threshold")
         if type(threshold) is not int or threshold not in COMPACT_THRESHOLDS:
-            raise ValueError("Threshold must be 0, 70, 80, 85 or 90.")
+            raise ValueError("Threshold must be 0 or 30 to 100 in steps of 5.")
         saved["auto_compact"] = threshold
     threshold = saved.setdefault("auto_compact", DEFAULT_COMPACT)
     if action == "start":

@@ -1,6 +1,7 @@
 """Session policy shared by native terminal and web stream adapters."""
-from pathlib import Path
+import os
 import re
+from pathlib import Path
 
 from src.request_map import PARALLEL_TOOL_HINT
 from src.ui.project import project_context, project_hint
@@ -8,10 +9,11 @@ from src.ui.insights import failure_class, relative_edit
 from src.ui.store import _read, _write
 
 DEFAULT_COMPACT = 85
-COMPACT_THRESHOLDS = (0, 70, 80, 85, 90)
+COMPACT_THRESHOLDS = (0, *range(30, 101, 5))
 # Claude Code's own execution deadline, with per-server overrides in the catalog.
 RUNTIME_DEFAULTS = {"MCP_TOOL_TIMEOUT": "300000"}
 
+# The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
 TASK_HINT = ("For every request that needs more than one tool call, create the tasks first, mark each one in "
               "progress when you start it and completed as soon as it is done. Before your final answer, "
               "check for tasks you finished that are still pending or in progress, including from earlier turns. "
@@ -101,10 +103,17 @@ def live_health(checkpoint: dict, now: float) -> dict:
             "last_tool": checkpoint.get("last_tool")}
 
 
+def claude_dir(name: str = "") -> Path:
+    """Claude Code's config folder (CLAUDE_CONFIG_DIR or ~/.claude), or one of its subfolders."""
+    configured = os.environ.get("CLAUDE_CONFIG_DIR")
+    root = Path(configured) if configured else Path.home() / ".claude"
+    return root / name if name else root
+
+
 def conversation_path(session_id: str | None, projects: Path | None = None) -> Path | None:
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", session_id):
         return None
-    root = projects or Path.home() / ".claude" / "projects"
+    root = projects or claude_dir("projects")
     return next((path for path in root.glob(f"*/{session_id}.jsonl") if path.is_file()), None)
 
 

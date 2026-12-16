@@ -32,9 +32,13 @@ def relative_edit(cwd: str, value: object) -> str | None:
 
 
 def context_summary(context: dict) -> dict:
-    return {**{key: context[key] for key in ("used", "window", "percent")},
-            "mcp_percent": round(sum(row["percent"] for row in context["categories"]
-                                     if "mcp" in row["name"].lower()), 2)}
+    summary = {**{key: context[key] for key in ("used", "window", "percent")},
+               "mcp_percent": round(sum(row["percent"] for row in context.get("categories", [])
+                                        if "mcp" in row["name"].lower()), 2)}
+    for key in ("categories", "instructions", "memory_files", "tools"):
+        if key in context:
+            summary[key] = context[key]
+    return summary
 
 
 def predicted_chars(context: dict, chars: int) -> float:

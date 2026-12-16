@@ -23,6 +23,7 @@ Taken from `openai/codex` and `raine/claude-code-proxy` source on 2026-11-27. Th
 | user `image` (base64 or url) | `input_image` |
 | `tool_result` | `function_call_output` with `call_id` = `tool_use_id`. Images and PDFs follow in a user message. `is_error` prefixes `Error: ` |
 | `document`, base64 PDF | `input_file` with `filename` and a `data:application/pdf;base64,` `file_data` |
+| `document`, source `url` (PDF) | Downloaded by the bridge over http/https (max 32 MiB, no redirect to another scheme), then sent as a base64 PDF |
 | `document`, source `text` | `input_text` |
 | assistant `text` | `{"role": "assistant", "content": [{"type": "output_text", "text": ...}]}` |
 | assistant `tool_use` | `function_call` with `call_id`, `name`, JSON `arguments` |
@@ -76,8 +77,9 @@ When the same call (name and arguments) has failed 3 times in a row, the newest 
 - HTTP errors: return `{"type": "error", "error": {"type", "message"}}` with the upstream status. Pass an integer `retry-after` through. A context length error becomes 400 `invalid_request_error` with a message that starts `prompt is too long`.
 - A used-up plan limit (`usage_limit_reached`, `usage_not_included`, `insufficient_quota`): 429 with `x-should-retry: false`, plus the reset time from `resets_at`.
 - On 401, refresh once and retry once.
+- A 5xx, or a 429 with a numeric `retry-after` of 5 seconds or less, is tried up to 3 times in total with a short wait; longer waits and a 429 without `retry-after` go to the client. Retries happen before any response headers leave the bridge, so no stream output can repeat.
 
-Routes: `POST /v1/messages`, `POST /openai/v1/messages`, `GET /health`, `GET /quota`. Other paths get 404. The request body limit is 64 MiB. The upstream stream is closed when the client disconnects.
+Routes: `POST /v1/messages`, `POST /v1/messages/count_tokens`, `POST /openai/v1/messages`, `POST /openai/v1/messages/count_tokens`, `GET /health`, `GET /quota`. Other paths get 404. `count_tokens` maps the request like `messages` and returns `{"input_tokens": N}` from a local estimate (length / 4 plus fixed media costs), with no backend call. The request body limit is 64 MiB. The upstream stream is closed when the client disconnects.
 
 All I/O is async. File reads and writes go through `asyncio.to_thread`. Never log or print tokens, headers or request bodies. Tests use `httpx.MockTransport`, no network.
 

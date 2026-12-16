@@ -109,13 +109,26 @@ export function initChatSearch(thread, history) {
     if (input.value.trim() && !refreshTimer) refreshTimer = setTimeout(() => refresh(false), 160);
   });
 
+  let fade = 0;
+
   function close(restoreFocus = false) {
     observer.disconnect();
-    form.hidden = true;
     toggle.ariaExpanded = "false";
     input.value = "";
     refresh(true);
-    if (restoreFocus) toggle.focus();
+    if (restoreFocus) {
+      const target = toggle.closest("[hidden], dialog:not([open])") ? byId("panel-button") : toggle;
+      target.focus();
+    }
+    if (form.hidden) return;
+    const token = ++fade;
+    form.getAnimations().forEach((animation) => animation.cancel());
+    form.animate(
+      [{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-8px)"}],
+      {duration: 150, easing: "ease-in", fill: "forwards"}
+    ).finished.then(() => {
+      if (token === fade && !form.hidden) form.hidden = true;
+    }, () => {});
   }
 
   toggle.addEventListener("click", () => {
@@ -123,7 +136,14 @@ export function initChatSearch(thread, history) {
       close(true);
       return;
     }
+    toggle.closest("dialog[open]")?.close();
+    fade++;
+    form.getAnimations().forEach((animation) => animation.cancel());
     form.hidden = false;
+    form.animate(
+      [{opacity: 0, transform: "translateY(-8px)"}, {opacity: 1, transform: "none"}],
+      {duration: 160, easing: "ease-out"}
+    );
     toggle.ariaExpanded = "true";
     observer.observe(history, {childList: true, characterData: true, subtree: true});
     input.focus();

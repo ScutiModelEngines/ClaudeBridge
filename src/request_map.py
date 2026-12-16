@@ -11,6 +11,8 @@ from src.reasoning import INCLUDE, drop_orphans, unwrap
 NAME_LIMIT = 64  # OpenAI function name limit; Claude Code MCP tool names can be longer
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}  # Claude Code sends these names; Codex takes them too
 CHOICES = {"auto": "auto", "any": "required", "none": "none"}
+IMAGE_TOKENS = 1000  # rough local estimate; count_tokens does not call the backend
+FILE_TOKENS = 2000
 PARALLEL_TOOL_HINT = (
     "Before making tool calls, group the calls that can safely run together. When parallel tools are enabled, "
     "emit all independent calls in the same assistant message as one parallel batch and wait for the whole "
@@ -32,6 +34,39 @@ def to_codex(body: Any, session_id: str | None = None,
         return _build(body, session_id, tiers or {})
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise BridgeError(400, "Malformed request body.") from error
+
+
+def count_tokens(body: Any, session_id: str | None = None, tiers: dict[str, str] | None = None) -> int:
+    """Local input-token estimate for a request (about four characters per token, fixed cost for media)."""
+    payload, _ = to_codex(body, session_id, tiers)
+    return estimate_tokens(payload)
+
+
+def estimate_tokens(payload: dict[str, Any]) -> int:
+    text_chars = 0
+    media_tokens = 0
+
+    def visit(value: Any) -> None:
+        nonlocal text_chars, media_tokens
+        if isinstance(value, str):
+            text_chars += len(value)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+        elif isinstance(value, dict):
+            kind = value.get("type")
+            if kind == "input_image":
+                media_tokens += IMAGE_TOKENS
+            elif kind == "input_file":
+                media_tokens += FILE_TOKENS
+            else:
+                for item in value.values():
+                    visit(item)
+
+    visit(payload.get("instructions") or "")
+    visit(payload.get("tools") or [])
+    visit(payload.get("input") or [])
+    return max(1, text_chars // 4 + media_tokens)
 
 
 def resolve_model(model: str, tiers: dict[str, str]) -> str:

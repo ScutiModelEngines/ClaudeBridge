@@ -19,7 +19,10 @@ export const createSession = (fields) => request("sessions", "POST", fields);
 // `queue` is only given while a turn runs: true waits for its end, false goes into it.
 export const sendMessage = (id, text, attachments = [], queue) => request(session(id) + "/message", "POST", {text, attachments, queue});
 export const unqueue = (id, item) => request(session(id) + "/waiting/" + encodeURIComponent(item), "DELETE");
-export const retryMessage = (id, messageId) => request(session(id) + "/retry", "POST", {message_id: messageId});
+export const steer = (id, item) => request(session(id) + "/waiting/" + encodeURIComponent(item) + "/steer", "POST");
+export const rewindMessage = (id, messageId) => request(session(id) + "/rewind", "POST", {message_id: messageId});
+export const editMessage = (id, messageId, text, attachments = []) =>
+  request(session(id) + "/edit", "POST", {message_id: messageId, text, attachments});
 export const stop = (id) => request(session(id) + "/stop", "POST");
 export const answerPermission = (id, requestId, behavior, applySuggestion = false) =>
   request(session(id) + "/permission", "POST", {
@@ -28,6 +31,7 @@ export const answerPermission = (id, requestId, behavior, applySuggestion = fals
 export const patchSession = (id, fields) => request(session(id), "PATCH", fields);
 export const deleteSession = (id) => request(session(id), "DELETE");
 export const listProviders = () => request("providers");
+export const listSkills = (cwd) => request("skills" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : ""));
 export const getSettings = () => request("settings");
 export const listHistory = () => request("history");
 export const deleteHistory = (id) => request("history/" + encodeURIComponent(id), "DELETE");
@@ -71,3 +75,8 @@ export const changeWorkflow = (id, fields) => request(session(id) + "/workflow",
 
 export const getInsights = () => request("insights");
 export const getDiagnostics = () => request("diagnostics");
+
+export async function getQuota() {
+  const response = await fetch("../quota", {cache: "no-store"});
+  return response.ok ? response.json() : {windows: []};
+}

@@ -35,6 +35,7 @@ def test_native_checkpoint_and_threshold(tmp_path):
     finished = native_event(path, cwd, {"action": "finish", "context": {"used": 900, "window": 1000}}, 20)
     assert finished["compact_due"]
     assert not native_event(path, cwd, {"action": "finish"}, 30)["compact_due"]
+    assert native_event(path, cwd, {"action": "threshold", "threshold": 35}, 34)["auto_compact"] == 35
     assert native_event(path, cwd, {"action": "threshold", "threshold": 0}, 35)["auto_compact"] == 0
     assert not native_event(path, cwd, {"action": "finish"}, 100)["compact_due"]
     assert json.loads((path.with_suffix("") / "ccb-session.json").read_text())["checkpoint"]["outcome"] == "finished"

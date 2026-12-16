@@ -7,11 +7,9 @@ import logging
 import math
 import os
 import re
-import shutil
 import sys
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, replace
 from itertools import chain
 from pathlib import Path
 from time import time
@@ -19,22 +17,23 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from src.mcp_servers.catalog import claude_args
-from src.providers import api_providers
-from src.ui.insights import context_summary, failure_class, predicted_percent
-from src.ui.session_policy import (DEFAULT_COMPACT, session_prompt, compact_due, begin_checkpoint,
-                                   finish_checkpoint, checkpoint_event, task_counts, conversation_path,
-                                   conversation_state, mirror_conversation_state, COMPACT_THRESHOLDS, RUNTIME_DEFAULTS)
 from src.tiers import ROOT, load_tiers
+from src.ui.events import (MapState, control_allow, control_deny, history_events, rewind_point, typed_text, user_line,
+                           with_attachment_note)
+from src.ui.insights import predicted_percent
 from src.ui.project import project_context
-from src.ui.events import MapState, control_allow, control_deny, history_events, map_line, parse_context, rewind_point, typed_text, user_line
+from src.ui.session_events import SessionEventsMixin
+from src.ui.session_policy import (COMPACT_THRESHOLDS, RUNTIME_DEFAULTS, begin_checkpoint, compact_due,
+                                   conversation_path, conversation_state, mirror_conversation_state, session_prompt)
+from src.ui.session_support import (PROVIDERS, Launcher, Session, _API, _API_TABLE, _ORIGIN_NAMES, _REPLAY_EVENTS,
+                                    _ROUTERS, _ActiveSession, _kill, _launch, _restored_context, codex_window,
+                                    mark_origin, record_answer)
 
 if TYPE_CHECKING:
     from src.ui.store import Store
 
-Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
 _LOG = logging.getLogger(__name__)
 _PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
-_REPLAY_EVENTS = {"waiting", "message", "tool_use", "tool_result", "media", "todos", "usage", "background"}
 # As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
 _ROUTER_PROMPT = "\n".join((
     "You choose the model for a coding assistant request. Answer with one word only.",
@@ -42,214 +41,8 @@ _ROUTER_PROMPT = "\n".join((
     "sonnet: ordinary coding, a normal bug fix, tests, documentation.",
     "opus: architecture, hard debugging, a large change across files, or high risk.",
 ))
-_ROUTERS = ("freellmapi", "omniroute")
-# API key providers of providers.json: ids in file order, with the table entries that name them.
-_API_TABLE = api_providers()
-_API = tuple(_API_TABLE)
-PROVIDERS = ("codex", "claude", *_ROUTERS, *_API)
-_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
-                 **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
-
-
-def mark_origin(provider: str, claude_session_id: str | None) -> None:
-    """Records the router a conversation ran on, as cli.bat does, so the saved-conversation list knows it started
-    here (a router model is not a GPT model, so the list cannot tell otherwise). Blocking; a missing file is skipped."""
-    name = _ORIGIN_NAMES.get(provider)
-    if not name or not claude_session_id:
-        return
-    for transcript in (Path.home() / ".claude" / "projects").glob(f"*/{claude_session_id}.jsonl"):
-        folder = transcript.with_suffix("") / "ccb-providers"
-        try:
-            if not (folder / "origin").exists():
-                folder.mkdir(parents=True, exist_ok=True)
-                (folder / "origin").write_text(name, encoding="utf-8")
-        except OSError:
-            pass
-
-
-def record_answer(folder: Path | None, claude_session_id: str, name: str, uuid: str,
-                  model: str) -> Path | None:
-    """Writes the origin file and one answer's provider and model, as the provider-picker mod does in cli.bat
-    sessions. Returns the conversation's record folder for the next call. Blocking; never raises."""
-    try:
-        if folder is None:
-            transcript = next((Path.home() / ".claude" / "projects").glob(f"*/{claude_session_id}.jsonl"), None)
-            if transcript is None:
-                return None
-            folder = transcript.with_suffix("") / "ccb-providers"
-        folder.mkdir(parents=True, exist_ok=True)
-        if not (folder / "origin").exists():
-            (folder / "origin").write_text(name, encoding="utf-8")
-        (folder / f"{uuid}.json").write_text(json.dumps({"provider": name, "model": model}), encoding="utf-8")
-    except OSError:
-        pass
-    return folder
-
-
 _GUARD_MOD = ROOT / "mods" / "session-guard"
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
-# The task list of the Tasks block; cli.bat adds the same ask in its quiet view.
-
-
-
-@dataclass
-class Session:
-    id: str
-    title: str
-    cwd: str
-    provider: str
-    model: str
-    effort: str
-    permission_mode: str
-    state: str
-    created: float
-    last_activity: float
-    cost_usd: float
-    claude_session_id: str | None
-    auto: bool = False  # the Light tier picks the tier of each prompt
-    auto_compact: int = DEFAULT_COMPACT
-    project: dict = field(default_factory=dict)
-    metrics: dict = field(default_factory=dict)
-    checkpoint: dict = field(default_factory=dict)
-
-
-def _attached_note(attachments: list[dict] | None) -> str:
-    return "\n\n[Attached: " + ", ".join(item["name"] for item in attachments) + "]" if attachments else ""
-
-
-@dataclass
-class _ActiveSession:
-    session: Session
-    ring: deque[dict]
-    history: list[dict] = field(default_factory=list)
-    process: asyncio.subprocess.Process | None = None
-    reader: asyncio.Task[None] | None = None
-    mapping: MapState = field(default_factory=MapState)
-    model_id: str = ""  # what the CLI runs for the session's tier
-    operations: asyncio.Lock = field(default_factory=asyncio.Lock)
-    restore_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    writer: asyncio.Lock = field(default_factory=asyncio.Lock)
-    persistence: asyncio.Lock = field(default_factory=asyncio.Lock)
-    finished: asyncio.Event = field(default_factory=asyncio.Event)
-    subscribers: set[asyncio.Queue[dict | None]] = field(default_factory=set)
-    permissions: dict[str, dict] = field(default_factory=dict)
-    refreshing_context: bool = False
-    compacted_at: float | None = None
-    context_due: bool = False
-    compacting: bool = False
-    loop_interrupt: bool = False
-    turn_metrics: dict = field(default_factory=dict)
-    edit_candidates: dict = field(default_factory=dict)
-    shared_transcript: Path | None = None
-    seq: int = 0
-    closed: bool = False
-    reload_notice: bool = False
-    fork: bool = False  # the first start copies the resumed conversation instead of continuing it
-    history_pending: bool = False
-    resume_at: str | None = None  # the next start drops the conversation after this answer
-    records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
-    queue: list[dict] = field(default_factory=list)  # messages to send one by one after the turn
-    steering: dict[str, dict] = field(default_factory=dict)  # written into the turn, not yet read by Claude Code
-    followup: bool = False  # the turn ended first: what is left in `steering` starts a turn of its own
-    draining: asyncio.Task[None] | None = None
-
-    def waiting(self) -> None:
-        """Tells the browser which messages have not reached Claude yet."""
-        self.emit({"type": "waiting", "items": [
-            {"id": key, "text": item["text"], "mode": mode}
-            for mode, items in (("steer", self.steering.items()), ("queue", ((i["id"], i) for i in self.queue)))
-            for key, item in items]}, touch=False)
-
-    def drop_steering(self) -> None:
-        """The process that held these messages is gone."""
-        self.followup = False
-        if self.steering:
-            self.steering.clear()
-            self.waiting()
-
-    def shown(self, text: str, attachments: list[dict] | None, **extra) -> None:
-        """Claude Code does not echo a typed turn as a message, so the event stream carries it (replay after a reload)."""
-        self.emit({"type": "message", "message_id": f"user-{self.seq + 1}", "role": "user",
-                   "blocks": [{"type": "text", "text": text + _attached_note(attachments)}], "sent_at": time(), **extra})
-
-    def emit(self, event: dict, *, touch: bool = True) -> None:
-        self.seq += 1
-        if touch:
-            self.session.last_activity = time()
-        event = {**event, "session_id": self.session.id, "seq": self.seq}
-        if self.ring and len(self.ring) == self.ring.maxlen and self.ring[0]["type"] in _REPLAY_EVENTS:
-            self.history.append(self.ring[0])
-        self.ring.append(event)
-        for subscriber in self.subscribers:
-            subscriber.put_nowait(event)
-
-    def status(self, state: str, *, force: bool = False) -> None:
-        if self.session.state == state and not force:
-            return
-        self.session.state = state
-        if state in ("stopped", "error") and self.session.checkpoint.get("outcome") == "in_progress":
-            self.session.checkpoint.update(at=time(), outcome="interrupted")
-        if state in ("idle", "stopped", "error"):
-            self.finished.set()
-        else:
-            self.finished.clear()
-        _LOG.info("session %s state %s", self.session.id, state)
-        self.emit({"type": "status", "state": state,
-                   "started_at": None if self.finished.is_set() else self.mapping.turn_started_at})
-
-    def metadata(self) -> None:
-        session = self.session
-        self.emit({"type": "session", "title": session.title, "cwd": session.cwd,
-                   "provider": session.provider, "model": session.model, "effort": session.effort,
-                   "permission_mode": session.permission_mode, "claude_session_id": session.claude_session_id,
-                   "auto": session.auto, "auto_compact": session.auto_compact, "project": session.project,
-                   "metrics": dict(session.metrics), "checkpoint": dict(session.checkpoint)})
-
-    async def write(self, line: dict) -> None:
-        async with self.writer:
-            process = self.process
-            if process is None or process.stdin is None:
-                raise ValueError("Session process is unavailable")
-            process.stdin.write(json.dumps(line).encode("utf-8") + b"\n")
-            await process.stdin.drain()
-
-
-async def _launch(argv: list[str], env: dict[str, str], cwd: str) -> asyncio.subprocess.Process:
-    executable = "claude.exe" if os.name == "nt" else "claude"
-    path = await asyncio.to_thread(shutil.which, executable)
-    if path is None:
-        raise FileNotFoundError("Claude Code executable was not found")
-    return await asyncio.create_subprocess_exec(
-        path, *argv[1:], env=env, cwd=cwd, stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=16 * 1024 * 1024,
-        creationflags=0x08000000 if os.name == "nt" else 0,
-    )
-
-
-def codex_window(tiers: dict[str, str]) -> int | None:
-    """Smallest usable context window of the tier models, from the model list Codex cached; None if one is unknown."""
-    auth_dir = Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
-    for cache in (auth_dir / "models_cache.json", Path.home() / ".codex" / "models_cache.json"):
-        try:
-            known = {entry["slug"]: entry for entry in json.loads(cache.read_bytes())["models"]}
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        sizes = []
-        for model in set(tiers.values()):
-            entry = known.get(model)
-            if not entry or not entry.get("context_window"):
-                return None
-            sizes.append(int(entry["context_window"] * (entry.get("effective_context_window_percent") or 100) / 100))
-        return min(sizes) if sizes else None
-    return None
-
-
-def _kill(process: asyncio.subprocess.Process) -> None:
-    if process.returncode is None:
-        try:
-            process.kill()
-        except ProcessLookupError:
-            pass
 
 
 async def _router_variables(provider: str) -> dict[str, str | None]:
@@ -289,8 +82,9 @@ async def _router_variables(provider: str) -> dict[str, str | None]:
             return variables
     raise ValueError("Invalid response from the router provider script.")
 
-
-class SessionManager:
+class SessionManager(SessionEventsMixin):
+    def _now(self) -> float:
+        return time()
     def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000, history=None):
         self._store = store
         self._history = history  # claude_session_id -> saved transcript rows (blocking), or None
@@ -336,26 +130,12 @@ class SessionManager:
                                             history_pending=bool(self._history and session.claude_session_id))
                     active.shared_transcript = shared_path
                     active.compacted_at = shared.get("compacted_at")
+                    restored = _restored_context(session.checkpoint, active.compacted_at)
+                    if restored:
+                        active.emit(restored, touch=False)
                     active.finished.set()
                     await asyncio.to_thread(mark_origin, session.provider, session.claude_session_id)
                     self._sessions[session.id] = active
-
-    async def _restore_history(self, active: _ActiveSession) -> None:
-        if not active.history_pending:
-            return
-        async with active.restore_lock:
-            if not active.history_pending or active.closed:
-                return
-            try:
-                rows = await asyncio.to_thread(self._history, active.session.claude_session_id)
-            except OSError:
-                active.emit({"type": "notice", "level": "info", "text": "Could not read the saved conversation."}, touch=False)
-            else:
-                if active.closed:
-                    return
-                for event in history_events(rows, active.mapping):
-                    active.emit(event, touch=False)
-            active.history_pending = False
 
     async def _environment(self, provider: str) -> dict[str, str]:
         """The environment of a Claude Code process on one provider."""
@@ -468,6 +248,9 @@ class SessionManager:
                         session.checkpoint.update(at=time(), outcome="interrupted")
         active = _ActiveSession(session, deque(maxlen=self._ring_size), fork=fork and resume is not None,
                                 shared_transcript=transcript, compacted_at=shared.get("compacted_at"))
+        restored = _restored_context(session.checkpoint, active.compacted_at)
+        if restored:
+            active.emit(restored, touch=False)
         async with self._lifecycle:
             if self._shutting_down:
                 raise ValueError("Session manager is shutting down")
@@ -606,6 +389,22 @@ class SessionManager:
         active.queue[:] = [item for item in active.queue if item["id"] != item_id]
         active.waiting()
 
+    async def steer(self, session_id: str, item_id: str) -> None:
+        """Move a queued message into the running turn."""
+        active = self._sessions[session_id]
+        async with active.operations:
+            if active.closed or self._shutting_down:
+                raise KeyError(session_id)
+            item = next((entry for entry in active.queue if entry["id"] == item_id), None)
+            if item is None:
+                raise ValueError("That message is no longer queued.")
+            if active.session.state in ("idle", "stopped", "error") or item["text"].startswith("/"):
+                raise ValueError("That message cannot steer into a running turn.")
+            active.queue[:] = [entry for entry in active.queue if entry["id"] != item_id]
+            active.steering[item_id] = item
+            active.waiting()
+            await active.write({**user_line(item["text"], [a["block"] for a in item["attachments"]]), "uuid": item_id})
+
     def _drain(self, active: _ActiveSession) -> None:
         """Sends the next queued message. A task, not an await: the reader calls this and a send may wait for it."""
         if not active.queue or active.steering or (active.draining and not active.draining.done()):
@@ -624,39 +423,56 @@ class SessionManager:
 
         active.draining = asyncio.create_task(send_next())
 
-    async def retry(self, session_id: str, message_id: str) -> None:
-        """Rewind to before a request and send it again, as the retry button of Claude Code does."""
+    async def _rewind_to(self, active: _ActiveSession, message_id: str) -> str:
+        """Rewind the conversation to before a request and drop it and everything after from what was shown.
+        Returns the text the user typed. The caller holds active.operations."""
+        if active.closed or self._shutting_down:
+            raise KeyError(active.session.id)
+        if active.session.state not in ("idle", "stopped", "error"):
+            raise ValueError("Session is not idle")
+        asked = [event for event in chain(active.history, active.ring)
+                 if event["type"] == "message" and event["role"] == "user"]
+        index = next((i for i, event in enumerate(asked) if event["message_id"] == message_id), None)
+        if index is None:
+            raise ValueError("That request is no longer in the conversation.")
+        shown = asked[index]["blocks"][0]["text"]
+        session = active.session
+        # A slash command is saved as markup, and a first request that never got an id was never saved:
+        # there is nothing in the conversation to rewind.
+        if not shown.startswith("/") and session.claude_session_id:
+            rows = await asyncio.to_thread(self._history, session.claude_session_id) if self._history else []
+            nth = sum(typed_text(event["blocks"][0]["text"]) == typed_text(shown) for event in asked[index:])
+            _, resume_at, start = rewind_point(rows, shown, nth)
+            await self._terminate(active)
+            active.status("stopped")
+            if resume_at is None:
+                session.claude_session_id = None  # nothing comes before it: a new conversation
+            active.resume_at = resume_at
+            self._rewind(active, asked[index], rows[:start])
+            await self._restart(active)
+            await self._save(active)
+        elif active.process is None:
+            await self._restart(active)
+        return typed_text(shown)
+
+    async def rewind(self, session_id: str, message_id: str) -> str:
+        """Rewind to before a request; the browser puts its text back in the message box to edit and send again."""
         active = self._sessions[session_id]
         await self._restore_history(active)
         async with active.operations:
+            return await self._rewind_to(active, message_id)
+
+    async def edit(self, session_id: str, message_id: str, text: str,
+                   attachments: list[dict] | None = None) -> None:
+        """Rewind to before a request and send an edited copy in its place, overwriting the earlier one."""
+        active = self._sessions[session_id]
+        await self._restore_history(active)
+        async with active.operations:
+            await self._rewind_to(active, message_id)
             if active.closed or self._shutting_down:
                 raise KeyError(session_id)
-            if active.session.state not in ("idle", "stopped", "error"):
+            if active.session.state != "idle":
                 raise ValueError("Session is not idle")
-            asked = [event for event in chain(active.history, active.ring)
-                     if event["type"] == "message" and event["role"] == "user"]
-            index = next((i for i, event in enumerate(asked) if event["message_id"] == message_id), None)
-            if index is None:
-                raise ValueError("That request is no longer in the conversation.")
-            shown = asked[index]["blocks"][0]["text"]
-            content = [{"type": "text", "text": shown}]
-            session = active.session
-            # A slash command is saved as markup, and a first request that never got an id was never saved:
-            # both are only sent again.
-            if not shown.startswith("/") and session.claude_session_id:
-                rows = await asyncio.to_thread(self._history, session.claude_session_id) if self._history else []
-                nth = sum(typed_text(event["blocks"][0]["text"]) == typed_text(shown) for event in asked[index:])
-                content, resume_at, start = rewind_point(rows, shown, nth)
-                await self._terminate(active)
-                active.status("stopped")
-                if resume_at is None:
-                    session.claude_session_id = None  # nothing comes before it: a new conversation
-                active.resume_at = resume_at
-                self._rewind(active, asked[index], rows[:start])
-                await self._restart(active)
-                await self._save(active)
-            elif active.process is None:
-                await self._restart(active)
             active.mapping.turn_started_at = time()
             active.turn_metrics = {}
             active.loop_interrupt = False
@@ -664,8 +480,8 @@ class SessionManager:
             active.metadata()
             await self._save(active)
             active.status("requesting")
-            active.shown(shown, None)
-            await active.write({"type": "user", "message": {"role": "user", "content": content}})
+            active.shown(text, attachments)
+            await active.write(user_line(text, [item["block"] for item in attachments or ()]))
 
     def _rewind(self, active: _ActiveSession, request: dict, before: list[dict]) -> None:
         """Forget what was shown from a request on, and tell the browser."""
@@ -848,203 +664,3 @@ class SessionManager:
         async with self._lifecycle:
             self._shutting_down = True
             await asyncio.gather(*(self._close(active, remove=False) for active in self._sessions.values()))
-
-    async def _read(self, active: _ActiveSession, process: asyncio.subprocess.Process) -> None:
-        stdout = process.stdout
-        try:
-            if stdout is not None:
-                while True:
-                    try:
-                        line = await stdout.readline()
-                    except ValueError:
-                        continue  # StreamReader has discarded the oversized line or prefix.
-                    if not line:
-                        break
-                    if active.process is not process:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(obj, dict):
-                        await self._receive(active, obj)
-        except (ValueError, TypeError, KeyError, AttributeError, OSError):
-            _kill(process)
-            # Keep draining stdout so process.wait can finish even if its pipe was full.
-            if stdout is not None:
-                while await stdout.read(65536):
-                    pass
-        code = await process.wait()
-        if active.process is process:
-            active.process = None
-            active.reader = None
-            # A failed context/compact command must not trap the next user prompt in the queue.
-            active.refreshing_context = False
-            active.compacting = False
-            active.context_due = False
-            active.permissions.clear()
-            if active.mapping.background_tasks:
-                active.mapping.background_tasks = 0
-                active.emit({"type": "background", "count": 0})
-            active.drop_steering()
-            _LOG.info("session %s exit %s", active.session.id, code)
-            active.status("error")
-            active.emit({"type": "error", "code": code})
-            active.metadata()
-            await self._save(active)
-
-    async def _record(self, active: _ActiveSession, obj: dict) -> None:
-        """Records who gave a main-conversation answer, for router and API-provider sessions."""
-        session = active.session
-        name = _ORIGIN_NAMES.get(session.provider)
-        uuid, message = obj.get("uuid"), obj.get("message") or {}
-        if (not name or not session.claude_session_id or obj.get("parent_tool_use_id") or obj.get("error")
-                or obj.get("isApiErrorMessage") or message.get("model") == "<synthetic>"
-                or not isinstance(uuid, str) or not re.fullmatch(r"[\w-]+", uuid)):
-            return
-        known_id, folder = active.records
-        folder = await asyncio.to_thread(record_answer, folder if known_id == session.claude_session_id else None,
-                                         session.claude_session_id, name, uuid, active.model_id or session.model)
-        active.records = (session.claude_session_id, folder)
-
-    async def _receive(self, active: _ActiveSession, obj: dict) -> None:
-        kind, subtype = obj.get("type"), obj.get("subtype")
-        if kind == "system" and subtype == "background_tasks_changed":
-            for event in map_line(obj, active.mapping):
-                active.emit(event)
-            return
-        if kind == "system" and subtype == "compact_boundary":
-            active.compacted_at = time()
-        if active.refreshing_context and not (kind == "system" and subtype == "init"):
-            if kind == "assistant":
-                text = "\n".join(block["text"] for block in obj["message"]["content"]
-                                 if block.get("type") == "text")
-                context = parse_context(text)
-                if context is not None:
-                    active.session.checkpoint["context"] = context_summary(context)
-                    active.metadata()
-                    await self._save(active)
-                    threshold = active.session.auto_compact
-                    active.context_due = compact_due(threshold, context["percent"], time(), active.compacted_at, busy=active.compacting)
-                    active.emit({"type": "context", **context, "compacted_at": active.compacted_at})
-            elif kind == "result":
-                total = float(obj.get("total_cost_usd") or 0)
-                active.mapping.last_total_cost = max(active.mapping.last_total_cost, total)
-                if active.context_due and not active.compacting and not active.mapping.background_tasks:
-                    active.context_due = False
-                    active.compacting = True
-                    active.emit({"type": "notice", "level": "info", "text": "Context threshold reached; compacting before the next task."})
-                    await active.write(user_line("/compact"))
-                    return
-                if active.compacting:
-                    active.compacting = False
-                    active.context_due = False
-                active.refreshing_context = False
-                self._drain(active)
-            return
-
-        if kind == "user" and obj.get("isReplay"):
-            item = active.steering.pop(obj.get("uuid"), None)
-            if item is not None:
-                active.waiting()
-                active.shown(item["text"], item["attachments"], **({} if active.followup else {"steered": True}))
-                active.followup = False
-            return
-        if kind == "assistant":
-            await self._record(active, obj)
-        active.mapping.now = time()
-        task_notification = (obj.get("origin") or {}).get("kind") == "task-notification"
-        if kind == "user" and task_notification and active.session.state == "idle":
-            active.mapping.turn_started_at = active.mapping.now
-            active.status("streaming")
-        for event in map_line(obj, active.mapping):
-            event_type = event["type"]
-            if checkpoint_event(active.session.checkpoint, active.edit_candidates, active.session.cwd, event, active.mapping.now):
-                active.metadata()
-                await self._save(active)
-            if event_type == "session":
-                session = active.session
-                session.claude_session_id = event["claude_session_id"]
-                active.shared_transcript = await asyncio.to_thread(conversation_path, session.claude_session_id)
-                # The selected project is fixed for this session; do not overwrite it from a tool or transcript.
-                session.project = await asyncio.to_thread(project_context, session.cwd)
-                active.model_id = event["model"] or ""  # session.model stays the tier the menu knows
-                active.metadata()
-                await self._save(active)
-                continue
-            if event_type == "status":
-                if kind == "result" and active.steering:  # the next turn starts at once, with those messages
-                    active.followup = True
-                    active.mapping.turn_started_at = active.mapping.now
-                    active.status("requesting", force=True)
-                    continue
-                active.permissions.clear()
-                active.status(event["state"], force=True)
-                continue
-            if event_type == "permission_request":
-                active.permissions[event["request_id"]] = event
-                active.emit(event)  # before the status, so a client that sees the state finds the request
-                active.status("waiting_permission")
-                continue
-            elif event_type == "tool_result":
-                metric = active.turn_metrics
-                if event.get("is_error"):
-                    category = active.session.checkpoint["last_error_class"]
-                    key = "errors_" + category
-                    metric[key] = metric.get(key, 0) + 1
-                    metric["tool_errors"] = metric.get("tool_errors", 0) + 1
-                    content = str(event.get("content", ""))
-                    if "ClaudeBridge loop circuit open" in content and not active.loop_interrupt:
-                        active.loop_interrupt = True
-                        metric["loop_stops"] = metric.get("loop_stops", 0) + 1
-                        active.emit({"type": "notice", "level": "info", "text": "Tool loop stopped. Send a new instruction to continue."})
-                        asyncio.create_task(self.stop(active.session.id))
-                    elif "already ran 3 times" in content:
-                        metric["duplicate_blocks"] = metric.get("duplicate_blocks", 0) + 1
-            elif event_type == "usage":
-                active.session.cost_usd = round(active.session.cost_usd + event["last_cost_usd"], 12)
-                event["cost_usd"] = active.session.cost_usd
-                event["provider"] = active.session.provider
-                event["model"] = event["model"] or active.session.model
-                metrics = active.session.metrics
-                if obj.get("is_error"):
-                    category = failure_class(obj.get("errors") or obj.get("result") or "")
-                    active.session.checkpoint["last_error_class"] = category
-                    key = "turn_errors_" + category
-                    active.turn_metrics[key] = active.turn_metrics.get(key, 0) + 1
-                counts = {**active.turn_metrics, "turns": 1, "input_tokens": event["input_tokens"],
-                          "output_tokens": event["output_tokens"], "cached_tokens": event.get("cached_tokens", 0),
-                          "duration_s": event["duration_s"],
-                          "failed_turns": int(bool(obj.get("is_error")))}
-                for key, value in counts.items():
-                    metrics[key] = metrics.get(key, 0) + value
-                active.turn_metrics = {}  # a steered or background follow-up has its own counts
-                _LOG.info("turn_metrics %s", json.dumps({"session_id": active.session.id,
-                    "provider": active.session.provider, "model": event["model"], **counts},
-                    ensure_ascii=True))
-                active.session.checkpoint["task_counts"] = task_counts(active.mapping.tasks.values())
-                finish_checkpoint(active.session.checkpoint, time(),
-                                  "interrupted" if active.loop_interrupt or active.session.checkpoint.get("outcome") == "interrupted"
-                                  else "error" if obj.get("is_error") else "finished",
-                                  active.session.claude_session_id)
-                active.metadata()
-                await self._save(active)
-            elif event_type in ("text_delta", "thinking_delta", "message", "tool_use"):
-                if active.session.state == "requesting":
-                    active.status("streaming")
-                if event_type == "tool_use":
-                    event["started_at"] = active.mapping.now
-                    active.turn_metrics["tool_calls"] = active.turn_metrics.get("tool_calls", 0) + 1
-            active.emit(event)
-        if kind == "result":
-            asyncio.create_task(asyncio.to_thread(mark_origin, active.session.provider, active.session.claude_session_id))
-            if active.steering or active.loop_interrupt:
-                return
-            if active.mapping.background_tasks or task_notification:
-                self._drain(active)
-                return
-            active.refreshing_context = True
-            try:
-                await active.write(user_line("/context"))
-            except ConnectionError:
-                pass  # An exit is reported once by the reader.

@@ -13,3 +13,4 @@ mods/*/.claude-plugin/types/
 mods/*/tsconfig.json
 *.lnk
 TODO.md
+.impeccable/

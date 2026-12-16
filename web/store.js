@@ -8,6 +8,7 @@ export function configureTransport(next) {
 const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_mode", "claude_session_id", "auto", "auto_compact", "project", "metrics", "checkpoint"];
 export const canSend = (status) => ["idle", "stopped", "error"].includes(status);
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
+const attachmentPayload = (files) => files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body});
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
   status: "idle", messages: [], waiting: [], todos: [], backgroundTasks: 0, historyRevision: 0,
@@ -171,7 +172,7 @@ export function createStore() {
         const index = target.messages.findLastIndex((message) => message.message_id === data.message_id);
         const lastUser = target.messages.findLastIndex((message) => message.role === "user");
         const local = target.messages[lastUser];
-        const echoesLocal = local?.local && data.role === "user" && data.blocks?.length === 1
+        const echoesLocal = local?.local && data.role === "user" && data.blocks?.length === local.blocks.length
           && data.blocks[0].text === local.blocks[0].text;
         // Claude Code sends one line per content block of an assistant message, all with the same id. They add up,
         // as they do when a saved conversation is read back; a later line must not wipe the blocks before it.
@@ -276,13 +277,15 @@ export function createStore() {
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
       const message = {message_id: `local-${++localId}`, role: "user", local: true, sent_at: Date.now() / 1000,
-        blocks: [{type: "text", text: text + (files.length ? "\n\n[Attached: " + files.map((file) => file.name).join(", ") + "]" : "")}]};
+        blocks: [{type: "text", text: text + (files.length ? "\n\n[Attached: " + files.map((file) => file.name).join(", ") + "]" : "")},
+          ...files.map((file) => ({type: "attachment", name: file.name, media_type: file.type ?? "text/plain",
+            ...(file.data !== undefined ? {data: file.data} : {text: file.text ?? ""})}))]};
       if (target.starting) target.startingAt = message.sent_at * 1000;
       target.messages.push(message);
       target.historyRevision++;
       notify();
       try {
-        await api.sendMessage(id, text, files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body}));
+        await api.sendMessage(id, text, attachmentPayload(files));
       } catch (error) {
         const index = target.messages.indexOf(message);
         if (index >= 0) {
@@ -303,7 +306,7 @@ export function createStore() {
       if (id === null || sending.has(id) || !text.trim()) return;
       sending.add(id);
       try {
-        await api.sendMessage(id, text, files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body}), queue);
+        await api.sendMessage(id, text, attachmentPayload(files), queue);
       } finally {
         sending.delete(id);
       }
@@ -311,15 +314,32 @@ export function createStore() {
     unqueue(itemId) {
       if (state.activeId !== null) return api.unqueue(state.activeId, itemId);
     },
-    // Rewinds the conversation to before a request and sends it again; the events redraw the thread.
+    steer(itemId) {
+      if (state.activeId !== null) return api.steer(state.activeId, itemId);
+    },
+    // Rewinds the conversation to before a request; the events redraw the thread and the text goes back in the box.
     async retry(messageId) {
       const id = state.activeId;
-      if (id === null || sending.has(id)) return;
+      if (id === null || sending.has(id)) return null;
       const target = session(id);
-      if (!canSend(target.status) || target.pendingPermission) return;
+      if (!canSend(target.status) || target.pendingPermission) return null;
       sending.add(id);
       try {
-        await api.retryMessage(id, messageId);
+        return await api.rewindMessage(id, messageId);
+      } finally {
+        sending.delete(id);
+      }
+    },
+    // Rewinds to before a request and sends an edited copy in its place; the old request and its reply are dropped.
+    async edit(messageId, text, files = []) {
+      const id = state.activeId;
+      if (id === null || sending.has(id)) return false;
+      const target = session(id);
+      if (!canSend(target.status) || target.pendingPermission) return false;
+      sending.add(id);
+      try {
+        await api.editMessage(id, messageId, text, attachmentPayload(files));
+        return true;
       } finally {
         sending.delete(id);
       }

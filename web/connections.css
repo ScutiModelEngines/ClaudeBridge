@@ -1,36 +1,45 @@
-/* Connections page: fills the content area width. The provider list sits beside the chosen provider's form. */
+/* Connections page content; the page shell shared with MCP servers is in style.css. */
 
-/* The chat stays laid out underneath, so its scroll position survives the visit. */
-.app > #providers-page { grid-area: 2 / 1; }
-.app[data-providers] > .welcome, .app[data-providers] > .workspace, .app[data-providers] > #mcp-page { visibility: hidden; }
-#providers-page { z-index: 1; min-height: 0; overflow: auto; padding: 16px var(--gutter); }
+.connections-head { margin-block-end: 4px; }
+.connections-note { margin-block-end: 16px; max-width: 75ch; }
 
-.connections-head { margin-block-end: 16px; gap: 8px; }
-.connections-head h2 { font-size: 18px; line-height: 1.3; }
-.connections-back { color: var(--muted); }
-.connections-back:hover { color: var(--text); }
-
-.connections-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.connections-list { display: grid; gap: 4px; }
-.connections-item { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 8px 12px; text-align: start; border: 1px solid transparent; border-radius: 8px; }
-.connections-item::before { content: ""; grid-row: 1 / 3; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--edge); }
+.connections-layout { display: grid; grid-template-columns: minmax(190px, 256px) minmax(0, 1fr); gap: clamp(16px, 2.2vw, 28px); align-items: start; }
+.connections-list { display: grid; gap: 4px; align-content: start; }
+.connections-item { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 9px 10px; text-align: start; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); }
+.connections-item::before { content: ""; grid-row: 1 / 3; margin-block-start: 6px; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--edge); }
 .connections-item[data-ready]::before { border-color: var(--accent); background: var(--accent); }
-.connections-item:hover { background: var(--surface); }
-.connections-item[aria-current] { border-color: var(--line); background: var(--panel); }
+.connections-list .connections-item:hover:not([aria-current]) { background: var(--surface); color: var(--text); }
+.connections-item[aria-current] { border-color: var(--line); background: var(--panel); color: var(--text); }
+.connections-item[aria-current] .connections-name { font-weight: 650; }
+.connections-name { display: block; color: var(--text); }
+.connections-state { display: block; font-size: 12px; }
 
-.connections-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.connections-card h3 { font-size: 16px; }
-.connections-card h4 { font-size: 13px; }
-.connections-field { display: grid; gap: 3px; }
-.connections-field input { width: 100%; padding: 8px 12px; }
-.connections-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
-.connections-actions { gap: 8px; flex-wrap: wrap; }
-.connections-button { position: relative; }
-.connections-button .spinner { position: absolute; inset: 0; margin: auto; }
-.connections-button[aria-busy=true] { cursor: progress; }
+.connections-card { display: grid; gap: 18px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.connections-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.connections-titles { display: grid; gap: 2px; min-width: 0; }
+.connections-card h3 { font-size: 18px; line-height: 1.25; }
+.connections-kind { font-size: 12px; }
+.connections-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.connections-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.connections-badge[data-ready] { border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); background: color-mix(in srgb, var(--positive) 10%, transparent); color: var(--positive); }
+.connections-badge[data-ready]::before { background: var(--positive); }
+.connections-intro { max-width: 75ch; line-height: 1.55; }
+
+.connections-section { display: grid; gap: 10px; min-width: 0; }
+.connections-section + .connections-section { padding-block-start: 16px; border-top: 1px solid var(--line); }
+.connections-card h4 { font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: .02em; }
+.connections-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 14px; align-items: start; }
+.connections-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
+.connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
+.connections-field input { width: 100%; min-width: 0; padding: 8px 12px; }
+.connections-hint { margin: 0; line-height: 1.45; }
+.connections-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 12px; }
+.connections-actions { gap: 8px; flex-wrap: wrap; padding-block-start: 14px; border-top: 1px solid var(--line); }
 .connections-remove { margin-inline-start: auto; }
 
 @media (max-width: 699px) {
   .connections-layout { grid-template-columns: minmax(0, 1fr); }
+  .connections-card { padding: 16px; gap: 16px; }
   .connections-actions button, .connections-item { min-height: 44px; }
+  .connections-remove { margin-inline-start: 0; }
 }

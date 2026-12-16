@@ -1,29 +1,18 @@
-/* MCP servers page: fills the content area width, no fixed-width column. */
+/* MCP servers page content; the page shell shared with Connections is in style.css. */
 
-/* The chat stays laid out underneath, so its scroll position survives the visit. */
-.app > .welcome, .app > .workspace, .app > #mcp-page { grid-area: 2 / 1; }
-.app[data-mcp] > .welcome, .app[data-mcp] > .workspace { visibility: hidden; }
-#mcp-page { z-index: 1; min-height: 0; overflow: auto; padding: 16px var(--gutter); }
-
-.mcp-head { margin-block-end: 16px; gap: 8px; }
-.mcp-head h2 { font-size: 18px; line-height: 1.3; }
-.mcp-back { color: var(--muted); }
-.mcp-back:hover { color: var(--text); }
 .mcp-note, .mcp-error { margin-block: 0 12px; }
 
 .mcp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.mcp-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); gap: 12px; }
+.mcp-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); gap: 12px; }
 .mcp-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mcp-info p { margin: 4px 0 0; }
 .mcp-name { display: block; font-size: 14px; }
 
-.mcp-switch { display: inline-flex; flex: none; position: relative; cursor: pointer; }
+.mcp-switch { display: inline-flex; flex: none; cursor: pointer; }
 .mcp-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
-.mcp-switch-thumb { width: 44px; height: 24px; border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); position: relative; }
+.mcp-switch-thumb { width: 44px; height: 24px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); position: relative; }
 .mcp-switch-thumb::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
 .mcp-switch input:checked ~ .mcp-switch-thumb { border-color: var(--accent); background: var(--accent); }
 .mcp-switch input:checked ~ .mcp-switch-thumb::after { left: 23px; background: var(--accent-ink); }
 .mcp-switch input[aria-busy=true] ~ .mcp-switch-thumb::after { visibility: hidden; }
 .mcp-switch input:focus-visible ~ .mcp-switch-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mcp-switch .spinner { position: absolute; inset: 0; margin: auto; }
-.mcp-switch input:checked ~ .spinner { border-color: #58887a; border-top-color: var(--accent-ink); }

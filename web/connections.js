@@ -1,21 +1,8 @@
 // The Connections page (#providers, #providers/<id>): one place to set up each provider.
+import {element as el, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
+
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
 const LOGIN_POLL_MS = 2000;
-
-function el(tag, className = "", text = "") {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  return node;
-}
-
-// The button keeps its size while it works: the spinner lies over the label, which only turns invisible.
-function setBusy(button, busy) {
-  button.disabled = busy;
-  button.setAttribute("aria-busy", String(busy));
-  button.querySelector("span").style.visibility = busy ? "hidden" : "";
-  button.querySelector(".spinner").hidden = !busy;
-}
 
 function actionButton(label, className, type = "button") {
   const button = el("button", "connections-button " + className);
@@ -26,9 +13,26 @@ function actionButton(label, className, type = "button") {
   return button;
 }
 
-function field(label, input) {
-  const wrap = el("label", "connections-field");
-  wrap.append(el("span", "connections-label", label), input);
+let fieldCount = 0;
+function field(label, input, hint) {
+  const wrap = el("div", "connections-field");
+  const id = input.id || "connections-field-" + ++fieldCount;
+  input.id = id;
+  const name = el("label", "connections-label", label);
+  name.htmlFor = id;
+  wrap.append(name, input);
+  if (hint) {
+    const note = el("span", "connections-hint small muted", hint);
+    note.id = id + "-hint";
+    input.setAttribute("aria-describedby", note.id);
+    wrap.append(note);
+  }
+  return wrap;
+}
+
+function section(title, ...children) {
+  const wrap = el("section", "connections-section");
+  wrap.append(el("h4", "", title), ...children);
   return wrap;
 }
 
@@ -55,19 +59,14 @@ function say(node, text) {
 
 const statusText = (provider) => provider.kind === "claude" ? "Built in"
   : provider.ready ? "Ready" : provider.kind === "codex" ? "Not signed in" : "Not set up";
+const kindText = {codex: "Bridge sign-in", claude: "Built in", router: "Router", key: "API provider"};
 
 const selectedId = () => location.hash.split("/")[1] ?? "";
 
 export function initConnections({api, root, refreshProviders, askConfirm}) {
-  const head = el("div", "connections-head row spread");
-  const back = el("a", "connections-back", "Back");
-  back.href = "#";
-  // A plain "#" link would resolve against the page's <base> and reload it.
-  back.addEventListener("click", (event) => {
-    event.preventDefault();
-    location.hash = "";
-  });
-  head.append(el("h2", "", "Connections"), back);
+  const head = pageHead("connections-head", "Connections", "connections-back");
+  const intro = el("p", "connections-note small muted",
+    "Sign in to Codex, choose a router, or save an API key. New sessions use these settings.");
   const error = note("small error result-note");
   error.role = "alert";
   const loading = note("small muted");
@@ -77,7 +76,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const detail = el("div", "connections-detail");
   const layout = el("div", "connections-layout");
   layout.append(nav, detail);
-  root.replaceChildren(head, error, loading, layout);
+  root.replaceChildren(head, intro, error, loading, layout);
 
   let providers = [];
   const panels = new Map(); // one built form per provider, so typing survives a look at another one
@@ -100,12 +99,14 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const current = providers.find(({id}) => id === selectedId()) ?? providers[0];
     renderList(current.id);
     if (!panels.has(current.id)) panels.set(current.id, buildPanel(current));
-    detail.replaceChildren(panels.get(current.id));
+    detail.replaceChildren(panels.get(current.id).card);
   }
 
   // After a change the status dots and the model menus of the chat must follow.
   async function update(row) {
     providers = providers.map((provider) => provider.id === row.id ? {...provider, ...row} : provider);
+    const updated = providers.find((provider) => provider.id === row.id);
+    if (updated) panels.get(row.id)?.sync(updated);
     renderList(row.id);
     await refreshProviders?.();
   }
@@ -212,12 +213,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         }
       })();
     });
-    card.append(state, el("h4", "", "Tier models"), tiers.grid, result, actions);
+    card.append(state, section("Tier models",
+      el("p", "connections-hint small muted", "The model each tier uses in bridge sessions."), tiers.grid), result, actions);
     if (provider.signing_in) waitForLogin().catch(fail);
   }
 
   function claudePanel(provider, card, result) {
-    const text = el("p", "small muted", "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.");
+    const text = el("p", "connections-intro small muted", "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.");
     const actions = el("div", "connections-actions row");
     testControls(provider, actions, result);
     card.addEventListener("submit", (event) => event.preventDefault());
@@ -232,9 +234,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const windowInput = textInput("window", provider.window ?? "");
     windowInput.inputMode = "numeric";
     const tiers = provider.tiers ? tierGrid(provider) : null;
-    const models = note("small muted");
+    const models = note("connections-hint small muted");
     const save = actionButton("Save", "primary", "submit");
-    const remove = actionButton("Remove key", "secondary connections-remove");
+    const remove = actionButton("Remove key", "secondary error connections-remove");
     const actions = el("div", "connections-actions row");
     actions.append(save);
     testControls(provider, actions, result);
@@ -305,10 +307,17 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       });
     });
 
-    card.append(field("URL", url), field("API key", key));
-    if (tiers) card.append(el("h4", "", "Tier models"), models, tiers.grid);
+    const intro = el("p", "connections-intro small muted", provider.kind === "router"
+      ? "Requests go directly to this router. The key is stored on this PC and never shown again."
+      : "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.");
+    const connectionFields = el("div", "connections-fields");
+    connectionFields.append(
+      field("URL", url, provider.kind === "router" ? "Router address on your network." : "Base URL requests are sent to."),
+      field("API key", key, "Stored on this PC and never shown again."));
     // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-    if (tiers) card.append(field("Context window", windowInput));
+    if (tiers) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+    card.append(intro, section("Connection", connectionFields));
+    if (tiers) card.append(section("Tier models", models, tiers.grid));
     card.append(result, actions);
     sync(provider);
     loadModels(provider);
@@ -317,12 +326,22 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   function buildPanel(provider) {
     const card = el("form", "connections-card");
     card.noValidate = true;
-    card.append(el("h3", "", provider.name));
+    const badge = el("span", "connections-badge small");
+    const titles = el("div", "connections-titles");
+    titles.append(el("h3", "", provider.name), el("span", "connections-kind small muted", kindText[provider.kind] ?? "Provider"));
+    const head = el("div", "connections-card-head");
+    head.append(titles, badge);
+    const sync = (row) => {
+      badge.textContent = statusText(row);
+      badge.toggleAttribute("data-ready", Boolean(row.ready));
+    };
+    sync(provider);
     const result = note("small result-note");
     result.role = "status";
     const build = {codex: codexPanel, claude: claudePanel}[provider.kind] ?? keyPanel;
+    card.append(head);
     build(provider, card, result);
-    return card;
+    return {card, sync};
   }
 
   let opening = 0;

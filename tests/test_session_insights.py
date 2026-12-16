@@ -31,6 +31,7 @@ def test_context_and_paths(tmp_path):
     context = context_summary({"used": 800, "window": 1000, "percent": 80,
                                "categories": [{"name": "MCP tools", "percent": 15}]})
     assert context["mcp_percent"] == 15
+    assert context["categories"] == [{"name": "MCP tools", "percent": 15}]
     assert predicted_percent(context, "x" * 200) == 85
     assert relative_edit(str(tmp_path), "../outside") is None
     assert relative_edit(str(tmp_path), "a.py") == "a.py"

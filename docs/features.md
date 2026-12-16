@@ -12,8 +12,10 @@ Everything here is built and working.
 - [x] Claude Code effort level passed to Codex
 - [x] Used-up plan limit reported at once, with its reset time
 - [x] Token refresh with one retry on 401
-- [x] Web UI retry rewinds the conversation to that request and sends it again
+- [x] Web UI retry rewinds the conversation to before that request, removes it from the chat log and puts its text back in the message box to edit and send again; edit lets you change a request in place and resend it, overwriting the earlier version; both wait until the current run is stopped
 - [x] Web UI messages typed during a turn: Enter sends into the turn, Ctrl+Enter queues for after it
+- [x] `count_tokens` route with a local estimate, and PDF documents given by URL downloaded and sent as files
+- [x] Short retry (up to 3 attempts) for transient 5xx and 429 responses on Codex before the stream starts
 - [x] Local-only guard: loopback bind, foreign `Origin` and `Host` refused
 - [x] Logs status, model, token counts and plan use only, never tokens or bodies
 - [x] `GET /health` (tells whether the running bridge is stale) and `GET /quota` (plan limits)
@@ -73,7 +75,7 @@ Everything here is built and working.
 - [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
 - [x] Connections page (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
-- [x] Settings dialog, rename and close session; sessions reload as stopped and resume on the next message
+- [x] Settings dialog, inline rename in the chat header and close session; sessions reload as stopped and resume on the next message
 - [x] Same-origin only: loopback `Host`, same-origin `Origin`, `X-Bridge-UI` header on changes
 - [x] `web.bat` and `setup.bat` (option 8) open the page
 - [x] A router that does not answer at launch gives way to Codex, then Claude (`cli.bat` and the web UI resume); `/health` reports `login`
@@ -92,10 +94,14 @@ Everything here is built and working.
 - [x] Each request shows when it was sent. Each answer shows its reply time and model ("Replied in 4m 26s · 9:45 AM · provider · model"). Background work stays visible after a reply, and checklist items advance through task tools.
 - [x] The message box grows with its text, up to about 38% of the window height
 - [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
+- [x] The message box slash menu lists built-in commands and the Claude Code skills for the session folder, with an autocomplete placeholder that Tab, Enter or Right Arrow accepts
+- [x] Up in an empty message box loads earlier user messages; Up and Down step through them with a position counter
+- [x] Context and plan-limit rings in the chat header reveal their labels and reset times on hover; the context ring opens the Activity panel with only Context expanded
 - [x] Attach files: pictures (png, jpeg, gif, webp, 5 MB) and text files (200 KB), up to 5, as tiles above the box (button, paste or drag); pictures go to Claude as image data, text files are written into the message
-- [x] Buttons under a request (send again, edit, copy, fork) and under the last reply of a turn (copy, fork, pin, read aloud); fork copies the whole conversation with `--fork-session`
+- [x] Buttons under a request (retry: rewind into the box, edit in place, copy, fork) and under the last reply of a turn (copy, fork, pin, read aloud); fork copies the whole conversation with `--fork-session`
 - [x] A finished turn folds its thinking and tool calls into one closed line that names them ("Ran 2 commands, edited a file"); a running turn shows them as they happen; a session restored after a bridge restart replays its saved conversation, as does resuming one
 - [x] Several waiting approvals or questions page as "1 of 3"; the tab dot, a desktop notification (else a beep and the tab title) tell of an approval, a question or a finished run
+- [x] Bypass permissions auto-allows every tool request; `AskUserQuestion` is declined with a note to continue without asking, since the web UI cannot answer it
 - [x] The saved conversations list is newest first by the last request or response, with Ctrl, Shift and Ctrl+Shift selection as in Explorer and one background delete to the Recycle Bin; sessions on a router get a `ccb-providers/origin` record so they show in the list
 - [x] The welcome card switches off like a CRT while a session opens, the bridge icon of `web/loading.html` morphs into the first screen, and the page stays hidden until its first render (no flicker)
 
@@ -117,7 +123,7 @@ Everything here is built and working.
 
 ### Shared native and web session policy
 - The terminal launcher and web runner use `src/ui/session_policy.py` for project instructions, context thresholds, cooldown, prediction and checkpoint updates. Native turns use a thin session-guard adapter; browser turns use streamed events. The conversation's metadata-only `ccb-session.json` sidecar preserves checkpoint and compact preference on resume; the web session index remains a mirror for existing tabs. Do not open the same Claude conversation in both frontends simultaneously.
-- In a terminal launched via `cli.bat`, use `/bridge-session health`, `/bridge-session threshold 80` (0 disables Bridge compaction), `/bridge-session context` (native MCP breakdown when the command returns a context report), `/bridge-session analytics`, or `/bridge-session diagnostics`. Native checkpoints are reconciled at turn boundaries from a bounded transcript sample; interrupted or crashed turns do not replay automatically.
+- In a terminal launched via `cli.bat`, use `/bridge-session health`, `/bridge-session threshold 80` (0 or 30 to 100 in steps of 5; 0 disables Bridge compaction), `/bridge-session context` (native MCP breakdown when the command returns a context report), `/bridge-session analytics`, or `/bridge-session diagnostics`. Native checkpoints are reconciled at turn boundaries from a bounded transcript sample; interrupted or crashed turns do not replay automatically.
 - `/bridge-session workflow list`, `workflow import <JSON-array>`, `workflow start <task-id>`, `workflow inspect <task-id>`, `workflow stop <task-id>`, `workflow complete <task-id> [review]` and `workflow reset <task-id>` all use the web server's workflow controller and store. Start the local bridge with `setup.bat start` if needed. Starting is explicit; native-launched children use default permissions and the selected provider, not an underlying router model. Open the listed child link for its full chat; permission prompts can also be answered from the terminal. Plans created after this change follow the Claude conversation; existing web-tab plans are preserved.
 
 ### Aligned live monitoring, permissions and MCP

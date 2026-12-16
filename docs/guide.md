@@ -257,7 +257,7 @@ Also checked live on 2026-11-28 with `claude -p`: a reasoning summary arrived as
 
 The bridge tab prints one line per request, never tokens or request bodies. A failure shows status and message. An answer shows model, token counts and the plan use the backend reports, for example `gpt-6.1-terra in 21044 (cached 19840) out 312 | 5 h limit 2% used, 7 d limit 33% used`.
 
-A used-up plan limit is reported at once, with its reset time when the backend gives one; Claude Code is told not to retry. Other rate limits are retried as before.
+A used-up plan limit is reported at once, with its reset time when the backend gives one; Claude Code is told not to retry. A temporary 5xx answer, or a 429 whose `retry-after` is 5 seconds or less, is retried up to twice before the stream starts. A longer wait or a 429 without `retry-after` goes to Claude Code, which retries as before.
 
 When the backend stays silent for 15 s, the bridge starts the stream and sends pings. A failure after that arrives as a stream error, without an HTTP status or `retry-after`.
 
@@ -267,4 +267,4 @@ Environment variables, both optional: `BRIDGE_PORT` (29654) and `BRIDGE_AUTH_DIR
 
 ## Limits
 
-No server tools other than web search, no full reasoning text (a short summary only), no `count_tokens` (Claude Code then estimates; in a check with a fake backend it sent no extra model request). PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL becomes an "omitted" note.
+No server tools other than web search, and no full reasoning text (a short summary only). `count_tokens` returns a rough local estimate (about four characters per token, fixed cost for images and PDFs) without calling the backend. PDFs go to the model as files (Claude Code `Read` on a PDF); a PDF given by URL is downloaded by the bridge over http or https (up to 32 MiB, must start with the PDF header) and sent the same way.
