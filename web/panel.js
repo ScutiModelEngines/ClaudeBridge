@@ -1,4 +1,3 @@
-import {modelLabel, providerLabel} from "./settings.js";
 const panelMarkup = `
   <section class="session-section" aria-label="Session actions">
     <details class="session-tools panel-accordion" data-section="tools">
@@ -11,7 +10,6 @@ const panelMarkup = `
         <button type="button" data-report="diagnostics"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>Developer diagnostics</button>
         <button type="button" id="action-details" data-report="details"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Session details</button>
         <button type="button" id="share-button"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share session</button>
-        <button type="button" id="action-settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
         <button type="button" id="action-mcp"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>MCP servers</button>
         <button type="button" id="action-providers"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Connections</button>
         <button type="button" id="action-end" disabled><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Close session</button>
@@ -22,14 +20,11 @@ const panelMarkup = `
     <details class="panel-accordion" data-section="environment">
       <summary id="environment-heading"><span class="accordion-lead" aria-hidden="true"><span class="accordion-glyph"><svg class="icon accordion-state" aria-hidden="true"><use href="#i-bars"/></svg><svg class="icon accordion-tilde" aria-hidden="true"><use href="#i-tilde"/></svg></span><span class="accordion-glyph"><svg class="icon accordion-state" aria-hidden="true"><use href="#i-bars"/></svg><svg class="icon accordion-tilde" aria-hidden="true"><use href="#i-tilde"/></svg></span><span class="accordion-glyph"><svg class="icon accordion-state" aria-hidden="true"><use href="#i-bars"/></svg><svg class="icon accordion-tilde" aria-hidden="true"><use href="#i-tilde"/></svg></span></span><span class="accordion-label">Environment</span><span class="accordion-fill" aria-hidden="true"></span></summary>
       <div class="identity">
-        <div class="row mono small">
+        <button type="button" class="folder-button row mono small" data-field="folderButton" aria-label="Change folder">
           <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>
           <span data-field="folder"></span>
-        </div>
-        <div class="row wrap small">
-          <span class="environment-chip" data-field="provider"></span>
-          <span class="environment-chip" data-field="model"></span>
-        </div>
+        </button>
+        <p class="small error" data-field="folderError" role="alert" hidden></p>
         <p class="small muted" data-field="project"></p>
         <p class="small muted">Permission mode: <span data-field="mode"></span></p>
       </div>
@@ -306,7 +301,7 @@ export function initPanel(root, store) {
     try { localStorage.setItem(panelSectionsKey, JSON.stringify(panelSections)); } catch { /* private mode */ }
   });
   const fields = Object.fromEntries(Array.from(root.querySelectorAll("[data-field]"), (node) => [node.dataset.field, node]));
-  const {folder, provider, model, mode, empty, usage, percent, totals, instructionCount, memoryCount,
+  const {folder, folderButton, folderError, mode, empty, usage, percent, totals, instructionCount, memoryCount,
     instructions, memory, tools, compacted} = fields;
   const meter = get(".context-meter");
   const categories = get(".categories");
@@ -352,9 +347,6 @@ export function initPanel(root, store) {
     const cwd = meta?.cwd ?? "";
     folder.textContent = cwd ? shortPath(cwd) : "No folder selected";
     folder.title = cwd;
-    const {providers = []} = store.state;
-    provider.textContent = meta?.provider ? providerLabel(meta.provider, providers) : "—";
-    model.textContent = meta?.model ? modelLabel(providers, meta.provider, meta.model) : "—";
     mode.textContent = meta?.permission_mode || "—";
     instructionCount.textContent = fileCount(context?.instructions);
     memoryCount.textContent = fileCount(context?.memory_files);
@@ -407,6 +399,13 @@ export function initPanel(root, store) {
     }
   }
 
+  folderButton.addEventListener("click", async () => {
+    folderButton.disabled = true;
+    folderError.hidden = true;
+    try { await store.actions.setFolder(); }
+    catch (error) { folderError.textContent = error.message || "Unable to change the folder."; folderError.hidden = false; }
+    finally { folderButton.disabled = !store.state.activeId; }
+  });
   compact.addEventListener("change", async () => {
     try { await store.actions.setAutoCompact(Number(compact.value)); }
     catch (error) { render(); compactHelp.textContent = error.message || "Unable to save threshold."; }

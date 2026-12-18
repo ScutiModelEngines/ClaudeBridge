@@ -1,4 +1,4 @@
-"""The Connections page of the web UI: what each provider needs before a session can use it.
+"""The Connections modal of the web UI: what each provider needs before a session can use it.
 
 Routers and API providers keep their URL, key, tier models and window in routers.json, as `setup.bat routers` does.
 Codex keeps its login in the bridge's auth folder and its tier models in models.json. Claude Code signs itself in.
@@ -88,7 +88,7 @@ def _codex_row(folder: Path, signing_in: bool) -> dict:
 
 
 class Connections:
-    """The HTTP handlers of the Connections page."""
+    """The HTTP handlers of the Connections modal."""
 
     def __init__(self) -> None:
         self._login: asyncio.subprocess.Process | None = None

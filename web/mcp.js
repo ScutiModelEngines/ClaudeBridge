@@ -3,7 +3,7 @@ import {element as el, pageHead} from "./dom.mjs";
 const PROVIDER_NAMES = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"};
 
 export function initMcp({api, root}) {
-  const head = pageHead("mcp-head", "MCP servers", "mcp-back");
+  const head = pageHead("mcp-head", "MCP servers");
   const error = el("p", "mcp-error small error result-note");
   error.role = "alert";
   const status = el("p", "small muted");

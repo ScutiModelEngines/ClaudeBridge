@@ -1,4 +1,4 @@
-// The Connections page (#providers, #providers/<id>): one place to set up each provider.
+// The Connections modal (#providers, #providers/<id>): one place to set up each provider.
 import {element as el, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
 import {initFreeModels} from "./freemodels.js";
 
@@ -65,7 +65,7 @@ const kindText = {codex: "Bridge sign-in", claude: "Built in", router: "Router",
 const selectedId = () => location.hash.split("/")[1] ?? "";
 
 export function initConnections({api, root, refreshProviders, askConfirm}) {
-  const head = pageHead("connections-head", "Connections", "connections-back");
+  const head = pageHead("connections-head", "Connections");
   const intro = el("p", "connections-note small muted",
     "Set up FreeModels sources, sign in to Codex, or save an API key.");
   const error = note("small error result-note");
@@ -411,7 +411,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     }
   }
 
-  window.addEventListener("hashchange", () => { if (!root.hidden) render(); });
+  window.addEventListener("hashchange", () => { if (root.open) render(); });
 
   return {show};
 }

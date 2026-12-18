@@ -6,16 +6,14 @@ export function element(tag, className = "", text = "") {
   return node;
 }
 
-export function pageHead(className, title, backClass) {
+// Heading row of a hash-routed modal (#mcp, #providers): clearing the hash closes it.
+export function pageHead(className, title) {
   const head = element("div", className + " row spread");
-  const back = element("a", backClass, "Back");
-  back.href = "#";
-  // A plain "#" link would resolve against the page's <base> and reload it.
-  back.addEventListener("click", (event) => {
-    event.preventDefault();
-    location.hash = "";
-  });
-  head.append(element("h2", "", title), back);
+  const close = element("button", "", "Close");
+  close.type = "button";
+  close.autofocus = true;
+  close.addEventListener("click", () => { location.hash = ""; });
+  head.append(element("h2", "", title), close);
   return head;
 }
 

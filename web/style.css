@@ -80,15 +80,11 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .app > .welcome, .app > .workspace { grid-row: 2; }
 .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: var(--visual-height, var(--view-height)); }
-/* MCP and Connections pages sit over the chat view in the same cell. */
-.app > .welcome, .app > .workspace, .app > #mcp-page, .app > #providers-page { grid-area: 2 / 1; }
-.app:is([data-mcp], [data-providers]) > .welcome, .app:is([data-mcp], [data-providers]) > .workspace { visibility: hidden; }
-.app[data-providers] > #mcp-page { visibility: hidden; }
-#mcp-page, #providers-page { z-index: 1; min-height: 0; overflow: auto; padding: 16px var(--gutter); }
+/* MCP servers and Connections are modals over the chat view, opened by the #mcp and #providers hashes. */
+#mcp-page { width: min(56rem, calc(100% - 24px)); }
+#providers-page { width: min(80rem, calc(100% - 24px)); height: calc(var(--visual-height, var(--view-height)) - 24px); }
 .mcp-head, .connections-head { margin-block-end: 16px; gap: 8px; }
 .mcp-head h2, .connections-head h2 { font-size: 18px; line-height: 1.3; }
-.mcp-back, .connections-back { color: var(--muted); }
-.mcp-back:hover, .connections-back:hover { color: var(--text); }
 .connections-button, .mcp-switch { position: relative; }
 .mcp-switch .spinner, .connections-button .spinner { position: absolute; inset: 0; margin: auto; }
 .tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
@@ -384,7 +380,10 @@ pre + p { margin-top: 8px; }
 .footer-line { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12px; color: var(--muted); }
 .footer-line button { display: inline-flex; gap: 5px; align-items: center; min-height: 29px; color: var(--muted); padding-inline: 6px; }
 .footer-line .icon { width: 13px; height: 13px; }
-.run-state { margin-inline-start: auto; }
+.footer-end { margin-inline-start: auto; min-width: 0; gap: 4px; }
+#folder-label { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footer-line button > span .icon { width: 15px; height: 15px; }
+.menu button .icon { display: inline-block; width: 14px; height: 14px; margin-inline-end: 8px; vertical-align: -2px; }
 .spinner { width: 13px; height: 13px; border: 2px solid #596963; border-top-color: var(--accent); border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 .sheet-close { display: none; }
@@ -453,7 +452,7 @@ dialog h2 { margin-bottom: 8px; }
   .app[data-fake] .dock { padding-block-end: calc(48px + env(safe-area-inset-bottom)); }
   .footer-line { column-gap: 6px; }
   .footer-line button { min-height: 44px; }
-  .footer-line .run-state { margin-inline-start: 0; }
+  .footer-end { margin-inline-start: 0; }
   .session-status-toggle { display: inline-flex; justify-self: start; min-height: 44px; color: var(--accent); }
   .session-status-toggle .icon { width: 14px; height: 14px; }
   .session-status-toggle[aria-expanded=true] .icon { transform: rotate(180deg); }

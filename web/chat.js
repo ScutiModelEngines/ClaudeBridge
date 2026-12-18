@@ -533,35 +533,37 @@ export function initChat(store, api, fake) {
   }
   document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #mcp-page, #providers-page, #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
 
-  // The MCP servers and Connections pages lie over the chat view at #mcp and #providers (see mcp.css, connections.css), so the chat
-  // keeps its state.
+  // MCP servers (#mcp) and Connections (#providers) are modals over the chat view, so the chat keeps its state.
   const app = document.querySelector(".app");
   const mcpPage = byId("mcp-page");
   const providersPage = byId("providers-page");
-  const onMcp = () => app.hasAttribute("data-mcp");
-  const onProviders = () => app.hasAttribute("data-providers");
+  const onMcp = () => mcpPage.open;
+  const onProviders = () => providersPage.open;
   let mcp = null;
   let connections = null;
 
   // Refresh the shared catalog used by the composer, new tabs, and defaults after a connection changes.
   const refreshProviders = () => actions.loadProviders({refresh: true});
 
+  // Closing a modal (Esc, backdrop, Close) clears its hash; a close caused by a hash change finds it already moved.
+  mcpPage.addEventListener("close", () => { if (location.hash === "#mcp") location.hash = ""; });
+  providersPage.addEventListener("close", () => { if (location.hash.startsWith("#providers")) location.hash = ""; });
+
   function syncOverlay() {
     const mcpOpen = location.hash === "#mcp";
     const providersOpen = location.hash.startsWith("#providers");
+    if (!mcpOpen && onMcp()) mcpPage.close();
+    if (!providersOpen && onProviders()) providersPage.close();
     if (mcpOpen === onMcp() && providersOpen === onProviders()) return;
-    app.toggleAttribute("data-mcp", mcpOpen);
-    app.toggleAttribute("data-providers", providersOpen);
-    mcpPage.hidden = !mcpOpen;
-    providersPage.hidden = !providersOpen;
     if ((mcpOpen || providersOpen) && sheet.open) showPanel(false);
     syncPanel();
-    if (!mcpOpen && !providersOpen) return;
     if (mcpOpen) {
       mcp ??= initMcp({api, root: mcpPage});
+      mcpPage.showModal();
       mcp.show();
     } else {
       connections ??= initConnections({api, root: providersPage, refreshProviders, askConfirm});
+      providersPage.showModal();
       connections.show();
     }
   }
@@ -1548,43 +1550,42 @@ export function initChat(store, api, fake) {
   function syncChoices() {
     const meta = active()?.meta;
     const {providers} = state;
-    const signature = JSON.stringify([state.activeId, meta?.provider, meta?.model, meta?.effort, meta?.permission_mode, meta?.auto, providers]);
+    const signature = JSON.stringify([state.activeId, meta?.provider, meta?.model, meta?.effort, meta?.permission_mode, providers]);
     const options = [
-      ["provider", "provider", selectableProviders(providers).map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider"],
+      ["provider", "provider", selectableProviders(providers).map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider",
+        (v) => "p-" + v],
       ["model", "model", providers.find(({id}) => id === meta?.provider)?.models ?? [],
-        (v) => v ? (meta?.auto && meta?.provider !== "freemodels" ? "Auto · " : "") + modelLabel(providers, meta?.provider, v) : "Model"],
-      ["effort", "effort", effortOptions, (v) => v ? titleCase(v) + " effort" : "Effort"],
-      ["mode", "permission_mode", Object.keys(modeLabels), (v) => modeLabels[v] ?? (v || "Permission mode")]
+        (v) => v ? modelLabel(providers, meta?.provider, v) : "Model"],
+      ["effort", "effort", effortOptions, (v) => v ? titleCase(v) + " effort" : "Effort", null, (v) => String(effortOptions.indexOf(v) + 1)],
+      ["mode", "permission_mode", Object.keys(modeLabels), (v) => modeLabels[v] ?? (v || "Permission mode"), (v) => "m-" + v]
     ];
-    for (const [name, key, values, label] of options) {
+    const folder = byId("folder-button");
+    folder.disabled = !meta || waiting() || busy() || Boolean(active()?.starting || actionPending("patch"));
+    setText("folder-label", meta?.cwd ? folderName(meta.cwd) : "No folder");
+    folder.title = meta?.cwd ? "Change folder: " + meta.cwd : "Change folder";
+    // The footer buttons of provider, effort and permission mode show only a mark or a number; the name is the tooltip and the screen-reader text.
+    const mark = (name) => icon(document.getElementById("i-" + name) ? name : "plug");
+    for (const [name, key, values, label, iconName, short] of options) {
       const opener = byId(name + "-button");
       const menu = byId(name + "-menu");
       opener.disabled = !meta || waiting() || busy() || Boolean(active()?.starting || actionPending("patch"));
       if (opener.disabled && menu.matches(":popover-open")) menu.hidePopover();
       if (signature === lastChoices) continue;
-      opener.firstElementChild.textContent = label(meta?.[key]);
+      const text = label(meta?.[key]);
+      if (iconName) {
+        opener.firstElementChild.replaceChildren(mark(iconName(meta?.[key] ?? "")), element("span", "sr-only", text));
+      } else if (short) {
+        opener.firstElementChild.replaceChildren(element("span", "", meta?.[key] ? short(meta[key]) : "–"), element("span", "sr-only", text));
+      } else opener.firstElementChild.textContent = text;
+      opener.title = text;
       const current = meta?.[key];
       const choices = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
-      // "Auto" is the terminal band's: the Light tier picks the tier of each prompt, never Extreme.
-      // FreeModels never switches its tier automatically, so it has no Auto choice.
-      const auto = key !== "model" || !meta || meta.provider === "freemodels" ? [] : [(() => {
-        const option = element("button", "", "Auto");
-        option.type = "button";
-        option.setAttribute("aria-pressed", String(Boolean(meta.auto)));
-        option.addEventListener("click", async () => {
-          menu.hidePopover();
-          opener.focus();
-          await runAction("patch", async (id) => {
-            dispatch({type: "ui:session", session: await api.patchSession(id, {auto: !meta.auto})});
-          });
-        });
-        return option;
-      })()];
       const unavailable = new Set(key === "model"
         ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? [] : []);
-      menuContent(menu).replaceChildren(...auto, ...choices.map((value) => {
-        const option = element("button", "", `${label(value)}${unavailable.has(value) ? " (Unavailable)" : ""}`);
+      menuContent(menu).replaceChildren(...choices.map((value) => {
+        const option = element("button", "", `${short ? short(value) + " · " : ""}${label(value)}${unavailable.has(value) ? " (Unavailable)" : ""}`);
         option.type = "button";
+        if (iconName) option.prepend(mark(iconName(value)));
         option.setAttribute("aria-pressed", String(value === meta?.[key]));
         option.disabled = unavailable.has(value);
         option.addEventListener("click", async () => {
@@ -3492,7 +3493,7 @@ export function initChat(store, api, fake) {
   }
 
   byId("share-button").addEventListener("click", () => openReport("share"));
-  byId("action-settings").addEventListener("click", () => settings.open());
+  byId("folder-button").addEventListener("click", () => runAction("patch", () => actions.setFolder()));
   for (const id of ["action-mcp", "welcome-mcp"]) byId(id).addEventListener("click", () => { location.hash = "#mcp"; });
   for (const id of ["action-providers", "welcome-providers"]) byId(id).addEventListener("click", () => { location.hash = "#providers"; });
 
@@ -3788,7 +3789,7 @@ export function initChat(store, api, fake) {
     finally { pollingSessions = false; }
   }, 3000);
   window.addEventListener("hashchange", syncOverlay);
-  // Picking or starting a session from the MCP page goes back to the chat.
+  // Picking or starting a session from the MCP or Connections modal goes back to the chat.
   for (const id of ["tab-list", "tab-new", "new-button"]) {
     byId(id).addEventListener("click", () => { if (onMcp() || onProviders()) location.hash = ""; });
   }

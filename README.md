@@ -67,7 +67,7 @@ Benchmark-only routes can include available catalog IDs without a tier and FreeL
 
 ## API keys
 
-`providers.json` lists API providers: MiniMax API, DeepSeek API, OpenAI API and Anthropic API. Set the key with `setup.bat` option **6** or the web UI's Connections page, which also sets up the routers and Codex. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost). **Every request on these is billed to the API account**, not to a subscription.
+`providers.json` lists API providers: MiniMax API, DeepSeek API, OpenAI API and Anthropic API. Set the key with `setup.bat` option **6** or the web UI's Connections modal, which also sets up the routers and Codex. It is stored like a router key, and the URL must use HTTPS (plain HTTP only on localhost). **Every request on these is billed to the API account**, not to a subscription.
 
 - **OpenAI API:** Claude Code talks to the bridge (`/openai/v1/messages`), which adds the key and calls the public Responses API. The key never enters Claude Code. Tier models must be `gpt-` ids.
 - **Anthropic API:** Claude Code talks to Anthropic directly, with the key as `ANTHROPIC_API_KEY` and Claude's own models. An interactive session may ask you to approve the key; if you decline, Claude Code uses your subscription login.
@@ -84,7 +84,7 @@ Benchmark-only routes can include available catalog IDs without a tier and FreeL
 
 Details of each: [docs/guide.md](docs/guide.md).
 
-The web UI's **MCP servers** page switches ClaudeBridge's own MCP servers on or off. They give FreeLLMAPI and OmniRoute sessions web search, rerank, decisions, embeddings, speech, images and video through the router; all but search start off. [Details](docs/guide.md#mcp-servers)
+The web UI's **MCP servers** window switches ClaudeBridge's own MCP servers on or off. They give FreeLLMAPI and OmniRoute sessions web search, rerank, decisions, embeddings, speech, images and video through the router; all but search start off. [Details](docs/guide.md#mcp-servers)
 
 ## Safety
 

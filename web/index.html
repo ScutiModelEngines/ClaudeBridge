@@ -76,6 +76,20 @@
   <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-12 6"/></symbol>
   <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></symbol>
+  <!-- Provider marks (i-p-<id>) and permission-mode marks (i-m-<mode>) of the footer; simple stand-ins, replace a path to use a real logo. -->
+  <symbol id="i-p-codex" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="5"/><path d="m8 9 3 3-3 3M13 15h3"/></symbol>
+  <symbol id="i-p-claude" viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.5 3.5M14.9 14.9l3.5 3.5M18.4 5.6l-3.5 3.5M9.1 14.9l-3.5 3.5"/></symbol>
+  <symbol id="i-p-anthropic" viewBox="0 0 24 24"><path d="m12 4-7 16M12 4l7 16M8.5 14h7"/></symbol>
+  <symbol id="i-p-openai" viewBox="0 0 24 24"><path d="m12 3 7.8 4.5v9L12 21l-7.8-4.5v-9zM12 12V3m0 9 7.8 4.5M12 12l-7.8 4.5"/></symbol>
+  <symbol id="i-p-deepseek" viewBox="0 0 24 24"><path d="M3 13c2-5 7-7 12-5 3 1 5 3 6 6-3-1-4 0-6 2-3 3-9 3-12-3zM15 11h.01"/></symbol>
+  <symbol id="i-p-minimax" viewBox="0 0 24 24"><path d="M3 18V7l5 8 4-8 4 8 5-8v11"/></symbol>
+  <symbol id="i-p-freellmapi" viewBox="0 0 24 24"><path d="m12 3 2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z"/></symbol>
+  <symbol id="i-p-omniroute" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><path d="M7 6c6 0 6 6 10 6M7 18c6 0 6-6 10-6"/></symbol>
+  <symbol id="i-p-freemodels" viewBox="0 0 24 24"><path d="m12 3-9 5 9 5 9-5zM3 13l9 5 9-5"/></symbol>
+  <symbol id="i-m-default" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-m-acceptEdits" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></symbol>
+  <symbol id="i-m-plan" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5.5H5v15h14v-15h-2M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-m-bypassPermissions" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
   <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
   <symbol id="i-tilde" viewBox="0 0 24 24"><path d="M4 14c2.5-6 5.5-6 8 0s5.5 6 8 0"/></symbol>
   <symbol id="i-steer" viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5"/></symbol>
@@ -92,8 +106,6 @@
       <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
     </nav>
   </header>
-  <section id="mcp-page" aria-label="MCP servers" hidden></section>
-  <section id="providers-page" aria-label="Connections" hidden></section>
 
   <section class="welcome" id="welcome" aria-labelledby="welcome-heading" hidden>
     <div class="welcome-card">
@@ -238,7 +250,10 @@
             <button type="button" id="effort-button" popovertarget="effort-menu"><span>Effort</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
           </div>
           <button type="button" id="mode-button" popovertarget="mode-menu"><span>Permission mode</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-          <span class="run-state row" role="status"><span class="spinner" id="run-spinner" aria-hidden="true" hidden></span><span id="run-label">Loading sessions</span></span>
+          <div class="row footer-end">
+            <span class="run-state row" role="status"><span class="spinner" id="run-spinner" aria-hidden="true" hidden></span><span class="sr-only" id="run-label">Loading sessions</span></span>
+            <button type="button" id="folder-button" title="Change folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span id="folder-label">Folder</span></button>
+          </div>
         </footer>
       </div>
     </main>
@@ -286,6 +301,8 @@
     <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>
 </dialog>
+<dialog id="mcp-page" aria-label="MCP servers"></dialog>
+<dialog id="providers-page" aria-label="Connections"></dialog>
 <dialog id="environment-sheet" aria-label="Sessions and activity"></dialog>
 <dialog id="info-dialog" aria-labelledby="info-title">
   <h2 id="info-title"></h2>

@@ -1,6 +1,7 @@
 """Session policy shared by native terminal and web stream adapters."""
 import os
 import re
+import shutil
 from pathlib import Path
 
 from src.request_map import PARALLEL_TOOL_HINT
@@ -120,6 +121,22 @@ def conversation_path(session_id: str | None, projects: Path | None = None) -> P
         return None
     root = projects or claude_dir("projects")
     return next((path for path in root.glob(f"*/{session_id}.jsonl") if path.is_file()), None)
+
+
+def move_conversation(session_id: str | None, cwd: str, projects: Path | None = None) -> None:
+    """Move a conversation (transcript and its sidecar folder) to the Claude Code project of another folder, so --resume finds it there."""
+    source = conversation_path(session_id, projects)
+    if source is None:
+        return
+    # shortcut: Claude Code hashes folder names past ~200 characters; such a path keeps its old project, when it matters.
+    target = source.parent.parent / re.sub(r"[^A-Za-z0-9]", "-", cwd)
+    if target == source.parent:
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    sidecar = source.with_suffix("")
+    if sidecar.is_dir():
+        shutil.move(str(sidecar), str(target / sidecar.name))
+    shutil.move(str(source), str(target / source.name))
 
 
 def conversation_state(path: Path) -> dict:

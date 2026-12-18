@@ -43,7 +43,7 @@ Everything here is built and working.
 - [x] `web_search` over OmniRoute and FreeLLMAPI `/v1/search`, with fallback, in router sessions
 - [x] `rerank`, `decide`, `embed_texts`, `speak`, `transcribe`, `generate_image` and `generate_video` over the same routers, off until switched on
 - [x] Generated images, audio and video shown in the web UI chat
-- [x] MCP servers page in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
+- [x] MCP servers modal in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
 
 ## Claude Code mods
 
@@ -73,15 +73,16 @@ Everything here is built and working.
 - [x] Permission cards: allow, allow always, deny
 - [x] Right panel with Environment and the Context breakdown (`/context`)
 - [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
-- [x] Connections page (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
+- [x] Connections modal (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
+- [x] Environment section of the side panel: press the folder to pick another one (Windows folder dialog); the session restarts there and its conversation moves to that folder's Claude Code project
 - [x] Settings dialog, inline rename in the chat header and close session; sessions reload as stopped and resume on the next message
 - [x] Same-origin only: loopback `Host`, same-origin `Origin`, `X-Bridge-UI` header on changes
 - [x] `web.bat` and `setup.bat` (option 8) open the page
 - [x] A router that does not answer at launch gives way to Codex, then Claude (`cli.bat` and the web UI resume); `/health` reports `login`
 - [x] `cli.bat` folder prompt: B opens the Windows folder dialog
 - [x] Switch provider in a running session (like `/bridge` in the terminal); a provider that cannot be reached is an error
-- [x] Auto model: the Light tier picks the tier of each prompt, never Extreme (like the terminal band)
+- [ ] Auto model in the web UI: switched off for now (the code stays in `src/ui/runner.py`); the terminal band still has it
 - [x] Saved terminal conversations: continue one with the folder, provider, tier and permission mode it used; delete one to the Recycle Bin (`tools/recycle.ps1`, shared with `cli.bat`); a notice when the provider changed
 - [x] `web.vbs` runs `web.bat` with no console window at all
 - [x] `web.bat` opens a loading page at once (`web/loading.html`) while it starts the bridge in the background (no terminal); a Stop bridge button in the web UI ends it and all sessions
@@ -130,4 +131,4 @@ Everything here is built and working.
 - Both adapters update metadata-only tool start/finish checkpoints during execution; active-tool duration includes permission waiting. The terminal persists tool events through its serialized sidecar adapter, and the web runner emits them through SSE. No command text or result contents are written by live telemetry.
 - Delegated tool permissions can be listed with `/bridge-session workflow permissions <task-id>` and answered once with `/bridge-session workflow allow <task-id> <request-id>` or `workflow deny <task-id> <request-id> [reason]`. Both frontends use the same permission resolution handler; no permanent rule is added by the terminal command. Interactive child questions retain Claude Code's existing UI behavior.
 - Native shell execution deadlines are supplied by the shared session-guard (120 seconds by default; optional startup `BRIDGE_TOOL_TIMEOUT_MS` from 1 to 600 seconds in milliseconds; explicit tool timeouts remain intact). MCP calls use Claude Code's documented `MCP_TOOL_TIMEOUT` (300 seconds by default, honor a startup override) and generated per-server deadlines suitable for each built-in tool, including 630 seconds for video. Unlike a Promise race, these use the tool host's deadline mechanism. Detached/background work, remote side effects and tools without a cancellation contract are not force-killed or automatically retried.
-- The MCP page and `/bridge-session mcp list` show each built-in tool's estimated serialized descriptor size, flag large descriptors and display its execution deadline. Terminal `mcp enable <server-id>` / `mcp disable <server-id>` edit the same catalog switches as web; each built-in server supplies one tool. Changes apply to new sessions. Third-party MCP descriptors are not inspected or rewritten; no model or combo is switched.
+- The MCP modal and `/bridge-session mcp list` show each built-in tool's estimated serialized descriptor size, flag large descriptors and display its execution deadline. Terminal `mcp enable <server-id>` / `mcp disable <server-id>` edit the same catalog switches as web; each built-in server supplies one tool. Changes apply to new sessions. Third-party MCP descriptors are not inspected or rewritten; no model or combo is switched.

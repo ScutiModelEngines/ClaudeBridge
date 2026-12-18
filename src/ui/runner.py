@@ -9,6 +9,7 @@ import os
 import re
 import sys
 from collections import deque
+from collections.abc import AsyncIterator
 from dataclasses import asdict, replace
 from itertools import chain
 from pathlib import Path
@@ -18,14 +19,14 @@ from uuid import uuid4
 
 from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT, load_tiers
-from src.ui.events import (MapState, control_allow, control_deny, history_events, rewind_point, typed_text, user_line,
-                           with_attachment_note)
+from src.ui.events import (MapState, control_allow, control_deny, history_events, rewind_point, typed_text, user_line)
 from src.ui.insights import predicted_percent
 from src.ui.project import project_context
 from src.ui.session_events import SessionEventsMixin
-from src.ui.session_policy import (COMPACT_THRESHOLDS, RUNTIME_DEFAULTS, begin_checkpoint, compact_due,
-                                   conversation_path, conversation_state, mirror_conversation_state, session_prompt)
-from src.ui.session_support import (FREEMODELS_MODELS, PROVIDERS, Launcher, Session, _API, _API_TABLE, _ORIGIN_NAMES,
+from src.ui.session_policy import (COMPACT_THRESHOLDS, RUNTIME_DEFAULTS, begin_checkpoint,
+                                   conversation_path, conversation_state, mirror_conversation_state, move_conversation,
+                                   session_prompt)
+from src.ui.session_support import (FREEMODELS_MODELS, PROVIDERS, Launcher, Session, _API, _API_TABLE,
                                     _REPLAY_EVENTS, _ROUTERS, _ActiveSession, _kill, _launch, _restored_context,
                                     codex_window, mark_origin, record_answer)
 
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from src.ui.store import Store
 
 _LOG = logging.getLogger(__name__)
-_PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode"}
+_PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode", "cwd"}
 # As the terminal band asks it: the Light tier says which tier fits a prompt. "auto" never picks Extreme.
 _ROUTER_PROMPT = "\n".join((
     "You choose the model for a coding assistant request. Answer with one word only.",
@@ -349,7 +350,8 @@ class SessionManager(SessionEventsMixin):
                     active.queue.append({"id": str(uuid4()), "text": text, "attachments": attachments or []})
                     active.waiting()
                     return
-        if active.session.auto and active.session.provider != "freemodels":
+        # Auto tier routing is switched off for now (no web UI choice); a saved `auto` flag does nothing.
+        if False and active.session.auto and active.session.provider != "freemodels":
             tier = await self._route(active.session, text)
             if tier != active.session.model:
                 await self.update(session_id, model=tier)
@@ -584,6 +586,8 @@ class SessionManager(SessionEventsMixin):
             if restart:
                 await self._terminate(active)
                 active.status("stopped")
+            if "cwd" in fields and fields["cwd"] != session.cwd:
+                await asyncio.to_thread(move_conversation, session.claude_session_id, fields["cwd"])
             async with active.persistence:
                 updated = replace(session, **fields)
                 if restart:

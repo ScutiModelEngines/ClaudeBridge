@@ -419,6 +419,15 @@ export function createStore() {
       state.panelOpen = open;
       notify();
     },
+    // The bridge opens the Windows folder dialog; the session restarts in the chosen folder.
+    async setFolder() {
+      const id = state.activeId;
+      if (id === null) return;
+      const {path} = await api.pickFolder(state.byId[id].meta.cwd ?? "");
+      if (!path) return;
+      snapshot(await api.patchSession(id, {cwd: path}));
+      notify();
+    },
     async setAutoCompact(percent) {
       const id = state.activeId;
       if (id === null) return;

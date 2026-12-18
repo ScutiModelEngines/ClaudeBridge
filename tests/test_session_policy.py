@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from unittest.mock import patch
 
 from src.ui.session_policy import (begin_checkpoint, checkpoint_event, compact_due,
@@ -64,3 +63,16 @@ def test_conversation_state_is_shared(tmp_path):
     assert conversation_state(path)["auto_compact"] == 90
     native_event(path, str(tmp_path), {"action": "finish", "aborted": True}, 30)
     assert conversation_state(path)["checkpoint"]["outcome"] == "interrupted"
+
+
+def test_move_conversation_follows_the_new_folder(tmp_path):
+    from src.ui.session_policy import conversation_path, move_conversation
+    old = tmp_path / "D--old"
+    (old / "abc-1").mkdir(parents=True)
+    (old / "abc-1.jsonl").write_text("{}")
+    (old / "abc-1" / "ccb-session.json").write_text("{}")
+    move_conversation("abc-1", "D:\\new dir", tmp_path)
+    moved = conversation_path("abc-1", tmp_path)
+    assert moved == tmp_path / "D--new-dir" / "abc-1.jsonl"
+    assert (moved.with_suffix("") / "ccb-session.json").is_file() and not old.joinpath("abc-1.jsonl").exists()
+    move_conversation("missing", "D:\\x", tmp_path)

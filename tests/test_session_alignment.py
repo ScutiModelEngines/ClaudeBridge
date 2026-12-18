@@ -1,6 +1,5 @@
 """Offline adapter integration: immediate coroutines and fake manager, no sockets or model calls."""
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 

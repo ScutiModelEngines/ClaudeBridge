@@ -1,4 +1,4 @@
-/* Connections page content; the page shell shared with MCP servers is in style.css. */
+/* Connections modal content; the modal sizes are in style.css. */
 
 .connections-head { margin-block-end: 4px; }
 .connections-note { margin-block-end: 16px; max-width: 75ch; }

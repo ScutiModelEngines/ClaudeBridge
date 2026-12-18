@@ -23,7 +23,7 @@ from src.ui.connections import ROUTERS, Connections
 from src.ui.insights import recent_insights, diagnostics
 from src.ui.launch import register_start_link
 from src.ui.queries import (CHOICES, CREATE_FIELDS, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS,
-                            FREEMODELS_TIER, MODELS, PLAIN_MODELS, PROVIDER_LABELS, TIER_NAMES, UPDATE_FIELDS,
+                            FREEMODELS_TIER, MODELS, PLAIN_MODELS, PROVIDER_LABELS, UPDATE_FIELDS,
                             WORKFLOW_FIELDS, _MEDIA_TYPES, _NO_WINDOW, _SESSION_ID, _api_is_plain, _attachments,
                             _body, _cwd, _guess_provider, _history, _infer_provider, _is_open, _manager_call,
                             _media_file, _origin, _provider_models, _resume_info, _tier_models, _text, _title, _usable,
@@ -277,6 +277,8 @@ class UIApi:
                 fields[field] = value
             elif field == "title":
                 fields[field] = _title(value)
+            elif field == "cwd":
+                fields[field] = str(Path(await _cwd(value)).resolve())
             else:
                 fields[field] = value if field == "auto" else _text(field, value)
         provider_changed = "provider" in fields and fields["provider"] != current.provider
