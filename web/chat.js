@@ -8,7 +8,7 @@ import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, selectableProviders, titleCase} from "./settings.js";
-import {element} from "./dom.mjs";
+import {element, highlighter} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -504,6 +504,23 @@ export function initChat(store, api, fake) {
 
   // Scroll fades go on the content inside a framed container, so borders and rounded corners stay untouched.
   const menuContent = (menu) => menu.querySelector(":scope > .menu-body") ?? menu;
+
+  // The same sliding highlight as the side-panel tools, in every dropdown menu (the slash menu has its own keyboard highlight).
+  const menuHighlights = new WeakMap();
+  const hoverMenu = (event) => {
+    const button = event.target instanceof Element ? event.target.closest(".menu:not(#slash-menu) button") : null;
+    const menu = (button ?? event.target)?.closest?.(".menu:not(#slash-menu)");
+    if (!menu) return;
+    if (!menuHighlights.has(menu)) menuHighlights.set(menu, highlighter(menuContent(menu), "menu-indicator"));
+    menuHighlights.get(menu).move(event.type === "pointerover" && event.pointerType !== "touch" ? button : null);
+  };
+  document.addEventListener("pointerover", hoverMenu);
+  document.addEventListener("pointerout", (event) => {
+    if (!event.relatedTarget?.closest?.(".menu button")) hoverMenu(event);
+  });
+  document.addEventListener("toggle", (event) => {
+    if (event.newState === "closed" && event.target.matches?.(".menu")) menuHighlights.get(event.target)?.move(null);
+  }, true);
   function wrapScrollBody(container, className) {
     const body = element("div", className);
     body.append(...container.childNodes);
@@ -934,8 +951,10 @@ export function initChat(store, api, fake) {
     send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
     send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
     send.toggleAttribute("aria-busy", Boolean(spinner));
+    // While a turn runs the button shows the spinner and turns into the stop button on hover (CSS, [data-stops]).
+    send.toggleAttribute("data-stops", stops && !spinner);
     send.querySelector("svg").toggleAttribute("hidden", Boolean(spinner));
-    byId("send-spinner").hidden = !spinner;
+    byId("send-spinner").hidden = !(spinner || stops);
     send.querySelector("use").setAttribute("href", stops ? "#i-stop" : "#i-send");
     send.setAttribute("aria-label", name);
     send.title = name;
@@ -981,7 +1000,6 @@ export function initChat(store, api, fake) {
     setText("last-cost", money(priced?.last_cost_usd));
     startedAt = session?.startedAt ?? session?.startingAt;
     setText("elapsed", session ? elapsed(startedAt != null ? (Date.now() - startedAt) / 1000 : usage.duration_s) : "—");
-    byId("run-spinner").hidden = !(busy() && !actionPending("send") && !actionPending("stop"));
     const connection = session?.connection;
     const label = sessionLoading ? "Loading sessions" : !session ? "No session"
       : session.starting ? "Starting" : waiting() ? "Awaiting permission" : busy() ? "Working" : connection === "closed" ? "Disconnected"

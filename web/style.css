@@ -44,6 +44,9 @@ button { background: transparent; border: 1px solid transparent; padding: 6px 10
 button:hover:not(:disabled), summary:hover { background: var(--hover); }
 button:active:not(:disabled) { background: #35393a; }
 button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
+/* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */
+:is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send) { opacity: .5; cursor: not-allowed; }
+.menu button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
 .icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
@@ -376,6 +379,13 @@ pre + p { margin-top: 8px; }
 .composer-actions > :first-child { margin-inline-end: auto; }
 #send { color: var(--accent-ink); }
 #send:disabled { color: var(--muted); }
+#send[data-stops] svg { display: none; }
+#send[data-stops]:is(:hover, :focus-visible) svg { display: block; }
+#send[data-stops]:is(:hover, :focus-visible) .spinner { display: none; }
+@media (hover: none) {
+  #send[data-stops] svg { display: block; }
+  #send[data-stops] .spinner { display: none; }
+}
 #send .spinner, .mcp-switch input:checked ~ .spinner { border-color: #58887a; border-top-color: var(--accent-ink); }
 .footer-line { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12px; color: var(--muted); }
 .footer-line button { display: inline-flex; gap: 5px; align-items: center; min-height: 29px; color: var(--muted); padding-inline: 6px; }
@@ -425,6 +435,12 @@ dialog h2 { margin-bottom: 8px; }
 .menu:popover-open:not([data-placed]) { visibility: hidden; }
 .menu button { display: block; text-align: left; width: 100%; }
 .menu button[aria-pressed=true] { color: var(--accent); }
+.menu-body { position: relative; }
+.menu button { position: relative; z-index: 1; }
+.menu:not(#slash-menu) button:is(:hover, :active):not(:disabled) { background: transparent; }
+.menu-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.menu > .menu-indicator { inset-inline: 4px; }
+.menu-indicator.visible { opacity: 1; }
 .menu-group.has-divider { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .menu-label { position: sticky; top: 0; z-index: 1; padding: 5px 10px 3px; background: var(--panel); color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 #slash-menu { width: min(440px, calc(100vw - 16px)); background: var(--surface); border-color: var(--accent); }

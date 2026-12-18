@@ -1,3 +1,4 @@
+import {highlighter} from "./dom.mjs";
 const panelMarkup = `
   <section class="session-section" aria-label="Session actions">
     <details class="session-tools panel-accordion" data-section="tools">
@@ -124,29 +125,8 @@ export function initPanel(root, store) {
   root.innerHTML = panelMarkup;
   const get = (selector) => root.querySelector(selector);
   const actions = get(".session-actions");
-  const indicator = root.ownerDocument.createElement("span");
-  indicator.className = "session-action-indicator";
-  indicator.setAttribute("aria-hidden", "true");
+  const {node: indicator, move: moveIndicator} = highlighter(actions, "session-action-indicator");
   actions.prepend(indicator);
-  let indicatorTarget = null;
-
-  function moveIndicator(button) {
-    if (button === indicatorTarget) return;
-    indicatorTarget = button;
-    if (!button || button.disabled) {
-      indicator.classList.remove("visible");
-      return;
-    }
-    const showing = indicator.classList.contains("visible");
-    if (!showing) indicator.style.transition = "none";
-    indicator.style.transform = `translateY(${button.offsetTop}px)`;
-    indicator.style.height = `${button.offsetHeight}px`;
-    if (!showing) {
-      indicator.getBoundingClientRect();
-      indicator.style.transition = "";
-    }
-    indicator.classList.add("visible");
-  }
 
   actions.addEventListener("pointerover", (event) => {
     if (event.pointerType === "touch") return;

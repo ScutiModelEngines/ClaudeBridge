@@ -17,6 +17,33 @@ export function pageHead(className, title) {
   return head;
 }
 
+// A highlight that slides to the hovered button of a list (side-panel tools, dropdown menus). A list that is rebuilt
+// can drop the node; move() puts it back. The CSS of `className` gives its look.
+export function highlighter(container, className) {
+  const node = element("span", className);
+  node.setAttribute("aria-hidden", "true");
+  let target = null;
+  function move(button) {
+    if (!node.isConnected) { container.prepend(node); target = null; }
+    if (button === target) return;
+    target = button;
+    if (!button || button.disabled) {
+      node.classList.remove("visible");
+      return;
+    }
+    const showing = node.classList.contains("visible");
+    if (!showing) node.style.transition = "none";
+    node.style.transform = `translateY(${button.offsetTop}px)`;
+    node.style.height = `${button.offsetHeight}px`;
+    if (!showing) {
+      node.getBoundingClientRect();
+      node.style.transition = "";
+    }
+    node.classList.add("visible");
+  }
+  return {node, move};
+}
+
 // The button keeps its size while it works: CSS hides the label, and the spinner takes its place.
 export function setButtonBusy(button, busy, disabled = busy) {
   button.disabled = disabled;
