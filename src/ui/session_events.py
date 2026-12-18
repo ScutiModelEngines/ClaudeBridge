@@ -194,7 +194,9 @@ class SessionEventsMixin:
                     if "ClaudeBridge loop circuit open" in content and not active.loop_interrupt:
                         active.loop_interrupt = True
                         metric["loop_stops"] = metric.get("loop_stops", 0) + 1
-                        active.emit({"type": "notice", "level": "info", "text": "Tool loop stopped. Send a new instruction to continue."})
+                        why = re.search(r"loop circuit open \(([^)]*)\)", content)
+                        active.emit({"type": "notice", "level": "info", "text": "Tool loop stopped"
+                                     + (": " + why.group(1) if why else "") + ". Send a new instruction to continue."})
                         asyncio.create_task(self.stop(active.session.id))
                     elif "already ran 3 times" in content:
                         metric["duplicate_blocks"] = metric.get("duplicate_blocks", 0) + 1

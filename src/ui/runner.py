@@ -381,8 +381,11 @@ class SessionManager(SessionEventsMixin):
         tool calls, or with `queue` waits for the turn to end. Otherwise it is sent as usual."""
         active = self._sessions[session_id]
         if active.session.state in ("idle", "stopped", "error"):
-            await self.send(session_id, text, attachments)
-            return
+            try:
+                await self.send(session_id, text, attachments)
+                return
+            except ValueError:
+                pass  # another message started the turn first; join it below
         async with active.operations:
             if active.closed or self._shutting_down:
                 raise KeyError(session_id)

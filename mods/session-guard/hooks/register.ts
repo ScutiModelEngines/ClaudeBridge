@@ -57,7 +57,7 @@ export const register: Register = on => {
   registerNative(on)
   const calls = new Map<string, { answer: string, count: number }>()
   const strikes = new Map<string, number>()
-  const paused = new Set<string>()
+  const paused = new Map<string, string>()
   const failures = new Map<string, number>()
 
   on('prompt.submit', ($, e, next) => {
@@ -92,7 +92,7 @@ export const register: Register = on => {
     }
     const agent = call.agentId ?? ''
     const prefix = JSON.stringify(agent) + ' '
-    const stop = () => ({deny: STOP_MARKER + ': stop using tools, report the blocker and wait for the user. A new user prompt resets the circuit.'})
+    const stop = () => ({deny: STOP_MARKER + ' (' + (paused.get(agent) ?? 'unknown') + '): stop using tools, report the blocker and wait for the user. A new user prompt resets the circuit.'})
     if (paused.has(agent)) return stop()
     // On workspace-wide sessions, plain git commands are almost always targeting the wrong directory.
     // A cd, git -C or an explicitly supplied --git-dir is still available to the model.
@@ -119,7 +119,7 @@ export const register: Register = on => {
       const count = (strikes.get(agent) ?? 0) + 1
       strikes.set(agent, count)
       if (count >= BLOCK_LIMIT) {
-        paused.add(agent)
+        paused.set(agent, `the same ${call.tool} call was repeated with the same result, ${count} refusals in a row`)
         return stop()
       }
       return {
@@ -141,7 +141,7 @@ export const register: Register = on => {
     if (ran.isError || ran.deny !== undefined) {
       const failed = (failures.get(agent) ?? 0) + 1
       failures.set(agent, failed)
-      if (failed >= 8) paused.add(agent)
+      if (failed >= 8) paused.set(agent, `${failed} tool calls in a row failed, the last was ${call.tool}`)
     } else {
       failures.delete(agent)
     }

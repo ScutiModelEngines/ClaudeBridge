@@ -937,19 +937,21 @@ export function initChat(store, api, fake) {
   }
 
   function syncComposer() {
-    const lock = !active() || waiting();
+    // A permission request or a starting turn never blocks typing or sending: the message joins the running turn.
+    const lock = !active();
     // While a turn runs the button stops it, until something is typed to send.
     const stops = busy() && !prompt.value.trim();
     const name = stops ? "Stop response" : "Send message";
     const spinner = active()?.starting || actionPending("send") || actionPending("stop");
     prompt.disabled = lock;
     byId("composer").setAttribute("aria-disabled", String(lock));
-    prompt.placeholder = waiting() ? "Answer the permission request to continue"
+    prompt.placeholder = waiting() ? "Answer the permission request, or type to add to the turn"
       : busy() ? "Enter to send now, Ctrl+Enter to queue" : promptHint;
     renderWaiting();
     for (const id of ["add-button", "mic"]) byId(id).disabled = lock;
-    send.disabled = lock || (!spinner && !busy() && (!canSend(active()?.status) || !prompt.value.trim()));
-    send.setAttribute("aria-disabled", String(Boolean(send.disabled || spinner)));
+    send.disabled = lock || (!spinner && !busy() && !prompt.value.trim());
+    // The spinner only blocks the button while it acts as the stop button (nothing typed).
+    send.setAttribute("aria-disabled", String(Boolean(send.disabled || (spinner && !prompt.value.trim()))));
     send.toggleAttribute("aria-busy", Boolean(spinner));
     // While a turn runs the button shows the spinner and turns into the stop button on hover (CSS, [data-stops]).
     send.toggleAttribute("data-stops", stops && !spinner);
@@ -1226,19 +1228,26 @@ export function initChat(store, api, fake) {
       const retry = actionButton("retry", "Retry from here", async () => {
         if (!canRework()) return;
         const id = state.activeId;
+        // Put the text in the box at once; the server rewind runs behind it.
+        const before = {text: prompt.value, files: attachments.get(id)};
+        const files = filesOf(message);
+        const fill = (value, list) => {
+          prompt.value = value;
+          resetPromptHistory();
+          if (list?.length) attachments.set(id, list); else attachments.delete(id);
+          renderTiles();
+          syncComposer();
+          persistDraft(id, prompt.value);
+        };
+        fill(text, files);
+        prompt.focus();
         let rewound;
         const ok = await runAction("retry", async () => {
           rewound = await actions.retry(message.message_id);
         });
-        if (!ok || !rewound || state.activeId !== id) return;
-        prompt.value = rewound.text ?? text;
-        resetPromptHistory();
-        const files = filesOf(message);
-        if (files.length) attachments.set(id, files); else attachments.delete(id);
-        renderTiles();
-        syncComposer();
-        persistDraft(id, prompt.value);
-        prompt.focus();
+        if (state.activeId !== id) return;
+        if (!ok || !rewound) { fill(before.text, before.files); return; }
+        if (rewound.text !== undefined && rewound.text !== text && prompt.value === text) fill(rewound.text, files);
       }, undefined, !rework);
       const edit = actionButton("edit", "Edit message", () => {
         if (!canRework()) return;
@@ -1837,7 +1846,8 @@ export function initChat(store, api, fake) {
 
   function tabItems() {
     const items = new Map();
-    for (const session of arranged(state.sessions, tabOrder, ({id}) => id)) {
+    // state.sessions is newest first; tabs not yet placed by hand keep oldest-left, so a new tab lands on the right.
+    for (const session of arranged([...state.sessions].reverse(), tabOrder, ({id}) => id)) {
       const group = tabGroups.get(session.id);
       const key = group ? "group:" + group : "tab:" + session.id;
       if (!items.has(key)) items.set(key, []);
@@ -1901,7 +1911,12 @@ export function initChat(store, api, fake) {
 
   function fitTabs() {
     delete tabList.dataset.compact;
-    if (tabList.scrollWidth > tabList.clientWidth) tabList.dataset.compact = "";
+    // Measure the tabs themselves: scrollWidth also counts the sliding indicator and tabs mid-animation,
+    // which wrongly collapsed labels right after a tab was added or closed.
+    const first = tabList.firstElementChild;
+    const last = tabList.lastElementChild;
+    const need = first ? last.offsetLeft + last.offsetWidth - first.offsetLeft : 0;
+    if (need > tabList.clientWidth + 1) tabList.dataset.compact = "";
     tabList.querySelector("[data-active]")?.scrollIntoView({block: "nearest", inline: "nearest"});
     placeTabIndicator();
   }
@@ -2148,6 +2163,33 @@ export function initChat(store, api, fake) {
     const reading = expired ? "reset · no new reading" : `${percent}% used${reset ? ` · resets in ${reset}` : ""}`;
     setMetric(node, percent, `${name} limit · ${reading}`, label, reset ? ` · ${reset}` : "");
   }
+  // One metric at a time takes the group: the pointer may wander over the others without switching (see .chat-metric in style.css).
+  const metricsBox = document.querySelector(".chat-metrics");
+  function focusMetric(node) {
+    for (const other of metricsBox.querySelectorAll(".chat-metric[data-focus]")) other.removeAttribute("data-focus");
+    if (!node || node.hidden) { delete metricsBox.dataset.focus; return; }
+    const visible = [...metricsBox.querySelectorAll(".chat-metric")].filter((item) => !item.hidden);
+    const text = node.querySelector(".metric-details").scrollWidth + 4 + node.offsetWidth;
+    // Slide to the group's left edge, and further left when the text would not fit in the group.
+    const shift = -(node.offsetLeft - visible[0].offsetLeft) - Math.max(0, text - metricsBox.clientWidth);
+    node.style.setProperty("--shift", shift + "px");
+    node.dataset.focus = "";
+    metricsBox.dataset.focus = "";
+  }
+  metricsBox.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch" || metricsBox.dataset.focus !== undefined) return;
+    focusMetric(event.target.closest(".chat-metric"));
+  });
+  metricsBox.addEventListener("pointerleave", () => {
+    const keyed = metricsBox.querySelector(".chat-metric:focus-visible");
+    focusMetric(keyed);
+  });
+  metricsBox.addEventListener("focusin", (event) => {
+    if (event.target.matches(":focus-visible")) focusMetric(event.target.closest(".chat-metric"));
+  });
+  metricsBox.addEventListener("focusout", () => {
+    requestAnimationFrame(() => { if (!metricsBox.matches(":hover") && !metricsBox.querySelector(".chat-metric:focus-visible")) focusMetric(null); });
+  });
   function renderChatMetrics(session) {
     const context = session?.context;
     if (context?.window > 0) {
@@ -2765,8 +2807,9 @@ export function initChat(store, api, fake) {
 
   async function sendText(value, queue = false) {
     const copy = value.trim();
-    if (!copy || waiting() || active()?.starting || actionPending("send")) return;
-    const running = !canSend(active()?.status);
+    if (!copy || !active()) return;
+    // Not ready for a new turn yet (starting, permission pending, another send on its way): join the running turn.
+    const running = !canSend(active()?.status) || Boolean(active()?.starting) || Boolean(actionPending("send"));
     const id = state.activeId;
     if (active()?.notice?.text === "Resumed session.") dispatch({type: "ui:dismiss", session_id: id});
     if (slash.matches(":popover-open")) slash.hidePopover();
@@ -2777,7 +2820,7 @@ export function initChat(store, api, fake) {
     renderTiles();
     prompt.value = "";
     resetPromptHistory();
-    const success = await runAction("send", () => running ? actions.add(copy, sentFiles, queue) : actions.send(copy, sentFiles));
+    const success = await runAction(actionPending("send") ? "add" : "send", () => running ? actions.add(copy, sentFiles, queue) : actions.send(copy, sentFiles));
     sendingDrafts.delete(id);
     if (!success) {
       const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);

@@ -303,13 +303,9 @@ export function createStore() {
     // A message typed while a turn runs. The "waiting" and "message" events show it.
     async add(text, files = [], queue = false) {
       const id = state.activeId;
-      if (id === null || sending.has(id) || !text.trim()) return;
-      sending.add(id);
-      try {
-        await api.sendMessage(id, text, attachmentPayload(files), queue);
-      } finally {
-        sending.delete(id);
-      }
+      if (id === null || !text.trim()) return;
+      // No `sending` guard: a message typed while another send is on its way must not be lost.
+      await api.sendMessage(id, text, attachmentPayload(files), queue);
     },
     unqueue(itemId) {
       if (state.activeId !== null) return api.unqueue(state.activeId, itemId);
