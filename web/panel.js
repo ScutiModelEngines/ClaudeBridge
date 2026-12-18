@@ -315,7 +315,12 @@ export function initPanel(root, store) {
       row.children[3].textContent = `${share.toFixed(1)}%`;
       rows.append(row);
     }
-    meter.replaceChildren(segments);
+    // Same categories: update the widths in place so the bar slides (CSS transition) instead of snapping, e.g. after /compact.
+    const kept = [...meter.children];
+    const next = [...segments.children];
+    if (kept.length && kept.length === next.length && kept.every((node, i) => node.dataset.category === next[i].dataset.category)) {
+      kept.forEach((node, i) => node.style.setProperty("--share", next[i].style.getPropertyValue("--share")));
+    } else meter.replaceChildren(segments);
     categories.replaceChildren(rows);
     categories.hidden = !items?.length;
   }

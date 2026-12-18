@@ -1657,6 +1657,7 @@ export function initChat(store, api, fake) {
     }
     const empty = byId("sessions-empty");
     empty.hidden = shown.length > 0;
+    empty.toggleAttribute("data-loading", sessionLoading);
     empty.textContent = sessionLoading ? "Loading sessions…" : initialError || (query ? "No matching sessions." : "No sessions yet.");
   }
 

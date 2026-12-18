@@ -40,9 +40,22 @@ a:hover { color: var(--text); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
 button, select, input, textarea { border-radius: var(--radius); }
-button { background: transparent; border: 1px solid transparent; padding: 6px 10px; transition: background-color .12s, border-color .12s, color .12s; }
+button { background: transparent; border: 1px solid transparent; padding: 6px 10px; transition: background-color .12s, border-color .12s, color .12s, transform 80ms; }
 button:hover:not(:disabled), summary:hover { background: var(--hover); }
 button:active:not(:disabled) { background: #35393a; }
+button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(.97); }
+/* Skeleton: placeholder bars with a moving shine while the session list loads. */
+#sessions-empty[data-loading] {
+  color: transparent; min-height: 108px; user-select: none;
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .08) 50%, transparent 70%) 0 0 / 200% 100%,
+    linear-gradient(var(--surface), var(--surface)) 0 0 / 100% 28px,
+    linear-gradient(var(--surface), var(--surface)) 0 40px / 80% 28px,
+    linear-gradient(var(--surface), var(--surface)) 0 80px / 90% 28px;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  animation: skeleton-shine 1.2s linear infinite;
+}
+@keyframes skeleton-shine { to { background-position: -200% 0, 0 0, 0 40px, 0 80px; } }
 button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 /* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */
 :is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send) { opacity: .5; cursor: not-allowed; }
@@ -205,7 +218,7 @@ button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled
 .metric-ring { width: 18px; height: 18px; flex: none; transform: rotate(-90deg); }
 .metric-ring circle { fill: none; stroke-width: 2.6; }
 .metric-ring .ring-track { stroke: #3a3d3e; }
-.metric-ring .ring-value { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 200ms ease; }
+.metric-ring .ring-value { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 700ms cubic-bezier(.2, .8, .2, 1); }
 .chat-search {
   position: absolute; z-index: 3; top: calc(var(--chat-head) + 8px); left: var(--side); right: var(--side);
   padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);

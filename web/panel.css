@@ -105,7 +105,7 @@
   background: var(--free);
   margin-block: 8px 12px;
 }
-.side-panel .context-meter span { flex: 0 1 var(--share); background: var(--segment); }
+.side-panel .context-meter span { flex: 0 1 var(--share); background: var(--segment); transition: flex-basis 700ms cubic-bezier(.2, .8, .2, 1); }
 .side-panel [data-category] { --segment: #81878b; }
 .side-panel [data-category="messages"] { --segment: var(--one); }
 .side-panel [data-category="tool results"] { --segment: var(--two); }
