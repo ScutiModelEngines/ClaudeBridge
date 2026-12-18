@@ -230,11 +230,11 @@
         </section>
         <ul class="waiting-list" id="waiting-list" aria-label="Messages waiting to be sent" hidden></ul>
         <form class="composer" id="composer" aria-label="Message composer">
-          <label for="prompt">Message <span class="prompt-history-count" id="prompt-history-count" hidden></span></label>
+          <label for="prompt"><span class="sr-only">Message</span> <span class="prompt-history-count" id="prompt-history-count" hidden></span></label>
           <ul class="tiles" id="tiles" aria-label="Attachments" hidden></ul>
           <div class="prompt-wrap">
             <div class="prompt-mirror" id="prompt-mirror" aria-hidden="true"></div>
-            <textarea id="prompt" rows="1" placeholder="Write a message or type / for commands" aria-controls="slash-menu"></textarea>
+            <textarea id="prompt" rows="1" placeholder="Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach." aria-controls="slash-menu"></textarea>
           </div>
           <input type="file" id="file-input" multiple hidden>
           <div class="row composer-actions">
