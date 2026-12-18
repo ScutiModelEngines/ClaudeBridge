@@ -25,7 +25,7 @@ test("renders the structure and inline formatting of chat replies", () => {
 
   assert.match(html, /<h2>Summary<\/h2>/);
   assert.match(html, /<blockquote>\s*<p>Read the <strong><em>notes<\/em><\/strong>/);
-  assert.match(html, /<a href="https:\/\/example\.com\/guide">guide<\/a>/);
+  assert.match(html, /<a href="https:\/\/example\.com\/guide" target="_blank" rel="noopener noreferrer">guide<\/a>/);
   assert.match(html, /<ol start="3">\s*<li>First item\s*<ul>/);
   assert.match(html, /<code>inline code<\/code>/);
   assert.match(html, /<table>\s*<thead>[\s\S]*<th>Model<\/th>[\s\S]*<td><s>Idle<\/s> Ready<\/td>/);

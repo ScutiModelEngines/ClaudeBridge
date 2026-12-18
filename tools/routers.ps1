@@ -229,12 +229,22 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
 if ($Edit) {
     $ErrorActionPreference = 'Stop'
     try {
-        $ids = @($routerNames.Keys)
-        $list = for ($i = 0; $i -lt $ids.Count; $i++) { "$($i + 1) = $($routerNames[$ids[$i]])" }
-        $choice = Read-Answer "Provider ($($list -join ', '), Enter = back)"
+        $ids = @('freemodels') + @($apiProviders.Keys)
+        $list = for ($i = 0; $i -lt $ids.Count; $i++) {
+            $label = if ($ids[$i] -eq 'freemodels') { 'FreeModels sources' } else { $routerNames[$ids[$i]] }
+            "$($i + 1) = $label"
+        }
+        $choice = Read-Answer "Connection ($($list -join ', '), Enter = back)"
         $number = 0
         if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
         $id = $ids[$number - 1]
+        if ($id -eq 'freemodels') {
+            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, Enter = back)') {
+                'o' { $id = 'omniroute' }
+                'f' { $id = 'freellmapi' }
+                default { return }
+            }
+        }
         $saved = (Read-Routers)[$id]
         $defaults = $routerDefaults[$id]
         $name = $routerNames[$id]
@@ -265,6 +275,9 @@ if ($Edit) {
             Save-Router $id $settings
             Write-Host "$name settings saved."
             return
+        }
+        if (-not $defaults.api) {
+            Write-Host 'Tier models and context window apply only to legacy direct sessions, not FreeModels.'
         }
         # The bridge sends GPT ids only.
         $listed = @($catalog.models | Where-Object { $defaults.auth -cne 'bridge' -or $_.id -clike 'gpt-*' })

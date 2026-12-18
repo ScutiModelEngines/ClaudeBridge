@@ -177,16 +177,27 @@ form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=res
 .chat-name-input { flex: 0 1 auto; width: min(320px, 45vw); min-width: 80px; margin: 0; padding: 3px 7px; font-size: 13px; font-weight: 650; }
 .chat-name-bar .icon-button { width: 30px; height: 30px; }
 #chat-save { color: var(--accent); }
-.chat-metrics { display: flex; align-items: center; gap: 12px; flex: none; margin-inline-start: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.chat-metric { display: inline-flex; align-items: center; gap: 5px; margin: -2px -4px; padding: 2px 4px; border: 0; background: transparent; color: inherit; font-variant-numeric: tabular-nums; }
+.chat-metrics { position: relative; display: flex; align-items: center; gap: 4px; flex: none; margin-inline-start: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.chat-metric { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; background: transparent; color: inherit; font-variant-numeric: tabular-nums; }
 button.chat-metric { cursor: pointer; }
 button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled) { background: transparent; }
-.chat-metric .metric-label, .chat-metric .metric-reset { max-width: 0; overflow: hidden; opacity: 0; font-size: 11px; color: var(--muted); white-space: nowrap; transition: max-width 160ms ease, margin 160ms ease, opacity 160ms ease; }
-.chat-metric .metric-label { margin-inline-end: -5px; }
-.chat-metric .metric-reset { margin-inline-start: -5px; }
-.chat-metric .metric-reset:empty { display: none; }
-.chat-metric:hover .metric-label, .chat-metric:focus-visible .metric-label { max-width: 40px; margin-inline-end: 0; opacity: 1; }
-.chat-metric:hover .metric-reset { max-width: 160px; margin-inline-start: 0; opacity: 1; }
+.chat-metric > :is(.metric-ring, .metric-value) { opacity: var(--compact-opacity, 1); transition: opacity 140ms ease var(--compact-delay, 240ms); }
+/* The overlay owns the hover hit area without changing the compact row width. */
+.metric-details { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: var(--detail-events, none); font-size: 11px; color: var(--text); white-space: pre; }
+.metric-details > span {
+  --open: var(--detail-open, 0);
+  opacity: var(--open);
+  translate: calc(6px * (1 - var(--open))) 0;
+  transition: opacity 90ms ease, translate 90ms ease;
+  transition-delay: calc(var(--enter-delay) * var(--open) + var(--exit-delay) * (1 - var(--open)));
+}
+.chat-metrics:has(.chat-metric:focus-visible) { --compact-opacity: 0; --compact-delay: 0ms; }
+.chat-metric:focus-visible { --detail-open: 1; }
+@media (hover: hover) {
+  .chat-metrics:has(.chat-metric:hover) { --compact-opacity: 0; --compact-delay: 0ms; }
+  .chat-metrics:has(.chat-metric:hover) .chat-metric:focus-visible:not(:hover) { --detail-open: 0; }
+  .chat-metric:hover { --detail-open: 1; --detail-events: auto; }
+}
 .chat-metric .metric-value { font-size: 12px; font-weight: 650; color: var(--text); }
 .chat-metric.warn .ring-value { stroke: #e6c07b; }
 .chat-metric.crit .ring-value { stroke: var(--error); }

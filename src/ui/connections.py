@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from threading import Lock
 from urllib.parse import urlparse
 
 import httpx
@@ -93,6 +94,7 @@ class Connections:
         self._login: asyncio.subprocess.Process | None = None
         self._reaper: asyncio.Task[None] | None = None
         self._starting = asyncio.Lock()
+        self._writes = Lock()
 
     def routes(self) -> list[BaseRoute]:
         return [
@@ -146,19 +148,27 @@ class Connections:
             raise BridgeError(400, "window must be a positive integer.")
 
         def write() -> dict:
-            # What is not sent stays as saved; a router needs its four tiers written, so the table fills the rest.
-            current = key_row(provider_id, spec, saved(provider_id))
-            window = body.get("window") or current["window"]
-            save(provider_id, url=url, key=key, window=int(window) if window else None,
-                 tiers={tier: body.get(tier) or current[tier] for tier in known})
-            return key_row(provider_id, spec, saved(provider_id))
+            # Both router forms can save at once. Serialize the read-modify-write in the worker.
+            with self._writes:
+                current = key_row(provider_id, spec, saved(provider_id))
+                window = body.get("window") or current["window"]
+                save(provider_id, url=url, key=key, window=int(window) if window else None,
+                     tiers={tier: body.get(tier) or current[tier] for tier in known})
+                return key_row(provider_id, spec, saved(provider_id))
 
         try:
-            return JSONResponse(await asyncio.to_thread(write))
+            row = await asyncio.to_thread(write)
         except ValueError as error:
             raise BridgeError(400, str(error)) from None
         except OSError:
             raise BridgeError(503, "Unable to save the connection.") from None
+        self._invalidate_source(request, provider_id)
+        return JSONResponse(row)
+
+    @staticmethod
+    def _invalidate_source(request: Request, provider_id: str) -> None:
+        if provider_id in ROUTERS:
+            request.app.state.freemodels.registry.invalidate_discovery()
 
     async def _save_codex(self, body: dict) -> Response:
         if not body or set(body) - set(TIERS) or any(
@@ -176,7 +186,13 @@ class Connections:
 
     async def remove(self, request: Request) -> Response:
         provider_id, _ = await self._spec(request)
-        await asyncio.to_thread(delete, provider_id)
+
+        def remove() -> None:
+            with self._writes:
+                delete(provider_id)
+
+        await asyncio.to_thread(remove)
+        self._invalidate_source(request, provider_id)
         return Response(status_code=204)
 
     async def models(self, request: Request) -> Response:

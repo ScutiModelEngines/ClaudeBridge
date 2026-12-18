@@ -1,6 +1,6 @@
 # ClaudeBridge
 
-Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that speaks the Anthropic Messages API and forwards requests to the Codex backend with your own ChatGPT login. It can also point Claude Code at a FreeLLMAPI or OmniRoute server, or run it on your own API key (MiniMax, DeepSeek, OpenAI or Anthropic).
+Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that speaks the Anthropic Messages API and forwards requests to the Codex backend with your own ChatGPT login. It also offers FreeModels routing through FreeLLMAPI and OmniRoute, or runs Claude Code on your own API key (MiniMax, DeepSeek, OpenAI or Anthropic).
 
 ```
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
@@ -28,10 +28,10 @@ Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` alway
 While the bridge runs, right-click its Windows tray icon and choose **Open ClaudeBridge** or **Stop ClaudeBridge**. Double-click the icon to open the web UI. Windows may show the icon under the taskbar's hidden-icons arrow.
 
 1. Pick the project folder (Enter takes the default).
-2. Pick the models: **1** Codex (default), **2** Claude, **3** FreeLLMAPI, **4** OmniRoute, **5** MiniMax API, **6** DeepSeek API, **7** OpenAI API, **8** Anthropic API.
+2. Pick the models: **F** FreeModels Smart, **1** Codex (default), **2** Claude, **5** MiniMax API, **6** DeepSeek API, **7** OpenAI API, **8** Anthropic API.
 3. Pick the conversation: Enter for a new one, `C` to continue the last one, `R` to choose from a list.
 
-Only the Codex and OpenAI API choices need the local bridge. Plain `claude` is unchanged. Close the bridge tab to stop the bridge.
+FreeModels, Codex and OpenAI API need the local bridge. Plain `claude` is unchanged. Close the bridge tab to stop the bridge.
 
 In a running session, type `/bridge` to open another session, or use the provider row above the prompt to switch provider and keep the conversation.
 
@@ -51,9 +51,19 @@ The web UI also has Restart and Stop buttons. After a stop, its **Start bridge**
 | sonnet (session start) | `gpt-6.1-sol` |
 | haiku (background tasks) | `gpt-5.6-terra` |
 
-## FreeLLMAPI and OmniRoute
+## FreeModels
 
-`setup.bat` option **6** sets the server URL, API key and model IDs. The key is stored encrypted for your Windows user in `%USERPROFILE%\.claude-bridge\routers.json`. The default URLs use plain HTTP on the LAN, which sends the key unencrypted: use a trusted network. Claude Code talks to the router directly, not through the bridge.
+Open **Connections → FreeModels → Sources** to configure OmniRoute and FreeLLMAPI together. Each source keeps its own server URL and API key; either can be used on its own. **Test connection** checks the saved catalog without sending a generation request. `setup.bat` option **6**, **Connections**, edits the same saved settings. Existing keys stay encrypted for your Windows user in `%USERPROFILE%\.claude-bridge\routers.json`. The default URLs use plain HTTP on the LAN, which sends the key unencrypted: use a trusted network.
+
+The two routers no longer appear as separate provider choices. Existing direct sessions and explicit launcher flags (`--freellmapi`, `--omniroute`) still work.
+
+In **FreeModels → Status**, press a Smart tier or named model to open a modal with its routing strategy, qualified models in routing order and, for named models, catalog route status. FreeModels is a built-in provider that uses your existing OmniRoute and FreeLLMAPI connections. It calls eligible model IDs directly instead of using router combos. Select **FreeModels Smart** from `cli.bat` (**F**) or **FreeModels** from the web chat provider picker, then choose **Light**, **Standard**, **Heavy**, or **Extreme**. The model picker also lists named models, including current Anthropic and OpenAI entries from a maintained list. Maintained tier assignments place Gemini Neon and GPT-6.3 Astra in Extreme, GPT-6.2 Astra in Heavy, and GPT-6.2 Sol in Standard. A named choice uses only verified routes for that model across the two routers. If a tier or named model has no eligible route, it shows **(Unavailable)** and cannot be selected. FreeModels does not substitute another model for a named choice or use a paid fallback. It ranks eligible variants for new requests by reliability and latency. A quota error ends the current request without replay. Routes reporting the same upstream ID through either router honor the same cooldown; a later new request may select a healthy route from a different upstream. A FreeLLMAPI limit cools only the affected model route; OmniRoute stays router-wide unless its catalog declares a quota pool. Tool continuations stay pinned to their original route.
+
+Open **Connections → FreeModels → Benchmarks** in the web UI, or choose **FreeModels** in `setup.bat` (**9**). Import service CSVs to add historical observations and feed successful `status=ok`, `tools=yes` rows into Smart routing, or choose **Run ClaudeBridge benchmark** to build a plan directly from live catalogs without using generation quota. The plan reuses qualified routes, prioritizes choices that are not ready, and shows routes scheduled, deferred or blocked. It lists unavailable routes exposed by the routers' broader catalogs and marks them **Blocked by router settings**; enable a route in its service to test it. The benchmark never enables routes or calls an unavailable route. **Start benchmark** sends tests within the displayed request budget. One route can qualify for both its tier and its exact named model. By default, the benchmark queues every eligible route without a fixed request cap. The preview shows the route count and a request ceiling: two requests per route, plus up to two more for one retry. Up to four eligible routes run in parallel, while routes sharing the same router connection take turns. Rate-limited or timed-out routes move to the end of the queue and are retried once. Other available routes keep running; if only cooling routes remain, the run pauses until the earliest cooldown ends. Optional settings let you cap requests, change the timeout or select routes manually. The preview does not verify remaining quota. Runs do not survive a bridge restart.
+
+FreeModels checks pricing in the service catalog first. For exact OpenRouter routes with no catalog price, it checks OpenRouter's public model catalog without sending router credentials or model IDs. Other upstreams with no published price in the service catalog remain unverified. Known paid routes stay excluded. You can opt into benchmarking **assumed-free** routes and separately allow passing routes in Smart for up to 24 hours. Either option may incur charges; a request cap is not a spending cap.
+
+Benchmark-only routes can include available catalog IDs without a tier and FreeLLMAPI IDs that do not prove a pinned upstream. These checks measure the exposed router ID, not a particular upstream account or model variant. Known paid routes stay excluded, and unknown prices still need explicit opt-in. Benchmark-only results never qualify a route for Smart. Smart needs a current route identity, an assigned tier, and a successful qualifying streaming tool round trip. A successful probe does not prove zero cost or assign a tier. Imported successful tool rows (`status=ok`, `tools=yes`) record an import observation and route evidence tied to the saved connection, so they can qualify their tier and exact named model for up to 24 hours; FreeLLMAPI `custom:...` CSV IDs are matched to their live flattened catalog ID through the catalog model name. Imported `free=likely`/unknown rows need the import assumed-free Smart opt-in, while known paid routes are skipped. Imported failed rows remain history only, and duplicate imports do not add duplicate observations.
 
 ## API keys
 

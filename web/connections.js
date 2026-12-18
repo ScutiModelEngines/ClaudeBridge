@@ -1,5 +1,6 @@
 // The Connections page (#providers, #providers/<id>): one place to set up each provider.
 import {element as el, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
+import {initFreeModels} from "./freemodels.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
 const LOGIN_POLL_MS = 2000;
@@ -66,40 +67,72 @@ const selectedId = () => location.hash.split("/")[1] ?? "";
 export function initConnections({api, root, refreshProviders, askConfirm}) {
   const head = pageHead("connections-head", "Connections", "connections-back");
   const intro = el("p", "connections-note small muted",
-    "Sign in to Codex, choose a router, or save an API key. New sessions use these settings.");
+    "Set up FreeModels sources, sign in to Codex, or save an API key.");
   const error = note("small error result-note");
   error.role = "alert";
   const loading = note("small muted");
   loading.role = "status";
   const nav = el("nav", "connections-list");
-  nav.setAttribute("aria-label", "Providers");
+  nav.setAttribute("aria-label", "Connection sections");
   const detail = el("div", "connections-detail");
   const layout = el("div", "connections-layout");
   layout.append(nav, detail);
   root.replaceChildren(head, intro, error, loading, layout);
 
   let providers = [];
+  let freeModels = null;
   const panels = new Map(); // one built form per provider, so typing survives a look at another one
+  const sources = el("div", "freemodels-source-body");
+  const FREEMODELS = "freemodels";
+  const isSource = (provider) => provider.kind === "router";
+  const isFreeModels = (id) => id === FREEMODELS || id === "learning";
 
   function renderList(current) {
-    nav.replaceChildren(...providers.map((provider) => {
+    const focusedId = nav.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
+    const free = el("button", "connections-item connections-item-featured");
+    free.type = "button";
+    free.dataset.id = FREEMODELS;
+    if (isFreeModels(current)) free.setAttribute("aria-current", "page");
+    free.append(el("span", "connections-name", "FreeModels"),
+      el("span", "connections-state small muted", "Sources, benchmarks & status"));
+    free.addEventListener("click", () => { location.hash = "#providers/" + FREEMODELS; });
+    const buttons = [free, el("span", "connections-group", "Providers")];
+    for (const provider of providers) {
+      if (isSource(provider)) continue;
       const button = el("button", "connections-item");
       button.type = "button";
+      button.dataset.id = provider.id;
       button.toggleAttribute("data-ready", provider.ready);
       if (provider.id === current) button.setAttribute("aria-current", "page");
       button.append(el("span", "connections-name", provider.name),
         el("span", "connections-state small muted", statusText(provider)));
       button.addEventListener("click", () => { location.hash = "#providers/" + provider.id; });
-      return button;
-    }));
+      buttons.push(button);
+    }
+    nav.replaceChildren(...buttons);
+    if (focusedId) [...nav.children].find((node) => node.dataset.id === focusedId)?.focus();
+  }
+
+  function panelFor(provider) {
+    if (!panels.has(provider.id)) panels.set(provider.id, buildPanel(provider));
+    return panels.get(provider.id).card;
   }
 
   function render() {
     if (!providers.length) return;
-    const current = providers.find(({id}) => id === selectedId()) ?? providers[0];
+    const picked = providers.find(({id}) => id === selectedId());
+    const sourceLink = picked != null && isSource(picked);
+    if (isFreeModels(selectedId()) || sourceLink) {
+      renderList(FREEMODELS);
+      freeModels ??= initFreeModels({api, refreshProviders, sources});
+      if (!sources.childElementCount) sources.append(...providers.filter(isSource).map(panelFor));
+      if (detail.firstElementChild !== freeModels.card) detail.replaceChildren(freeModels.card);
+      freeModels.show(sourceLink);
+      return;
+    }
+    const current = picked ?? providers[0];
     renderList(current.id);
-    if (!panels.has(current.id)) panels.set(current.id, buildPanel(current));
-    detail.replaceChildren(panels.get(current.id).card);
+    detail.replaceChildren(panelFor(current));
   }
 
   // After a change the status dots and the model menus of the chat must follow.
@@ -107,22 +140,32 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     providers = providers.map((provider) => provider.id === row.id ? {...provider, ...row} : provider);
     const updated = providers.find((provider) => provider.id === row.id);
     if (updated) panels.get(row.id)?.sync(updated);
-    renderList(row.id);
+    if (isSource(row)) {
+      freeModels?.sourceChanged(row.id);
+      return;
+    }
+    renderList(nav.querySelector("[aria-current]")?.dataset.id);
     await refreshProviders?.();
   }
 
-  // A button that sends a tiny request through Claude Code, so the whole route is checked.
   function testControls(provider, actions, result) {
     const test = actionButton("Test connection", "secondary");
-    test.title = "Sends one short request; it costs a few tokens.";
+    const source = isSource(provider);
+    test.title = source ? "Checks the saved model list without sending a generation request."
+      : "Sends one short request; it costs a few tokens.";
     test.addEventListener("click", async () => {
       setBusy(test, true);
       say(result, "Testing…");
       result.classList.remove("error");
       try {
-        const answer = await api.testRoute(provider.id, "sonnet");
-        result.classList.toggle("error", !answer.ok);
-        say(result, answer.message);
+        if (source) {
+          const {models} = await api.listModels(provider.id);
+          say(result, `Connected. ${models.length} model IDs listed.`);
+        } else {
+          const answer = await api.testRoute(provider.id, "sonnet");
+          result.classList.toggle("error", !answer.ok);
+          say(result, answer.message);
+        }
       } catch (failure) {
         result.classList.add("error");
         say(result, failure.message);
@@ -227,13 +270,14 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   }
 
   function keyPanel(provider, card, result) {
+    const source = isSource(provider);
     const url = textInput("url", provider.url ?? "", "url");
     url.placeholder = "https://";
     url.required = true;
     const key = textInput("key", "", "password");
     const windowInput = textInput("window", provider.window ?? "");
     windowInput.inputMode = "numeric";
-    const tiers = provider.tiers ? tierGrid(provider) : null;
+    const tiers = !source && provider.tiers ? tierGrid(provider) : null;
     const models = note("connections-hint small muted");
     const save = actionButton("Save", "primary", "submit");
     const remove = actionButton("Remove key", "secondary error connections-remove");
@@ -290,15 +334,15 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       }
       const body = {url: url.value.trim(), ...(tiers?.values() ?? {})};
       if (key.value) body.key = key.value; // an empty field is never sent, so the saved key stays until replaced
-      if (windowInput.value.trim()) body.window = Number(windowInput.value.trim()); // the API takes a number
-      run(save, () => api.saveConnection(provider.id, body), "Saved. New sessions use it.");
+      if (tiers && windowInput.value.trim()) body.window = Number(windowInput.value.trim());
+      run(save, () => api.saveConnection(provider.id, body), source ? "Source saved." : "Saved. New sessions use it.");
     });
     remove.addEventListener("click", () => {
       if (remove.disabled) return;
       askConfirm({
-        title: "Remove the key?",
-        text: provider.name + " loses its saved key. " +
-          (tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
+        title: `Remove the ${provider.name} key?`,
+        text: (source ? "FreeModels will no longer use this source. " : "") +
+          (provider.tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
         label: "Remove key",
         run: () => run(remove, async () => {
           await api.deleteConnection(provider.id);
@@ -307,17 +351,20 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       });
     });
 
-    const intro = el("p", "connections-intro small muted", provider.kind === "router"
-      ? "Requests go directly to this router. The key is stored on this PC and never shown again."
-      : "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.");
     const connectionFields = el("div", "connections-fields");
     connectionFields.append(
-      field("URL", url, provider.kind === "router" ? "Router address on your network." : "Base URL requests are sent to."),
-      field("API key", key, "Stored on this PC and never shown again."));
-    // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-    if (tiers) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
-    card.append(intro, section("Connection", connectionFields));
-    if (tiers) card.append(section("Tier models", models, tiers.grid));
+      field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."),
+      field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again."));
+    if (source) {
+      card.append(connectionFields);
+    } else {
+      // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
+      if (tiers) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+      card.append(el("p", "connections-intro small muted",
+        "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again."),
+      section("Connection", connectionFields));
+      if (tiers) card.append(section("Tier models", models, tiers.grid));
+    }
     card.append(result, actions);
     sync(provider);
     loadModels(provider);
@@ -328,7 +375,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     card.noValidate = true;
     const badge = el("span", "connections-badge small");
     const titles = el("div", "connections-titles");
-    titles.append(el("h3", "", provider.name), el("span", "connections-kind small muted", kindText[provider.kind] ?? "Provider"));
+    titles.append(el(isSource(provider) ? "h4" : "h3", "", provider.name));
+    if (!isSource(provider)) titles.append(el("span", "connections-kind small muted", kindText[provider.kind] ?? "Provider"));
     const head = el("div", "connections-card-head");
     head.append(titles, badge);
     const sync = (row) => {
@@ -354,6 +402,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (version !== opening) return;
       providers = answer.providers;
       panels.clear();
+      sources.replaceChildren();
       render();
     } catch (failure) {
       if (version === opening) say(error, failure.message);

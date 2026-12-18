@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from time import time
 
+from src.freemodels_choices import LABELS, PUBLIC_MODELS
 from src.mcp_servers.router_settings import bridge_dir
 from src.providers import api_providers
 from src.ui.events import MapState, with_attachment_note
@@ -20,12 +21,18 @@ from src.ui.session_policy import DEFAULT_COMPACT, claude_dir
 _LOG = logging.getLogger("src.ui.runner")
 Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subprocess.Process]]
 _REPLAY_EVENTS = {"waiting", "message", "tool_use", "tool_result", "media", "todos", "usage", "background", "context"}
-_ROUTERS = ("freellmapi", "omniroute")
+_DIRECT_ROUTERS = ("freellmapi", "omniroute")
+_ROUTERS = (*_DIRECT_ROUTERS, "freemodels")
+FREEMODELS_MODELS = tuple(PUBLIC_MODELS)
+FREEMODELS_LABELS = {model: LABELS[choice] for model, choice in PUBLIC_MODELS.items()}
+FREEMODELS_BY_TIER = {"haiku": "freemodels-light", "sonnet": "freemodels-standard",
+                      "opus": "freemodels-heavy", "fable": "freemodels-extreme"}
+FREEMODELS_TIER = {model: tier for tier, model in FREEMODELS_BY_TIER.items()}
 # API key providers of providers.json: ids in file order, with the table entries that name them.
 _API_TABLE = api_providers()
 _API = tuple(_API_TABLE)
-PROVIDERS = ("codex", "claude", *_ROUTERS, *_API)
-_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
+PROVIDERS = ("freemodels", "codex", "claude", *_DIRECT_ROUTERS, *_API)
+_ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute", "freemodels": "FreeModels",
                  **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 
 

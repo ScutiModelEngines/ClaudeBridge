@@ -100,8 +100,12 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
   }
 }
 
-export async function pickModel($: EngineInterface, choice: ModelTier | 'auto'): Promise<void> {
+export async function pickModel($: EngineInterface, choice: ModelTier | 'auto' | `freemodels-${string}`): Promise<void> {
   if (choice === 'auto') {
+    if (await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') === 'freemodels') {
+      $.ui.toast('FreeModels keeps the selected tier. Choose Light, Standard, Heavy or Extreme.')
+      return
+    }
     await update($, auto, value => !value)
     return
   }
@@ -180,7 +184,8 @@ export const registerModel: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     // Subagents keep the model their definition gave them.
-    if (e.agentId === undefined && (await read($, auto))) {
+    if (e.agentId === undefined && (await read($, auto)) &&
+        await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
       // A continued turn carries no new text: it stays on the tier picked before.
       const last = await read($, picked)
       const choice = e.text.trim() === '' && last !== null ? last : await route($, e.text)

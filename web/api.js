@@ -50,6 +50,18 @@ export const saveConnection = (id, fields) => request("connections/" + encodeURI
 export const deleteConnection = (id) => request("connections/" + encodeURIComponent(id), "DELETE");
 export const listModels = (id) => request("connections/" + encodeURIComponent(id) + "/models");
 export const codexLogin = () => request("connections/codex/login", "POST");
+export const getFreeModels = () => request("freemodels");
+export const putFreeModelsEvidence = (evidence) => request("freemodels/evidence", "PUT", evidence);
+export const previewFreeModelsImport = (router, csv, options = {}) =>
+  request("freemodels/import/preview", "POST", {router, csv, ...options});
+export const importFreeModels = (previewId) => request("freemodels/import", "POST", {preview_id: previewId});
+export const previewFreeModelsBenchmark = (routes, maxRequests, timeoutSeconds, options = {}) =>
+  request("freemodels/benchmark/preview", "POST", {
+    routes, max_requests: maxRequests, timeout_seconds: timeoutSeconds, ...options
+  });
+export const startFreeModelsBenchmark = (previewId) => request("freemodels/benchmark", "POST", {preview_id: previewId});
+export const getFreeModelsBenchmark = (id) => request("freemodels/benchmark/" + encodeURIComponent(id));
+export const cancelFreeModelsBenchmark = (id) => request("freemodels/benchmark/" + encodeURIComponent(id), "DELETE");
 
 export function openEvents(sessionId, lastSeq, onEvent, onState) {
   // A new EventSource cannot set headers. Subsequent reconnects send Last-Event-ID.

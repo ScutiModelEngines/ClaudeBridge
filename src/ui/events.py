@@ -90,8 +90,18 @@ class MapState:
     now: float = 0.0
     tasks: dict[str, dict] = field(default_factory=dict)
     task_calls: dict[str, tuple[str, dict]] = field(default_factory=dict)
+    todo_shown: bool = False  # the reader currently sees a non-empty checklist
     background_tasks: int = 0
     model: str = ""  # the model that answered the turn, from its assistant messages
+
+    def reset_tasks(self) -> dict | None:
+        """Start a new request with an empty checklist; returns the event that clears a shown one."""
+        self.tasks.clear()
+        self.task_calls.clear()
+        if not self.todo_shown:
+            return None
+        self.todo_shown = False
+        return {"type": "todos", "items": []}
 
 
 def _tool_use(block: dict, state: MapState) -> list[dict]:
@@ -104,6 +114,7 @@ def _tool_use(block: dict, state: MapState) -> list[dict]:
     if name == "TodoWrite":
         items = [{"content": _clean(todo["content"]), "status": todo["status"]}
                  for todo in tool_input.get("todos", [])]
+        state.todo_shown = bool(items)
         events.append({"type": "todos", "items": items})
     elif name in ("TaskCreate", "TaskUpdate"):
         state.task_calls[tool_id] = (name, tool_input)
@@ -139,7 +150,9 @@ def _task_result(name: str, tool_input: dict, content: object, output: dict, sta
 
 
 def _todos(state: MapState) -> dict:
-    return {"type": "todos", "items": [task.copy() for task in state.tasks.values()]}
+    items = [task.copy() for task in state.tasks.values()]
+    state.todo_shown = bool(items)
+    return {"type": "todos", "items": items}
 
 
 def _stream_event(event: dict, state: MapState) -> list[dict]:
@@ -351,6 +364,10 @@ def history_events(rows: list[dict], state: MapState | None = None) -> list[dict
     after_assistant = False  # the row before this one was an assistant row
     count = 0
     for row in rows:
+        if not row.get("isCompactSummary") and _prompt_texts(row):
+            cleared = state.reset_tasks()
+            if cleared is not None:
+                events.append(cleared)
         for text in _queued_texts(row):
             count += 1
             after_assistant = False

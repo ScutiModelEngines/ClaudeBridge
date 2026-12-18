@@ -21,6 +21,7 @@ from starlette.routing import BaseRoute, Route
 from src.auth import AuthStore
 from src.documents import inline_pdf_documents
 from src.errors import BridgeError
+from src.freemodels import FreeModels
 from src.openai_api import OpenAIClient, openai_tiers
 from src.quota import quota_note
 from src.request_map import count_tokens, to_codex
@@ -144,6 +145,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
     codex = CodexClient(AuthStore(auth_dir, http), http)
     openai = OpenAIClient(http)
+    freemodels = FreeModels(auth_dir, transport=transport, ping_interval=ping_interval)
     started = fingerprint()  # runs before the event loop serves requests
 
     async def relay(request: Request, client: ResponsesClient,
@@ -210,6 +212,9 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                                Route("/v1/messages/count_tokens", messages_count, methods=["POST"]),
                                Route("/openai/v1/messages", openai_messages, methods=["POST"]),
                                Route("/openai/v1/messages/count_tokens", openai_count, methods=["POST"]),
+                               Route("/freemodels/v1/messages", freemodels.messages, methods=["POST"]),
+                               Route("/freemodels/v1/messages/count_tokens", freemodels.count_tokens,
+                                     methods=["POST"]),
                                Route("/quota", quota)]
     manager = None
     api = None
@@ -223,6 +228,17 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
+        routes.extend([
+            Route("/ui/api/freemodels", freemodels.ui_state),
+            Route("/ui/api/freemodels/choices", freemodels.ui_choices),
+            Route("/ui/api/freemodels/import/preview", freemodels.ui_import_preview, methods=["POST"]),
+            Route("/ui/api/freemodels/import", freemodels.ui_import, methods=["POST"]),
+            Route("/ui/api/freemodels/benchmark/preview", freemodels.ui_benchmark_preview, methods=["POST"]),
+            Route("/ui/api/freemodels/benchmark", freemodels.ui_benchmark_start, methods=["POST"]),
+            Route("/ui/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_get),
+            Route("/ui/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_delete, methods=["DELETE"]),
+            Route("/ui/api/freemodels/evidence", freemodels.ui_put_evidence, methods=["PUT"]),
+        ])
         routes.extend(ui_routes(api, web_dir))
 
     @asynccontextmanager
@@ -237,8 +253,13 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                 async with tray:
                     yield
             finally:
-                if manager is not None:
-                    await manager.shutdown()
+                try:
+                    if manager is not None:
+                        await manager.shutdown()
+                finally:
+                    await freemodels.shutdown()
 
-    return Starlette(routes=routes,
-                     middleware=[Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)
+    app = Starlette(routes=routes,
+                    middleware=[Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)
+    app.state.freemodels = freemodels
+    return app

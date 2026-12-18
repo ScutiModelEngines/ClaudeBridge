@@ -8,6 +8,8 @@ import { LEVELS, pickEffort, pickModel, registerModel, SHOWN, startModel, TIER_N
 import { pickProvider, PROVIDER_NAMES, PROVIDERS, registerProvider, startProvider } from './provider'
 
 const panel = atom({ plugin: 'provider-picker', key: 'panel' } as const, null)
+type FreeChoice = { id: `freemodels-${string}`; label: string; available: boolean }
+const freeChoices = atom({ plugin: 'provider-picker', key: 'freeChoices' } as const, [] as FreeChoice[])
 
 const severity = (percent: number) => percent >= 90 ? 'CRIT' : percent >= 70 ? 'WARN' : ''
 const percentLabel = (percent: number) => [`${percent}%`, severity(percent)].filter(Boolean).join(' ')
@@ -105,6 +107,34 @@ export const register: Register = (on, options) => {
     }
 
     const toggle = (nextPanel: Panel) => update($, panel, old => old === nextPanel ? null : nextPanel)
+    const openModel = async () => {
+      if (provider !== 'freemodels' || open === 'model') return toggle('model')
+      await update($, freeChoices, () => [])
+      await toggle('model')
+      try {
+        const base = await $.env.get('ANTHROPIC_BASE_URL')
+        const origin = /^http:\/\/127\.0\.0\.1:\d+/.exec(base ?? '')?.[0]
+        let rows: unknown
+        if (origin && origin !== 'http://127.0.0.1:9') {
+          try {
+            const reply = await $.http.fetch(`${origin}/ui/api/freemodels/choices`)
+            if (reply.ok) rows = (JSON.parse(reply.text) as { models?: unknown }).models
+          } catch {
+            // An older bridge has no choices route: use the script below.
+          }
+        }
+        if (!Array.isArray(rows)) {
+          const folder = await $.env.get('CLAUDE_CODE_BRIDGE_HOME')
+          const run = await $.process.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+            `${folder}\\tools\\freemodels.ps1`, '-ListModels'], { timeoutMs: 55_000 })
+          rows = JSON.parse(run.stdout.trim())
+        }
+        if (Array.isArray(rows)) await update($, freeChoices, () => rows as FreeChoice[])
+      } catch {
+        $.ui.toast('Could not load FreeModels choices. Close the picker and try again.')
+      }
+    }
+    const freeRows = open === 'model' && provider === 'freemodels' ? await read($, freeChoices) ?? [] : []
     const close = () => update($, panel, () => null)
     const choose = async (action: () => Promise<void>) => {
       await close()
@@ -114,6 +144,13 @@ export const register: Register = (on, options) => {
     const option = (key: string, label: string, selected: boolean, action: () => Promise<void>) =>
       <Button key={key} label={selected ? `* ${label}` : label}
         variant={selected ? 'primary' : undefined} onPress={() => choose(action)} />
+    const isFreeTier = (id: string) => /^freemodels-(?:light|standard|heavy|extreme)$/.test(id)
+    const tierChoices = freeRows.filter(row => isFreeTier(row.id))
+    const namedChoices = freeRows.filter(row => !isFreeTier(row.id))
+      .sort((a, b) => Number(b.available) - Number(a.available))
+    const freeChoice = (row: FreeChoice) => row.available
+      ? option(row.id, row.label, modelId === row.id, () => pickModel($, row.id))
+      : <Text key={row.id} dimColor>{row.label} (Unavailable)</Text>
     const statusInline = providerLabel.length + modelLabel.length + effortLabel.length + status.length + 15 <= bodyColumns
 
     const limitLine = (label: string, percent: number | undefined, words: string, canClose = false) => {
@@ -133,7 +170,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box columnGap={1} flexWrap="wrap">
           <Button key="provider" label={providerLabel} onPress={() => toggle('provider')} />
-          <Button key="model" label={modelLabel || 'model unknown'} onPress={() => toggle('model')} />
+          <Button key="model" label={modelLabel || 'model unknown'} onPress={openModel} />
           <Button key="effort" label={effortLabel} onPress={() => toggle('effort')} />
           {status && statusInline ? <Text color={isBroken ? 'error' : 'text'}>{status}</Text> : null}
         </Box>
@@ -162,7 +199,20 @@ export const register: Register = (on, options) => {
               {closeButton}
               {!isBroken && isAuto ? <Text dimColor>Press Auto again to turn off</Text> : null}
             </Box>
-            {!isBroken ? SHOWN.map(value => (
+            {provider === 'freemodels' ? (
+              <Box flexDirection="column">
+                {freeRows.length === 0 ? <Text dimColor>Waiting for FreeModels choices</Text> : null}
+                {tierChoices.length ? (
+                  <Box columnGap={1} flexWrap="wrap">{tierChoices.map(freeChoice)}</Box>
+                ) : null}
+                {namedChoices.length ? (
+                  <Box columnGap={1} flexWrap="wrap">
+                    <Text dimColor>Named models</Text>
+                    {namedChoices.map(freeChoice)}
+                  </Box>
+                ) : null}
+              </Box>
+            ) : !isBroken ? SHOWN.map(value => (
               <Box key={value} columnGap={1}>
                 <Box width={15} flexShrink={0}>
                   {option(`model-${value}`, TIER_NAMES[value], !isAuto && ownTier === value, () => pickModel($, value))}

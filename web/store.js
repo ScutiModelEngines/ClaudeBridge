@@ -387,15 +387,20 @@ export function createStore() {
       notify();
     },
     select,
-    loadProviders() {
-      return providerRequest ??= api.listProviders().then((providers) => {
+    loadProviders({refresh = false} = {}) {
+      if (!refresh && providerRequest) return providerRequest;
+      const request = api.listProviders().then((providers) => {
+        if (providerRequest !== request) return providerRequest ?? state.providers;
         state.providers = providers;
         notify();
         return providers;
-      }).catch((error) => {
-        providerRequest = undefined;
+      }, (error) => {
+        if (providerRequest !== request && providerRequest) return providerRequest;
+        if (providerRequest === request) providerRequest = undefined;
         throw error;
       });
+      providerRequest = request;
+      return request;
     },
     async createSession(fields) {
       const created = await api.createSession(fields);

@@ -1,6 +1,7 @@
 @echo off
-rem Menu (loops until Q): start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view, set up routers.
-rem Usage: setup.bat [start|login|models|folder|view|routers|update]
+rem Menu (loops until Q): start the bridge, log in to ChatGPT, change models or the default folder, switch quiet view,
+rem set up routers, FreeModels.
+rem Usage: setup.bat [start|login|models|folder|view|routers|learning|update]
 rem Read the script folder before any "cd".
 set "HERE=%~dp0"
 set "FOLDERFILE=%HERE%.defaultfolder"
@@ -10,6 +11,7 @@ if /i "%~1"=="start" goto start
 if /i "%~1"=="folder" goto folder
 if /i "%~1"=="view" goto view
 if /i "%~1"=="routers" goto routers
+if /i "%~1"=="learning" goto learning
 if /i "%~1"=="update" goto update
 rem Interactive setup first checks the programs it needs and offers to install them.
 call :deps || exit /b 0
@@ -28,21 +30,23 @@ echo   4  Change the default project folder
 set "VIEW=on"
 if exist "%HERE%.fullview" set "VIEW=off"
 echo   5  Quiet view: show the task list, hide tool calls ^(now %VIEW%^)
-echo   6  Set up FreeLLMAPI, OmniRoute or an API key
+echo   6  Connections ^(FreeModels sources or API keys^)
 echo   7  Update ClaudeBridge to the latest release
 echo   8  Open the web UI ^(starts the bridge in the background if needed^)
+echo   9  FreeModels ^(import a benchmark or run a custom benchmark^)
 echo   Q  Quit
 echo.
-choice /c 12345678Q /n /m "What do you want to do? "
-if errorlevel 9 exit /b 0
+choice /c 123456789Q /n /m "What do you want to do? "
+if errorlevel 10 exit /b 0
+if errorlevel 9 (call :learning & goto menu)
 if errorlevel 8 (call :openwebui & goto menu)
 if errorlevel 7 goto update
 rem Each action comes back to this menu; Q leaves. Update and Start end the script.
-if errorlevel 6 call :routers & goto menu
-if errorlevel 5 call :view & goto menu
-if errorlevel 4 call :folder & goto menu
-if errorlevel 3 call :models & goto menu
-if errorlevel 2 call :login & goto menu
+if errorlevel 6 (call :routers & goto menu)
+if errorlevel 5 (call :view & goto menu)
+if errorlevel 4 (call :folder & goto menu)
+if errorlevel 3 (call :models & goto menu)
+if errorlevel 2 (call :login & goto menu)
 
 :start
 set "UV_CACHE_DIR=D:/.uv-cache"
@@ -104,6 +108,11 @@ exit /b 0
 
 :routers
 powershell -NoProfile -ExecutionPolicy Bypass -File "tools\routers.ps1" -Edit || goto failed
+if "%~1"=="" pause
+exit /b 0
+
+:learning
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\freemodels.ps1" -Learn || goto failed
 if "%~1"=="" pause
 exit /b 0
 

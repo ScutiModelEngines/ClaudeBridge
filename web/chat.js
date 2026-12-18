@@ -7,7 +7,7 @@ import {playBoot} from "./boot.mjs";
 import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
-import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, titleCase} from "./settings.js";
+import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, selectableProviders, titleCase} from "./settings.js";
 import {element} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -16,6 +16,8 @@ const stateLabels = {
   idle: "Idle", requesting: "Requesting", streaming: "Streaming",
   waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error"
 };
+const FREE_BY_TIER = {haiku: "freemodels-light", sonnet: "freemodels-standard", opus: "freemodels-heavy",
+  fable: "freemodels-extreme"};
 const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy, .message-edit textarea";
 const taskDone = ({status}) => status === "completed" || status === "done";
 
@@ -37,9 +39,27 @@ function preformatted(text, label) {
   return pre;
 }
 
-function markdownBlock(text) {
+// Models link files they wrote as sandbox:/mnt/data/name or a bare relative path; route those to the session file API.
+function localFileHref(href, sessionId) {
+  if (!sessionId || !href) return null;
+  let path;
+  if (href.startsWith("sandbox:")) path = href.slice("sandbox:".length);
+  else if (href.startsWith("file:")) path = href.slice("file:".length);
+  else if (/^[a-zA-Z]:[\\/]/.test(href) || /^(?![a-zA-Z][\w+.-]*:|#|\/\/)/.test(href)) path = href;
+  else return null;
+  try { path = decodeURI(path); } catch { /* keep the raw text */ }
+  path = path.replace(/^\/+/, "");
+  if (!path) return null;
+  return "api/sessions/" + encodeURIComponent(sessionId) + "/file?path=" + encodeURIComponent(path);
+}
+
+function markdownBlock(text, sessionId) {
   const body = element("div", "message-markdown");
   body.innerHTML = renderMarkdown(text);
+  for (const link of body.querySelectorAll("a[href]")) {
+    const href = localFileHref(link.getAttribute("href"), sessionId);
+    if (href) link.setAttribute("href", href);
+  }
   for (const pre of body.querySelectorAll("pre")) {
     pre.tabIndex = 0;
     pre.setAttribute("aria-label", "Code block");
@@ -523,12 +543,8 @@ export function initChat(store, api, fake) {
   let mcp = null;
   let connections = null;
 
-  // After a key change the provider menus must show the saved models again. The store caches providers for good, so
-  // this swaps the list and re-renders; a page reload would do the same.
-  async function refreshProviders() {
-    state.providers = await api.listProviders();
-    scheduleRender();
-  }
+  // Refresh the shared catalog used by the composer, new tabs, and defaults after a connection changes.
+  const refreshProviders = () => actions.loadProviders({refresh: true});
 
   function syncOverlay() {
     const mcpOpen = location.hash === "#mcp";
@@ -800,6 +816,29 @@ export function initChat(store, api, fake) {
   const form = byId("new-form");
   const fields = form.elements;
   const settings = initSettings({store, api, dialog: byId("settings-dialog")});
+  const settingsForm = byId("settings-dialog").querySelector("form");
+  const settingsProvider = settingsForm.elements.default_provider;
+  const settingsModel = settingsForm.elements.default_model;
+  function syncSettingsModels() {
+    if (!settingsProvider || !settingsModel) return;
+    const row = state.providers.find(({id}) => id === settingsProvider.value);
+    const unavailable = new Set(row?.unavailable_models ?? []);
+    for (const option of settingsModel.options) {
+      option.disabled = unavailable.has(option.value);
+      if (row?.id === "freemodels" && option.value) {
+        const label = modelLabel(state.providers, row.id, option.value) + (option.disabled ? " (Unavailable)" : "");
+        if (option.textContent !== label) option.textContent = label;
+      }
+    }
+    if (row?.id === "freemodels" && settingsModel.selectedOptions[0]?.disabled) {
+      const options = [...settingsModel.options];
+      const pick = options.find((option) => option.value === "freemodels-standard" && !option.disabled)
+        ?? options.find((option) => !option.disabled);
+      settingsModel.value = pick?.value ?? "";
+    }
+  }
+  settingsProvider?.addEventListener("change", syncSettingsModels);
+  if (settingsModel) new MutationObserver(syncSettingsModels).observe(settingsModel, {childList: true});
   const drafts = new Map();
   const sendingDrafts = new Map();
   const pending = new Map();
@@ -1405,7 +1444,7 @@ export function initChat(store, api, fake) {
             toolGroup.blocks.push(block);
           } else if (block.type === "text") {
             if (editingThis) continue;
-            const body = markdownBlock(hasAttachments ? withoutAttachmentNote(block.text) : (block.text ?? ""));
+            const body = markdownBlock(hasAttachments ? withoutAttachmentNote(block.text) : (block.text ?? ""), state.activeId);
             if (body.firstElementChild) parts.push(body);
           } else if (block.type === "attachment") {
             attachmentRow.append(attachmentTile(block));
@@ -1511,9 +1550,9 @@ export function initChat(store, api, fake) {
     const {providers} = state;
     const signature = JSON.stringify([state.activeId, meta?.provider, meta?.model, meta?.effort, meta?.permission_mode, meta?.auto, providers]);
     const options = [
-      ["provider", "provider", providers.map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider"],
+      ["provider", "provider", selectableProviders(providers).map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider"],
       ["model", "model", providers.find(({id}) => id === meta?.provider)?.models ?? [],
-        (v) => v ? (meta?.auto ? "Auto · " : "") + modelLabel(providers, meta?.provider, v) : "Model"],
+        (v) => v ? (meta?.auto && meta?.provider !== "freemodels" ? "Auto · " : "") + modelLabel(providers, meta?.provider, v) : "Model"],
       ["effort", "effort", effortOptions, (v) => v ? titleCase(v) + " effort" : "Effort"],
       ["mode", "permission_mode", Object.keys(modeLabels), (v) => modeLabels[v] ?? (v || "Permission mode")]
     ];
@@ -1524,9 +1563,11 @@ export function initChat(store, api, fake) {
       if (opener.disabled && menu.matches(":popover-open")) menu.hidePopover();
       if (signature === lastChoices) continue;
       opener.firstElementChild.textContent = label(meta?.[key]);
-      const choices = [...new Set([meta?.[key], ...values].filter(Boolean))];
+      const current = meta?.[key];
+      const choices = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
       // "Auto" is the terminal band's: the Light tier picks the tier of each prompt, never Extreme.
-      const auto = key !== "model" || !meta ? [] : [(() => {
+      // FreeModels never switches its tier automatically, so it has no Auto choice.
+      const auto = key !== "model" || !meta || meta.provider === "freemodels" ? [] : [(() => {
         const option = element("button", "", "Auto");
         option.type = "button";
         option.setAttribute("aria-pressed", String(Boolean(meta.auto)));
@@ -1539,10 +1580,13 @@ export function initChat(store, api, fake) {
         });
         return option;
       })()];
+      const unavailable = new Set(key === "model"
+        ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? [] : []);
       menuContent(menu).replaceChildren(...auto, ...choices.map((value) => {
-        const option = element("button", "", label(value));
+        const option = element("button", "", `${label(value)}${unavailable.has(value) ? " (Unavailable)" : ""}`);
         option.type = "button";
         option.setAttribute("aria-pressed", String(value === meta?.[key]));
+        option.disabled = unavailable.has(value);
         option.addEventListener("click", async () => {
           menu.hidePopover();
           opener.focus();
@@ -2053,14 +2097,26 @@ export function initChat(store, api, fake) {
       }
     } catch { /* keep the last reading */ }
   }
-  function setMetric(node, percent, title) {
+  function setMetric(node, percent, description, label, suffix = "") {
     node.hidden = false;
     node.className = "chat-metric" + (percent == null ? "" : severityClass(percent));
-    node.querySelector(".metric-value").textContent = percent == null ? "—" : `${percent}%`;
+    const value = percent == null ? "—" : `${percent}%`;
+    node.querySelector(".metric-value").textContent = value;
     node.querySelector(".ring-value").style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, percent ?? 0)));
-    node.title = title;
+    node.setAttribute("aria-label", description);
+    const details = node.querySelector(".metric-details");
+    const text = `${label} ${value}${suffix}`;
+    if (details.textContent === text) return;
+    const letters = Array.from(text);
+    details.replaceChildren(...letters.map((letter, index) => {
+      const span = document.createElement("span");
+      span.textContent = letter;
+      span.style.setProperty("--enter-delay", `${index * 12}ms`);
+      span.style.setProperty("--exit-delay", `${(letters.length - 1 - index) * 12}ms`);
+      return span;
+    }));
   }
-  function setLimitMetric(node, window, name) {
+  function setLimitMetric(node, window, name, label) {
     if (!window) {
       node.hidden = true;
       return;
@@ -2068,21 +2124,22 @@ export function initChat(store, api, fake) {
     const left = window.resets_at == null ? null : window.resets_at - Date.now() / 1000;
     const expired = left !== null && left <= 0;
     const percent = expired ? null : Math.round(window.used_percent);
-    node.querySelector(".metric-reset").textContent = left === null ? "" : expired ? "reset" : `resets in ${resetSpan(left)}`;
-    setMetric(node, percent, `${name} limit · ${percent == null ? "reset · no new reading" : `${percent}% used · resets in ${resetSpan(left)}`}`);
+    const reset = expired ? "reset" : left === null ? "" : resetSpan(left);
+    const reading = expired ? "reset · no new reading" : `${percent}% used${reset ? ` · resets in ${reset}` : ""}`;
+    setMetric(node, percent, `${name} limit · ${reading}`, label, reset ? ` · ${reset}` : "");
   }
   function renderChatMetrics(session) {
     const context = session?.context;
     if (context?.window > 0) {
       const percent = Math.round(context.percent ?? 100 * context.used / context.window);
       setMetric(byId("chat-context"), percent,
-        `Context: ${percent}% · ${shortCount(context.used)} / ${shortCount(context.window)} tokens`);
+        `Context: ${percent}% · ${shortCount(context.used)} / ${shortCount(context.window)} tokens`, "Ctx");
     } else {
-      setMetric(byId("chat-context"), null, "Context: no reading yet");
+      setMetric(byId("chat-context"), null, "Context: no reading yet", "Ctx");
     }
     const limits = session?.meta.provider === "codex" ? quotaWindows : [];
-    setLimitMetric(byId("chat-limit-five"), limits.find((window) => window.window_minutes === 300), "5 hour");
-    setLimitMetric(byId("chat-limit-weekly"), limits.find((window) => window.window_minutes === 10_080), "weekly");
+    setLimitMetric(byId("chat-limit-five"), limits.find((window) => window.window_minutes === 300), "5 hour", "5h");
+    setLimitMetric(byId("chat-limit-weekly"), limits.find((window) => window.window_minutes === 10_080), "weekly", "7d");
   }
 
   function render() {
@@ -2569,6 +2626,8 @@ export function initChat(store, api, fake) {
         ["Show sessions", panelView("sessions")], ["Show activity", panelView("activity")],
         ["Settings", () => settings.open()], ["MCP servers", go("#mcp")], ["Connections", go("#providers")]];
     }
+    const link = target.closest("a[href]");
+    if (link) commands.unshift(["Open in browser", () => window.open(link.href, "_blank", "noopener,noreferrer")]);
     if (!commands.length) return false;
     if (contextMenu.matches(":popover-open")) contextMenu.hidePopover();
     contextAnchor = anchor.matches(".tab") ? anchor.querySelector(".tab-select")
@@ -2843,7 +2902,39 @@ export function initChat(store, api, fake) {
   });
 
   function syncNewModels(selected) {
-    fillModels(fields.model, state.providers, fields.provider.value, selected);
+    const provider = state.providers.find(({id}) => id === fields.provider.value);
+    const preferred = provider?.id === "freemodels" && !(provider.models ?? []).includes(selected)
+      ? undefined : selected;
+    fillModels(fields.model, state.providers, fields.provider.value, preferred);
+    const unavailable = new Set(provider?.unavailable_models ?? []);
+    for (const option of fields.model.options) {
+      option.disabled = unavailable.has(option.value);
+      if (option.disabled) option.textContent += " (Unavailable)";
+    }
+    if (provider?.id === "freemodels") {
+      const wanted = preferred && !unavailable.has(preferred) ? preferred : undefined;
+      if (wanted && [...fields.model.options].some((option) => option.value === wanted)) {
+        fields.model.value = wanted;
+      } else {
+        const options = [...fields.model.options];
+        const pick = options.find((option) => option.value === "freemodels-standard" && !option.disabled)
+          ?? options.find((option) => !option.disabled);
+        fields.model.value = pick?.value ?? "";
+      }
+    }
+    const errorNode = byId("new-error");
+    if (errorNode) {
+      const none = provider?.id === "freemodels" && fields.model.options.length > 0
+        && ![...fields.model.options].some((option) => !option.disabled);
+      const message = "No FreeModels tier is available right now. Choose another provider or add verified routes under Connections.";
+      if (none) {
+        errorNode.textContent = message;
+        errorNode.hidden = false;
+      } else if (errorNode.textContent === message) {
+        errorNode.textContent = "";
+        errorNode.hidden = true;
+      }
+    }
   }
 
   async function openNew() {
@@ -2882,7 +2973,9 @@ export function initChat(store, api, fake) {
   function setNewBusy(busy) {
     dialogBusy = busy;
     const button = byId("start-session");
-    button.disabled = busy || !fields.model.value;
+    const choice = fields.model.selectedOptions[0];
+    const hasModel = Boolean(fields.model.value && choice && !choice.disabled);
+    button.disabled = busy || !hasModel;
     button.setAttribute("aria-busy", String(busy));
     button.querySelector(".spinner").hidden = !busy;
   }
@@ -3168,7 +3261,7 @@ export function initChat(store, api, fake) {
       if (!status.available) return notice("ClaudeBridge is up to date", status.message);
       askConfirm({
         title: "Update ClaudeBridge?",
-        text: status.message + " The bridge restarts, which ends every session here and the terminal sessions that use it.",
+        text: status.message + " The bridge restarts when no session is working; stop running answers first.",
         label: "Update",
         danger: false,
         run: async () => {
@@ -3184,7 +3277,7 @@ export function initChat(store, api, fake) {
   for (const restart of document.querySelectorAll(".restart-bridge")) {
     restart.addEventListener("click", () => askConfirm({
       title: "Restart the bridge?",
-      text: "This stops answers that are running, here and in terminal sessions that use the bridge. It starts again in the background.",
+      text: "It starts again in the background. Wait for running answers to finish, or stop them first.",
       label: "Restart bridge",
       run: async () => {
         const old = await bridgePid().catch(() => undefined);
@@ -3200,7 +3293,7 @@ export function initChat(store, api, fake) {
   for (const stop of document.querySelectorAll(".stop-bridge")) {
     stop.addEventListener("click", () => askConfirm({
       title: "Stop the bridge?",
-      text: "This ends every session here, and the terminal sessions that use the bridge.",
+      text: "This ends every session here, and the terminal sessions that use the bridge. Wait for running answers to finish, or stop them first.",
       label: "Stop bridge",
       run: async () => {
         const old = await bridgePid().catch(() => undefined);

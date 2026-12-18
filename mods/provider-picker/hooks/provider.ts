@@ -8,13 +8,14 @@ const current = atom({ plugin: 'provider-picker', key: 'current' } as const, nul
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
 
 export const PROVIDERS: readonly Provider[] = [
-  'codex', 'claude', 'freellmapi', 'omniroute', 'minimax', 'deepseek', 'openai', 'anthropic',
+  'freemodels', 'codex', 'claude', 'minimax', 'deepseek', 'openai', 'anthropic',
 ]
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
   claude: 'Claude',
   freellmapi: 'FreeLLMAPI',
   omniroute: 'OmniRoute',
+  freemodels: 'FreeModels',
   minimax: 'MiniMax API',
   deepseek: 'DeepSeek API',
   openai: 'OpenAI API',
@@ -22,7 +23,7 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
 }
 
 /** The providers that auto mode must not decide for. */
-const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'minimax', 'deepseek']
+const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'freemodels', 'minimax', 'deepseek']
 
 /**
  * Nothing listens here. The address points at it while the other variables change, so no request can take one
@@ -33,7 +34,9 @@ const NOWHERE = 'http://127.0.0.1:9'
 /** The variables of a provider; a missing or null one is unset. */
 type Variables = Record<string, string | null | undefined>
 
-const asProvider = (value: unknown): Provider | undefined => PROVIDERS.find(each => each === value)
+// Direct router IDs remain valid for existing sessions and explicit commands.
+const asProvider = (value: unknown): Provider | undefined =>
+  (Object.keys(PROVIDER_NAMES) as Provider[]).find(each => each === value)
 
 /** What the Claude choice runs with: the person's own address, token and key, as the session had them. */
 const own: { isKept: boolean; base?: string; token?: string; key?: string } = { isKept: false }
@@ -62,19 +65,53 @@ async function variablesFor($: EngineInterface, to: Provider): Promise<{ variabl
   }
 
   const folder = await $.env.get('CLAUDE_CODE_BRIDGE_HOME')
+  const argv = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `${folder}\\tools\\switch-provider.ps1`, to]
 
   try {
     // The script checks the router, or starts the bridge, which can take a while.
-    const run = await $.process.run(
-      ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `${folder}\\tools\\switch-provider.ps1`, to],
-      { timeoutMs: 100_000 },
-    )
+    const run = await $.process.run(argv, { timeoutMs: 100_000 })
     const answer = JSON.parse(run.stdout.trim().split('\n').pop() ?? '') as { variables?: Variables; error?: string }
 
     return answer
   } catch {
     // The reason is left out: the script's output can hold a key.
     return { error: `${PROVIDER_NAMES[to]}: the switch script gave no answer.` }
+  }
+}
+
+/** FreeModels routing is local and fixed, so switching does not wait for bridge state or catalog discovery. */
+async function freeModelsVariables($: EngineInterface): Promise<Variables> {
+  // Mirrors the FreeModels branch of tools/provider-env.ps1.
+  const port = (await $.env.get('BRIDGE_PORT')) || '29654'
+
+  return {
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}/freemodels`,
+    ANTHROPIC_AUTH_TOKEN: 'local',
+    ANTHROPIC_DEFAULT_OPUS_MODEL: 'freemodels-heavy',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'freemodels-standard',
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: 'freemodels-light',
+    ANTHROPIC_DEFAULT_FABLE_MODEL: 'freemodels-extreme',
+    CLAUDE_CODE_ATTRIBUTION_HEADER: '0',
+    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+    CLAUDE_CODE_AUTO_MODE_SERVER: '0',
+    CLAUDE_CODE_DISABLE_1M_CONTEXT: '1',
+    CLAUDE_CODE_BRIDGE_ROUTER: 'FreeModels',
+    ANTHROPIC_API_KEY: null,
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
+  }
+}
+
+/** Starts the bridge if needed and fills its choices cache without holding up the switch. */
+async function warmFreeModels($: EngineInterface, tier: string): Promise<void> {
+  try {
+    const folder = await $.env.get('CLAUDE_CODE_BRIDGE_HOME')
+
+    if (folder) {
+      await $.process.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        `${folder}\\tools\\switch-provider.ps1`, 'freemodels', '-Tier', tier], { timeoutMs: 100_000 })
+    }
+  } catch {
+    // The picker retries on open and requests report their own errors.
   }
 }
 
@@ -127,16 +164,18 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
     return `Already on ${PROVIDER_NAMES[to]}.`
   }
 
-  const found = await variablesFor($, to)
+  // The tier of the model in force, so the switch keeps it: with a shared model, the one picked last. Sonnet when
+  // it is not known.
+  const picked = (await read($, { plugin: 'provider-picker', key: 'tier' })) ?? null
+  const tier = (await tierOf($, await $.session.model(), picked)) ?? 'sonnet'
+  const found = to === 'freemodels'
+    ? { variables: await freeModelsVariables($) }
+    : await variablesFor($, to)
 
   if (found.variables === undefined) {
     return `${found.error ?? `${PROVIDER_NAMES[to]}: no settings.`} Nothing changed.`
   }
 
-  // The tier of the model in force, so the switch keeps it: with a shared model, the one picked last. Sonnet when
-  // it is not known.
-  const picked = (await read($, { plugin: 'provider-picker', key: 'tier' })) ?? null
-  const tier = (await tierOf($, await $.session.model(), picked)) ?? 'sonnet'
   // A call that fails half way must say so too: the address is at nowhere then.
   const refused = await point($, found.variables).catch((error: unknown) => String(error))
 
@@ -149,6 +188,9 @@ async function switchTo($: EngineInterface, to: Provider): Promise<string> {
   await $.env.set('CLAUDE_CODE_BRIDGE_PROVIDER', to)
   await update($, current, () => to)
   guard.isOn = GUARD_PROVIDERS.includes(to)
+  if (to === 'freemodels') {
+    void warmFreeModels($, tier)
+  }
   // The tier names the new provider's model. From a timer: "/model" cannot run inside the hook of "/provider".
   $.clock.after(1, () => void $.command.run({ command: 'model', args: tier }))
 
@@ -189,7 +231,7 @@ export async function startProvider($: EngineInterface): Promise<void> {
   await update($, current, () => at)
   await $.command.register({
     name: 'provider',
-    description: 'Move this session to Codex, Claude, a router or an API key provider',
+    description: 'Move this session to FreeModels, Codex, Claude or an API key provider',
     argumentHint: `[${PROVIDERS.join('|')}]`,
   })
 }

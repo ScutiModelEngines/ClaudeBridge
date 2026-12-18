@@ -96,7 +96,9 @@ test('the host scrolls the normal tree until only one row is available, and surv
     ...BAND, surface: 'terminal', props: { ...BAND.props, maxRows: 2, scroll: { offset: 0, bodyRows: 1 } },
   })
   await scrollable.press({ key: 'provider' })
-  expect(await scrollable.find({ key: 'via-omniroute' })).toBeDefined()
+  expect(await scrollable.find({ key: 'via-freemodels' })).toBeDefined()
+  expect(await scrollable.find({ key: 'via-freellmapi' })).toBeUndefined()
+  expect(await scrollable.find({ key: 'via-omniroute' })).toBeUndefined()
   await scrollable.unmount()
 
   const summary = await $.ui.mount({
@@ -169,6 +171,28 @@ test('the Anthropic API key of the session does not follow it to Claude', async 
   expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
 })
 
+test('a switch to FreeModels applies at once and loads bridge state in the background', async ($, on) => {
+  const { env, script, commands, clock } = engine(on, CLAUDE)
+  await $.session.start(START)
+  const { text } = await provider($, 'freemodels')
+
+  expect(text).toBe('The next message goes to FreeModels.')
+  expect(env['ANTHROPIC_BASE_URL']).toBe('http://127.0.0.1:29654/freemodels')
+  expect(env['ANTHROPIC_AUTH_TOKEN']).toBe('local')
+  expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL']).toBe('freemodels-heavy')
+  expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL']).toBe('freemodels-standard')
+  expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL']).toBe('freemodels-light')
+  expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL']).toBe('freemodels-extreme')
+  expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
+  expect(env['CLAUDE_CODE_BRIDGE_ROUTER']).toBe('FreeModels')
+  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('freemodels')
+
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(script.runs).toEqual(['opus'])
+  await clock.advance(5)
+  expect(commands).toContain('model opus')
+})
+
 test('a context window set by the person stays', async ($, on) => {
   const { env } = engine(on, { ...CLAUDE, CLAUDE_CODE_BRIDGE_FIXED_WINDOW: '1', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' })
   await $.session.start(START)
@@ -207,14 +231,14 @@ test('a press during a turn waits for its end', async ($, on) => {
   await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true }, surface: 'terminal' })
   await ui.press({ key: 'provider' })
-  await ui.press({ key: 'via-omniroute' })
+  await ui.press({ key: 'via-codex' })
 
   expect(script.runs).toEqual([])
-  expect(await ui.find({ type: 'Text', text: 'Next: OmniRoute after answer' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Next: Codex after answer' })).toBeDefined()
 
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
 
-  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('omniroute')
+  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('codex')
   await ui.unmount()
 })
 
@@ -231,6 +255,38 @@ test('on a router the person decides what auto mode would ask a model', async ($
   await provider($, 'claude')
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
+})
+
+test('FreeModels model picker loads named choices directly and shows every row', async ($, on) => {
+  const { script } = engine(on, {
+    CLAUDE_CODE_BRIDGE_PROVIDER: 'freemodels', CLAUDE_CODE_BRIDGE_HOME: 'C:\\bridge',
+    ANTHROPIC_BASE_URL: 'http://127.0.0.1:29654/freemodels',
+  })
+  const choices = [
+    { id: 'freemodels-light', label: 'Light', available: true },
+    { id: 'freemodels-standard', label: 'Standard', available: true },
+    { id: 'freemodels-heavy', label: 'Heavy', available: true },
+    { id: 'freemodels-extreme', label: 'Extreme', available: true },
+    { id: 'freemodels-deepseek-v4-1-flash-1214', label: 'DeepSeek Flash V4.1 1214', available: false },
+    { id: 'freemodels-gemini-4-neon', label: 'Gemini Neon', available: true },
+    { id: 'freemodels-gpt-6-3-astra', label: 'GPT-6.3 Astra', available: true },
+  ]
+  const asked: string[] = []
+  on('http.fetch', (_, e) => {
+    asked.push(e.url)
+
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ models: choices }) } }
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'model' })
+
+  expect(asked).toEqual(['http://127.0.0.1:29654/ui/api/freemodels/choices'])
+  expect(script.runs).toEqual([])
+  expect((await ui.find({ key: 'freemodels-gemini-4-neon' }))?.props.label).toBe('Gemini Neon')
+  expect((await ui.find({ key: 'freemodels-gpt-6-3-astra' }))?.props.label).toBe('GPT-6.3 Astra')
+  expect(await ui.find({ type: 'Text', text: 'DeepSeek Flash V4.1 1214 (Unavailable)' })).toBeDefined()
+  await ui.unmount()
 })
 
 test('/bridge runs the script that opens another session', async ($, on) => {

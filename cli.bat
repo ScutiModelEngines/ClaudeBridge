@@ -13,6 +13,8 @@ if defined BRIDGE_PORT set "PORT=%BRIDGE_PORT%"
 rem "--in-tab" marks the copy of this script that runs inside its tab.
 set "TAB="
 set "CHAT="
+set "TIER="
+set "HIDDENBRIDGE="
 set "PROVIDER="
 if "%~1"=="--in-tab" (set "TAB=1" & goto main)
 rem With arguments, ask here: they would not survive a second pass through wt and cmd.
@@ -50,19 +52,19 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (Enter or 1 = Codex, 2 = Claude, 3 = FreeLLMAPI, 4 = OmniRoute, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
+set /p "CHOICE=Models (F = FreeModels Smart, Enter or 1 = Codex, 2 = Claude, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
+if /i "%CHOICE%"=="f" (set "PROVIDER=--freemodels" & set "HIDDENBRIDGE=1" & goto askchat)
 if "%CHOICE%"=="1" goto askchat
 if "%CHOICE%"=="2" (set "PROVIDER=--plain" & goto askchat)
-if "%CHOICE%"=="3" (set "PROVIDER=--freellmapi" & goto askchat)
+rem Do not reuse the old router shortcuts (3 and 4) for paid providers.
 rem shortcut: one line per API provider of providers.json, add one with each new entry.
-if "%CHOICE%"=="4" (set "PROVIDER=--omniroute" & goto askchat)
 if "%CHOICE%"=="5" (set "PROVIDER=--minimax" & goto askchat)
 if "%CHOICE%"=="6" (set "PROVIDER=--deepseek" & goto askchat)
 if "%CHOICE%"=="7" (set "PROVIDER=--openai" & goto askchat)
 if "%CHOICE%"=="8" (set "PROVIDER=--anthropic" & goto askchat)
-echo Type a number from 1 to 8, or press Enter.
+echo Type F, 1, 2, 5 to 8, or press Enter.
 goto askmodels
 
 :askchat
@@ -71,16 +73,24 @@ set "ALSO=, also delete"
 if "%PROVIDER%"=="--plain" set "ALSO="
 set "CHOICE="
 set /p "CHOICE=Conversation (Enter = new, C = continue the last one, R = pick from a list%ALSO%): "
-if not defined CHOICE goto bridge
+if not defined CHOICE (
+    if "%PROVIDER%"=="--freemodels" goto freetier
+    goto bridge
+)
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="c" (set "CHAT=--continue" & goto bridge)
 if /i "%CHOICE%"=="r" (set "CHAT=--resume" & goto bridge)
 echo Type C or R, or press Enter.
 goto askchat
 
+:freetier
+set "TIER=--pick-freemodels"
+goto bridge
+
 :bridge
-rem Only Codex and the OpenAI API need the bridge.
+rem Only Codex, the OpenAI API and FreeModels need the bridge.
 if "%PROVIDER%"=="--openai" goto needbridge
+if "%PROVIDER%"=="--freemodels" (set "HIDDENBRIDGE=1" & goto needbridge)
 if defined PROVIDER goto session
 if "%~1"=="--plain" goto session
 if "%~1"=="--freellmapi" goto session
@@ -88,6 +98,7 @@ if "%~1"=="--omniroute" goto session
 if "%~1"=="--minimax" goto session
 if "%~1"=="--deepseek" goto session
 if "%~1"=="--anthropic" goto session
+if "%~1"=="--freemodels" (set "HIDDENBRIDGE=1" & goto needbridge)
 :needbridge
 call :healthy || goto startbridge
 rem A bridge that runs older code, or one too old to say, keeps serving until its window is closed.
@@ -116,18 +127,24 @@ goto usedefault
 rem A bridge that is still starting holds .bridge.lock: wait for it, never start a second one.
 2>nul (>>"%HERE%.bridge.lock" (call )) || (echo Waiting for the bridge that is already starting... & goto wait)
 echo Starting the bridge on port %PORT%...
+if defined HIDDENBRIDGE goto hiddenstart
 where wt >nul 2>&1 || goto ownwindow
 rem A new tab takes the focus: "focus-tab -p" gives it back to the tab before it, which is the waiting one.
 wt -w claude-bridge new-tab --title "Bridge" cmd /c call "%HERE%setup.bat" start ; focus-tab -p && goto wait
 :ownwindow
 start "ClaudeBridge" /min cmd /c call "%HERE%setup.bat" start
+goto wait
+:hiddenstart
+rem FreeModels starts the bridge without a visible terminal window; setup.bat skips its pauses when hidden.
+set "BRIDGE_HIDDEN=1"
+powershell -NoProfile -Command Start-Process -WindowStyle Hidden cmd -ArgumentList '/c call \"%HERE%setup.bat\" start'
 :wait
 rem The first start also installs the packages, so wait up to about two minutes.
 for /l %%i in (1,1,60) do (
     call :healthy && goto session
     ping -n 3 127.0.0.1 >nul
 )
-echo The bridge did not start. Its tab or window shows the error.
+if defined HIDDENBRIDGE (echo The bridge did not start. See the bridge log.) else echo The bridge did not start. Its tab or window shows the error.
 pause
 exit /b 1
 
@@ -140,11 +157,11 @@ call :wtfolder
 rem Windows Terminal reads ";" as the start of its next command, also inside quotes.
 set "TITLE=%TITLE:;=\;%"
 rem shortcut: a ";" in a claude argument splits it; call claude-bridge.ps1 directly for such an argument.
-wt -w claude-bridge new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %* && exit /b 0
+wt -w claude-bridge new-tab --title "%TITLE%" -d "%DIR%" powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %TIER% %* && exit /b 0
 echo Windows Terminal did not start. Using this window.
 
 :here
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %TIER% %*
 goto ended
 
 :thistab
@@ -152,7 +169,7 @@ rem Delayed expansion keeps "&" and the like in a folder name away from the comm
 setlocal enabledelayedexpansion
 title !TITLE!
 endlocal
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%claude-bridge.ps1" %PROVIDER% %CHAT% %TIER%
 
 :ended
 set "CODE=%errorlevel%"

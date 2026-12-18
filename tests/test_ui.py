@@ -178,6 +178,42 @@ def test_ui_origin_and_header_rules(tmp_path):
     assert page.status_code == 307 and page.headers["location"] == "/ui/"
 
 
+def test_session_file_download(tmp_path):
+    from types import SimpleNamespace
+    from starlette.applications import Starlette
+    from starlette.responses import JSONResponse
+    from src.ui.api import UIApi, ui_routes
+    from src.ui.runner import Session
+
+    cwd = tmp_path / "work"
+    (cwd / "nested").mkdir(parents=True)
+    (cwd / "output.docx").write_bytes(b"docx")
+    (cwd / "nested" / "notes.txt").write_bytes(b"notes")
+    (tmp_path / "secret.txt").write_bytes(b"secret")
+    session = Session("s1", "t", str(cwd), "claude", "sonnet", "medium", "default", "idle", 0, 0, 0.0, None)
+    manager = SimpleNamespace(get=lambda sid: session if sid == "s1" else None)
+    app = Starlette(routes=ui_routes(UIApi(manager, None), tmp_path / "web"),
+                    exception_handlers={BridgeError: lambda request, error: JSONResponse(error.body(), error.status)})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            base = "/ui/api/sessions/s1/file?path="
+            direct = await client.get(base + "nested%2Fnotes.txt")
+            sandbox = await client.get(base + "sandbox%3A%2Fmnt%2Fdata%2Foutput.docx")
+            drive = await client.get(base + "sandbox%3A%2FC%3A%2Felsewhere%2Foutput.docx")
+            bad = [(await client.get(base + query)).status_code for query in
+                   ("..%2Fsecret.txt", "missing.docx", "")]
+            missing_session = await client.get("/ui/api/sessions/nope/file?path=output.docx")
+        return direct, sandbox, drive, bad, missing_session
+
+    direct, sandbox, drive, bad, missing_session = asyncio.run(run())
+    assert direct.status_code == 200 and direct.content == b"notes"
+    assert sandbox.status_code == 200 and sandbox.content == b"docx"
+    assert "attachment" in sandbox.headers["content-disposition"] and "output.docx" in sandbox.headers["content-disposition"]
+    assert drive.status_code == 200 and drive.content == b"docx"
+    assert bad == [404, 404, 404] and missing_session.status_code == 404
+
+
 def test_codex_window_takes_the_smallest_tier_window(tmp_path, monkeypatch):
     from src.ui.runner import codex_window
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
@@ -286,7 +322,10 @@ def test_bypass_permissions_auto_allows_tools_and_declines_questions(tmp_path):
 def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
     (tmp_path / "routers.json").write_text(json.dumps({"omniroute": {"key": "secret", "opus": "combo/heavy"}}))
-    rows = {row["id"]: row for row in ui_request(tmp_path, "GET", "/ui/api/providers").json()}
+    providers = ui_request(tmp_path, "GET", "/ui/api/providers").json()
+    choices = [row["id"] for row in providers if row["selectable"]]
+    assert choices == ["freemodels", "codex", "claude", *api_providers()]
+    rows = {row["id"]: row for row in providers}
     assert rows["omniroute"]["model_labels"]["opus"] == "Heavy · combo/heavy"
     assert rows["omniroute"]["model_labels"]["haiku"] == "Light"
     assert rows["codex"]["model_labels"]["fable"].startswith("Extreme")
@@ -452,6 +491,26 @@ def test_stop_bridge_leaves_the_marker_and_exits(tmp_path, monkeypatch):
     assert (tmp_path / ".bridge.restart").is_file()
 
 
+def test_bridge_lifecycle_calls_come_only_from_the_web_ui(tmp_path, monkeypatch):
+    from src.ui import api
+    monkeypatch.setattr(api, "ROOT", tmp_path)
+    headers = {"x-bridge-ui": "1"}  # a session's curl has the header but no browser Origin
+    for path in ("/ui/api/restart", "/ui/api/stop", "/ui/api/update"):
+        assert ui_request(tmp_path, "POST", path, headers=headers).status_code == 403
+    assert not (tmp_path / ".bridge.restart").exists()
+
+
+def test_bridge_lifecycle_waits_for_working_sessions():
+    from types import SimpleNamespace
+    from src.ui.api import UIApi
+    busy = SimpleNamespace(list=lambda: [SimpleNamespace(state="streaming")])
+    with pytest.raises(BridgeError) as error:
+        UIApi(busy, None)._ensure_idle()
+    assert error.value.status == 409
+    idle = SimpleNamespace(list=lambda: [SimpleNamespace(state="idle")])
+    UIApi(idle, None)._ensure_idle()
+
+
 def test_restart_bridge_runs_the_relaunch_script_without_an_update(tmp_path, monkeypatch):
     from src.ui import api
     started = []
@@ -524,6 +583,24 @@ def test_task_tools_build_the_task_list_from_confirmed_results():
     assert todos(task_result("d", success=True)) == [[done, write]]
     todos(task_call("e", "TaskUpdate", taskId="9", status="deleted"))
     assert todos(task_result("e", success=True)) == [[done]]
+
+
+def test_task_list_shows_only_the_current_request_tasks():
+    def request(prompt, tool_id, subject, task_id):
+        created = task_result(tool_id, task={"id": task_id, "subject": subject})
+        created["toolUseResult"] = created.pop("tool_use_result")
+        return [{"type": "user", "message": {"content": prompt}},
+                task_call(tool_id, "TaskCreate", subject=subject), created]
+
+    first = request("first", "a", "Old", "7")
+    second = request("second", "b", "New", "9")
+    events = history_events(first + second)
+    shown = [event["items"] for event in events if event["type"] == "todos"]
+    assert shown == [[{"content": "Old", "status": "pending"}], [],
+                     [{"content": "New", "status": "pending"}]]
+    state = MapState()
+    history_events(first + second, state)
+    assert list(state.tasks) == ["9"]
 
 
 def test_usage_event_tells_when_the_turn_ran_and_on_which_model():
@@ -783,12 +860,16 @@ def test_reloaded_session_replays_its_saved_conversation(tmp_path):
         await stream.aclose()
         await manager.send("s1", "Finish reading")
         stream = manager.subscribe("s1", replay[-1]["seq"])
+        cleared = await asyncio.wait_for(anext(stream), 1)
+        assert cleared["type"] == "todos" and cleared["items"] == []
         process.feed(task_call("task-2", "TaskUpdate", taskId="7", status="completed"),
-                     task_result("task-2", success=True))
+                     task_result("task-2", success=True),
+                     task_call("task-3", "TaskCreate", subject="Finish"),
+                     task_result("task-3", task={"id": "9", "subject": "Finish"}))
         async with asyncio.timeout(1):
             async for event in stream:
                 if event["type"] == "todos":
-                    assert event["items"] == [{"content": "Read", "status": "completed"}]
+                    assert event["items"] == [{"content": "Finish", "status": "pending"}]
                     break
         await stream.aclose()
         await manager.shutdown()
@@ -951,16 +1032,22 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
                                      headers={"X-Bridge-UI": "1"}) as client:
             url = "http://lan.local:1"
-            first = await client.put("/ui/api/connections/omniroute", json={"url": url, "key": "secret-fixture"})
+            first, second = await asyncio.gather(
+                client.put("/ui/api/connections/omniroute", json={"url": url, "key": "secret-fixture"}),
+                client.put("/ui/api/connections/freellmapi", json={"url": "http://lan.local:2", "key": "other-fixture"}),
+            )
             assert first.status_code == 200 and first.json()["ready"] and "secret-fixture" not in first.text
+            assert second.status_code == 200 and second.json()["ready"] and "other-fixture" not in second.text
             assert first.json()["sonnet"] == "auto/coding"
             kept = await client.put("/ui/api/connections/omniroute", json={"url": url, "sonnet": "x/y"})
             assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "x/y")
             moved = await client.put("/ui/api/connections/omniroute", json={"url": "http://other.local:1"})
             assert moved.status_code == 400
             listed = await client.get("/ui/api/connections")
-            assert [row["id"] for row in listed.json()["providers"]][:4] == ["codex", "claude", "freellmapi", "omniroute"]
-            assert "secret-fixture" not in listed.text
+            rows = {row["id"]: row for row in listed.json()["providers"]}
+            assert rows["freellmapi"]["ready"] and rows["freellmapi"]["url"] == "http://lan.local:2"
+            assert rows["omniroute"]["ready"] and rows["omniroute"]["sonnet"] == "x/y"
+            assert "secret-fixture" not in listed.text and "other-fixture" not in listed.text
 
     asyncio.run(scenario())
 

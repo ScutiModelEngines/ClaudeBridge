@@ -20,6 +20,7 @@ function Get-ProviderVariables([string]$url, $models, [string]$router, [string]$
         CLAUDE_CODE_DISABLE_1M_CONTEXT         = '1'
         CLAUDE_CODE_BRIDGE_ROUTER              = $(if ($router) { $router })
     }
+    if ($router -ceq 'FreeModels') { $variables['ANTHROPIC_API_KEY'] = $null }
     if ($auth -ceq 'api_key') {
         foreach ($name in @($variables.Keys)) {
             if ($name -notin 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_BRIDGE_ROUTER') { $variables[$name] = $null }
@@ -50,13 +51,25 @@ function Test-BridgeLogin([string]$url) {
     catch { $false }
 }
 
-# In a tab of the "claude-bridge" window as cli.bat does it, else a minimized window.
-function Start-Bridge {
+# In a tab of the "claude-bridge" window as cli.bat does it, else a minimized window. With -Hidden, no visible window
+# (FreeModels starts the bridge this way).
+function Start-Bridge([switch]$Hidden) {
     # The bridge needs none of this session's variables, a router's key least of all.
     foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY') {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
     $setup = Join-Path (Split-Path $PSScriptRoot) 'setup.bat'
+    if ($Hidden) {
+        # setup.bat skips its pauses without a console to press a key in.
+        $previous = $env:BRIDGE_HIDDEN
+        $env:BRIDGE_HIDDEN = '1'
+        try { Start-Process cmd -ArgumentList "/c call ""$setup"" start" -WindowStyle Hidden }
+        finally {
+            if ($null -eq $previous) { Remove-Item Env:BRIDGE_HIDDEN -ErrorAction SilentlyContinue }
+            else { $env:BRIDGE_HIDDEN = $previous }
+        }
+        return
+    }
     if (Get-Command wt -ErrorAction SilentlyContinue) {
         # "focus-tab -p": a new tab takes the focus, which belongs to the tab before it.
         Start-Process wt -ArgumentList "-w claude-bridge new-tab --title Bridge cmd /c call ""$setup"" start ; focus-tab -p"
@@ -65,9 +78,9 @@ function Start-Bridge {
 }
 
 # Starts the bridge when it is not running and waits for it. Whether it answers.
-function Wait-Bridge([string]$url, [int]$Seconds = 60) {
+function Wait-Bridge([string]$url, [int]$Seconds = 60, [switch]$Hidden) {
     if (Test-Bridge $url) { return $true }
-    Start-Bridge
+    Start-Bridge -Hidden:$Hidden
     $until = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $until) {
         if (Test-Bridge $url) { return $true }

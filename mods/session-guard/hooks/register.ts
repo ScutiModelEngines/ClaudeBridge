@@ -9,6 +9,7 @@ const BLOCK_LIMIT = 3
 const STOP_MARKER = 'ClaudeBridge loop circuit open'
 const EDITS = new Set(['Edit', 'Write', 'NotebookEdit'])
 const SHELLS = new Set(['Bash', 'PowerShell'])
+const LIFECYCLE = /\/ui\/api\/(?:restart|stop|update)\b|stop-bridge\.ps1\b|apply-update\.ps1\b|setup\.bat\s+(?:stop|restart)\b/i
 /** Keys a tool.call event carries beside the tool's own arguments. */
 const ENVELOPE = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
 const NUMERIC = new Set(['offset', 'limit', 'head_limit', 'timeout'])
@@ -100,9 +101,13 @@ export const register: Register = on => {
       // A missing environment hook must not disable duplicate-call recovery.
       try { hasGit = await $.env.get('BRIDGE_PROJECT_HAS_GIT') } catch { /* unknown project */ }
     }
-    if (hasGit === '0') {
+    if (SHELLS.has(call.tool)) {
       const command = String((call as Record<string, unknown>).command ?? '')
-      if (/^\s*git\s+(status|diff|log|add|commit|push|pull|fetch|checkout|switch|branch|merge|reset|restore|rev-parse|show)\b/i.test(command)) {
+      if (LIFECYCLE.test(command)) {
+        return {deny: 'ClaudeBridge cannot be restarted or stopped from inside a session: it would kill this session mid-task. Tell the user to use the Restart bridge button in the web UI.'}
+      }
+      if (hasGit === '0'
+          && /^\s*git\s+(status|diff|log|add|commit|push|pull|fetch|checkout|switch|branch|merge|reset|restore|rev-parse|show)\b/i.test(command)) {
         return {deny: 'The session folder is not a Git repository. Use git -C <absolute project directory> instead.'}
       }
     }

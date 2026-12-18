@@ -21,8 +21,12 @@ export function fillSelect(select, options, selected) {
   if (options.some(([value]) => value === selected)) select.value = selected;
 }
 
+export function selectableProviders(providers) {
+  return providers.filter(({selectable}) => selectable !== false);
+}
+
 export function fillProviders(select, providers, selected) {
-  fillSelect(select, providers.map(({id, label}) => [id, label ?? id]), selected);
+  fillSelect(select, selectableProviders(providers).map(({id, label}) => [id, label ?? id]), selected);
 }
 
 // "sonnet" is a tier: each provider maps it to its own model, so the label names both.

@@ -1,5 +1,5 @@
 /** Where a session's requests go. */
-export type Provider = 'codex' | 'claude' | 'freellmapi' | 'omniroute' | 'minimax' | 'deepseek' | 'openai' | 'anthropic'
+export type Provider = 'codex' | 'claude' | 'freellmapi' | 'omniroute' | 'freemodels' | 'minimax' | 'deepseek' | 'openai' | 'anthropic'
 
 export type Panel = 'provider' | 'model' | 'effort' | 'limits'
 export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'
@@ -18,6 +18,7 @@ declare module 'claude-code' {
       /** The provider picked while a turn ran, taken when it ends; null when none waits. */
       waiting: Provider | null
       panel: Panel | null
+      freeChoices: { id: `freemodels-${string}`; label: string; available: boolean }[]
       fill: Fill | null
       plan: Plan | null
       auto: boolean

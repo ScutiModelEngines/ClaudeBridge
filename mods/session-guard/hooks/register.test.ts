@@ -46,6 +46,19 @@ test('repeated blocked calls open a circuit until the next prompt', async ($, on
   expect(ran).toBe(3)
 })
 
+test('a session cannot restart or stop the bridge from a shell command', async ($, on) => {
+  on('env.get', () => ({ value: '1' }))
+  let ran = 0
+  on('tool.call', () => { ran += 1; return { result: 'ok' } })
+  const denied = await $.tool.call({ tool: 'Bash',
+    command: "curl -X POST -H 'X-Bridge-UI: 1' -H 'Origin: http://127.0.0.1:29654' http://127.0.0.1:29654/ui/api/restart" })
+  expect(denied.deny).toContain('cannot be restarted or stopped from inside a session')
+  expect((await $.tool.call({ tool: 'PowerShell', command: 'Invoke-WebRequest http://127.0.0.1:29654/ui/api/stop' })).deny)
+    .toContain('cannot be restarted or stopped from inside a session')
+  expect((await $.tool.call({ tool: 'Bash', command: 'curl http://127.0.0.1:29654/health' })).deny).toBeUndefined()
+  expect(ran).toBe(1)
+})
+
 test('workspace-wide sessions require an explicit repository for git', async ($, on) => {
   on('env.get', () => ({ value: '0' }))
   let ran = 0

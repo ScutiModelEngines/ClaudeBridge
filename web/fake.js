@@ -171,13 +171,164 @@ export async function listSkills() {
   return [{name: "impeccable", description: "Design, polish and audit the interface"}];
 }
 
+const FREE_MODELS = ["freemodels-light", "freemodels-standard", "freemodels-heavy", "freemodels-extreme"];
+const freeStrategy = [
+  "Only qualified routes assigned to this tier are used; no paid fallback or different model.",
+  "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
+  "Within each pricing group, routes rank by recent reliability, then median latency.",
+  "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
+  "A rate or usage limit ends that request without replay or switching routes."
+];
+const freeTiers = [
+  {id: "freemodels-light", label: "Light", available: true, routes: [
+    {router: "omniroute", model_id: "openrouter/liquid/lfm-3.1.7b:free", upstream_id: "openrouter",
+      pricing: "verified", assumed: false, recent_success_rate: 1, median_latency_ms: 1022}
+  ]},
+  {id: "freemodels-standard", label: "Standard", available: true, routes: [
+    {router: "omniroute", model_id: "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", upstream_id: "nvidia",
+      pricing: "assumed", assumed: true, recent_success_rate: 0.8, median_latency_ms: 788}
+  ]},
+  {id: "freemodels-heavy", label: "Heavy", available: true, routes: []},
+  {id: "freemodels-extreme", label: "Extreme", available: false, routes: []}
+];
+const freeCandidates = [
+  {router: "omniroute", model_id: "openrouter/nvidia/nemotron-3.5-super-vl:free", upstream_id: "openrouter",
+    tier: "heavy", available: true, free_verified: true, smart_eligible: true},
+  {router: "omniroute", model_id: "openrouter/meta/llama-free:free", upstream_id: "openrouter",
+    tier: "standard", available: true, free_verified: false, smart_eligible: false},
+  {router: "freellmapi", model_id: "groq/llama-3.3-70b", upstream_id: "groq",
+    tier: "light", available: true, free_verified: false, smart_eligible: false}
+];
+const freeUnavailable = () => freeTiers.filter((tier) => !tier.available).map((tier) => tier.id);
+let freePreviewCount = 0;
+let freeRunCount = 0;
+const freeImports = new Map();
+const freeBenchmarkPreviews = new Map();
+const freeRuns = new Map();
+
 export async function listProviders() {
   return [
+    {id: "freemodels", label: "FreeModels", models: FREE_MODELS,
+      model_labels: {"freemodels-light": "Light", "freemodels-standard": "Standard", "freemodels-heavy": "Heavy", "freemodels-extreme": "Extreme"},
+      unavailable_models: freeUnavailable()},
     {id: "codex", label: "Codex", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
     {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus"], model_labels: {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus"}},
-    {id: "freellmapi", label: "FreeLLMAPI", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
-    {id: "omniroute", label: "OmniRoute", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}}
+    {id: "freellmapi", label: "FreeLLMAPI", selectable: false, models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
+    {id: "omniroute", label: "OmniRoute", selectable: false, models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
   ];
+}
+
+export async function getFreeModels() {
+  return {tiers: freeTiers.map((tier) => ({...tier, routes: (tier.routes ?? []).map((route) => ({...route}))})),
+    strategy: [...freeStrategy], named_strategy: [...freeStrategy], candidates: freeCandidates.map((row) => ({...row})),
+    named_models: [
+      {id: "freemodels-gemini-4-neon", label: "Gemini Neon", available: false, smart_routes: [], routes: [
+        {router: "freellmapi", model_id: "gemini-4-neon", status: "Exact model not verified"}
+      ]},
+      {id: "freemodels-qwen4", label: "Qwen4", available: false, smart_routes: [], routes: []}
+    ]};
+}
+
+export async function putFreeModelsEvidence(evidence) {
+  const row = freeCandidates.find((item) => item.router === evidence.router && item.model_id === evidence.model_id
+    && item.upstream_id === evidence.upstream_id);
+  const tier = freeTiers.find((item) => item.id === "freemodels-" + evidence.tier);
+  if (tier) tier.available = true;
+  if (row) {
+    row.tier = evidence.tier;
+    row.free_verified = true;
+    row.smart_eligible = true;
+    return {...row};
+  }
+  return {router: evidence.router, model_id: evidence.model_id, upstream_id: evidence.upstream_id,
+    tier: evidence.tier, available: true, free_verified: true, smart_eligible: true};
+}
+
+export async function previewFreeModelsImport(router, csv, _options = {}) {
+  if (!router) throw new Error("Choose a router.");
+  if (!csv || !csv.trim()) throw new Error("The import is empty.");
+  const lines = csv.trim().split(/\r?\n/);
+  const rows = Math.max(0, lines.length - 1);
+  const matching = Math.min(rows, 2);
+  const counts = {matching, unmatched: rows - matching, invalid: 0};
+  const previewId = "demo-import-" + ++freePreviewCount;
+  freeImports.set(previewId, counts);
+  return {preview_id: previewId, ...counts};
+}
+
+export async function importFreeModels(previewId) {
+  const counts = freeImports.get(previewId);
+  if (!counts) throw new Error("The preview is expired or unknown.");
+  freeImports.delete(previewId);
+  return {...counts};
+}
+
+export async function previewFreeModelsBenchmark(routes, maxRequests, timeoutSeconds) {
+  if (maxRequests != null && (!Number.isInteger(maxRequests) || maxRequests < 2 || maxRequests > 200)) {
+    throw new Error("max_requests must be an integer from 2 to 200.");
+  }
+  if (!routes.length) routes = (await getFreeModels()).candidates.filter((row) => !row.smart_eligible && row.upstream_id);
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 600) {
+    throw new Error("timeout_seconds must be an integer from 1 to 600.");
+  }
+  const previewId = "demo-benchmark-" + ++freePreviewCount;
+  const fullSweep = maxRequests == null;
+  const scheduled = fullSweep ? routes : routes.slice(0, Math.floor(maxRequests / 2));
+  const requestCeiling = scheduled.length * (fullSweep ? 4 : 2);
+  const coverage = freeTiers.map(({id, label, available}) => ({id, label, reasons: [],
+    status: available ? "Ready" : "No matching route in available catalogs"}));
+  freeBenchmarkPreviews.set(previewId, {routes: scheduled, max_requests: requestCeiling});
+  return {preview_id: previewId, eligible: scheduled, excluded: [], coverage, full_sweep: fullSweep,
+    parallel: 4, deferred: routes.length - scheduled.length, max_generation_requests: requestCeiling};
+}
+
+export async function startFreeModelsBenchmark(previewId) {
+  const preview = freeBenchmarkPreviews.get(previewId);
+  if (!preview) throw new Error("The preview is expired or unknown.");
+  freeBenchmarkPreviews.delete(previewId);
+  const id = "demo-bench-" + ++freeRunCount;
+  const run = {id, state: "running", attempted: 0, max_requests: preview.max_requests, results: [],
+    planned_routes: preview.routes.length, routes: [...preview.routes], timers: []};
+  freeRuns.set(id, run);
+  const step = () => {
+    if (run.state !== "running") return;
+    const route = run.routes.shift();
+    if (!route || run.attempted + 2 > run.max_requests) {
+      if (run.state === "running") run.state = "completed";
+      return;
+    }
+    run.attempted += 2;
+    const passed = run.results.length % 3 !== 2;
+    run.results.push({router: route.router, model_id: route.model_id, upstream_id: route.upstream_id,
+      passed, tool_call: passed, tool_result: passed, attempts: 2,
+      first_ms: passed ? 320 + run.results.length * 45 : null,
+      total_ms: passed ? 940 + run.results.length * 90 : null,
+      rate_limited: false, cooldown_until: null,
+      error: passed ? null : "The demo route did not return the requested tool call."});
+    run.timers.push(setTimeout(step, 500));
+  };
+  run.timers.push(setTimeout(step, 500));
+  return {id};
+}
+
+function freeRunSnapshot(run) {
+  return {id: run.id, state: run.state, attempted: run.attempted, max_requests: run.max_requests,
+    planned_routes: run.planned_routes, parallel: 4, results: run.results.map((result) => ({...result}))};
+}
+
+export async function getFreeModelsBenchmark(id) {
+  const run = freeRuns.get(id);
+  if (!run) throw new Error("Unknown benchmark.");
+  return freeRunSnapshot(run);
+}
+
+export async function cancelFreeModelsBenchmark(id) {
+  const run = freeRuns.get(id);
+  if (!run) throw new Error("Unknown benchmark.");
+  if (run.state === "running") run.state = "cancelled";
+  for (const timer of run.timers) clearTimeout(timer);
+  run.timers = [];
+  return freeRunSnapshot(run);
 }
 
 export async function listHistory() {

@@ -1,23 +1,39 @@
 # Runs Claude Code on Codex through the running bridge, or directly with --plain, --freellmapi,
-# --omniroute or --<id> of an API provider in providers.json.
+# --omniroute, --freemodels or --<id> of an API provider in providers.json.
 # Quiet view (setup.bat view) applies to all choices until a ".fullview" file exists next to this script.
 # Every choice loads the mods in "mods"; one of them switches the provider of a running session.
 $ErrorActionPreference = 'Stop'
 $claudeArgs = @($args)
 $plain = $claudeArgs.Count -gt 0 -and $claudeArgs[0] -ceq '--plain'
+$freeModels = $claudeArgs.Count -gt 0 -and $claudeArgs[0] -ceq '--freemodels'
 $router = $null
-if ($claudeArgs.Count -gt 0 -and $claudeArgs[0] -clike '--*' -and -not $plain) {
+if ($claudeArgs.Count -gt 0 -and $claudeArgs[0] -clike '--*' -and -not $plain -and -not $freeModels) {
     . (Join-Path $PSScriptRoot 'tools\routers.ps1')
     $flag = $claudeArgs[0].Substring(2)
     if (@($routerNames.Keys) -ccontains $flag) { $router = $flag }
 }
-if ($plain -or $router) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
-$provider = if ($plain) { 'Claude' } else { 'Codex' }
+if ($plain -or $router -or $freeModels) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
+$provider = if ($plain) { 'Claude' } elseif ($freeModels) { 'FreeModels' } else { 'Codex' }
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $url = "http://127.0.0.1:$port"
 . (Join-Path $PSScriptRoot 'tools\provider-env.ps1')
-$auth = if ($router) { $routerDefaults[$router].auth }
-if ($router) {
+. (Join-Path $PSScriptRoot 'tools\freemodels.ps1')
+$auth = if ($router) { $routerDefaults[$router].auth } elseif ($freeModels) { 'bridge' }
+if ($freeModels) {
+    # Hidden start (no extra terminal window) and shared bridge state; no Codex login is needed.
+    if (-not (Wait-Bridge $url 60 -Hidden)) { Write-Host 'FreeModels: the bridge did not start. See the bridge log.'; exit 1 }
+    try { $freeState = Get-FreeModelsChoices $url }
+    catch { Write-Host "FreeModels: the bridge state could not be read. $($_.Exception.Message)"; exit 1 }
+    if ($claudeArgs -ccontains '--pick-freemodels') {
+        $picked = Select-FreeModelsModel $freeState
+        if (-not $picked) { exit 0 }
+        $claudeArgs = @($claudeArgs | Where-Object { $_ -cne '--pick-freemodels' }) + @('--model', $picked)
+    }
+    $models = Get-FreeModelsModels
+    $catalog = @{ models = @() }
+    $url = "$url/freemodels"
+}
+elseif ($router) {
     $provider = $routerNames[$router]
     try {
         $models = (Read-Routers)[$router]
@@ -51,8 +67,9 @@ if ($router) {
         }
     }
 }
-if (-not $router -and -not $plain) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
+if (-not $router -and -not $plain -and -not $freeModels) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
 . (Join-Path $PSScriptRoot 'tools\conversation-provider.ps1')
+$originNames += 'FreeModels'
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 # The folder under "projects" where Claude Code keeps the conversations of the current folder.
 $slug = (Get-Location).ProviderPath -replace '[^A-Za-z0-9]', '-'
@@ -92,7 +109,52 @@ function Get-AnswerModels([string[]]$words) {
     if (-not $file) { return }
     Get-ConversationAnswers $file
 }
+# The last real answer when it is a FreeModels one. Its public ID also identifies it without a record.
+function Get-FreeModelsLastAnswer([string[]]$words) {
+    $pattern = $null
+    for ($i = 0; $i -lt $words.Count; $i++) {
+        if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
+            $id = if ($Matches[1]) { $Matches[1] } else { $words[$i + 1] }
+            if ($id -match '^[0-9a-f-]{36}$') { $pattern = "*\$id.jsonl" }
+        }
+        elseif ($words[$i] -cmatch '^(--continue|-c)$') { $pattern = "$slug\????????-*.jsonl" }
+    }
+    if (-not $pattern) { return }
+    $file = Get-ChildItem (Join-Path $config "projects\$pattern") -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    if (-not $file) { return }
+    $answer = $null
+    $reader = New-Object IO.StreamReader([IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
+    try {
+        while ($null -ne ($next = $reader.ReadLine())) {
+            if ($next -notmatch '"type":"assistant"' -or $next -notmatch '"model":"([^\"]+)"' -or
+                $Matches[1] -eq '<synthetic>') { continue }
+            $model = $Matches[1]
+            try { $answer = ConvertFrom-Json -InputObject $next }
+            catch { $answer = @{ message = @{ model = $model } } }
+        }
+    }
+    finally { $reader.Dispose() }
+    if (-not $answer) {
+        if ((Get-RecordedOrigin $file.FullName) -ceq 'FreeModels') { return @{ provider = 'FreeModels' } }
+        return
+    }
+    if ($answer.uuid -match '^[0-9a-f-]{36}$') {
+        $record = Get-AnswerRecord $file.FullName $answer.uuid
+        if ($record.provider -ceq 'FreeModels') { return $record }
+        if ($record) { return }
+    }
+    if ($answer.message.model -like 'freemodels-*') { return @{ provider = 'FreeModels'; model = [string]$answer.message.model } }
+}
 $answers = @(Get-AnswerModels $claudeArgs)
+$freeLast = Get-FreeModelsLastAnswer $claudeArgs
+if ($freeLast) {
+    if (-not $freeModels) {
+        Write-Host 'This conversation last used FreeModels. Resume it with --freemodels, or select FreeModels Smart in cli.bat.'
+        exit 1
+    }
+    $answers = @($answers) + $freeLast
+}
 
 # Say when the conversation goes over to the other models: it then counts against the other plan.
 if ($answers.Count) {
@@ -103,9 +165,9 @@ if ($answers.Count) {
 }
 # Whether the arguments already hold an option, as "--name value" or "--name=value".
 function Test-Option([string]$name) { [bool]($claudeArgs | Where-Object { $_ -eq $name -or $_ -like "$name=*" }) }
-if ($router -and $routerDefaults[$router].ask_guard -and -not ((Test-Option '--permission-mode') -or (Test-Option '--dangerously-skip-permissions') -or
-    (Test-Option '--allow-dangerously-skip-permissions') -or (Test-Option '--permission-prompts') -or
-    (Test-Option '--permission-prompt-tool'))) {
+if (($freeModels -or ($router -and $routerDefaults[$router].ask_guard)) -and -not ((Test-Option '--permission-mode') -or
+    (Test-Option '--dangerously-skip-permissions') -or (Test-Option '--allow-dangerously-skip-permissions') -or
+    (Test-Option '--permission-prompts') -or (Test-Option '--permission-prompt-tool'))) {
     $claudeArgs = @('--permission-mode', 'default') + $claudeArgs
 }
 $variables = [ordered]@{}  # Claude: Claude Code's own login and models, none of the bridge's variables
@@ -114,6 +176,10 @@ if (-not $plain) {
         # Claude Code resumes on its default model: give it the last model requested from this provider.
         # Without a known one the session starts on sonnet.
         $resumed = ($answers | Where-Object { $_.provider -eq $provider } | Select-Object -Last 1).model
+        if ($freeLast -and -not $resumed) {
+            Write-Host 'The saved FreeModels tier could not be recovered. Specify a tier with --model.'
+            exit 1
+        }
         $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
     }
     $start = ''
@@ -121,7 +187,19 @@ if (-not $plain) {
         if ($claudeArgs[$i] -eq '--model') { $start = [string]$claudeArgs[$i + 1] }
         elseif ($claudeArgs[$i] -like '--model=*') { $start = $claudeArgs[$i].Substring(8) }
     }
-    $routerName = if ($router) { $provider }
+    $routerName = if ($router) { $provider } elseif ($freeModels) { 'FreeModels' }
+    if ($freeModels) {
+        # Never switch tier silently: the requested tier must exist and be available in the shared state.
+        $tier = ConvertTo-FreeModelsTierId $start $freeState
+        if (-not $tier) {
+            Write-Host "FreeModels: unknown model '$start'. Use the FreeModels picker in cli.bat."
+            exit 1
+        }
+        if (-not (Test-FreeModelsTierAvailable $freeState $tier)) {
+            Write-Host (Get-FreeModelsUnavailableMessage $freeState $tier)
+            exit 1
+        }
+    }
     $variables = Get-ProviderVariables $url $models $routerName $auth
     $window = if ($auth -cne 'api_key') { Get-ProviderWindow $models $start $routerName $catalog.models }
     if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
@@ -130,7 +208,7 @@ if (-not $plain) {
 }
 else { $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null }
 # What the provider-picker mod needs to move the running session to another provider.
-$variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($router) { $router } else { 'codex' }
+$variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
 $variables['CLAUDE_CODE_BRIDGE_HOME'] = $PSScriptRoot
 # Names these sessions for the person's hooks, which log it as the host.
 $variables['AGENT_HOST'] = 'Bridge'
@@ -191,7 +269,7 @@ if ($append -and -not (Test-Option '--append-system-prompt')) {
 # MCP servers for this session's provider: empty when none apply, one or two items otherwise.
 # Each array element becomes one claude argument, so paths with spaces survive.
 # Run through uv as the project does, without changing the session's working folder.
-$mcpProvider = if ($plain) { 'claude' } elseif ($router) { $router } else { 'codex' }
+$mcpProvider = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
 $mcpArgs = @()
 $before = $ErrorActionPreference
 try {

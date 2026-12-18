@@ -163,6 +163,7 @@ class SessionEventsMixin:
                 continue
             if event_type == "status":
                 if kind == "result" and active.steering:  # the next turn starts at once, with those messages
+                    self._reset_tasks(active)
                     active.followup = True
                     active.mapping.turn_started_at = active.mapping.now
                     active.status("requesting", force=True)

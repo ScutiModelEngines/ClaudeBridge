@@ -25,9 +25,9 @@ from src.ui.project import project_context
 from src.ui.session_events import SessionEventsMixin
 from src.ui.session_policy import (COMPACT_THRESHOLDS, RUNTIME_DEFAULTS, begin_checkpoint, compact_due,
                                    conversation_path, conversation_state, mirror_conversation_state, session_prompt)
-from src.ui.session_support import (PROVIDERS, Launcher, Session, _API, _API_TABLE, _ORIGIN_NAMES, _REPLAY_EVENTS,
-                                    _ROUTERS, _ActiveSession, _kill, _launch, _restored_context, codex_window,
-                                    mark_origin, record_answer)
+from src.ui.session_support import (FREEMODELS_MODELS, PROVIDERS, Launcher, Session, _API, _API_TABLE, _ORIGIN_NAMES,
+                                    _REPLAY_EVENTS, _ROUTERS, _ActiveSession, _kill, _launch, _restored_context,
+                                    codex_window, mark_origin, record_answer)
 
 if TYPE_CHECKING:
     from src.ui.store import Store
@@ -45,13 +45,16 @@ _GUARD_MOD = ROOT / "mods" / "session-guard"
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 
 
-async def _router_variables(provider: str) -> dict[str, str | None]:
+async def _router_variables(provider: str, model: str | None = None) -> dict[str, str | None]:
     if not await asyncio.to_thread(_SWITCH_PROVIDER.is_file):
         raise ValueError("Router provider script is missing.")
+    args = ["-Provider", provider]
+    if provider == "freemodels" and model:
+        args += ["-Tier", model]
     try:
         process = await asyncio.create_subprocess_exec(
             "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_SWITCH_PROVIDER),
-            "-Provider", provider, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             creationflags=0x08000000 if os.name == "nt" else 0,
         )
     except OSError:
@@ -137,7 +140,7 @@ class SessionManager(SessionEventsMixin):
                     await asyncio.to_thread(mark_origin, session.provider, session.claude_session_id)
                     self._sessions[session.id] = active
 
-    async def _environment(self, provider: str) -> dict[str, str]:
+    async def _environment(self, provider: str, model: str | None = None) -> dict[str, str]:
         """The environment of a Claude Code process on one provider."""
         env = {key: value for key, value in os.environ.copy().items()
                if not key.upper().startswith(("ANTHROPIC", "CLAUDE_CODE_"))}
@@ -165,7 +168,7 @@ class SessionManager(SessionEventsMixin):
                 env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(window)
         elif provider in _ROUTERS or provider in _API:
             # API key providers ride the same switch script as the routers.
-            for name, value in (await _router_variables(provider)).items():
+            for name, value in (await _router_variables(provider, model if provider == "freemodels" else None)).items():
                 if os.name == "nt":
                     name = name.upper()
                 if value is None:
@@ -178,7 +181,7 @@ class SessionManager(SessionEventsMixin):
         await self._restore_history(active)
         settings = active.session
         settings.project = await asyncio.to_thread(project_context, settings.cwd)
-        env = await self._environment(settings.provider)
+        env = await self._environment(settings.provider, settings.model)
         for name, value in RUNTIME_DEFAULTS.items():
             env.setdefault(name, value)
         env["BRIDGE_PROJECT_HAS_GIT"] = "1" if settings.project.get("git_root") else "0"
@@ -207,7 +210,7 @@ class SessionManager(SessionEventsMixin):
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
-        active.mapping = MapState(tasks=active.mapping.tasks)
+        active.mapping = MapState(tasks=active.mapping.tasks, todo_shown=active.mapping.todo_shown)
         active.refreshing_context = False
         active.compacting = False
         active.context_due = False
@@ -230,6 +233,8 @@ class SessionManager(SessionEventsMixin):
                      history: list[dict] | None = None, fork: bool = False) -> Session:
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
+        if provider == "freemodels" and model not in FREEMODELS_MODELS:
+            raise ValueError("Unknown FreeModels tier")
         cwd = str(Path(cwd).resolve())
         now = time()
         session = Session(uuid4().hex, Path(cwd).name or cwd, cwd, provider, model, effort,
@@ -288,7 +293,7 @@ class SessionManager(SessionEventsMixin):
     async def _route(self, session: Session, text: str) -> str:
         """The tier that fits a prompt, asked of the Light tier on the session's provider. Standard when unclear."""
         try:
-            env = await self._environment(session.provider)
+            env = await self._environment(session.provider, session.model)
             argv = ["claude", "-p", "--model", "haiku", "--effort", "low", "--output-format", "text",
                     "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
             process = await self._launcher(argv, env, session.cwd)
@@ -305,7 +310,7 @@ class SessionManager(SessionEventsMixin):
     async def probe(self, provider: str, model: str) -> tuple[bool, str]:
         """Ask a model for one word through Claude Code on a provider, to see that the route works. Costs a few tokens."""
         try:
-            env = await self._environment(provider)
+            env = await self._environment(provider, model)
             argv = ["claude", "-p", "--model", model, "--effort", "low", "--output-format", "text",
                     "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
             process = await self._launcher(argv, env, str(Path.home()))
@@ -327,6 +332,12 @@ class SessionManager(SessionEventsMixin):
         """Show a notice at the top of a session."""
         self._sessions[session_id].emit({"type": "notice", "level": "info", "text": text})
 
+    def _reset_tasks(self, active: _ActiveSession) -> None:
+        """A new request starts its own checklist; earlier tasks stay only in Claude Code."""
+        event = active.mapping.reset_tasks()
+        if event is not None:
+            active.emit(event)
+
     async def send(self, session_id: str, text: str, attachments: list[dict] | None = None) -> None:
         """attachments: [{"name": ..., "block": <Anthropic content block>}]."""
         active = self._sessions[session_id]
@@ -338,7 +349,7 @@ class SessionManager(SessionEventsMixin):
                     active.queue.append({"id": str(uuid4()), "text": text, "attachments": attachments or []})
                     active.waiting()
                     return
-        if active.session.auto:
+        if active.session.auto and active.session.provider != "freemodels":
             tier = await self._route(active.session, text)
             if tier != active.session.model:
                 await self.update(session_id, model=tier)
@@ -349,6 +360,7 @@ class SessionManager(SessionEventsMixin):
                 await self._restart(active)
             if active.session.state != "idle":
                 raise ValueError("Session is not idle")
+            self._reset_tasks(active)
             active.mapping.turn_started_at = time()
             active.turn_metrics = {}
             active.loop_interrupt = False
@@ -473,6 +485,7 @@ class SessionManager(SessionEventsMixin):
                 raise KeyError(session_id)
             if active.session.state != "idle":
                 raise ValueError("Session is not idle")
+            self._reset_tasks(active)
             active.mapping.turn_started_at = time()
             active.turn_metrics = {}
             active.loop_interrupt = False
@@ -495,8 +508,10 @@ class SessionManager(SessionEventsMixin):
         # The task list goes back too: rebuild it from the rows before the request.
         active.mapping = MapState()
         history_events(before, active.mapping)
+        tasks = [task.copy() for task in active.mapping.tasks.values()]
+        active.mapping.todo_shown = bool(tasks)
         active.emit({"type": "rewind", "message_id": request["message_id"]})
-        active.emit({"type": "todos", "items": [task.copy() for task in active.mapping.tasks.values()]})
+        active.emit({"type": "todos", "items": tasks})
 
     async def stop(self, session_id: str) -> None:
         active = self._sessions[session_id]

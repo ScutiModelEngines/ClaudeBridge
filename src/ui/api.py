@@ -19,10 +19,11 @@ from starlette.staticfiles import StaticFiles
 
 from src.errors import BridgeError
 from src.tiers import ROOT
-from src.ui.connections import Connections
+from src.ui.connections import ROUTERS, Connections
 from src.ui.insights import recent_insights, diagnostics
 from src.ui.launch import register_start_link
-from src.ui.queries import (CHOICES, CREATE_FIELDS, MODELS, PLAIN_MODELS, PROVIDER_LABELS, TIER_NAMES, UPDATE_FIELDS,
+from src.ui.queries import (CHOICES, CREATE_FIELDS, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS,
+                            FREEMODELS_TIER, MODELS, PLAIN_MODELS, PROVIDER_LABELS, TIER_NAMES, UPDATE_FIELDS,
                             WORKFLOW_FIELDS, _MEDIA_TYPES, _NO_WINDOW, _SESSION_ID, _api_is_plain, _attachments,
                             _body, _cwd, _guess_provider, _history, _infer_provider, _is_open, _manager_call,
                             _media_file, _origin, _provider_models, _resume_info, _tier_models, _text, _title, _usable,
@@ -39,6 +40,25 @@ if TYPE_CHECKING:
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 NO_STORE = {"cache-control": "no-store"}
+
+
+async def _freemodels_tiers(request: Request) -> list[dict]:
+    """The current FreeModels tier availability, read from the running app."""
+    try:
+        service = request.app.state.freemodels
+    except AttributeError:
+        return []
+    try:
+        tiers = service.models()
+        if hasattr(tiers, "__await__"):
+            tiers = await tiers
+    except Exception:
+        return []
+    return [row for row in tiers if isinstance(row, dict)] if isinstance(tiers, list) else []
+
+
+def _freemodels_tier_row(tiers: list[dict], model: str) -> dict | None:
+    return next((row for row in tiers if row.get("id") == model), None)
 
 class RequireUIHeader:
     """Require a header that cross-origin HTML forms cannot set."""
@@ -151,10 +171,27 @@ class UIApi:
     async def repair_models(self) -> None:
         """Sessions saved by an older version can hold a model id in place of its tier."""
         for session in self.manager.list():
+            if session.provider == "freemodels":
+                if session.model in FREEMODELS_BY_TIER:
+                    session.model = FREEMODELS_BY_TIER[session.model]
+                continue
             if session.model not in MODELS:
                 tiers = await asyncio.to_thread(_tier_models, session.provider)
                 session.model = next((tier for tier in ("sonnet", *MODELS) if tiers.get(tier) == session.model), None) \
                     or next((tier for tier in PLAIN_MODELS if tier in session.model), "sonnet")
+
+    async def _check_model(self, request: Request, provider: str, model: str) -> None:
+        """FreeModels has four public tier models and only serves the tiers that are available now."""
+        if provider == "freemodels":
+            if model not in FREEMODELS_MODELS:
+                raise BridgeError(400, "Choose a supported FreeModels model.")
+            tiers = await _freemodels_tiers(request)
+            row = _freemodels_tier_row(tiers, model)
+            if not row or not row.get("available"):
+                label = FREEMODELS_LABELS.get(model, model)
+                raise BridgeError(409, f"The {label} FreeModels tier is unavailable.")
+        elif model in FREEMODELS_MODELS:
+            raise BridgeError(400, "That model belongs to FreeModels.")
 
     def _session(self, request: Request) -> Session:
         session = self.manager.get(request.path_params["id"])
@@ -182,6 +219,7 @@ class UIApi:
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await _cwd(fields.pop("cwd"))
         fields = {name: _text(name, value) for name, value in fields.items()}
+        await self._check_model(request, fields["provider"], fields["model"])
         past = await reading if reading is not None else []
         session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True), show_message=True)
         if notice:
@@ -195,6 +233,16 @@ class UIApi:
         if info is None:
             return {}, None
         provider, tier = await asyncio.to_thread(_infer_provider, info)
+        if provider == "freemodels":
+            # A saved FreeModels session keeps its provider and tier; it never falls back to another one.
+            if tier not in FREEMODELS_MODELS:
+                raise BridgeError(409, "The saved FreeModels tier could not be recovered.")
+            fields = {"provider": "freemodels", "model": tier}
+            if info["cwd"]:
+                fields["cwd"] = info["cwd"]
+            if info["permission_mode"] in CHOICES["permission_mode"]:
+                fields["permission_mode"] = info["permission_mode"]
+            return fields, None
         wanted = provider or settings["default_provider"]
         tier = tier or settings["default_model"]
         for candidate in dict.fromkeys([wanted, "codex", "claude"]):
@@ -231,13 +279,33 @@ class UIApi:
                 fields[field] = _title(value)
             else:
                 fields[field] = value if field == "auto" else _text(field, value)
-        new = fields.get("provider")
-        if new is not None and new != current.provider:
+        provider_changed = "provider" in fields and fields["provider"] != current.provider
+        model_changed = "model" in fields and fields["model"] != current.model
+        target_provider = fields.get("provider", current.provider)
+        if provider_changed and target_provider != "freemodels":
             # Like /bridge in the terminal: a provider that cannot be reached is an error, never a silent fallback.
-            if not await _usable(new):
-                raise BridgeError(409, f"{PROVIDER_LABELS[new]} is not available right now.")
-            if (new == "claude" or _api_is_plain(new)) and fields.get("model", current.model) not in PLAIN_MODELS:
-                fields["model"] = "opus"  # plain Claude and tierless API providers have no Extreme tier
+            if not await _usable(target_provider):
+                raise BridgeError(409, f"{PROVIDER_LABELS[target_provider]} is not available right now.")
+        target_auto = fields.get("auto", current.auto)
+        if target_provider == "freemodels" and target_auto:
+            if fields.get("auto") is True:
+                raise BridgeError(400, "FreeModels does not choose its tier automatically.")
+            fields["auto"] = False
+        if provider_changed or model_changed:
+            model = fields.get("model", current.model)
+            if target_provider == "claude" or _api_is_plain(target_provider):
+                if model not in PLAIN_MODELS:
+                    model = "opus"  # plain Claude and tierless API providers have no Extreme tier
+            elif target_provider == "freemodels":
+                if provider_changed and "model" not in fields:
+                    model = FREEMODELS_BY_TIER.get(current.model, current.model)
+            elif model in FREEMODELS_MODELS:
+                model = FREEMODELS_TIER.get(model, "sonnet")
+            await self._check_model(request, target_provider, model)
+            if provider_changed:
+                fields["provider"] = target_provider
+            if model != current.model or "model" in fields:
+                fields["model"] = model
         session = await _manager_call(self.manager.update(current.id, **fields), conflict=True)
         return JSONResponse(asdict(session))
 
@@ -476,7 +544,14 @@ class UIApi:
         rows = []
         for provider in PROVIDERS:
             models, labels = await asyncio.to_thread(_provider_models, provider)
-            rows.append({"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels})
+            # Keep model labels for existing direct sessions, but no longer offer these sources as choices.
+            row = {"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels,
+                   "selectable": provider not in ROUTERS}
+            if provider == "freemodels":
+                tiers = await _freemodels_tiers(request)
+                available = {item.get("id") for item in tiers if item.get("available")}
+                row["unavailable_models"] = [model for model in models if model not in available]
+            rows.append(row)
         return JSONResponse(rows)
 
     async def _settings(self) -> dict:
@@ -498,6 +573,18 @@ class UIApi:
         known = {session.claude_session_id for session in self.manager.list() if session.claude_session_id}
         return JSONResponse(await asyncio.to_thread(_history, known))
 
+    @staticmethod
+    def _require_browser(request: Request) -> None:
+        """Lifecycle calls are for the web UI only; a session calling them would kill itself mid-task."""
+        if not request.headers.get("origin"):
+            raise BridgeError(403, "Only the web UI can restart or stop the bridge.")
+
+    def _ensure_idle(self) -> None:
+        """Restarting or stopping while a turn runs would kill it mid-task, including the caller's own session."""
+        if any(session.state in ("requesting", "streaming", "waiting_permission")
+               for session in self.manager.list()):
+            raise BridgeError(409, "A session is still working. Wait for it to finish or stop it first.")
+
     async def stop_soon(self) -> None:
         """Close every session and exit, a moment after the answer left. The marker lets setup.bat close without a
         pause."""
@@ -516,12 +603,16 @@ class UIApi:
 
     async def stop_bridge(self, request: Request) -> Response:
         """Stop the whole bridge, as Ctrl+C in its terminal does. Answers the link that starts it again, or null."""
+        self._require_browser(request)
+        self._ensure_idle()
         link = await asyncio.to_thread(register_start_link, request.url.port or 29654)
         await self.stop_soon()
         return JSONResponse({"start": link})
 
     async def restart_bridge(self, request: Request) -> Response:
         """Stop the bridge and start it again in the background, on the current code."""
+        self._require_browser(request)
+        self._ensure_idle()
         await self._relaunch(request.url.port or 29654, "Unable to restart the bridge.", "-NoUpdate")
         return Response(status_code=204)
 
@@ -542,6 +633,8 @@ class UIApi:
 
     async def update_apply(self, request: Request) -> Response:
         """Update and start again."""
+        self._require_browser(request)
+        self._ensure_idle()
         await self._relaunch(request.url.port or 29654, "Unable to start the update.")
         return Response(status_code=204)
 
@@ -602,6 +695,20 @@ class UIApi:
         """Check a provider (no model: is it reachable) or one of its models (a one-word answer through Claude Code)."""
         body = await _body(request, {"provider", "model"})
         provider = _text("provider", body.get("provider"))
+        if provider == "freemodels":
+            tiers = await _freemodels_tiers(request)
+            if "model" not in body:
+                ok = any(item.get("available") for item in tiers)
+                return JSONResponse({"ok": ok, "message": "FreeModels is " + ("available." if ok else "not available.")})
+            model = _text("model", body["model"])
+            if model not in FREEMODELS_MODELS:
+                raise BridgeError(400, "Choose a supported FreeModels model.")
+            row = _freemodels_tier_row(tiers, model)
+            if not row or not row.get("available"):
+                label = FREEMODELS_LABELS.get(model, model)
+                return JSONResponse({"ok": False, "message": f"The {label} FreeModels tier is unavailable."})
+            ok, message = await self.manager.probe(provider, model)
+            return JSONResponse({"ok": ok, "message": message})
         if "model" not in body:
             ok = await _usable(provider)
             return JSONResponse({"ok": ok, "message": f"{PROVIDER_LABELS[provider]} is " + ("available." if ok else "not available.")})
@@ -613,6 +720,10 @@ class UIApi:
         for name, value in body.items():
             field = name.removeprefix("default_")
             body[name] = await _cwd(value, allow_empty=True) if field == "cwd" else _text(field, value)
+        if "default_provider" in body or "default_model" in body:
+            current = await self._settings()
+            await self._check_model(request, body.get("default_provider", current["default_provider"]),
+                                    body.get("default_model", current["default_model"]))
         try:
             await self.store.save_settings(body)
         except OSError:
@@ -632,6 +743,24 @@ class UIApi:
             raise BridgeError(404, "Media file not found.")
         return FileResponse(file, media_type=_MEDIA_TYPES[file.suffix[1:].lower()],
                             headers={"x-content-type-options": "nosniff"})
+
+    async def file(self, request: Request) -> Response:
+        """Download a file inside the session folder, named by a relative path or a model's sandbox link."""
+        session = self._session(request)
+        name = request.query_params.get("path", "").replace("\\", "/")
+        if name.startswith("sandbox:"):
+            name = name[len("sandbox:"):]
+        name = name.removeprefix("/mnt/data/").lstrip("/")
+        root = Path(session.cwd).resolve()
+        if name and ".." not in Path(name).parts:
+            for candidate in (root / name, root / Path(name).name):
+                try:
+                    file = candidate.resolve()
+                except (OSError, ValueError):
+                    continue
+                if file.is_relative_to(root) and await asyncio.to_thread(file.is_file):
+                    return FileResponse(file, filename=file.name, headers={"x-content-type-options": "nosniff"})
+        raise BridgeError(404, "File not found.")
 
     async def mcp_switch(self, request: Request) -> Response:
         body = await _body(request, {"enabled"})
@@ -673,6 +802,7 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/sessions/{id}/stop", api.stop, methods=["POST"]),
             Route("/sessions/{id}/permission", api.permission, methods=["POST"]),
             Route("/sessions/{id}/events", api.events),
+            Route("/sessions/{id}/file", api.file),
             Route("/skills", api.skills),
             Route("/providers", api.providers),
             *Connections().routes(),

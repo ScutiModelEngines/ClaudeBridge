@@ -20,15 +20,17 @@ from src.tiers import ROOT, load_tiers
 from src.ui.events import active_rows
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.session_policy import claude_dir
+from src.ui.session_support import (FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
 
 PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
+                   "freemodels": "FreeModels",
                    **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 MODELS = ("haiku", "sonnet", "opus", "fable")
 TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": "Extreme"}
 PLAIN_MODELS = ("haiku", "sonnet", "opus")
 CHOICES = {
     "provider": PROVIDERS,
-    "model": MODELS,
+    "model": (*MODELS, *FREEMODELS_MODELS),
     "effort": ("low", "medium", "high", "xhigh", "max"),
     "permission_mode": ("default", "acceptEdits", "plan", "bypassPermissions"),
     "behavior": ("allow", "deny"),
@@ -124,6 +126,8 @@ def _tier_models(provider: str) -> dict[str, str]:
     """Tier to model id of one provider: the saved choice first, the table default behind it. Blocking. Reads no key."""
     if provider == "codex":
         return load_tiers()
+    if provider == "freemodels":
+        return dict(FREEMODELS_BY_TIER)
     saved = _router_settings(provider)
     tiers = {tier: saved[tier] for tier in MODELS if isinstance(saved.get(tier), str)}
     spec = _API_TABLE.get(provider)
@@ -149,6 +153,8 @@ def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
     the others show the tier and the model behind it."""
     if provider == "claude" or _api_is_plain(provider):
         return PLAIN_MODELS, {model: model.title() for model in PLAIN_MODELS}
+    if provider == "freemodels":
+        return FREEMODELS_MODELS, {model: FREEMODELS_LABELS[model] for model in FREEMODELS_MODELS}
     tiers = _tier_models(provider)
     labels = {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
     return MODELS, labels
@@ -211,7 +217,7 @@ def _tail_title(rows: list[dict]) -> str | None:
     return None
 
 
-_ORIGINS = {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute",
+_ORIGINS = {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute", "FreeModels": "freemodels",
             **{entry["name"]: provider_id for provider_id, entry in _API_TABLE.items()}}
 
 
@@ -256,7 +262,8 @@ def _resume_info(session_id: str) -> dict | None:
         model = mode = None
         for row in _tail_rows(path):
             message = row.get("message")
-            if model is None and row.get("type") == "assistant" and isinstance(message, dict) and isinstance(message.get("model"), str):
+            if (model is None and row.get("type") == "assistant" and isinstance(message, dict)
+                    and isinstance(message.get("model"), str) and message["model"] != "<synthetic>"):
                 model = message["model"]
             if mode is None and isinstance(row.get("permissionMode"), str):
                 mode = row["permissionMode"]
@@ -284,6 +291,8 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
     """Provider and tier that a model id belongs to, from the saved tier lists. (None, None) when unknown."""
     if not model:
         return None, None
+    if model in FREEMODELS_MODELS:
+        return "freemodels", model
     for provider in (*_ROUTERS, *_API):
         # A "bridge" provider takes the same GPT ids as Codex: only its origin record names it.
         if _API_TABLE.get(provider, {}).get("auth") == "bridge":
@@ -305,7 +314,14 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
 
 def _infer_provider(info: dict) -> tuple[str | None, str | None]:
     """Provider and tier of a conversation. The router record cli.bat keeps wins over the model id."""
+    if info.get("model") in FREEMODELS_MODELS:
+        return "freemodels", info["model"]
     if info["origin"]:
+        if info["origin"] == "freemodels":
+            model = info.get("model")
+            if model in FREEMODELS_BY_TIER:
+                return "freemodels", FREEMODELS_BY_TIER[model]
+            return "freemodels", None
         tiers = _tier_models(info["origin"])
         tier = next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
         if tier is None and _api_is_plain(info["origin"]):  # its model ids are Claude's own
@@ -347,7 +363,8 @@ def _bridge_started(path: Path) -> bool:
             if b'"type":"assistant"' in raw:
                 found = re.search(rb'"model":"([^"]+)"', raw)
                 if found and found.group(1) != b"<synthetic>":
-                    return found.group(1).startswith(b"gpt-")
+                    model = found.group(1)
+                    return model.startswith(b"gpt-") or model.decode("utf-8", errors="replace") in FREEMODELS_MODELS
     return False
 
 
