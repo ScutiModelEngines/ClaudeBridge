@@ -412,14 +412,34 @@ dialog { border-radius: var(--radius); }
 [popover] { border-radius: var(--radius); }
 dialog { width: min(440px, calc(100% - 24px)); max-height: calc(var(--visual-height, var(--view-height)) - 24px); padding: 16px; }
 dialog::backdrop { background: #0e1112b8; }
-#confirm-action { opacity: 0; translate: 0 6px; transition: opacity 140ms, translate 140ms, display 140ms allow-discrete, overlay 140ms allow-discrete; }
-#confirm-action[open] { opacity: 1; translate: 0; }
-#confirm-action::backdrop { opacity: 0; transition: opacity 140ms, display 140ms allow-discrete, overlay 140ms allow-discrete; }
-#confirm-action[open]::backdrop { opacity: 1; }
-@starting-style {
-  #confirm-action[open] { opacity: 0; translate: 0 6px; }
-  #confirm-action[open]::backdrop { opacity: 0; }
+/* every modal switches on and off like the welcome card (CRT); display and overlay in the closing keyframes keep it
+   in the top layer until the animation ends */
+dialog { transform-origin: 50% 50%; animation: modal-off 300ms cubic-bezier(.55, 0, .35, 1) both; }
+dialog[open] { animation: vt-crt-on 340ms cubic-bezier(.2, .6, .3, 1) backwards; }
+dialog::backdrop { animation: modal-backdrop-off 300ms ease-in both; }
+dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
+@keyframes modal-off {
+  0% { display: block; overlay: auto; transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+  55% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  85% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  100% { display: none; overlay: none; transform: scale(0, .008); filter: brightness(40); opacity: 0; }
 }
+@keyframes modal-backdrop-off {
+  0% { display: block; overlay: auto; opacity: 1; }
+  100% { display: none; overlay: none; opacity: 0; }
+}
+/* dropdowns: the items slide in one by one from the button's side, and leave back toward it in reverse order.
+   --rank and --count come from positionMenu; the slash menu re-renders its items while typing, so it only fades. */
+.menu { --from: 8px; animation: menu-out calc(110ms + var(--count, 0) * 14ms) linear; }
+.menu[data-side=above] { --from: 10px; }
+.menu[data-side=below] { --from: -10px; }
+.menu:popover-open { animation: menu-in 120ms ease-out backwards; }
+.menu:not(#slash-menu) button { animation: menu-item-out 110ms ease-in both; animation-delay: calc((var(--count, 1) - 1 - var(--rank, 0)) * 14ms); }
+.menu:not(#slash-menu):popover-open button { animation: menu-item-in 170ms cubic-bezier(.2, .7, .3, 1) backwards; animation-delay: calc(var(--rank, 0) * 18ms); }
+@keyframes menu-in { from { opacity: 0; } }
+@keyframes menu-out { 0% { display: block; overlay: auto; } 100% { display: none; overlay: none; } }
+@keyframes menu-item-in { from { opacity: 0; transform: translateY(var(--from)); } }
+@keyframes menu-item-out { to { opacity: 0; transform: translateY(var(--from)); } }
 .bridge-status { align-self: center; justify-self: center; display: grid; justify-items: center; gap: 12px; margin: 16px; }
 dialog h2 { margin-bottom: 8px; }
 #new-heading, #info-title, #end-heading, #settings-heading { font-size: 18px; line-height: 1.3; }

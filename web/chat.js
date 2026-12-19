@@ -2394,6 +2394,13 @@ export function initChat(store, api, fake) {
     const y = context ? contextPoint?.y ?? bounds.bottom : top;
     menu.style.left = Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(y, height - menu.offsetHeight - 8)) + "px";
+    // The items animate from the button's side (rank 0 is next to the button); style.css reads these.
+    const side = context || top === below ? "below" : "above";
+    const items = [...menu.querySelectorAll("button")];
+    const count = Math.min(items.length, 9);
+    menu.dataset.side = side;
+    menu.style.setProperty("--count", count);
+    items.forEach((item, index) => item.style.setProperty("--rank", Math.min(side === "above" ? items.length - 1 - index : index, count - 1)));
     menu.dataset.placed = ""; // style.css keeps an open menu invisible until it has its place
   }
 
