@@ -48,6 +48,19 @@ function markNode(mark) {
   return svg;
 }
 
+// Before the list opens, work out which side it opens to, so its items slide from the select and the nearest one moves first.
+function placeItems(select) {
+  const items = [...select.querySelectorAll("option")];
+  const box = select.getBoundingClientRect();
+  const below = innerHeight - box.bottom;
+  const need = items.length * 34 + select.querySelectorAll("hr").length * 8 + 16;
+  const above = below < need && box.top > below;
+  select.dataset.side = above ? "above" : "below";
+  select.style.setProperty("--from", above ? "10px" : "-10px");
+  select.style.setProperty("--count", items.length);
+  items.forEach((item, index) => item.style.setProperty("--rank", above ? items.length - 1 - index : index));
+}
+
 // options: [value, label, mark?]; null is a gap. Only a select with data-rich (customizable select) shows marks and gaps.
 export function fillSelect(select, options, selected) {
   const rich = "rich" in select.dataset;
@@ -66,6 +79,10 @@ export function fillSelect(select, options, selected) {
     nodes.unshift(button);
   }
   select.replaceChildren(...nodes);
+  if (rich && !select.dataset.sided) {
+    select.dataset.sided = "";
+    for (const type of ["pointerdown", "keydown"]) select.addEventListener(type, () => placeItems(select), true);
+  }
   if (options.some((entry) => entry?.[0] === selected)) select.value = selected;
 }
 
