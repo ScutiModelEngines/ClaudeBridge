@@ -511,12 +511,14 @@ export function initChat(store, api, fake) {
     const button = event.target instanceof Element ? event.target.closest(".menu:not(#slash-menu) button") : null;
     const menu = (button ?? event.target)?.closest?.(".menu:not(#slash-menu)");
     if (!menu) return;
+    if (!button && event.type === "pointerover") return; // a gap between items keeps the last highlight
     if (!menuHighlights.has(menu)) menuHighlights.set(menu, highlighter(menuContent(menu), "menu-indicator"));
     menuHighlights.get(menu).move(event.type === "pointerover" && event.pointerType !== "touch" ? button : null);
   };
   document.addEventListener("pointerover", hoverMenu);
   document.addEventListener("pointerout", (event) => {
-    if (!event.relatedTarget?.closest?.(".menu button")) hoverMenu(event);
+    const menu = event.target instanceof Element ? event.target.closest(".menu:not(#slash-menu)") : null;
+    if (menu && !menu.contains(event.relatedTarget)) hoverMenu(event);
   });
   document.addEventListener("toggle", (event) => {
     if (event.newState === "closed" && event.target.matches?.(".menu")) menuHighlights.get(event.target)?.move(null);
@@ -3226,7 +3228,8 @@ export function initChat(store, api, fake) {
     setupScrollFade(wrapScrollBody(menu, "menu-body"));
     setupMenu(menu);
     menuAnchors[menu.id] = id;
-    select.before(trigger);
+    // The hidden select stays first: a label's hover state goes to its first labelable child, so the trigger no longer lights up while only the label text is hovered.
+    select.after(trigger);
     select.hidden = true;
     for (const attribute of ["autofocus", "aria-describedby"]) if (select.hasAttribute(attribute)) trigger.setAttribute(attribute, select.getAttribute(attribute) ?? "");
     if (select.id) trigger.setAttribute("aria-labelledby", select.labels?.[0]?.id ?? "");

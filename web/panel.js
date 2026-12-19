@@ -130,7 +130,8 @@ export function initPanel(root, store) {
 
   actions.addEventListener("pointerover", (event) => {
     if (event.pointerType === "touch") return;
-    moveIndicator(event.target.closest("button"));
+    const button = event.target.closest("button");
+    if (button) moveIndicator(button); // a gap keeps the last highlight until the pointer leaves
   });
   actions.addEventListener("pointerleave", () => moveIndicator(null));
   get(".session-tools").addEventListener("toggle", (event) => {

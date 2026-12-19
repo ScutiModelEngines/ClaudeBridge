@@ -78,7 +78,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const {move: moveIndicator} = highlighter(nav, "connections-indicator");
   const restIndicator = () => moveIndicator(nav.querySelector("[aria-current]"));
   nav.addEventListener("pointerover", (event) => {
-    if (event.pointerType !== "touch") moveIndicator(event.target.closest("button"));
+    const button = event.target.closest("button");
+    if (event.pointerType !== "touch" && button) moveIndicator(button); // a gap keeps the last highlight
   });
   nav.addEventListener("pointerleave", restIndicator);
   const detail = el("div", "connections-detail");
