@@ -100,6 +100,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const free = el("button", "connections-item connections-item-featured");
     free.type = "button";
     free.dataset.id = FREEMODELS;
+    // Online while at least one of its sources is set up.
+    free.toggleAttribute("data-ready", providers.some((provider) => isSource(provider) && provider.ready));
     if (isFreeModels(current)) free.setAttribute("aria-current", "page");
     free.append(el("span", "connections-name", "FreeModels"),
       el("span", "connections-state small muted", "Sources, benchmarks & status"));
@@ -151,6 +153,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     if (updated) panels.get(row.id)?.sync(updated);
     if (isSource(row)) {
       freeModels?.sourceChanged(row.id);
+      renderList(nav.querySelector("[aria-current]")?.dataset.id);
       return;
     }
     renderList(nav.querySelector("[aria-current]")?.dataset.id);

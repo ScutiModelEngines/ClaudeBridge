@@ -10,7 +10,6 @@
 .connections-item[data-ready]::before { border-color: var(--accent); background: var(--accent); }
 .connections-list .connections-item:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }
 .connections-item[aria-current] { color: var(--text); }
-.connections-item[aria-current]::before { border-color: var(--accent); background: var(--accent); }
 .connections-item[aria-current] .connections-name { font-weight: 650; }
 .connections-group { padding: 10px 12px 2px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .connections-name { display: block; color: var(--text); }
