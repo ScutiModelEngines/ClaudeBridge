@@ -66,7 +66,16 @@ export async function playBoot(target) {
   const done = () => { overlay?.remove(); root.classList.remove("booting"); };
   if (!overlay || !target) return done();
   const icon = overlay.querySelector("svg");
-  await Promise.all(icon.getAnimations({subtree: true}).map((animation) => animation.finished.catch(() => {}))); // the bridge finishes building first
+  const running = icon.getAnimations({subtree: true});
+  await Promise.all(running.filter((animation) => animation.effect.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => {}))); // the bridge finishes building first
+  // The bridge breathes until the first breath is complete; the morph starts on the exhale, when it is at rest.
+  const breath = running.find((animation) => animation.effect.getComputedTiming().iterations === Infinity);
+  if (breath) {
+    const {delay, duration} = breath.effect.getComputedTiming();
+    const into = Math.max(0, breath.currentTime - delay);
+    const wait = into < duration ? duration - into : (duration - (into % duration)) % duration;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
   const box = icon.getBoundingClientRect();
   const k = box.width / 24;
   const rect = target.getBoundingClientRect();
@@ -85,7 +94,7 @@ export async function playBoot(target) {
   Object.assign(live.style, {position: "absolute", inset: "0", fill: "none", strokeLinecap: "round", strokeLinejoin: "round"});
   const paths = SOURCE.map(() => live.appendChild(document.createElementNS(SVG, "path")));
   for (const path of paths) path.setAttribute("stroke", accent);
-  live.style.filter = "drop-shadow(0 0 7px rgba(145, 216, 196, .55))"; // the glow the finished bridge ends on
+  live.style.filter = "drop-shadow(0 0 7px rgba(145, 216, 196, .55))"; // the glow the bridge rests on
   icon.replaceWith(live);
   overlay.classList.add("go");
 

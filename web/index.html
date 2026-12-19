@@ -37,13 +37,16 @@
   html.sessions-loading .topbar, html.sessions-loading .workspace { visibility: hidden; }
   #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
   html.booting #boot { display: block; }
-  #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);
+  #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); translate: -50% -50%;
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
   /* The bridge builds itself line by line (towers rise, the deck and cable are drawn across, the hangers drop) and
      glows once it is whole; then boot.mjs turns its lines into the first screen's outline. */
-  #boot::before { content: ""; position: fixed; left: 50%; top: 50%; width: min(520px, 140vw); height: min(520px, 140vw); border-radius: 50%; transform: translate(-50%, -50%) scale(.6);
-    background: radial-gradient(closest-side, rgba(145, 216, 196, .16), transparent); opacity: 0; animation: boot-halo 1500ms ease-out 250ms both; }
-  #boot svg:not([data-live]) { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); animation: boot-glow 1500ms ease-out both; }
+  #boot::before { content: ""; position: fixed; left: 50%; top: 50%; width: min(520px, 140vw); height: min(520px, 140vw); border-radius: 50%; translate: -50% -50%; scale: .6;
+    background: radial-gradient(closest-side, rgba(145, 216, 196, .16), transparent); opacity: 0; animation: boot-halo 1500ms ease-out 250ms both, boot-halo-breathe 1800ms ease-in-out 1500ms infinite; }
+  /* once built, the bridge breathes: it swells and glows brighter on the inhale, then settles */
+  #boot svg:not([data-live]) { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); animation: boot-glow 1500ms ease-out both, boot-breathe 1800ms ease-in-out 1500ms infinite; }
+  @keyframes boot-breathe { 50% { scale: 1.07; filter: drop-shadow(0 0 18px rgba(145, 216, 196, .95)); } }
+  @keyframes boot-halo-breathe { 50% { scale: 1.18; opacity: 1; } }
   #boot svg:not([data-live]) path { stroke-dasharray: 1; opacity: 0; animation: boot-draw var(--len) cubic-bezier(.5, 0, .2, 1) var(--at) both; }
   #boot svg path:nth-child(1) { --at: 0ms;   --len: 520ms; }
   #boot svg path:nth-child(2) { --at: 110ms; --len: 520ms; }
@@ -52,10 +55,10 @@
   #boot svg path:nth-child(5) { --at: 1050ms; --len: 240ms; }
   #boot svg path:nth-child(6) { --at: 1130ms; --len: 240ms; }
   #boot.go::before { animation: boot-halo-out 600ms ease-in both; }
-  @keyframes boot-halo-out { from { opacity: .6; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } }
+  @keyframes boot-halo-out { from { opacity: .6; scale: 1; } to { opacity: 0; scale: 1.5; } }
   @keyframes boot-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
   @keyframes boot-glow { 0%, 60% { filter: drop-shadow(0 0 0 rgba(145, 216, 196, 0)); } 85% { filter: drop-shadow(0 0 16px rgba(145, 216, 196, .95)); } to { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); } }
-  @keyframes boot-halo { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 60% { opacity: 1; } to { opacity: .6; transform: translate(-50%, -50%) scale(1); } }
+  @keyframes boot-halo { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; } to { opacity: .6; scale: 1; } }
 </style>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">
