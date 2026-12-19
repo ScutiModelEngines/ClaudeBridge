@@ -11,22 +11,73 @@ export function providerLabel(id, providers) {
   return providers.find((provider) => provider.id === id)?.label ?? id;
 }
 
+// Provider order with a gap between groups; a provider not listed goes last.
+const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["minimax", "deepseek"]];
+export const providerGroup = (id) => {
+  const group = providerGroups.findIndex((ids) => ids.includes(id));
+  return group < 0 ? providerGroups.length : group;
+};
+const providerRank = (id) => {
+  const rank = providerGroups.flat().indexOf(id);
+  return rank < 0 ? providerGroups.flat().length : rank;
+};
+
+const TIER_MARKS = {haiku: "light", sonnet: "standard", opus: "heavy", fable: "extreme"};
+// Mark name of a model tier (the i-t-<tier> symbols); a model that is no tier gets the plain plug.
+export const tierMark = (model) => {
+  const tier = TIER_MARKS[model] ?? String(model).replace(/^freemodels-/, "");
+  return document.getElementById("i-t-" + tier) ? "t-" + tier : "plug";
+};
+export const effortMark = (value) => String(effortOptions.indexOf(value) + 1);
+
+// A mark is an icon name, or one digit for the effort number.
+function markNode(mark) {
+  if (/^\d$/.test(mark)) {
+    const number = document.createElement("span");
+    number.className = "mark";
+    number.textContent = mark;
+    return number;
+  }
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const use = document.createElementNS(ns, "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-" + (document.getElementById("i-" + mark) ? mark : "plug"));
+  svg.append(use);
+  return svg;
+}
+
+// options: [value, label, mark?]; null is a gap. Only a select with data-rich (customizable select) shows marks and gaps.
 export function fillSelect(select, options, selected) {
-  select.replaceChildren(...options.map(([value, label]) => {
+  const rich = "rich" in select.dataset;
+  const nodes = options.filter((entry) => rich || entry).map((entry) => {
+    if (!entry) return document.createElement("hr");
+    const [value, label, mark] = entry;
     const option = document.createElement("option");
     option.value = value;
-    option.textContent = label;
+    if (rich && mark) option.append(markNode(mark), Object.assign(document.createElement("span"), {textContent: label}));
+    else option.textContent = label;
     return option;
-  }));
-  if (options.some(([value]) => value === selected)) select.value = selected;
+  });
+  if (rich) {
+    const button = document.createElement("button");
+    button.append(document.createElement("selectedcontent"));
+    nodes.unshift(button);
+  }
+  select.replaceChildren(...nodes);
+  if (options.some((entry) => entry?.[0] === selected)) select.value = selected;
 }
 
 export function selectableProviders(providers) {
-  return providers.filter(({selectable}) => selectable !== false);
+  return providers.filter(({selectable}) => selectable !== false).sort((a, b) => providerRank(a.id) - providerRank(b.id));
 }
 
 export function fillProviders(select, providers, selected) {
-  fillSelect(select, selectableProviders(providers).map(({id, label}) => [id, label ?? id]), selected);
+  const rows = selectableProviders(providers);
+  fillSelect(select, rows.flatMap(({id, label}, index) => [
+    ...(index && providerGroup(id) !== providerGroup(rows[index - 1].id) ? [null] : []), [id, label ?? id, "p-" + id]
+  ]), selected);
 }
 
 // "sonnet" is a tier: each provider maps it to its own model, so the label names both.
@@ -39,7 +90,7 @@ export function fillModels(select, providers, provider, selected) {
   // Standard unless told otherwise: the first tier in the list is Light.
   selected ??= models.includes("sonnet") ? "sonnet" : undefined;
   const options = [...new Set(selected ? [...models, selected] : models)];
-  fillSelect(select, options.map((model) => [model, modelLabel(providers, provider, model)]), selected);
+  fillSelect(select, options.map((model) => [model, modelLabel(providers, provider, model), tierMark(model)]), selected);
 }
 
 // The browser cannot read a folder path, so the bridge opens the Windows folder dialog.

@@ -7,7 +7,7 @@ import {playBoot} from "./boot.mjs";
 import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
-import {bindBrowse, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerLabel, selectableProviders, titleCase} from "./settings.js";
+import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
 import {element, highlighter} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -1582,7 +1582,7 @@ export function initChat(store, api, fake) {
       ["provider", "provider", selectableProviders(providers).map(({id}) => id), (v) => v ? providerLabel(v, providers) : "Provider",
         (v) => "p-" + v],
       ["model", "model", providers.find(({id}) => id === meta?.provider)?.models ?? [],
-        (v) => v ? modelLabel(providers, meta?.provider, v) : "Model"],
+        (v) => v ? modelLabel(providers, meta?.provider, v) : "Model", null, null, tierMark],
       ["effort", "effort", effortOptions, (v) => v ? titleCase(v) + " effort" : "Effort", null, (v) => String(effortOptions.indexOf(v) + 1)],
       ["mode", "permission_mode", Object.keys(modeLabels), (v) => modeLabels[v] ?? (v || "Permission mode"), (v) => "m-" + v]
     ];
@@ -1592,7 +1592,7 @@ export function initChat(store, api, fake) {
     folder.title = meta?.cwd ? "Change folder: " + meta.cwd : "Change folder";
     // The footer buttons of provider, effort and permission mode show only a mark or a number; the name is the tooltip and the screen-reader text.
     const mark = (name) => icon(document.getElementById("i-" + name) ? name : "plug");
-    for (const [name, key, values, label, iconName, short] of options) {
+    for (const [name, key, values, label, iconName, short, menuMark] of options) {
       const opener = byId(name + "-button");
       const menu = byId(name + "-menu");
       opener.disabled = !meta || waiting() || busy() || Boolean(active()?.starting || actionPending("patch"));
@@ -1609,10 +1609,10 @@ export function initChat(store, api, fake) {
       const choices = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
       const unavailable = new Set(key === "model"
         ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? [] : []);
-      menuContent(menu).replaceChildren(...choices.map((value) => {
+      menuContent(menu).replaceChildren(...choices.flatMap((value, index) => {
         const option = element("button", "", `${short ? short(value) + " · " : ""}${label(value)}${unavailable.has(value) ? " (Unavailable)" : ""}`);
         option.type = "button";
-        if (iconName) option.prepend(mark(iconName(value)));
+        if (iconName || menuMark) option.prepend(mark((iconName ?? menuMark)(value)));
         option.setAttribute("aria-pressed", String(value === meta?.[key]));
         option.disabled = unavailable.has(value);
         option.addEventListener("click", async () => {
@@ -1625,7 +1625,9 @@ export function initChat(store, api, fake) {
           });
           if (document.activeElement === document.body && !opener.disabled) opener.focus();
         });
-        return option;
+        // A gap between provider groups; the menu then flips with its items, so the gap stays between the same two.
+        const gap = key === "provider" && index && providerGroup(value) !== providerGroup(choices[index - 1]);
+        return gap ? [element("hr"), option] : [option];
       }));
     }
     lastChoices = signature;
@@ -2981,7 +2983,7 @@ export function initChat(store, api, fake) {
     const unavailable = new Set(provider?.unavailable_models ?? []);
     for (const option of fields.model.options) {
       option.disabled = unavailable.has(option.value);
-      if (option.disabled) option.textContent += " (Unavailable)";
+      if (option.disabled) (option.querySelector("span:not(.mark)") ?? option).append(" (Unavailable)");
     }
     if (provider?.id === "freemodels") {
       const wanted = preferred && !unavailable.has(preferred) ? preferred : undefined;
@@ -3026,10 +3028,14 @@ export function initChat(store, api, fake) {
     try {
       const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders()]);
       if (!inline && !newDialog.open) return;
-      fillProviders(fields.provider, providers, defaults.default_provider);
-      syncNewModels(fields.provider.value === defaults.default_provider ? defaults.default_model : undefined);
-      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value)]), defaults.default_effort);
-      fillSelect(fields.permission_mode, Object.entries(modeLabels), defaults.default_permission_mode);
+      // A new session starts on FreeModels while one of its tiers is available, else on Claude.
+      const free = providers.find(({id}) => id === "freemodels");
+      const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model));
+      const start = freeUp ? "freemodels" : "claude";
+      fillProviders(fields.provider, providers, start);
+      syncNewModels(start === defaults.default_provider ? defaults.default_model : undefined);
+      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), defaults.default_effort);
+      fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), defaults.default_permission_mode);
       fields.cwd.value = defaults.default_cwd ?? "";
       api.listHistory().then((list) => { if (!inline ? newDialog.open : true) renderCliHistory(list); }).catch(() => {});
     } catch (failure) {

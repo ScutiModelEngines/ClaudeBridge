@@ -440,6 +440,19 @@ dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
 @keyframes menu-out { 0% { display: block; overlay: auto; } 100% { display: none; overlay: none; } }
 @keyframes menu-item-in { from { opacity: 0; transform: translateY(var(--from)); } }
 @keyframes menu-item-out { to { opacity: 0; transform: translateY(var(--from)); } }
+/* Customizable select of the start panel: every option shows its mark (provider, tier, effort number, permission mode) and groups sit apart. */
+select[data-rich], select[data-rich]::picker(select) { appearance: base-select; }
+select[data-rich] > button { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+select[data-rich] selectedcontent, select[data-rich] option { display: flex; align-items: center; gap: 8px; }
+select[data-rich]::picker(select) { margin-top: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); }
+select[data-rich] option { padding: 6px 10px; border-radius: var(--radius); }
+select[data-rich] option:is(:hover, :focus-visible) { background: #263934; }
+select[data-rich] option:checked { color: var(--accent); }
+select[data-rich] option::checkmark { display: none; }
+select[data-rich] option:disabled { opacity: .5; }
+select[data-rich] .icon { width: 14px; height: 14px; }
+.mark { display: inline-block; min-width: 14px; text-align: center; font-size: 12px; font-weight: 600; }
+select[data-rich] hr, .menu hr { height: 0; margin: 4px 0; border: 0; border-top: 1px solid var(--edge); }
 .bridge-status { align-self: center; justify-self: center; display: grid; justify-items: center; gap: 12px; margin: 16px; }
 dialog h2 { margin-bottom: 8px; }
 #new-heading, #info-title, #end-heading, #settings-heading { font-size: 18px; line-height: 1.3; }
