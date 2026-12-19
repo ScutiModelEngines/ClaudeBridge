@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from time import time
 
-from src.freemodels_choices import LABELS, PUBLIC_MODELS
+from src.freemodels_choices import LABELS, PUBLIC_MODELS, choice_of_public
 from src.mcp_servers.router_settings import bridge_dir
 from src.providers import api_providers
 from src.ui.events import MapState, with_attachment_note
@@ -23,7 +23,16 @@ Launcher = Callable[[list[str], dict[str, str], str], Awaitable[asyncio.subproce
 _REPLAY_EVENTS = {"waiting", "message", "tool_use", "tool_result", "media", "todos", "usage", "background", "context"}
 _DIRECT_ROUTERS = ("freellmapi", "omniroute")
 _ROUTERS = (*_DIRECT_ROUTERS, "freemodels")
-FREEMODELS_MODELS = tuple(PUBLIC_MODELS)
+
+
+class OpenIds(tuple):
+    """Ids a picker lists, plus every well-formed FreeModels id: named models come from the live catalog."""
+
+    def __contains__(self, item: object) -> bool:
+        return tuple.__contains__(self, item) or choice_of_public(item) is not None
+
+
+FREEMODELS_MODELS = OpenIds(PUBLIC_MODELS)
 FREEMODELS_LABELS = {model: LABELS[choice] for model, choice in PUBLIC_MODELS.items()}
 FREEMODELS_BY_TIER = {"haiku": "freemodels-light", "sonnet": "freemodels-standard",
                       "opus": "freemodels-heavy", "fable": "freemodels-extreme"}

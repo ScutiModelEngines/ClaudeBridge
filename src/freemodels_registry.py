@@ -28,7 +28,7 @@ from pathlib import Path
 
 import httpx
 
-from src.freemodels_choices import LABELS, matches, named_tier
+from src.freemodels_choices import choice_of_public, matches, named_tier
 from src.mcp_servers import router_settings
 
 TIERS: tuple[str, ...] = ("light", "standard", "heavy", "extreme")
@@ -1103,7 +1103,7 @@ class Registry:
         return rows, approvals
 
     async def eligible(self, tier: str, *, for_probe: bool = False) -> list[RouteEvidence]:
-        if tier not in LABELS or (for_probe and tier not in TIERS):
+        if choice_of_public(f"freemodels-{tier}") is None or (for_probe and tier not in TIERS):
             return []
         discovery = await self._discover()
         await self._refresh_pricing(discovery)

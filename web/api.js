@@ -51,6 +51,7 @@ export const deleteConnection = (id) => request("connections/" + encodeURICompon
 export const listModels = (id) => request("connections/" + encodeURIComponent(id) + "/models");
 export const codexLogin = () => request("connections/codex/login", "POST");
 export const getFreeModels = () => request("freemodels");
+export const putFreeModelsPinned = (id, pinned) => request("freemodels/pinned", "PUT", {id, pinned});
 export const putFreeModelsEvidence = (evidence) => request("freemodels/evidence", "PUT", evidence);
 export const previewFreeModelsImport = (router, csv, options = {}) =>
   request("freemodels/import/preview", "POST", {router, csv, ...options});

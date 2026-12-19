@@ -737,7 +737,7 @@ def test_freemodels_choices_endpoint_reuses_discovery(tmp_path, monkeypatch):
             body = first.json()
             assert len(body["models"]) == 17 and len(body["tiers"]) == 4
             assert [row["id"] for row in body["models"][:4]] == [
-                "freemodels-light", "freemodels-standard", "freemodels-heavy", "freemodels-extreme"]
+                "freemodels-extreme", "freemodels-heavy", "freemodels-standard", "freemodels-light"]
             assert any(row["id"] == "freemodels-gemini-4-neon" and not row["available"] for row in body["models"])
             requests = len(seen)
             assert requests > 0
@@ -771,3 +771,38 @@ def test_named_model_matches_verified_route_spellings_not_similar_releases():
     assert named_tier("openaigpt-6.3-astra", "openai/gpt-6.3-astra") == "extreme"
     assert named_tier("openaigpt-6.2-astra", "openai/gpt-6.2-astra") == "heavy"
     assert named_tier("openaigpt-6.2-sol", "openai/gpt-6.2-sol") == "standard"
+
+
+def test_named_models_are_found_merged_pinned_and_ordered(tmp_path):
+    from src.freemodels import FreeModels
+    from src.freemodels_choices import catalog_name_choice, choice_label, choice_of_public, row_choice
+
+    assert catalog_name_choice("openrouter/qwen/Qwen3-Coder:free") == catalog_name_choice("qwen3-coder") == "qwen3-coder"
+    assert catalog_name_choice("groq/llama-3.3-70b") == catalog_name_choice("llama_3.3_70b") == "llama-3-3-70b"
+    assert catalog_name_choice("light") is None and catalog_name_choice("12345") is None
+    assert row_choice("custom:abc1", "google/gemini-4-neon") == "gemini-4-neon"
+    assert choice_label("qwen3-coder-35b-a3b") == "Qwen3 Coder 35B A3B"
+    assert choice_of_public("freemodels-qwen3-coder") == "qwen3-coder" and choice_of_public("freemodels-A b") is None
+
+    def row(model_id, tier, ok):
+        return {"router": "omniroute", "model_id": model_id, "tier": tier, "smart_eligible": ok,
+                "catalog_name": None, "imported": False}
+
+    rows = [row("openrouter/qwen/qwen3-coder:free", "heavy", True), row("qwen3-coder", "heavy", False),
+            row("x/small-one", "light", True), row("y/big-one", "extreme", False)]
+    ids = lambda models: [model["id"] for model in models]
+    models = FreeModels._models_from_rows(rows, ["big-one"])
+    assert ids(models)[:4] == ["freemodels-heavy", "freemodels-light", "freemodels-extreme", "freemodels-standard"]
+    assert [m["id"] for m in models if m["group"] == 1] == ["freemodels-big-one"]
+    unpinned = [m["id"] for m in models if m["group"] == 2]
+    assert unpinned == ["freemodels-qwen3-coder", "freemodels-small-one"]
+    assert ids(models).count("freemodels-qwen3-coder") == 1
+
+    async def pins():
+        service = FreeModels(tmp_path)
+        assert "gemini-4-neon" in await service.pinned.get()
+        assert "qwen3-coder" in await service.pinned.set("qwen3-coder", True)
+        assert "qwen3-coder" in await FreeModels(tmp_path).pinned.get()
+        assert "qwen3-coder" not in await service.pinned.set("qwen3-coder", False)
+
+    asyncio.run(pins())

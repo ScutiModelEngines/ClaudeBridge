@@ -21,7 +21,7 @@ from src.tiers import ROOT, load_tiers
 from src.ui.events import active_rows
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.session_policy import claude_dir
-from src.ui.session_support import (FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
+from src.ui.session_support import (OpenIds, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
 
 PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
                    "freemodels": "FreeModels",
@@ -31,7 +31,7 @@ TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": 
 PLAIN_MODELS = ("haiku", "sonnet", "opus")
 CHOICES = {
     "provider": PROVIDERS,
-    "model": (*MODELS, *FREEMODELS_MODELS),
+    "model": OpenIds((*MODELS, *FREEMODELS_MODELS)),
     "effort": ("low", "medium", "high", "xhigh", "max"),
     "permission_mode": ("default", "acceptEdits", "plan", "bypassPermissions"),
     "behavior": ("allow", "deny"),

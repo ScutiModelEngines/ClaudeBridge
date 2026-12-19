@@ -80,10 +80,8 @@ export function modelLabel(providers, provider, model) {
   return providers.find(({id}) => id === provider)?.model_labels?.[model] ?? model;
 }
 
-const FREE_TIERS = ["light", "standard", "heavy", "extreme"];
-// FreeModels lists its four tiers, then the named models that are available, then those that are not; the number is the group (a gap goes between groups).
-export const modelGroup = (row, model) => row?.id !== "freemodels" ? 0
-  : FREE_TIERS.includes(model.replace(/^freemodels-/, "")) ? 0 : row.unavailable_models?.includes(model) ? 2 : 1;
+// FreeModels lists its tiers, then the pinned named models, then the unpinned ones, each with the available first (the bridge orders them); the number is the group (a gap goes between groups).
+export const modelGroup = (row, model) => row?.id === "freemodels" ? row.model_groups?.[model] ?? 0 : 0;
 export const groupModels = (row, models) => row?.id === "freemodels"
   ? [...models].sort((a, b) => modelGroup(row, a) - modelGroup(row, b)) : models;
 

@@ -120,6 +120,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
 
   const tiersList = el("div", "freemodels-tiers");
   const modelsList = el("div", "freemodels-tiers freemodels-named-models");
+  const otherModelsList = el("div", "freemodels-tiers freemodels-named-models");
   let statusTiers = [];
   let statusStrategy = [];
   let statusNamedStrategy = [];
@@ -137,7 +138,23 @@ export function initFreeModels({api, refreshProviders, sources}) {
   routingClose.type = "button";
   routingClose.autofocus = true;
   routingClose.addEventListener("click", () => routingDialog.close());
-  routingActions.append(routingClose);
+  const pinButton = el("button", "secondary");
+  pinButton.type = "button";
+  pinButton.addEventListener("click", async () => {
+    const choice = routingChoice;
+    if (!choice) return;
+    pinButton.disabled = true;
+    try {
+      await api.putFreeModelsPinned(choice.id, !choice.pinned);
+      await loadStatus();
+      await notifyEligibility();
+    } catch (failure) {
+      say(statusError, failure.message);
+    } finally {
+      pinButton.disabled = false;
+    }
+  });
+  routingActions.append(pinButton, routingClose);
   routingDialog.append(routingTitle, routingBody, routingActions);
   routingDialog.addEventListener("close", () => {
     routingChoice = null;
@@ -186,6 +203,8 @@ export function initFreeModels({api, refreshProviders, sources}) {
     const label = tierLabel(choice);
     const strategy = kind === "tier" ? statusStrategy : statusNamedStrategy;
     routingTitle.textContent = `${label} routing`;
+    pinButton.hidden = kind === "tier";
+    pinButton.textContent = choice.pinned ? "Unpin" : "Pin";
     routingBody.replaceChildren();
     if (strategy.length) {
       const group = el("div", "freemodels-routing-group");
@@ -248,8 +267,9 @@ export function initFreeModels({api, refreshProviders, sources}) {
       const dot = el("span", "freemodels-dot");
       dot.setAttribute("aria-hidden", "true");
       const copy = el("div", "freemodels-tier-copy");
+      const tierName = choice.tier ? ` · ${TIER_LABELS[choice.tier] ?? choice.tier}` : "";
       copy.append(el("span", "freemodels-tier-name", tierLabel(choice)),
-        el("span", "small muted", choice.available ? "Available" : "Unavailable"));
+        el("span", "small muted", (choice.available ? "Available" : "Unavailable") + (kind === "named" ? tierName : "")));
       button.append(dot, copy);
       button.addEventListener("click", () => openRoutingDialog(choice, kind));
       return button;
@@ -965,17 +985,20 @@ export function initFreeModels({api, refreshProviders, sources}) {
 
   function renderStatus(data) {
     const tiers = Array.isArray(data?.tiers) ? data.tiers : [];
+    const tierRank = (choice) => ["extreme", "heavy", "standard", "light"].indexOf(String(choice.id).replace(/^freemodels-/, ""));
+    const shownTiers = [...tiers].sort((a, b) => Number(!a.available) - Number(!b.available) || tierRank(a) - tierRank(b));
     statusTiers = tiers;
     statusStrategy = Array.isArray(data?.strategy)
       ? data.strategy.filter((line) => typeof line === "string" && line) : [];
     statusNamedStrategy = Array.isArray(data?.named_strategy)
       ? data.named_strategy.filter((line) => typeof line === "string" && line) : [];
-    renderChoices(tiersList, tiers, "No FreeModels tier status was reported.", "tier");
+    renderChoices(tiersList, shownTiers, "No FreeModels tier status was reported.", "tier");
     const ready = tiers.filter((tier) => tier && tier.available).length;
     badge.toggleAttribute("data-ready", ready > 0);
     badge.textContent = tiers.length ? `${ready} of ${tiers.length} tiers ready` : "No tier status";
     const models = Array.isArray(data?.named_models) ? data.named_models : [];
-    renderChoices(modelsList, models, "No named model status was reported.", "named");
+    renderChoices(modelsList, models.filter((item) => item.pinned), "No pinned named model. Pin one from the list below.", "named");
+    renderChoices(otherModelsList, models.filter((item) => !item.pinned), "Every named model is pinned.", "named");
     if (routingDialog.open && routingChoice) {
       const updated = (routingKind === "tier" ? tiers : models).find((item) => item && item.id === routingChoice.id);
       if (updated) {
@@ -1065,7 +1088,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
     options, benchmarkActions,
     benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults));
   addTab("status", "Status", section("Smart tiers", statusActions, statusNote, statusError, tiersList),
-    section("Named models", modelsList));
+    section("Pinned named models", modelsList), section("Other named models", otherModelsList));
   addTab("sources", "Sources", el("p", "connections-hint small muted",
     "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own."), sources);
   selectTab("benchmark");

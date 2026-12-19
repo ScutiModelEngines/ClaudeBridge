@@ -1,4 +1,5 @@
 """Public Smart selections; provider decorations do not change model identity."""
+import re
 
 TIERS = {"light": "Light", "standard": "Standard", "heavy": "Heavy", "extreme": "Extreme"}
 # Maintain current releases independently of router availability. Only exact spellings are aliases.
@@ -28,10 +29,67 @@ LABELS = {**TIERS, **{choice: value[0] for choice, value in NAMED.items()}}
 PUBLIC_MODELS = {f"freemodels-{choice}": choice for choice in LABELS}
 
 
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+_ACRONYMS = {"gpt", "glm", "llm", "moe", "oss", "vl", "ai"}
+TIER_RANK = {"extreme": 0, "heavy": 1, "standard": 2, "light": 3}
+DEFAULT_PINNED = tuple(NAMED)
+
+
+def public_id(choice: str) -> str:
+    return f"freemodels-{choice}"
+
+
+def choice_of_public(model: object) -> str | None:
+    """The tier or named-model slug a public model id selects, if it is well formed."""
+    if not isinstance(model, str) or not model.startswith("freemodels-"):
+        return None
+    choice = model[len("freemodels-"):]
+    return choice if choice in TIERS or _SLUG.match(choice) else None
+
+
 def catalog_name_choice(model_id: str) -> str | None:
-    """Map a catalog spelling to a picker label without asserting route identity."""
+    """Map a catalog spelling to a named-model slug without asserting route identity.
+
+    Spellings that differ only by provider prefix, ``custom:``, ``#`` suffix, ``:free``/``-free``,
+    case, dots or underscores share one slug, so they combine into one named model.
+    """
     slug = model_id.casefold().removeprefix("custom:").partition("#")[0].rsplit("/", 1)[-1].removesuffix(":free")
-    return ALIASES.get(slug)
+    known = ALIASES.get(slug)
+    if known:
+        return known
+    slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-").removesuffix("-free")
+    known = ALIASES.get(slug)
+    if known:
+        return known
+    if slug in TIERS or not _SLUG.match(slug) or not re.search(r"[a-z]", slug):
+        return None
+    return slug
+
+
+def row_choice(model_id: str, catalog_name: str | None = None) -> str | None:
+    """The one named model a catalog row belongs to; a maintained name wins over a derived slug."""
+    found = [choice for choice in (catalog_name_choice(model_id),
+                                   catalog_name_choice(catalog_name) if catalog_name else None) if choice]
+    return next((choice for choice in found if choice in NAMED), found[0] if found else None)
+
+
+def choice_label(choice: str) -> str:
+    """Display name: the maintained label, else the slug in title case (35b -> 35B, gpt -> GPT)."""
+    if choice in LABELS:
+        return LABELS[choice]
+    words = []
+    for token in choice.split("-"):
+        if token in _ACRONYMS or re.fullmatch(r"[a-z]?\d+[a-z]?", token):
+            words.append(token.upper())
+        else:
+            words.append(token.capitalize())
+    return " ".join(words)
+
+
+def order_models(models: list[dict]) -> list[dict]:
+    """Group (tiers, pinned, unpinned), available first, then tier extreme to light, then name."""
+    return sorted(models, key=lambda model: (
+        model["group"], not model["available"], TIER_RANK.get(model.get("tier"), 4), model["label"].casefold()))
 
 
 def named_tier(model_id: str, catalog_name: str | None = None) -> str | None:

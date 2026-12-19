@@ -26,7 +26,9 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from src import freemodels_protocol as protocol
 from src import freemodels_registry as registry_module
 from src.errors import QUOTA_CODES, RATE_CODES, BridgeError
-from src.freemodels_choices import LABELS, PUBLIC_MODELS, catalog_name_choice, matches
+from src.freemodels_choices import (DEFAULT_PINNED, LABELS, TIER_RANK, catalog_name_choice, choice_label, choice_of_public, matches,
+                                    order_models, public_id, row_choice)
+from src.freemodels_pinned import PinnedModels
 from src.mcp_servers import router_settings
 from src.upstream import Opening, with_idle_ticks
 
@@ -541,6 +543,7 @@ class FreeModels:
         data_dir = Path(auth_dir) / "freemodels"
         self.registry = registry_module.Registry(data_dir, transport)
         self.pins = PinStore(data_dir)
+        self.pinned = PinnedModels(data_dir)
         self._http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60),
                                        follow_redirects=False, trust_env=False)
         self._ping_interval = max(float(ping_interval), 0.01)
@@ -556,16 +559,35 @@ class FreeModels:
                 for tier in TIERS]
 
     @staticmethod
-    def _models_from_rows(rows: list[dict]) -> list[dict]:
-        eligible = [row for row in rows if row["smart_eligible"]]
-        return [{"id": model, "label": LABELS[choice], "available": any(
-            matches(choice, row["router"], row["model_id"], row["tier"],
-                    allow_flat=row.get("imported", False), catalog_name=row.get("catalog_name")) for row in eligible)}
-                for model, choice in PUBLIC_MODELS.items()]
+    def _models_from_rows(rows: list[dict], pinned: list[str] | None = None) -> list[dict]:
+        """Tiers, then every named model found in the catalog or pinned; ordered for the picker."""
+        pinned = set(DEFAULT_PINNED if pinned is None else pinned)
+        found: dict[str, dict] = {}
+        for row in rows:
+            choice = row_choice(row["model_id"], row.get("catalog_name"))
+            if choice is None or choice in TIERS:
+                continue
+            item = found.setdefault(choice, {"available": False, "tier": None})
+            if row["smart_eligible"] and matches(choice, row["router"], row["model_id"], row["tier"],
+                                                 allow_flat=row.get("imported", False),
+                                                 catalog_name=row.get("catalog_name")):
+                item["available"] = True
+            if TIER_RANK.get(row.get("tier"), 4) < TIER_RANK.get(item["tier"], 4):
+                item["tier"] = row.get("tier")
+        for choice in pinned:
+            found.setdefault(choice, {"available": False, "tier": None})
+        models = [{"id": public_id(tier), "label": LABELS[tier], "tier": tier, "pinned": False, "group": 0,
+                   "available": any(row.get("smart_eligible") and row.get("tier") == tier for row in rows)}
+                  for tier in TIERS]
+        models += [{"id": public_id(choice), "label": choice_label(choice), "tier": item["tier"],
+                    "pinned": choice in pinned, "group": 1 if choice in pinned else 2,
+                    "available": item["available"]} for choice, item in found.items()]
+        return order_models(models)
 
     async def choices(self) -> dict:
         rows = await self.registry.list_candidates(cached=True)
-        return {"models": self._models_from_rows(rows), "tiers": self._tiers_from_rows(rows)}
+        return {"models": self._models_from_rows(rows, await self.pinned.get()),
+                "tiers": self._tiers_from_rows(rows)}
 
     async def tiers(self) -> list[dict]:
         return (await self.choices())["tiers"]
@@ -577,7 +599,7 @@ class FreeModels:
 
     @staticmethod
     def _tier_from_model(model: object) -> str | None:
-        return PUBLIC_MODELS.get(model) if isinstance(model, str) else None
+        return choice_of_public(model)
 
     async def count_tokens(self, request: Request) -> Response:
         body = await _read_json(request)
@@ -645,12 +667,12 @@ class FreeModels:
             evidence = next((item for item in await self.registry.eligible(tier)
                              if item.key == route and item.connection_fingerprint == fingerprint), None)
             if evidence is None:
-                raise BridgeError(409, f"The pinned route is no longer eligible for the {LABELS[tier]} tier.",
+                raise BridgeError(409, f"The pinned route is no longer eligible for the {choice_label(tier)} tier.",
                                   final=True)
         else:
             eligible = await self.registry.eligible(tier)
             if not eligible:
-                raise BridgeError(503, f"The {LABELS[tier]} FreeModels tier is unavailable; no eligible route was found.",
+                raise BridgeError(503, f"The {choice_label(tier)} FreeModels tier is unavailable; no eligible route was found.",
                                   final=True)
             evidence = eligible[0]
         mapping = {item_id: record["upstream_tool_id"] for item_id, record in records.items()}
@@ -873,9 +895,9 @@ class FreeModels:
 
     async def ui_state(self, request: Request) -> Response:
         rows = await self.registry.list_candidates()
-        models = self._models_from_rows(rows)
-        named = {PUBLIC_MODELS[model["id"]]: {**model, "routes": [], "smart_routes": []}
-                 for model in models if PUBLIC_MODELS[model["id"]] not in TIERS}
+        models = self._models_from_rows(rows, await self.pinned.get())
+        named = {choice_of_public(model["id"]): {**model, "routes": [], "smart_routes": []}
+                 for model in models if choice_of_public(model["id"]) not in TIERS}
         tier_routes = {tier: [] for tier in TIERS}
         sort_routes = lambda routes: routes.sort(key=lambda route: (
             route["cooled"], route["assumed"], -route["recent_success_rate"],
@@ -898,10 +920,8 @@ class FreeModels:
                                allow_flat=row.get("imported", False), catalog_name=row.get("catalog_name")):
                         named[choice]["smart_routes"].append({**smart_route})
             model_id, router = row["model_id"], row["router"]
-            choice = catalog_name_choice(model_id)
-            if choice is None and row.get("catalog_name"):
-                choice = catalog_name_choice(row["catalog_name"])
-            if choice is None:
+            choice = row_choice(model_id, row.get("catalog_name"))
+            if choice is None or choice not in named:
                 continue
             exact = matches(choice, router, model_id, row["tier"], allow_flat=row.get("imported", False),
                             catalog_name=row.get("catalog_name"))
@@ -920,14 +940,25 @@ class FreeModels:
             })
         tiers = self._tiers_from_rows(rows)
         for tier in tiers:
-            routes = tier_routes[PUBLIC_MODELS[tier["id"]]]
+            routes = tier_routes[choice_of_public(tier["id"])]
             sort_routes(routes)
             tier["routes"] = routes
         for model in named.values():
             sort_routes(model["smart_routes"])
-        return JSONResponse({"tiers": tiers, "models": models, "named_models": list(named.values()),
+        return JSONResponse({"tiers": tiers, "models": models,
+                             "named_models": [named[choice_of_public(model["id"])] for model in models
+                                              if choice_of_public(model["id"]) in named],
                              "strategy": SMART_ROUTING_STRATEGY, "named_strategy": SMART_NAMED_STRATEGY,
                              "candidates": rows}, headers={"cache-control": "no-store"})
+
+    async def ui_put_pinned(self, request: Request) -> Response:
+        _require_ui(request)
+        body = await _body(request, {"id", "pinned"}, {"id", "pinned"})
+        choice = choice_of_public(body["id"])
+        if choice is None or choice in TIERS or not isinstance(body["pinned"], bool):
+            raise BridgeError(400, "Choose a named FreeModels model and true or false.")
+        await self.pinned.set(choice, body["pinned"])
+        return JSONResponse(await self.choices(), headers={"cache-control": "no-store"})
 
     async def ui_put_evidence(self, request: Request) -> Response:
         _require_ui(request)
@@ -1133,7 +1164,7 @@ class FreeModels:
         for row in rows:
             name = catalog_name_choice(row["model_id"])
             key = identity(row)
-            if name is not None and name not in choices[key]:
+            if name in LABELS and name not in choices[key]:
                 unverified_names[key] = name
         unverified_scheduled = {unverified_names.get(identity(row)) for row in scheduled}
         unverified_deferred = {unverified_names.get(identity(row)) for row in deferred}

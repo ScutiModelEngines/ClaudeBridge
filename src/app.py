@@ -238,6 +238,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             Route("/web/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_get),
             Route("/web/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_delete, methods=["DELETE"]),
             Route("/web/api/freemodels/evidence", freemodels.ui_put_evidence, methods=["PUT"]),
+            Route("/web/api/freemodels/pinned", freemodels.ui_put_pinned, methods=["PUT"]),
         ])
         routes.extend(ui_routes(api, web_dir))
 

@@ -171,7 +171,6 @@ export async function listSkills() {
   return [{name: "impeccable", description: "Design, polish and audit the interface"}];
 }
 
-const FREE_MODELS = ["freemodels-light", "freemodels-standard", "freemodels-heavy", "freemodels-extreme"];
 const freeStrategy = [
   "Only qualified routes assigned to this tier are used; no paid fallback or different model.",
   "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
@@ -199,7 +198,25 @@ const freeCandidates = [
   {router: "freellmapi", model_id: "groq/llama-3.3-70b", upstream_id: "groq",
     tier: "light", available: true, free_verified: false, smart_eligible: false}
 ];
-const freeUnavailable = () => freeTiers.filter((tier) => !tier.available).map((tier) => tier.id);
+const freeNamed = [
+  {id: "freemodels-gpt-6-3-astra", label: "GPT-6.3 Astra", tier: "extreme", available: false, pinned: true, routes: []},
+  {id: "freemodels-claude-opus-5-5", label: "Claude Opus 5.5", tier: "heavy", available: true, pinned: true, routes: []},
+  {id: "freemodels-gemini-4-neon", label: "Gemini Neon", tier: "extreme", available: false, pinned: true, routes: [
+    {router: "freellmapi", model_id: "gemini-4-neon", status: "Exact model not verified"}]},
+  {id: "freemodels-qwen4", label: "Qwen4", tier: null, available: false, pinned: true, routes: []},
+  {id: "freemodels-nemotron-3-5-super-vl", label: "Nemotron 3 5 Super VL", tier: "heavy", available: true, pinned: false, routes: [
+    {router: "omniroute", model_id: "openrouter/nvidia/nemotron-3.5-super-vl:free", status: "Ready"}]},
+  {id: "freemodels-llama-3-3-70b", label: "Llama 3 3 70B", tier: "light", available: false, pinned: false, routes: [
+    {router: "freellmapi", model_id: "groq/llama-3.3-70b", status: "Exact model not verified"}]}
+];
+const TIER_RANK = {extreme: 0, heavy: 1, standard: 2, light: 3};
+// Tiers, then pinned, then unpinned named models; available first, then extreme to light.
+const freeModelList = () => [
+  ...freeTiers.map((tier) => ({id: tier.id, label: tier.label, available: tier.available, tier: tier.id.slice(11), group: 0})),
+  ...freeNamed.map((model) => ({...model, group: model.pinned ? 1 : 2}))
+].sort((a, b) => a.group - b.group || Number(!a.available) - Number(!b.available)
+  || (TIER_RANK[a.tier] ?? 4) - (TIER_RANK[b.tier] ?? 4) || a.label.localeCompare(b.label));
+const freeUnavailable = () => freeModelList().filter((model) => !model.available).map((model) => model.id);
 let freePreviewCount = 0;
 let freeRunCount = 0;
 const freeImports = new Map();
@@ -208,8 +225,9 @@ const freeRuns = new Map();
 
 export async function listProviders() {
   return [
-    {id: "freemodels", label: "FreeModels", models: FREE_MODELS,
-      model_labels: {"freemodels-light": "Light", "freemodels-standard": "Standard", "freemodels-heavy": "Heavy", "freemodels-extreme": "Extreme"},
+    {id: "freemodels", label: "FreeModels", models: freeModelList().map((model) => model.id),
+      model_labels: Object.fromEntries(freeModelList().map((model) => [model.id, model.label])),
+      model_groups: Object.fromEntries(freeModelList().map((model) => [model.id, model.group])),
       unavailable_models: freeUnavailable()},
     {id: "codex", label: "Codex", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
     {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus"], model_labels: {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus"}},
@@ -221,12 +239,13 @@ export async function listProviders() {
 export async function getFreeModels() {
   return {tiers: freeTiers.map((tier) => ({...tier, routes: (tier.routes ?? []).map((route) => ({...route}))})),
     strategy: [...freeStrategy], named_strategy: [...freeStrategy], candidates: freeCandidates.map((row) => ({...row})),
-    named_models: [
-      {id: "freemodels-gemini-4-neon", label: "Gemini Neon", available: false, smart_routes: [], routes: [
-        {router: "freellmapi", model_id: "gemini-4-neon", status: "Exact model not verified"}
-      ]},
-      {id: "freemodels-qwen4", label: "Qwen4", available: false, smart_routes: [], routes: []}
-    ]};
+    named_models: freeModelList().filter((model) => model.group > 0).map((model) => ({...model, smart_routes: [], routes: model.routes.map((route) => ({...route}))}))};
+}
+
+export async function putFreeModelsPinned(id, pinned) {
+  const model = freeNamed.find((item) => item.id === id);
+  if (model) model.pinned = pinned;
+  return {models: freeModelList()};
 }
 
 export async function putFreeModelsEvidence(evidence) {
