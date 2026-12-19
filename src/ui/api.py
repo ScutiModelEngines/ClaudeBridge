@@ -783,11 +783,11 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
     static = UIStaticFiles(directory=web_dir, html=True, check_dir=False)
 
     async def index(request: Request) -> Response:
-        # The page loads api/ and ./*.js relative to /ui/, so /ui itself must redirect.
-        return RedirectResponse("/ui/", status_code=307, headers=NO_STORE)
+        # The page loads api/ and ./*.js relative to /web/, so /web itself must redirect.
+        return RedirectResponse("/web/", status_code=307, headers=NO_STORE)
 
     return [
-        Mount("/ui/api", routes=[
+        Mount("/web/api", routes=[
             Route("/sessions", api.sessions),
             Route("/sessions", api.create, methods=["POST"]),
             Route("/sessions/{id}", api.get),
@@ -825,7 +825,7 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/update/log", api.update_log),
             Route("/history/{id}", api.delete_history, methods=["DELETE"]),
         ], middleware=[Middleware(RequireUIHeader)]),
-        Route("/ui", index),
-        Mount("/ui", app=static),
+        Route("/web", index),
+        Mount("/web", app=static),
     ]
 

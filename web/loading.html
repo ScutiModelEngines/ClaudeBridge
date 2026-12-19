@@ -69,7 +69,7 @@
       // Fade the bridge out and move to the web UI, which fades in on the same background.
       page.classList.add("ready");
       document.documentElement.classList.add("leaving");
-      setTimeout(() => location.replace(base + "/ui/?boot=1"), 260);
+      setTimeout(() => location.replace(base + "/web/?boot=1"), 260);
       return;
     } catch { /* not up yet */ }
     if (Date.now() - started > 180000) {

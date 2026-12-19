@@ -51,9 +51,9 @@ test('a session cannot restart or stop the bridge from a shell command', async (
   let ran = 0
   on('tool.call', () => { ran += 1; return { result: 'ok' } })
   const denied = await $.tool.call({ tool: 'Bash',
-    command: "curl -X POST -H 'X-Bridge-UI: 1' -H 'Origin: http://127.0.0.1:29654' http://127.0.0.1:29654/ui/api/restart" })
+    command: "curl -X POST -H 'X-Bridge-UI: 1' -H 'Origin: http://127.0.0.1:29654' http://127.0.0.1:29654/web/api/restart" })
   expect(denied.deny).toContain('cannot be restarted or stopped from inside a session')
-  expect((await $.tool.call({ tool: 'PowerShell', command: 'Invoke-WebRequest http://127.0.0.1:29654/ui/api/stop' })).deny)
+  expect((await $.tool.call({ tool: 'PowerShell', command: 'Invoke-WebRequest http://127.0.0.1:29654/web/api/stop' })).deny)
     .toContain('cannot be restarted or stopped from inside a session')
   expect((await $.tool.call({ tool: 'Bash', command: 'curl http://127.0.0.1:29654/health' })).deny).toBeUndefined()
   expect(ran).toBe(1)

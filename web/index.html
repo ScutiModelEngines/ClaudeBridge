@@ -6,29 +6,35 @@
 <meta name="color-scheme" content="dark">
 <title>ClaudeBridge</title>
 <script>
-  if (location.pathname.endsWith('/ui')) {
+  if (location.pathname.endsWith('/web')) {
     const base = document.createElement('base');
-    base.href = 'ui/';
+    base.href = 'web/';
     document.head.append(base);
   }
 </script>
 <link rel="icon" href="logo.ico" type="image/x-icon">
 <script>
   // Nothing of the app is painted until its first real render (chat.js reveals it); see AGENTS.md "No flicker".
-  document.documentElement.classList.add('hydrating');
+  document.documentElement.classList.add('hydrating', 'sessions-loading');
   setTimeout(() => document.documentElement.classList.remove('hydrating'), 5000); // never stay blank if the script fails
 </script>
 <script>
-  // Coming from loading.html (?boot=1): the screen starts on the finished bridge icon (#boot), see boot.mjs.
+  // Every page load starts on the finished bridge icon (#boot), which boot.mjs turns into the first screen's outline.
+  // loading.html and a bridge restart add ?boot=1; it is only dropped from the address.
+  document.documentElement.classList.add('booting');
   if (new URLSearchParams(location.search).has('boot')) {
-    document.documentElement.classList.add('booting');
-    history.replaceState(null, '', location.pathname + location.hash);
+    const query = new URLSearchParams(location.search);
+    query.delete('boot');
+    history.replaceState(null, '', location.pathname + (query.size ? '?' + query : '') + location.hash);
   }
+  setTimeout(() => { document.getElementById('boot')?.remove(); document.documentElement.classList.remove('booting'); }, 15000); // never stay covered if the script fails
 </script>
 <style>
   html { background: #191a1b; } /* the same colour as --bg in style.css and loading.html (a test checks it) */
   html.hydrating .app { opacity: 0; pointer-events: none; }
   .app { transition: opacity .18s ease-out; }
+  /* Until the session list is known the chat page must not show: it may turn out to be the start panel (a slow restart outlasts the 5 s guard). */
+  html.sessions-loading .topbar, html.sessions-loading .workspace { visibility: hidden; }
   #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
   html.booting #boot { display: block; }
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);
@@ -129,7 +135,7 @@
           <button type="button" id="sessions-tab" role="tab" aria-controls="sessions" aria-selected="true">Sessions</button>
           <button type="button" id="activity-tab" role="tab" aria-controls="activity" aria-selected="false" tabindex="-1">Activity</button>
         </div>
-        <button type="button" class="icon-button sheet-close" id="close-sheet" aria-label="Close side panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button type="button" class="icon-button modal-close sheet-close" id="close-sheet" aria-label="Close side panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
       <div class="session-list" id="sessions" role="tabpanel" aria-labelledby="sessions-tab">
         <div class="row session-search-row">
@@ -267,7 +273,7 @@
 
 <div class="demo-switcher" hidden>
   <label for="demo-state">Preview</label>
-  <select id="demo-state">
+  <select data-plain id="demo-state">
     <option value="idle">Idle chat</option><option value="streaming">Streaming</option>
     <option value="tools">Tool calls</option><option value="diffs">Edit and Write</option>
     <option value="permission">Permission</option><option value="todo">Tasks</option>
@@ -320,10 +326,10 @@
   <p class="small muted settings-note">Defaults for new sessions. Existing sessions keep their own choices.</p>
   <form aria-describedby="settings-error">
     <div class="fields settings-grid">
-      <label>Default provider <select name="default_provider" required autofocus></select></label>
-      <label>Default model <select name="default_model" required></select></label>
-      <label>Default effort <select name="default_effort" required></select></label>
-      <label>Default permission mode <select name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
+      <label>Default provider <select data-rich name="default_provider" required autofocus></select></label>
+      <label>Default model <select data-rich name="default_model" required></select></label>
+      <label>Default effort <select data-rich name="default_effort" required></select></label>
+      <label>Default permission mode <select data-rich name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
     </div>
     <p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p>
     <div class="fields settings-folder">
@@ -355,7 +361,7 @@
       <h2 id="attachment-preview-name"></h2>
       <div class="row">
         <button type="button" class="secondary" id="attachment-preview-download">Download</button>
-        <button type="submit" class="icon-button" aria-label="Close preview" title="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button type="submit" class="icon-button modal-close" aria-label="Close preview" title="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
     </div>
     <div class="attachment-preview-body" id="attachment-preview-body"></div>

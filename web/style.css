@@ -66,6 +66,8 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 .icon-button { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
 .icon-button[aria-expanded=true], .icon-button[aria-pressed=true] { color: var(--accent); background: #263934; }
 .icon-button:disabled { background: transparent; }
+.modal-close { color: var(--error); }
+.modal-close:hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
 .icon-button:is(.error, .stop-bridge):hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
 .icon-button.update-bridge:hover:not(:disabled) { color: var(--accent); }
 .primary { color: var(--accent-ink); background: var(--accent); border-color: transparent; font-weight: 650; }
@@ -97,8 +99,8 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .app > .welcome, .app > .workspace { grid-row: 2; }
 .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: var(--visual-height, var(--view-height)); }
 /* MCP servers and Connections are modals over the chat view, opened by the #mcp and #providers hashes. */
-#mcp-page { width: min(56rem, calc(100% - 24px)); }
-#providers-page { width: min(80rem, calc(100% - 24px)); height: calc(var(--visual-height, var(--view-height)) - 24px); }
+#mcp-page { width: min(56rem, 100%); }
+#providers-page { overflow: hidden; width: min(80rem, 100%); height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap)); }
 .mcp-head, .connections-head { margin-block-end: 16px; gap: 8px; }
 .mcp-head h2, .connections-head h2 { font-size: 18px; line-height: 1.3; }
 .connections-button, .mcp-switch { position: relative; }
@@ -159,12 +161,12 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .mode-switch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
 .mode-switch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 50%; border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
 .mode-switch:has(> button:last-child[aria-pressed=true]) { --tab-offset: 100%; }
-.mode-switch button { position: relative; min-height: 36px; padding: 6px 8px; border-radius: 0; border-color: transparent; background: transparent; color: var(--muted); }
-.mode-switch button[aria-pressed=true] { color: var(--text); font-weight: 700; }
+.mode-switch button, .mode-switch button:is(:hover, :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.mode-switch button[aria-pressed=true], .mode-switch button[aria-pressed=true]:is(:hover, :active):not(:disabled) { color: var(--text); font-weight: 700; }
 @media (hover: hover) {
   .mode-switch:has(> button:first-child:hover) { --tab-offset: 0%; }
   .mode-switch:has(> button:last-child:hover) { --tab-offset: 100%; }
-  .mode-switch button:hover { color: var(--text); }
+  .mode-switch button:hover:not(:disabled) { color: var(--text); }
 }
 form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=resume] #start-session { display: none; }
 .history { margin-bottom: 12px; }
@@ -380,7 +382,7 @@ pre + p { margin-top: 8px; }
 .tile-remove { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 22px; height: 22px; min-height: 0; padding: 0; }
 .message-attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .tile.picture .tile-remove { top: -7px; right: -7px; transform: none; border-radius: 50%; background: #3a3f42; border: 1px solid var(--edge); }
-#attachment-preview { width: min(860px, calc(100vw - 24px)); }
+#attachment-preview { width: min(860px, 100%); }
 #attachment-preview form { display: grid; gap: 10px; min-width: 0; }
 #attachment-preview h2 { margin-bottom: 0; min-width: 0; overflow-wrap: anywhere; }
 .attachment-preview-body { min-width: 0; max-height: calc(var(--visual-height, var(--view-height)) - 150px); overflow: auto; }
@@ -418,7 +420,10 @@ pre + p { margin-top: 8px; }
 dialog, [popover] { color: var(--text); background: var(--panel); border: 1px solid var(--edge); }
 dialog { border-radius: var(--radius); }
 [popover] { border-radius: var(--radius); }
-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(var(--visual-height, var(--view-height)) - 24px); padding: 16px; }
+/* Every modal stays inside the window with a visible margin (--modal-gap on each side) and scrolls when it would be larger. */
+:root { --modal-gap: 28px; }
+@media (max-width: 699px) { :root { --modal-gap: 12px; } }
+dialog { width: min(440px, 100%); max-width: calc(100vw - 2 * var(--modal-gap)); max-height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap)); padding: 16px; }
 dialog::backdrop { background: #0e1112b8; }
 /* every modal switches on and off like the welcome card (CRT); display and overlay in the closing keyframes keep it
    in the top layer until the animation ends */
@@ -794,3 +799,9 @@ html.vt .thread { view-transition-name: vt-thread; }
   .live > #todo { padding-inline: 9px; }
   .live #todo li { padding-inline: 6px; }
 }
+
+/* Connections modal: the header and the provider list stay put; only the selected provider's content scrolls. */
+#providers-page[open] { display: flex; flex-direction: column; }
+#providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; }
+#providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
+#providers-page .connections-detail { min-height: 0; overflow-y: auto; }

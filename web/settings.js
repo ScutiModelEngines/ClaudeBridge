@@ -193,8 +193,8 @@ export function initSettings({store, api, dialog}) {
         fillProviders(fields.default_provider, providers, defaults.default_provider);
         const model = fields.default_provider.value === defaults.default_provider ? defaults.default_model : undefined;
         fillModels(fields.default_model, providers, fields.default_provider.value, model);
-        fillSelect(fields.default_effort, effortOptions.map((value) => [value, titleCase(value)]), defaults.default_effort);
-        fillSelect(fields.default_permission_mode, Object.entries(modeLabels), defaults.default_permission_mode);
+        fillSelect(fields.default_effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), defaults.default_effort);
+        fillSelect(fields.default_permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), defaults.default_permission_mode);
         fields.default_cwd.value = defaults.default_cwd ?? "";
         fields.default_cwd.readOnly = false;
         syncWarning();

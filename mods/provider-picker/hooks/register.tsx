@@ -117,7 +117,7 @@ export const register: Register = (on, options) => {
         let rows: unknown
         if (origin && origin !== 'http://127.0.0.1:9') {
           try {
-            const reply = await $.http.fetch(`${origin}/ui/api/freemodels/choices`)
+            const reply = await $.http.fetch(`${origin}/web/api/freemodels/choices`)
             if (reply.ok) rows = (JSON.parse(reply.text) as { models?: unknown }).models
           } catch {
             // An older bridge has no choices route: use the script below.

@@ -64,7 +64,7 @@ class LocalOnly:
             headers = dict(scope["headers"])
             authority = headers.get(b"host", b"")
             host = authority.decode("latin-1").rsplit(":", 1)[0]
-            same_origin_ui = scope["path"].startswith("/ui") and headers.get(b"origin") == b"http://" + authority
+            same_origin_ui = scope["path"].startswith("/web") and headers.get(b"origin") == b"http://" + authority
             if host not in LOCAL_HOSTS or (b"origin" in headers and not same_origin_ui):
                 error = BridgeError(403, "Only local, non-browser clients may use the bridge.")
                 await JSONResponse(error.body(), 403)(scope, receive, send)
@@ -229,15 +229,15 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
         routes.extend([
-            Route("/ui/api/freemodels", freemodels.ui_state),
-            Route("/ui/api/freemodels/choices", freemodels.ui_choices),
-            Route("/ui/api/freemodels/import/preview", freemodels.ui_import_preview, methods=["POST"]),
-            Route("/ui/api/freemodels/import", freemodels.ui_import, methods=["POST"]),
-            Route("/ui/api/freemodels/benchmark/preview", freemodels.ui_benchmark_preview, methods=["POST"]),
-            Route("/ui/api/freemodels/benchmark", freemodels.ui_benchmark_start, methods=["POST"]),
-            Route("/ui/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_get),
-            Route("/ui/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_delete, methods=["DELETE"]),
-            Route("/ui/api/freemodels/evidence", freemodels.ui_put_evidence, methods=["PUT"]),
+            Route("/web/api/freemodels", freemodels.ui_state),
+            Route("/web/api/freemodels/choices", freemodels.ui_choices),
+            Route("/web/api/freemodels/import/preview", freemodels.ui_import_preview, methods=["POST"]),
+            Route("/web/api/freemodels/import", freemodels.ui_import, methods=["POST"]),
+            Route("/web/api/freemodels/benchmark/preview", freemodels.ui_benchmark_preview, methods=["POST"]),
+            Route("/web/api/freemodels/benchmark", freemodels.ui_benchmark_start, methods=["POST"]),
+            Route("/web/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_get),
+            Route("/web/api/freemodels/benchmark/{id}", freemodels.ui_benchmark_delete, methods=["DELETE"]),
+            Route("/web/api/freemodels/evidence", freemodels.ui_put_evidence, methods=["PUT"]),
         ])
         routes.extend(ui_routes(api, web_dir))
 

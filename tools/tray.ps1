@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][int]$Port)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
-$url = "http://127.0.0.1:$Port/ui/"
+$url = "http://127.0.0.1:$Port/web/"
 $iconPath = Join-Path (Split-Path $PSScriptRoot) 'web\logo.ico'
 $tray = [Windows.Forms.NotifyIcon]::new()
 $menu = [Windows.Forms.ContextMenuStrip]::new()

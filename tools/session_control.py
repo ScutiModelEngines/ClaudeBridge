@@ -115,7 +115,7 @@ def workflow_request(session_id: str, request: dict, port: int) -> object:
         raise ValueError("Invalid local workflow destination.")
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=25)
     try:
-        conn.request("POST", f"/ui/api/terminal/{session_id}/workflow", json.dumps(request),
+        conn.request("POST", f"/web/api/terminal/{session_id}/workflow", json.dumps(request),
                      {"Content-Type": "application/json", "X-Bridge-UI": "1"})
         response = conn.getresponse()
         result = json.loads(response.read())

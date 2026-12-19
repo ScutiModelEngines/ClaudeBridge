@@ -281,7 +281,7 @@ test('FreeModels model picker loads named choices directly and shows every row',
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.press({ key: 'model' })
 
-  expect(asked).toEqual(['http://127.0.0.1:29654/ui/api/freemodels/choices'])
+  expect(asked).toEqual(['http://127.0.0.1:29654/web/api/freemodels/choices'])
   expect(script.runs).toEqual([])
   expect((await ui.find({ key: 'freemodels-gemini-4-neon' }))?.props.label).toBe('Gemini Neon')
   expect((await ui.find({ key: 'freemodels-gpt-6-3-astra' }))?.props.label).toBe('GPT-6.3 Astra')

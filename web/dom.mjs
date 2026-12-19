@@ -9,7 +9,10 @@ export function element(tag, className = "", text = "") {
 // Heading row of a hash-routed modal (#mcp, #providers): clearing the hash closes it.
 export function pageHead(className, title) {
   const head = element("div", className + " row spread");
-  const close = element("button", "", "Close");
+  const close = element("button", "icon-button modal-close");
+  close.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
+  close.setAttribute("aria-label", "Close");
+  close.title = "Close";
   close.type = "button";
   close.autofocus = true;
   close.addEventListener("click", () => { location.hash = ""; });

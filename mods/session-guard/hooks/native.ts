@@ -128,7 +128,7 @@ export const registerNative: Register = on => {
         if (Array.isArray(data)) data = data.map(task => ({
           id: task.id, title: task.title, status: task.status, depends_on: task.depends_on, files: task.files,
           result: task.result, review: task.review, workspace_changes: task.workspace_changes,
-          child: task.session_id ? 'http://127.0.0.1:' + port + '/ui/?session=' + task.session_id : undefined,
+          child: task.session_id ? 'http://127.0.0.1:' + port + '/web/?session=' + task.session_id : undefined,
         }))
       } else return {text: help}
       return {text: JSON.stringify(data, null, 2)}

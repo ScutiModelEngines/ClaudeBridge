@@ -48,7 +48,7 @@ def test_native_workflow_adapter():
         assert workflow_request("safe-id", {"action": "list", "provider": "omniroute"}, 29654) == []
         connection.assert_called_once_with("127.0.0.1", 29654, timeout=25)
         request = connection.return_value.request.call_args.args
-        assert request[:2] == ("POST", "/ui/api/terminal/safe-id/workflow")
+        assert request[:2] == ("POST", "/web/api/terminal/safe-id/workflow")
         assert request[3]["X-Bridge-UI"] == "1"
 
 def test_conversation_state_is_shared(tmp_path):

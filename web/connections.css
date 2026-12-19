@@ -4,20 +4,19 @@
 .connections-note { margin-block-end: 16px; max-width: 75ch; }
 
 .connections-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: clamp(18px, 2.4vw, 30px); align-items: start; }
-.connections-list { position: sticky; top: 0; display: grid; gap: 4px; align-content: start; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.connections-item { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 10px 12px; text-align: start; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); }
+.connections-list { position: sticky; top: 0; display: grid; gap: 4px; align-content: start; padding: 8px; border-radius: var(--radius); background: var(--panel); }
+.connections-item { position: relative; z-index: 1; display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 10px 12px; text-align: start; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); }
 .connections-item::before { content: ""; grid-row: 1 / 3; margin-block-start: 6px; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--edge); }
 .connections-item[data-ready]::before { border-color: var(--accent); background: var(--accent); }
-.connections-list .connections-item:hover:not([aria-current]) { background: var(--surface); color: var(--text); }
-.connections-item[aria-current] { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--surface); color: var(--text); }
+.connections-list .connections-item:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }
+.connections-item[aria-current] { color: var(--text); }
 .connections-item[aria-current]::before { border-color: var(--accent); background: var(--accent); }
 .connections-item[aria-current] .connections-name { font-weight: 650; }
-.connections-item-featured { border-color: color-mix(in srgb, var(--accent) 28%, var(--line)); }
 .connections-group { padding: 10px 12px 2px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .connections-name { display: block; color: var(--text); }
 .connections-state { display: block; font-size: 12px; }
 
-.connections-card { display: grid; gap: 18px; padding: 22px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.connections-card { display: grid; gap: 18px; padding: 22px 24px; border-radius: var(--radius); background: var(--panel); }
 .connections-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
 .connections-titles { display: grid; gap: 2px; min-width: 0; }
 .connections-card h3 { font-size: 18px; line-height: 1.25; }
@@ -68,7 +67,7 @@
 .freemodels-tier[data-available] { color: var(--text); border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); }
 .freemodels-tier-button { width: 100%; min-height: 44px; text-align: start; cursor: pointer; }
 .freemodels-tier-button:hover:not(:disabled), .freemodels-tier-button:active:not(:disabled) { border-color: var(--accent); background: var(--surface); }
-.freemodels-routing-dialog { width: min(600px, calc(100% - 24px)); max-height: calc(var(--visual-height, var(--view-height)) - 24px); overflow-y: auto; }
+.freemodels-routing-dialog { width: min(600px, 100%); overflow-y: auto; }
 .freemodels-routing-dialog h2 { margin: 0 0 12px; font-size: 18px; line-height: 1.3; }
 .freemodels-routing-body { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
 .freemodels-routing-group { display: grid; gap: 8px; min-width: 0; }
@@ -123,6 +122,8 @@
   .connections-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .connections-list { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 6px; scroll-snap-type: x proximity; }
   .connections-item { flex: 0 0 auto; min-width: 150px; min-height: 44px; scroll-snap-align: start; }
+  .connections-indicator { display: none; }
+  .connections-item[aria-current] { background: var(--surface); border-left-color: var(--accent); }
   .connections-group { flex: none; align-self: center; padding: 0 8px; }
   .connections-card { padding: 16px; gap: 16px; }
   .connections-actions button, .connections-item { min-height: 44px; }
@@ -136,3 +137,6 @@
   .freemodels-route-list { max-height: 55vh; }
   .connections-remove { margin-inline-start: 0; }
 }
+
+.connections-indicator { position: absolute; inset-inline: 8px; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.connections-indicator.visible { opacity: 1; }

@@ -5,7 +5,7 @@ export function initWorkflow({store, api}) {
   dialog.setAttribute("aria-labelledby", "workflow-heading");
   dialog.innerHTML = `
     <div class="row spread"><h2 id="workflow-heading">Task workflow</h2>
-      <button type="button" class="secondary" data-dismiss>Close</button></div>
+      <button type="button" class="icon-button modal-close" data-dismiss aria-label="Close" title="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <p class="small muted" data-project></p>
     <div data-tasks></div>
     <form data-add>

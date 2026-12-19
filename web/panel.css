@@ -165,8 +165,8 @@
   .side-panel .category-group summary { padding-block: 12px; }
 }
 
-#workflow-dialog { width: min(44rem, calc(100% - 24px)); max-height: 90dvh; overflow: hidden; }
-#workflow-dialog > .dialog-body { max-height: calc(90dvh - 34px); overflow: auto; }
+#workflow-dialog { width: min(44rem, 100%); overflow: hidden; }
+#workflow-dialog > .dialog-body { max-height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap) - 34px); overflow: auto; }
 #workflow-dialog form, #workflow-dialog [data-tasks] { display: grid; gap: 12px; }
 #workflow-dialog label { display: grid; gap: 4px; min-width: 0; }
 #workflow-dialog input:not([type="checkbox"]), #workflow-dialog textarea, #workflow-dialog select { width: 100%; }

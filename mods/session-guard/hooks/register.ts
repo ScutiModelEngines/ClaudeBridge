@@ -9,7 +9,7 @@ const BLOCK_LIMIT = 3
 const STOP_MARKER = 'ClaudeBridge loop circuit open'
 const EDITS = new Set(['Edit', 'Write', 'NotebookEdit'])
 const SHELLS = new Set(['Bash', 'PowerShell'])
-const LIFECYCLE = /\/ui\/api\/(?:restart|stop|update)\b|stop-bridge\.ps1\b|apply-update\.ps1\b|setup\.bat\s+(?:stop|restart)\b/i
+const LIFECYCLE = /\/web\/api\/(?:restart|stop|update)\b|stop-bridge\.ps1\b|apply-update\.ps1\b|setup\.bat\s+(?:stop|restart)\b/i
 /** Keys a tool.call event carries beside the tool's own arguments. */
 const ENVELOPE = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
 const NUMERIC = new Set(['offset', 'limit', 'head_limit', 'timeout'])

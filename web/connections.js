@@ -1,5 +1,5 @@
 // The Connections modal (#providers, #providers/<id>): one place to set up each provider.
-import {element as el, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
+import {element as el, highlighter, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
 import {initFreeModels} from "./freemodels.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
@@ -74,6 +74,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   loading.role = "status";
   const nav = el("nav", "connections-list");
   nav.setAttribute("aria-label", "Connection sections");
+  // The same sliding highlight as the side panel: it follows the pointer and rests on the open section.
+  const {move: moveIndicator} = highlighter(nav, "connections-indicator");
+  const restIndicator = () => moveIndicator(nav.querySelector("[aria-current]"));
+  nav.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "touch") moveIndicator(event.target.closest("button"));
+  });
+  nav.addEventListener("pointerleave", restIndicator);
   const detail = el("div", "connections-detail");
   const layout = el("div", "connections-layout");
   layout.append(nav, detail);
@@ -110,6 +117,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       buttons.push(button);
     }
     nav.replaceChildren(...buttons);
+    if (!nav.matches(":hover")) restIndicator();
     if (focusedId) [...nav.children].find((node) => node.dataset.id === focusedId)?.focus();
   }
 

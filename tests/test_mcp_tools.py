@@ -150,10 +150,10 @@ def test_media_is_served_only_from_the_media_folder(bridge_home, tmp_path):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
-            good = await client.get("/ui/api/media/a.png")
-            part = await client.get("/ui/api/media/a.png", headers={"Range": "bytes=0-3"})
-            foreign = await client.get("/ui/api/media/a.png", headers={"Origin": "http://evil.example"})
-            bad = [(await client.get("/ui/api/media/" + name)).status_code
+            good = await client.get("/web/api/media/a.png")
+            part = await client.get("/web/api/media/a.png", headers={"Range": "bytes=0-3"})
+            foreign = await client.get("/web/api/media/a.png", headers={"Origin": "http://evil.example"})
+            bad = [(await client.get("/web/api/media/" + name)).status_code
                    for name in ("..%2Fsecret.png", "%2E%2E%5Csecret.png", "a.txt", "missing.png")]
         return good, part, foreign, bad
 

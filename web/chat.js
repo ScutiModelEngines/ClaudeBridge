@@ -548,7 +548,7 @@ export function initChat(store, api, fake) {
     new MutationObserver(() => { observeChildren(); update(); }).observe(element, {childList: true});
     update();
   }
-  document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #mcp-page, #providers-page, #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
+  document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #mcp-page, #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
 
   // MCP servers (#mcp) and Connections (#providers) are modals over the chat view, so the chat keeps its state.
   const app = document.querySelector(".app");
@@ -579,7 +579,10 @@ export function initChat(store, api, fake) {
       mcpPage.showModal();
       mcp.show();
     } else {
-      connections ??= initConnections({api, root: providersPage, refreshProviders, askConfirm});
+      if (!connections) {
+        connections = initConnections({api, root: providersPage, refreshProviders, askConfirm});
+        setupScrollFade(providersPage.querySelector(".connections-detail"));
+      }
       providersPage.showModal();
       connections.show();
     }
@@ -2385,12 +2388,17 @@ export function initChat(store, api, fake) {
   let contextAnchor;
   let contextPoint;
 
+  // A menu opened while its dialog is still switching on was placed on a scaled box; place it again when that ends.
+  document.addEventListener("animationend", (event) => {
+    if (event.target.matches?.("dialog")) for (const menu of event.target.querySelectorAll(".menu:popover-open")) positionMenu(menu);
+  });
+
   function positionMenu(menu) {
     const context = menu === contextMenu;
     const anchor = context ? contextAnchor : byId(menuAnchors[menu.id]);
     if (!anchor) return;
     const bounds = anchor.getBoundingClientRect();
-    if (menu === slash || "fit" in menu.dataset) menu.style.width = bounds.width + "px";
+    if (menu === slash || "fit" in menu.dataset) menu.style.width = anchor.offsetWidth + "px"; // layout width: a dialog still opening is scaled, which skews bounds
     const height = window.visualViewport?.height ?? innerHeight;
     const above = bounds.top - menu.offsetHeight - 6;
     const below = bounds.bottom + 6;
@@ -3150,10 +3158,26 @@ export function initChat(store, api, fake) {
     }
   }
 
+  // A dropdown inside a dialog sits on a box that can still move after it opens (scrollbar, layout, opening scale): keep it on its input.
+  function followAnchor(menu) {
+    const anchor = byId(menuAnchors[menu.id]);
+    let last = "";
+    const step = () => {
+      if (!menu.matches(":popover-open")) return;
+      const rect = anchor.getBoundingClientRect();
+      const now = [rect.left, rect.top, rect.width, rect.height].join();
+      if (now !== last) { last = now; positionMenu(menu); }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function setupMenu(menu) {
     menu.addEventListener("toggle", (event) => {
-      if (event.newState === "open") positionMenu(menu);
-      else {
+      if (event.newState === "open") {
+        positionMenu(menu);
+        if ("fit" in menu.dataset) followAnchor(menu);
+      } else {
         delete menu.dataset.placed;
         if (menu === slash) setSlashActive(null);
       }
@@ -3182,8 +3206,13 @@ export function initChat(store, api, fake) {
   document.querySelectorAll(".menu").forEach(setupMenu);
 
   // The start panel's selects keep their native element (hidden) for the value and the form logic, and show the footer's dropdown instead.
+  let dropdownCount = 0;
   function enhanceDropdown(select) {
-    const id = "dd-" + select.name;
+    if ("enhanced" in select.dataset || select.hasAttribute("data-plain")) return;
+    select.dataset.enhanced = "";
+    const key = select.name || select.id || "select" + ++dropdownCount;
+    let id = "dd-" + key;
+    for (let n = 2; document.getElementById(id); n++) id = "dd-" + key + n;
     const trigger = element("button", "dropdown-button");
     trigger.type = "button";
     trigger.id = id;
@@ -3191,14 +3220,17 @@ export function initChat(store, api, fake) {
     const menu = element("div", "menu");
     menu.id = id + "-menu";
     menu.setAttribute("popover", "");
-    menu.setAttribute("aria-label", select.name.replace("_", " ") + " options");
+    menu.setAttribute("aria-label", key.replace(/[_-]/g, " ") + " options");
     menu.dataset.fit = "";
-    select.form.append(menu); // inside the form, so the modal dialog does not make it inert
+    (select.form ?? select.closest("dialog") ?? document.body).append(menu); // inside the form or dialog, so a modal does not make it inert
     setupScrollFade(wrapScrollBody(menu, "menu-body"));
     setupMenu(menu);
     menuAnchors[menu.id] = id;
     select.before(trigger);
     select.hidden = true;
+    for (const attribute of ["autofocus", "aria-describedby"]) if (select.hasAttribute(attribute)) trigger.setAttribute(attribute, select.getAttribute(attribute) ?? "");
+    if (select.id) trigger.setAttribute("aria-labelledby", select.labels?.[0]?.id ?? "");
+    if (!trigger.getAttribute("aria-labelledby")) trigger.removeAttribute("aria-labelledby");
     const copy = (node) => [...node.childNodes].map((child) => child.cloneNode(true));
     const refresh = () => {
       trigger.disabled = select.disabled;
@@ -3233,7 +3265,16 @@ export function initChat(store, api, fake) {
     });
     refresh();
   }
-  document.querySelectorAll("select[data-rich]").forEach(enhanceDropdown);
+  // Every select in the app is shown as this dropdown, also those built later (Connections, workflow).
+  const enhanceAll = (root) => root.querySelectorAll?.("select").forEach(enhanceDropdown);
+  enhanceAll(document);
+  new MutationObserver((records) => {
+    for (const {addedNodes} of records) for (const node of addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches("select")) enhanceDropdown(node);
+      enhanceAll(node);
+    }
+  }).observe(document.body, {childList: true, subtree: true});
 
   for (const [menuId, anchorId] of Object.entries(menuAnchors)) {
     if (menuId === "slash-menu") continue;
@@ -3365,6 +3406,8 @@ export function initChat(store, api, fake) {
   }
   // The health check names the bridge's process, so a restart too quick to be seen as "down" still counts.
   const bridgePid = () => fetch("../health", {cache: "no-store"}).then((response) => response.json()).then((health) => health.pid);
+  // A bridge restart reloads through the boot splash (index.html reads ?boot=1 and strips it), as loading.html does.
+  const reloadWithSplash = () => { const url = new URL(location.href); url.searchParams.set("boot", "1"); location.replace(url); };
   function whenNewBridge(old, ready) {
     async function poll() {
       try {
@@ -3379,7 +3422,7 @@ export function initChat(store, api, fake) {
     whenNewBridge(old, async () => {
       const {log} = await api.updateLog().catch(() => ({log: ""}));
       if (/failed/i.test(log)) note.textContent = log + " The old version is running again. Reload this page.";
-      else location.reload();
+      else reloadWithSplash();
     });
   }
   for (const update of document.querySelectorAll(".update-bridge")) {
@@ -3420,7 +3463,7 @@ export function initChat(store, api, fake) {
         await api.restartBridge();
         confirmDialog.close();
         showBridgeStatus("Restarting ClaudeBridge. This page reloads when the bridge is back.");
-        whenNewBridge(old, () => location.reload());
+        whenNewBridge(old, reloadWithSplash);
       }
     }));
   }
@@ -3446,7 +3489,7 @@ export function initChat(store, api, fake) {
           note.textContent = "Starting the bridge. If the browser asks, allow it to open the link. This page reloads when the bridge is back.";
           location.href = start;
         });
-        whenNewBridge(old, () => location.reload());
+        whenNewBridge(old, reloadWithSplash);
       }
     }));
   }
@@ -3947,7 +3990,7 @@ export function initChat(store, api, fake) {
     }
     scheduleRender();
     // Show the app only once its first real layout exists: no placeholder labels or wrong screen flash first.
-    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove("hydrating")));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove("hydrating", "sessions-loading")));
     if (document.documentElement.classList.contains("booting")) bootIntoView();
   })();
 

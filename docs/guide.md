@@ -84,7 +84,7 @@ The providers of `providers.json` are set up like routers: `setup.bat routers` o
 
 ## MCP servers
 
-The web UI has an **MCP servers** window (button in the side panel, the plug button on the start screen, or `/ui/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each router request larger.
+The web UI has an **MCP servers** window (button in the side panel, the plug button on the start screen, or `/web/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each router request larger.
 
 **Web search** gives FreeLLMAPI and OmniRoute sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` with the address and key saved by `setup.bat routers`: OmniRoute first, then FreeLLMAPI if that fails or finds nothing. Codex and Claude sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
 

@@ -56,13 +56,13 @@ function Get-FreeModelsTierLabel([string]$TierId) {
 
 # The shared state the bridge and the web UI use: tiers (with availability) and discovered candidates.
 function Get-FreeModelsState([string]$BaseUrl, [int]$Seconds = 120) {
-    Invoke-RestMethod -Uri "$BaseUrl/ui/api/freemodels" -Method Get -TimeoutSec $Seconds -UseBasicParsing
+    Invoke-RestMethod -Uri "$BaseUrl/web/api/freemodels" -Method Get -TimeoutSec $Seconds -UseBasicParsing
 }
 
 # Picker and switch checks need only the model rows with availability, not the full candidates list.
 function Get-FreeModelsChoices([string]$BaseUrl, [int]$Seconds = 30) {
     try {
-        Invoke-RestMethod -Uri "$BaseUrl/ui/api/freemodels/choices" -Method Get -TimeoutSec $Seconds -UseBasicParsing
+        Invoke-RestMethod -Uri "$BaseUrl/web/api/freemodels/choices" -Method Get -TimeoutSec $Seconds -UseBasicParsing
     }
     catch {
         $response = $_.Exception.Response
@@ -222,7 +222,7 @@ function Add-FreeModelsEvidence([string]$BaseUrl) {
     $body = @{ router = [string]$route.router; model_id = [string]$route.model_id
         upstream_id = [string]$route.upstream_id; tier = $tier; free_verified_until = $until }
     try {
-        $saved = Invoke-FreeModelsApi $BaseUrl 'Put' '/ui/api/freemodels/evidence' $body -Mutation
+        $saved = Invoke-FreeModelsApi $BaseUrl 'Put' '/web/api/freemodels/evidence' $body -Mutation
         Write-Host "Saved route evidence: $($saved.router) $($saved.model_id) [$($saved.tier)] free_verified=$($saved.free_verified)."
     }
     catch { Write-Host "Evidence was not saved: $($_.Exception.Message)" }
@@ -246,7 +246,7 @@ function Invoke-FreeModelsImport([string]$BaseUrl) {
     catch { Write-Host "The CSV file could not be read ($($_.Exception.GetBaseException().GetType().Name))."; return }
     $allowAssumed = (Read-Host 'Allow assumed-free imported rows in Smart for up to 24 hours? May incur charges. Type yes to allow').Trim() -ieq 'yes'
     try {
-        $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/ui/api/freemodels/import/preview' @{
+        $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/import/preview' @{
             router = $router; csv = $csv; allow_assumed_smart = $allowAssumed } -Mutation
     }
     catch { Write-Host "Preview failed: $($_.Exception.Message)"; return }
@@ -258,7 +258,7 @@ function Invoke-FreeModelsImport([string]$BaseUrl) {
     $confirm = "$(Read-Host $question)".Trim()
     if ($confirm -ine 'yes') { Write-Host 'Nothing imported.'; return }
     try {
-        $done = Invoke-FreeModelsApi $BaseUrl 'Post' '/ui/api/freemodels/import' @{ preview_id = [string]$preview.preview_id } -Mutation
+        $done = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/import' @{ preview_id = [string]$preview.preview_id } -Mutation
         Write-Host "Imported $($done.matching) matching rows ($($done.unmatched) unmatched, $($done.invalid) invalid)."
     }
     catch { Write-Host "Import failed: $($_.Exception.Message)" }
@@ -269,7 +269,7 @@ function Wait-FreeModelsRun([string]$BaseUrl, [string]$Id) {
     $last = ''
     $cancelled = $false
     while ($true) {
-        try { $run = Invoke-FreeModelsApi $BaseUrl 'Get' "/ui/api/freemodels/benchmark/$Id" $null -Seconds 30 }
+        try { $run = Invoke-FreeModelsApi $BaseUrl 'Get' "/web/api/freemodels/benchmark/$Id" $null -Seconds 30 }
         catch {
             Write-Host "Progress could not be read: $($_.Exception.Message)"
             Write-Host "The run may still be going; its id is $Id."
@@ -310,7 +310,7 @@ function Wait-FreeModelsRun([string]$BaseUrl, [string]$Id) {
                     $key = [Console]::ReadKey($true)
                     if ($key.Key -eq [ConsoleKey]::C) {
                         try {
-                            $null = Invoke-FreeModelsApi $BaseUrl 'Delete' "/ui/api/freemodels/benchmark/$Id" $null -Mutation -Seconds 30
+                            $null = Invoke-FreeModelsApi $BaseUrl 'Delete' "/web/api/freemodels/benchmark/$Id" $null -Mutation -Seconds 30
                             $cancelled = $true
                             Write-Host 'Cancellation requested.'
                         }
@@ -345,7 +345,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
         }
     }
     try {
-        $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/ui/api/freemodels/benchmark/preview' `
+        $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/benchmark/preview' `
             @{ routes = $routes; max_requests = $maxRequests; timeout_seconds = $timeout
                 include_assumed = $assumed; allow_assumed_smart = $smart } -Mutation
     }
@@ -380,7 +380,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
     $confirm = "$(Read-Host $question)".Trim()
     if ($confirm -ine 'yes') { Write-Host 'Nothing started.'; return }
     try {
-        $started = Invoke-FreeModelsApi $BaseUrl 'Post' '/ui/api/freemodels/benchmark' @{ preview_id = [string]$preview.preview_id } -Mutation
+        $started = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/benchmark' @{ preview_id = [string]$preview.preview_id } -Mutation
     }
     catch { Write-Host "The benchmark did not start: $($_.Exception.Message)"; return }
     $id = [string]$started.id

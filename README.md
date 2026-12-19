@@ -6,7 +6,7 @@ Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
 ```
 
-Windows only. No Docker, no database. The web UI (`/ui`) is served by the bridge itself.
+Windows only. No Docker, no database. The web UI (`/web`) is served by the bridge itself.
 
 ## Warnings
 
@@ -23,7 +23,7 @@ Windows only. No Docker, no database. The web UI (`/ui`) is served by the bridge
 
 ## Use
 
-Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` always flashes a console window; double-click `web.vbs` instead for none at all). `cli.bat` opens a Windows Terminal window named `claude-bridge` with a tab for the bridge and one tab per session. `web.bat` opens the browser at once on a loading page, starts the bridge in the background (no terminal) and moves to `http://127.0.0.1:29654/ui/`; the page has buttons to update ClaudeBridge and to stop the bridge.
+Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` always flashes a console window; double-click `web.vbs` instead for none at all). `cli.bat` opens a Windows Terminal window named `claude-bridge` with a tab for the bridge and one tab per session. `web.bat` opens the browser at once on a loading page, starts the bridge in the background (no terminal) and moves to `http://127.0.0.1:29654/web/`; the page has buttons to update ClaudeBridge and to stop the bridge.
 
 While the bridge runs, right-click its Windows tray icon and choose **Open ClaudeBridge** or **Stop ClaudeBridge**. Double-click the icon to open the web UI. Windows may show the icon under the taskbar's hidden-icons arrow.
 

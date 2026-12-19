@@ -168,14 +168,14 @@ def ui_request(tmp_path, method, path, **kwargs):
 
 def test_ui_origin_and_header_rules(tmp_path):
     same = {"origin": "http://127.0.0.1:29654"}
-    assert ui_request(tmp_path, "GET", "/ui/api/providers", headers=same).status_code == 200
-    assert ui_request(tmp_path, "GET", "/ui/api/providers", headers={"origin": "http://evil.example"}).status_code == 403
-    assert ui_request(tmp_path, "GET", "/health", headers=same).status_code == 403  # only /ui takes an Origin
-    assert ui_request(tmp_path, "POST", "/ui/api/stop-all", headers=same).status_code == 403  # no X-Bridge-UI
-    assert ui_request(tmp_path, "PUT", "/ui/api/settings", json={"default_cwd": "Z:/missing-folder"},
+    assert ui_request(tmp_path, "GET", "/web/api/providers", headers=same).status_code == 200
+    assert ui_request(tmp_path, "GET", "/web/api/providers", headers={"origin": "http://evil.example"}).status_code == 403
+    assert ui_request(tmp_path, "GET", "/health", headers=same).status_code == 403  # only /web takes an Origin
+    assert ui_request(tmp_path, "POST", "/web/api/stop-all", headers=same).status_code == 403  # no X-Bridge-UI
+    assert ui_request(tmp_path, "PUT", "/web/api/settings", json={"default_cwd": "Z:/missing-folder"},
                       headers={**same, "x-bridge-ui": "1"}).status_code == 400
-    page = ui_request(tmp_path, "GET", "/ui")
-    assert page.status_code == 307 and page.headers["location"] == "/ui/"
+    page = ui_request(tmp_path, "GET", "/web")
+    assert page.status_code == 307 and page.headers["location"] == "/web/"
 
 
 def test_session_file_download(tmp_path):
@@ -197,13 +197,13 @@ def test_session_file_download(tmp_path):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
-            base = "/ui/api/sessions/s1/file?path="
+            base = "/web/api/sessions/s1/file?path="
             direct = await client.get(base + "nested%2Fnotes.txt")
             sandbox = await client.get(base + "sandbox%3A%2Fmnt%2Fdata%2Foutput.docx")
             drive = await client.get(base + "sandbox%3A%2FC%3A%2Felsewhere%2Foutput.docx")
             bad = [(await client.get(base + query)).status_code for query in
                    ("..%2Fsecret.txt", "missing.docx", "")]
-            missing_session = await client.get("/ui/api/sessions/nope/file?path=output.docx")
+            missing_session = await client.get("/web/api/sessions/nope/file?path=output.docx")
         return direct, sandbox, drive, bad, missing_session
 
     direct, sandbox, drive, bad, missing_session = asyncio.run(run())
@@ -322,7 +322,7 @@ def test_bypass_permissions_auto_allows_tools_and_declines_questions(tmp_path):
 def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
     (tmp_path / "routers.json").write_text(json.dumps({"omniroute": {"key": "secret", "opus": "combo/heavy"}}))
-    providers = ui_request(tmp_path, "GET", "/ui/api/providers").json()
+    providers = ui_request(tmp_path, "GET", "/web/api/providers").json()
     choices = [row["id"] for row in providers if row["selectable"]]
     assert choices == ["freemodels", "codex", "claude", *api_providers()]
     rows = {row["id"]: row for row in providers}
@@ -346,7 +346,7 @@ def test_test_route_checks_provider_and_model(tmp_path, monkeypatch):
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
 
     def call(**body):
-        return ui_request(tmp_path, "POST", "/ui/api/test", json=body, headers=same).json()
+        return ui_request(tmp_path, "POST", "/web/api/test", json=body, headers=same).json()
     assert call(provider="claude") == {"ok": True, "message": "Claude is available."}
     assert call(provider="omniroute")["ok"] is False
     assert call(provider="omniroute", model="opus")["ok"] is True
@@ -359,13 +359,13 @@ def test_default_folder_and_folder_dialog(tmp_path, monkeypatch):
     folder.mkdir()
     monkeypatch.setattr(api, "ROOT", tmp_path)
     (tmp_path / ".defaultfolder").write_text(str(folder), encoding="utf-8")
-    assert ui_request(tmp_path, "GET", "/ui/api/settings").json()["default_cwd"] == str(folder)
+    assert ui_request(tmp_path, "GET", "/web/api/settings").json()["default_cwd"] == str(folder)
 
     async def fake_pick(start):
         return start + "/picked"
     monkeypatch.setattr(api, "pick_folder", fake_pick)
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
-    assert ui_request(tmp_path, "POST", "/ui/api/folder", json={"start": "D:/a"}, headers=same).json() == {"path": "D:/a/picked"}
+    assert ui_request(tmp_path, "POST", "/web/api/folder", json={"start": "D:/a"}, headers=same).json() == {"path": "D:/a/picked"}
 
 
 def test_history_lists_terminal_conversations_the_ui_does_not_have(tmp_path, monkeypatch):
@@ -383,7 +383,7 @@ def test_history_lists_terminal_conversations_the_ui_does_not_have(tmp_path, mon
     (project / "gone.jsonl").write_text(json.dumps({"type": "user", "cwd": str(tmp_path / "missing"),
                                                     "message": {"content": "hi"}}))
     (project / "bad.jsonl").write_text("not json")
-    found = ui_request(tmp_path, "GET", "/ui/api/history").json()
+    found = ui_request(tmp_path, "GET", "/web/api/history").json()
     assert [(row["id"], row["title"], row["cwd"]) for row in found] == [("abc-1", "Fix the bug", str(folder))]
 
 
@@ -437,7 +437,7 @@ def test_delete_history_guards_and_recycles(tmp_path, monkeypatch):
     project.mkdir(parents=True)
     (project / "abc-1.jsonl").write_text("{}")
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
-    delete = lambda name: ui_request(tmp_path, "DELETE", f"/ui/api/history/{name}", headers=same).status_code
+    delete = lambda name: ui_request(tmp_path, "DELETE", f"/web/api/history/{name}", headers=same).status_code
     assert delete("nope") == 404
     monkeypatch.setattr(api, "_is_open", lambda session_id: True)
     assert delete("abc-1") == 409
@@ -486,7 +486,7 @@ def test_stop_bridge_leaves_the_marker_and_exits(tmp_path, monkeypatch):
     monkeypatch.setattr(api.os, "_exit", exits.append)
     monkeypatch.setattr(api, "register_start_link", lambda port: f"claudebridge://start#{port}")  # no registry write
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
-    answer = ui_request(tmp_path, "POST", "/ui/api/stop", headers=same)
+    answer = ui_request(tmp_path, "POST", "/web/api/stop", headers=same)
     assert answer.json() == {"start": "claudebridge://start#29654"}
     assert (tmp_path / ".bridge.restart").is_file()
 
@@ -495,7 +495,7 @@ def test_bridge_lifecycle_calls_come_only_from_the_web_ui(tmp_path, monkeypatch)
     from src.ui import api
     monkeypatch.setattr(api, "ROOT", tmp_path)
     headers = {"x-bridge-ui": "1"}  # a session's curl has the header but no browser Origin
-    for path in ("/ui/api/restart", "/ui/api/stop", "/ui/api/update"):
+    for path in ("/web/api/restart", "/web/api/stop", "/web/api/update"):
         assert ui_request(tmp_path, "POST", path, headers=headers).status_code == 403
     assert not (tmp_path / ".bridge.restart").exists()
 
@@ -521,7 +521,7 @@ def test_restart_bridge_runs_the_relaunch_script_without_an_update(tmp_path, mon
     monkeypatch.setattr(api.os, "_exit", lambda code: None)
     monkeypatch.setattr(api.asyncio, "create_subprocess_exec", spawn)
     same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
-    assert ui_request(tmp_path, "POST", "/ui/api/restart", headers=same).status_code == 204
+    assert ui_request(tmp_path, "POST", "/web/api/restart", headers=same).status_code == 204
     assert started[0][-3:] == ("-Port", "29654", "-NoUpdate")
 
 
@@ -543,12 +543,12 @@ def test_update_status_and_log(tmp_path, monkeypatch):
     monkeypatch.setattr(api.asyncio, "create_subprocess_exec", fake_exec)
     monkeypatch.setattr(api, "ROOT", tmp_path)
     get = lambda path: ui_request(tmp_path, "GET", path, headers=same)
-    assert get("/ui/api/update").json() == {"available": True, "message": "New release v9.9.9 (installed: 0.2.9)."}
-    assert get("/ui/api/update").json()["available"] is False
-    assert get("/ui/api/update").status_code == 502
+    assert get("/web/api/update").json() == {"available": True, "message": "New release v9.9.9 (installed: 0.2.9)."}
+    assert get("/web/api/update").json()["available"] is False
+    assert get("/web/api/update").status_code == 502
     (tmp_path / ".update.log").write_text("Updated to v9.9.9.", encoding="utf-8")
-    assert get("/ui/api/update/log").json() == {"log": "Updated to v9.9.9."}
-    assert get("/ui/api/update/log").json() == {"log": ""}
+    assert get("/web/api/update/log").json() == {"log": "Updated to v9.9.9."}
+    assert get("/web/api/update/log").json() == {"log": ""}
 
 
 def task_call(tool_id, name, **tool_input):
@@ -700,8 +700,8 @@ def test_session_title_rename_limit():
 def test_web_ui_has_its_flicker_guards():
     web = Path(__file__).resolve().parent.parent / "web"
     index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))
-    assert "classList.add('hydrating')" in index and "html.hydrating .app" in index
-    assert 'classList.remove("hydrating")' in chat
+    assert "classList.add('hydrating', 'sessions-loading')" in index and "html.hydrating .app" in index
+    assert 'classList.remove("hydrating", "sessions-loading")' in chat
     assert 'menu.dataset.placed = ""' in chat and ".menu:popover-open:not([data-placed])" in style
     # the loading page (a file: page) and the web UI fade into each other, so their backgrounds must be the same colour
     loading = (web / "loading.html").read_text(encoding="utf-8")
@@ -1033,17 +1033,17 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
                                      headers={"X-Bridge-UI": "1"}) as client:
             url = "http://lan.local:1"
             first, second = await asyncio.gather(
-                client.put("/ui/api/connections/omniroute", json={"url": url, "key": "secret-fixture"}),
-                client.put("/ui/api/connections/freellmapi", json={"url": "http://lan.local:2", "key": "other-fixture"}),
+                client.put("/web/api/connections/omniroute", json={"url": url, "key": "secret-fixture"}),
+                client.put("/web/api/connections/freellmapi", json={"url": "http://lan.local:2", "key": "other-fixture"}),
             )
             assert first.status_code == 200 and first.json()["ready"] and "secret-fixture" not in first.text
             assert second.status_code == 200 and second.json()["ready"] and "other-fixture" not in second.text
             assert first.json()["sonnet"] == "auto/coding"
-            kept = await client.put("/ui/api/connections/omniroute", json={"url": url, "sonnet": "x/y"})
+            kept = await client.put("/web/api/connections/omniroute", json={"url": url, "sonnet": "x/y"})
             assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "x/y")
-            moved = await client.put("/ui/api/connections/omniroute", json={"url": "http://other.local:1"})
+            moved = await client.put("/web/api/connections/omniroute", json={"url": "http://other.local:1"})
             assert moved.status_code == 400
-            listed = await client.get("/ui/api/connections")
+            listed = await client.get("/web/api/connections")
             rows = {row["id"]: row for row in listed.json()["providers"]}
             assert rows["freellmapi"]["ready"] and rows["freellmapi"]["url"] == "http://lan.local:2"
             assert rows["omniroute"]["ready"] and rows["omniroute"]["sonnet"] == "x/y"
@@ -1121,16 +1121,16 @@ def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
                             lambda **options: real(transport=httpx.MockTransport(listing)))
         async with real(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
                         headers={"X-Bridge-UI": "1"}) as client:
-            refused = await client.put("/ui/api/connections/openai",
+            refused = await client.put("/web/api/connections/openai",
                                        json={"url": "https://proxy.example", "key": "k1", "sonnet": "o9"})
             assert refused.status_code == 400
-            await client.put("/ui/api/connections/openai", json={"url": "https://proxy.example", "key": "k1"})
-            saved = await client.put("/ui/api/connections/anthropic",
+            await client.put("/web/api/connections/openai", json={"url": "https://proxy.example", "key": "k1"})
+            saved = await client.put("/web/api/connections/anthropic",
                                      json={"url": "https://api.anthropic.com", "key": "k2"})
             assert (saved.json()["ready"], saved.json()["tiers"], saved.json()["window"]) == (True, False, None)
-            listed = await client.get("/ui/api/connections/openai/models")
+            listed = await client.get("/web/api/connections/openai/models")
             assert listed.json() == {"models": ["gpt-9"]}
-            await client.get("/ui/api/connections/anthropic/models")
+            await client.get("/web/api/connections/anthropic/models")
 
     asyncio.run(scenario())
     # The key goes to the saved address, never to the table's models_url.

@@ -1,6 +1,6 @@
 /* Settings dialog content; shared dialog headings and busy buttons are in style.css. */
 
-#settings-dialog { width: min(520px, calc(100% - 24px)); }
+#settings-dialog { width: min(520px, 100%); }
 #settings-dialog .fields > * { min-width: 0; }
 .settings-note { margin-block-end: 12px; }
 .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

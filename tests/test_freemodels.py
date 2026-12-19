@@ -11,7 +11,7 @@ from src.mcp_servers import router_settings
 
 MODEL = "provider/google/gemini-4-neon:free"
 ROUTE = {"router": "omniroute", "model_id": MODEL, "upstream_id": "provider"}
-API = "/ui/api/freemodels"
+API = "/web/api/freemodels"
 CHAT = "/freemodels/v1/messages"
 UI = {"X-Bridge-UI": "1"}
 
@@ -118,7 +118,7 @@ def test_learning_and_smart_streaming_tool_round_trip(bridge):
             models = {row["id"]: row for row in (await client.get(API)).json()["models"]}
             assert models["freemodels-gemini-4-neon"]["available"]
             assert not models["freemodels-minimax-m4"]["available"]
-            providers = (await client.get("/ui/api/providers")).json()
+            providers = (await client.get("/web/api/providers")).json()
             free = providers[0]
             assert free["id"] == "freemodels"
             assert "freemodels-minimax-m4" in free["unavailable_models"]
@@ -732,7 +732,7 @@ def test_freemodels_choices_endpoint_reuses_discovery(tmp_path, monkeypatch):
 
     async def check():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-            first = await client.get("/ui/api/freemodels/choices")
+            first = await client.get("/web/api/freemodels/choices")
             assert first.status_code == 200
             body = first.json()
             assert len(body["models"]) == 17 and len(body["tiers"]) == 4
@@ -741,16 +741,16 @@ def test_freemodels_choices_endpoint_reuses_discovery(tmp_path, monkeypatch):
             assert any(row["id"] == "freemodels-gemini-4-neon" and not row["available"] for row in body["models"])
             requests = len(seen)
             assert requests > 0
-            second = await client.get("/ui/api/freemodels/choices")
+            second = await client.get("/web/api/freemodels/choices")
             assert second.status_code == 200 and second.json() == body
             assert len(seen) == requests
 
-            saved = await client.put("/ui/api/connections/omniroute", json={"url": router.url}, headers=UI)
+            saved = await client.put("/web/api/connections/omniroute", json={"url": router.url}, headers=UI)
             assert saved.status_code == 200
             assert (await client.get(f"{API}/choices")).json() == body
             assert len(seen) == requests * 2
 
-            removed = await client.delete("/ui/api/connections/omniroute", headers=UI)
+            removed = await client.delete("/web/api/connections/omniroute", headers=UI)
             assert removed.status_code == 204
             assert (await client.get(f"{API}/choices")).json() == body
             assert len(seen) == requests * 3

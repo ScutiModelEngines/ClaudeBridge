@@ -112,12 +112,12 @@ def test_the_api_lists_and_switches_servers(tmp_path):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:29654") as client:
             header = {"X-Bridge-UI": "1"}
-            listed = await client.get("/ui/api/mcp")
-            off = await client.put("/ui/api/mcp/search", json={"enabled": False}, headers=header)
+            listed = await client.get("/web/api/mcp")
+            off = await client.put("/web/api/mcp/search", json={"enabled": False}, headers=header)
             codes = [(await client.put(path, json=body, headers=headers)).status_code for path, body, headers in (
-                ("/ui/api/mcp/search", {"enabled": False}, {}),
-                ("/ui/api/mcp/search", {"enabled": "no"}, header),
-                ("/ui/api/mcp/nope", {"enabled": True}, header))]
+                ("/web/api/mcp/search", {"enabled": False}, {}),
+                ("/web/api/mcp/search", {"enabled": "no"}, header),
+                ("/web/api/mcp/nope", {"enabled": True}, header))]
         return listed, off, codes
 
     listed, off, codes = asyncio.run(run())

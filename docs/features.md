@@ -66,7 +66,7 @@ Everything here is built and working.
 - [x] `tools.update_check` verifies a new Claude Code version against a fake backend (no quota)
 - [x] `tools.probe` live check of the backend
 
-## Web UI (`/ui`)
+## Web UI (`/web`)
 
 - [x] Browser sessions: one headless Claude Code process each, streamed over SSE with resume from the last event
 - [x] Chat with markdown, tool cards, diff cards, todo list, notices and a status band
