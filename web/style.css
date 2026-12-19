@@ -840,7 +840,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 .row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):hover:not(:disabled) { border-right-color: var(--error); }
 
 /* Every other text button gets the same curved left line on hover (margin-left: -1px keeps its box and text where they were). */
-:is(dialog, .welcome) button:not(.primary, .icon-button, .secondary, .error, .dropdown-button, .menu button, .mode-switch button, [role=tab], .connections-item, .tab-select, .history-row, .chat-metric, .tile-preview, [data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); margin-left: -1px; }
+:is(dialog, .welcome) button:not(.primary, .icon-button, .secondary, .error, .dropdown-button, .menu button, .mode-switch button, [role=tab], .connections-item, .connections-toggle, .tab-select, .history-row, .chat-metric, .tile-preview, [data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); margin-left: -1px; }
 
 /* Buttons side by side share one sliding hover node (see underliner): it draws the fill and the line, so it can rest on the last button through a gap. */
 [data-slide] > :is(button:not(.primary, .icon-button)) { position: relative; z-index: 1; }

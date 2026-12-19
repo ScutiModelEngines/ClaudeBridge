@@ -1,6 +1,7 @@
 // The Connections modal (#providers, #providers/<id>): one place to set up each provider.
 import {element as el, highlighter, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
 import {initFreeModels} from "./freemodels.js";
+import {providerGroup, providerRank} from "./settings.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
 const LOGIN_POLL_MS = 2000;
@@ -75,7 +76,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const nav = el("nav", "connections-list");
   nav.setAttribute("aria-label", "Connection sections");
   // The same sliding highlight as the side panel: it follows the pointer and rests on the open section.
-  const {move: moveIndicator} = highlighter(nav, "connections-indicator");
+  const {move: moveIndicator, node: indicator} = highlighter(nav, "connections-indicator");
   const restIndicator = () => moveIndicator(nav.querySelector("[aria-current]"));
   nav.addEventListener("pointerover", (event) => {
     const button = event.target.closest("button");
@@ -84,7 +85,36 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   nav.addEventListener("pointerleave", restIndicator);
   const detail = el("div", "connections-detail");
   const layout = el("div", "connections-layout");
-  layout.append(nav, detail);
+  // Desktop only: the rail shrinks to the status dots; the choice is kept between visits.
+  const side = el("div", "connections-side");
+  const toggle = el("button", "connections-toggle");
+  toggle.type = "button";
+  const setCollapsed = (collapsed) => {
+    layout.toggleAttribute("data-collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    // The chevron points right; CSS turns it left while expanded.
+    const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    chevron.setAttribute("class", "icon");
+    chevron.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-chevron");
+    chevron.append(use);
+    toggle.replaceChildren(chevron, ...(collapsed ? [] : [el("span", "", "Collapse")]));
+    toggle.title = toggle.ariaLabel = collapsed ? "Expand sections" : "Collapse sections";
+    // Row sizes change: drop the cached highlight so it re-measures instead of keeping the old box.
+    indicator.remove();
+    restIndicator();
+  };
+  toggle.addEventListener("click", () => {
+    const collapsed = !layout.hasAttribute("data-collapsed");
+    setCollapsed(collapsed);
+    try { localStorage.setItem("connections-collapsed", collapsed ? "1" : ""); } catch {}
+  });
+  side.append(nav, toggle);
+  layout.append(side, detail);
+  let saved = "";
+  try { saved = localStorage.getItem("connections-collapsed") ?? ""; } catch {}
+  setCollapsed(Boolean(saved));
   root.replaceChildren(head, intro, error, loading, layout);
 
   let providers = [];
@@ -95,6 +125,20 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const isSource = (provider) => provider.kind === "router";
   const isFreeModels = (id) => id === FREEMODELS || id === "learning";
 
+  // Shown instead of the status dot while the rail is collapsed.
+  const railIcon = (id) => {
+    const node = el("span", "connections-icon");
+    if (!document.getElementById("i-p-" + id)) return node;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-p-" + id);
+    svg.append(use);
+    node.append(svg);
+    return node;
+  };
+
   function renderList(current) {
     const focusedId = nav.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
     const free = el("button", "connections-item connections-item-featured");
@@ -103,19 +147,21 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     // Online while at least one of its sources is set up.
     free.toggleAttribute("data-ready", providers.some((provider) => isSource(provider) && provider.ready));
     if (isFreeModels(current)) free.setAttribute("aria-current", "page");
-    free.append(el("span", "connections-name", "FreeModels"),
-      el("span", "connections-state small muted", "Sources, benchmarks & status"));
+    free.title = "FreeModels";
+    free.append(railIcon("freemodels"), el("span", "connections-name", "FreeModels"));
     free.addEventListener("click", () => { location.hash = "#providers/" + FREEMODELS; });
-    const buttons = [free, el("span", "connections-group", "Providers")];
-    for (const provider of providers) {
-      if (isSource(provider)) continue;
+    const buttons = [free];
+    const rows = providers.filter((provider) => !isSource(provider)).sort((a, b) => providerRank(a.id) - providerRank(b.id));
+    for (const [index, provider] of rows.entries()) {
+      // A gap between the groups, the same as in the model picker.
+      if (providerGroup(provider.id) !== providerGroup(rows[index - 1]?.id ?? "freemodels")) buttons.push(el("span", "connections-gap"));
       const button = el("button", "connections-item");
       button.type = "button";
       button.dataset.id = provider.id;
       button.toggleAttribute("data-ready", provider.ready);
       if (provider.id === current) button.setAttribute("aria-current", "page");
-      button.append(el("span", "connections-name", provider.name),
-        el("span", "connections-state small muted", statusText(provider)));
+      button.title = provider.name;
+      button.append(railIcon(provider.id), el("span", "connections-name", provider.name));
       button.addEventListener("click", () => { location.hash = "#providers/" + provider.id; });
       buttons.push(button);
     }

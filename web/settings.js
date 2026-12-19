@@ -12,12 +12,12 @@ export function providerLabel(id, providers) {
 }
 
 // Provider order with a gap between groups; a provider not listed goes last.
-const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["minimax", "deepseek"]];
+const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"]];
 export const providerGroup = (id) => {
   const group = providerGroups.findIndex((ids) => ids.includes(id));
   return group < 0 ? providerGroups.length : group;
 };
-const providerRank = (id) => {
+export const providerRank = (id) => {
   const rank = providerGroups.flat().indexOf(id);
   return rank < 0 ? providerGroups.flat().length : rank;
 };
