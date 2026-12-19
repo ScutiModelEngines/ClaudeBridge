@@ -9,6 +9,7 @@ const clamp = (t) => Math.min(1, Math.max(0, t));
 // delay and length in ms: towers first, then the deck and the cable; the hangers melt into the cable.
 const TIMING = [[0, 760], [40, 760], [90, 760], [150, 760], [0, 420], [0, 420]];
 const TOTAL = 940;
+const WAVE = 220; // ms between the first and the last point of a line leaving
 
 function sampleSource(d, origin, k) {
   const path = document.createElementNS(SVG, "path");
@@ -65,7 +66,7 @@ export async function playBoot(target) {
   const done = () => { overlay?.remove(); root.classList.remove("booting"); };
   if (!overlay || !target) return done();
   const icon = overlay.querySelector("svg");
-  await Promise.all(icon.getAnimations().map((animation) => animation.finished.catch(() => {}))); // the fade-in ends first
+  await Promise.all(icon.getAnimations({subtree: true}).map((animation) => animation.finished.catch(() => {}))); // the bridge finishes building first
   const box = icon.getBoundingClientRect();
   const k = box.width / 24;
   const rect = target.getBoundingClientRect();
@@ -84,7 +85,9 @@ export async function playBoot(target) {
   Object.assign(live.style, {position: "absolute", inset: "0", fill: "none", strokeLinecap: "round", strokeLinejoin: "round"});
   const paths = SOURCE.map(() => live.appendChild(document.createElementNS(SVG, "path")));
   for (const path of paths) path.setAttribute("stroke", accent);
+  live.style.filter = "drop-shadow(0 0 7px rgba(145, 216, 196, .55))"; // the glow the finished bridge ends on
   icon.replaceWith(live);
+  overlay.classList.add("go");
 
   return new Promise((resolve) => {
     const started = performance.now();
@@ -92,16 +95,20 @@ export async function playBoot(target) {
       const t = now - started;
       paths.forEach((path, i) => {
         const [delay, length] = TIMING[i];
-        const p = ease(clamp((t - delay) / length));
-        const points = from[i].map(([fx, fy], j) => [fx + (to[i][j][0] - fx) * p, fy + (to[i][j][1] - fy) * p]);
+        // each point leaves a little after the one before it, so a line peels away like a ribbon instead of sliding as one piece
+        const points = from[i].map(([fx, fy], j) => {
+          const p = ease(clamp((t - delay - WAVE * j / (N - 1)) / length));
+          return [fx + (to[i][j][0] - fx) * p, fy + (to[i][j][1] - fy) * p];
+        });
+        const p = ease(clamp((t - delay) / (length + WAVE)));
         path.setAttribute("d", toPath(points));
         path.setAttribute("stroke-width", (.7 * k + (1.5 - .7 * k) * p).toFixed(2));
         path.setAttribute("stroke-opacity", i < 4 ? 1 : 1 - p);
       });
       // the dark cover thins out while the lines are on their way, then the lines fade as the real border takes over
-      overlay.style.background = `rgba(25, 26, 27, ${1 - ease(clamp((t - 420) / 420))})`;
-      live.style.opacity = 1 - clamp((t - TOTAL) / 280);
-      if (t < TOTAL + 280) requestAnimationFrame(frame);
+      overlay.style.background = `rgba(25, 26, 27, ${1 - ease(clamp((t - 420) / 520))})`;
+      live.style.opacity = 1 - clamp((t - TOTAL - WAVE) / 280);
+      if (t < TOTAL + WAVE + 280) requestAnimationFrame(frame);
       else { done(); resolve(); }
     };
     requestAnimationFrame(frame);

@@ -39,9 +39,23 @@
   html.booting #boot { display: block; }
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); transform: translate(-50%, -50%);
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-  /* the loading page fades its bridge out; this identical bridge fades in, then boot.mjs turns its lines into an outline */
-  #boot svg:not([data-live]) { animation: boot-in 280ms ease-out both; }
-  @keyframes boot-in { from { opacity: 0; } }
+  /* The bridge builds itself line by line (towers rise, the deck and cable are drawn across, the hangers drop) and
+     glows once it is whole; then boot.mjs turns its lines into the first screen's outline. */
+  #boot::before { content: ""; position: fixed; left: 50%; top: 50%; width: min(520px, 140vw); height: min(520px, 140vw); border-radius: 50%; transform: translate(-50%, -50%) scale(.6);
+    background: radial-gradient(closest-side, rgba(145, 216, 196, .16), transparent); opacity: 0; animation: boot-halo 1500ms ease-out 250ms both; }
+  #boot svg:not([data-live]) { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); animation: boot-glow 1500ms ease-out both; }
+  #boot svg:not([data-live]) path { stroke-dasharray: 1; opacity: 0; animation: boot-draw var(--len) cubic-bezier(.5, 0, .2, 1) var(--at) both; }
+  #boot svg path:nth-child(1) { --at: 0ms;   --len: 520ms; }
+  #boot svg path:nth-child(2) { --at: 110ms; --len: 520ms; }
+  #boot svg path:nth-child(3) { --at: 380ms; --len: 520ms; }
+  #boot svg path:nth-child(4) { --at: 520ms; --len: 760ms; }
+  #boot svg path:nth-child(5) { --at: 1050ms; --len: 240ms; }
+  #boot svg path:nth-child(6) { --at: 1130ms; --len: 240ms; }
+  #boot.go::before { animation: boot-halo-out 600ms ease-in both; }
+  @keyframes boot-halo-out { from { opacity: .6; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } }
+  @keyframes boot-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+  @keyframes boot-glow { 0%, 60% { filter: drop-shadow(0 0 0 rgba(145, 216, 196, 0)); } 85% { filter: drop-shadow(0 0 16px rgba(145, 216, 196, .95)); } to { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); } }
+  @keyframes boot-halo { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 60% { opacity: 1; } to { opacity: .6; transform: translate(-50%, -50%) scale(1); } }
 </style>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">
@@ -50,7 +64,7 @@
 <link rel="stylesheet" href="connections.css">
 </head>
 <body>
-<div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V6"/><path d="M19 20V6"/><path d="M3 16h18"/><path d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path d="M9 13v3"/><path d="M15 13v3"/></svg></div>
+<div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 20V6"/><path pathLength="1" d="M19 20V6"/><path pathLength="1" d="M3 16h18"/><path pathLength="1" d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path pathLength="1" d="M9 13v3"/><path pathLength="1" d="M15 13v3"/></svg></div>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 16h18M5 20V6m14 14V6M5 9c4 0 3 5 7 5s3-5 7-5M9 13v3m6-3v3"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4m-9 4H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2"/></symbol>
