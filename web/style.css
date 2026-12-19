@@ -39,7 +39,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
 a:hover { color: var(--text); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
-button, select, input, textarea { border-radius: var(--radius); }
+/* Every focusable control starts rounded, so its focus ring is rounded too; a rule may change the radius, never drop it to 0. */
+button, select, input, textarea, summary, a, [tabindex], [role=button], [role=tab], [role=menuitem], [role=option] { border-radius: var(--radius); }
 button { background: transparent; border: 1px solid transparent; padding: 6px 10px; transition: background-color .12s, border-color .12s, color .12s, transform 80ms; }
 button:hover:not(:disabled), summary:hover { background: var(--hover); }
 button:active:not(:disabled) { background: #35393a; }
@@ -165,7 +166,7 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .mode-switch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
 .mode-switch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 50%; border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
 .mode-switch:has(> button:last-child[aria-pressed=true]) { --tab-offset: 100%; }
-.mode-switch button, .mode-switch button:is(:hover, :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.mode-switch button, .mode-switch button:is(:hover, :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: var(--radius); border-color: transparent; background: transparent; color: var(--muted); }
 .mode-switch button[aria-pressed=true], .mode-switch button[aria-pressed=true]:is(:hover, :active):not(:disabled) { color: var(--text); font-weight: 700; }
 @media (hover: hover) {
   .mode-switch:has(> button:first-child:hover) { --tab-offset: 0%; }
@@ -177,6 +178,8 @@ form[data-mode=resume] #start-session { visibility: hidden; pointer-events: none
 form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; pointer-events: none; }
 .history { margin-bottom: 12px; }
 #cli-list { max-height: min(300px, 40vh); overflow: auto; margin-top: 6px; }
+/* The list scrolls and clips, so the focus ring sits inside the row instead of outside it. */
+#cli-list :focus-visible { outline-offset: -2px; }
 .history-item { display: flex; align-items: center; gap: 4px; }
 .history-item .history-row { flex: 1; min-width: 0; }
 .history-row { width: 100%; display: grid; gap: 1px; text-align: left; padding: 7px 8px; overflow-wrap: anywhere; }

@@ -30,7 +30,7 @@
 #side-panel-tabs > button {
   position: relative;
   min-height: 36px;
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
 }
