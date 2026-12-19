@@ -1707,7 +1707,9 @@ export function initChat(store, api, fake) {
   function syncWelcome() {
     if (holdWelcome) return;
     const empty = !sessionLoading && !state.sessions.length && !initialError;
-    if (empty === welcomeShown) return;
+    // The first paint is the only swap without the effect: once the sessions have loaded, even a no-change sync ends it,
+    // so closing the last session of a freshly opened page still plays the transition.
+    if (empty === welcomeShown) { if (!sessionLoading) firstSync = false; return; }
     welcomeShown = empty;
     const swap = () => {
       welcome.querySelector(".welcome-card").style.animation = "";
