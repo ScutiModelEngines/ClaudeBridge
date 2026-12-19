@@ -385,6 +385,7 @@ def test_history_lists_terminal_conversations_the_ui_does_not_have(tmp_path, mon
     (project / "bad.jsonl").write_text("not json")
     found = ui_request(tmp_path, "GET", "/web/api/history").json()
     assert [(row["id"], row["title"], row["cwd"]) for row in found] == [("abc-1", "Fix the bug", str(folder))]
+    assert (found[0]["provider"], found[0]["model"]) == ("codex", "gpt-9")
 
 
 def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeypatch):

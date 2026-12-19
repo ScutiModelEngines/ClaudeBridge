@@ -381,6 +381,16 @@ def _last_message_time(rows: list[dict], fallback: float) -> float:
     return fallback
 
 
+def _last_model(rows: list[dict]) -> str | None:
+    """The model of the newest answer in a conversation (rows newest first), None when it has none."""
+    for row in rows:
+        message = row.get("message")
+        if (row.get("type") == "assistant" and isinstance(message, dict)
+                and isinstance(message.get("model"), str) and message["model"] != "<synthetic>"):
+            return message["model"]
+    return None
+
+
 def _history(known: set[str], limit: int = 30) -> list[dict]:
     """The newest bridge conversations Claude Code saved on disk (cli.bat tabs), minus those the UI already has.
     Blocking."""
@@ -401,7 +411,9 @@ def _history(known: set[str], limit: int = 30) -> list[dict]:
             tail = _tail_rows(path)
             title = _tail_title(tail) or title
             if cwd and title and Path(cwd).is_dir() and _bridge_started(path):
-                rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": _last_message_time(tail, modified)})
+                provider, tier = _infer_provider({"model": _last_model(tail), "origin": _origin(path)})
+                rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": _last_message_time(tail, modified),
+                             "provider": provider, "model": tier or _last_model(tail)})
         except OSError:
             continue
     return sorted(rows, key=lambda row: row["modified"], reverse=True)[:limit]

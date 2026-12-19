@@ -2928,6 +2928,16 @@ export function initChat(store, api, fake) {
       } else if (queued === 0) taskNote("", false);
     });
   }
+  // Third line of a saved conversation: the provider it ran on and its tier or named model.
+  function historyModel(entry) {
+    const line = element("span", "history-model small muted");
+    if (!entry.provider && !entry.model) { line.textContent = "Provider unknown"; return line; }
+    const provider = entry.provider ? providerLabel(entry.provider, state.providers) : "Unknown provider";
+    const model = entry.model ? modelLabel(state.providers, entry.provider, entry.model) : "";
+    if (entry.provider && document.getElementById("i-p-" + entry.provider)) line.append(icon("p-" + entry.provider));
+    line.append(element("span", "", provider + (model ? " · " + model : "")));
+    return line;
+  }
   function renderCliHistory(list) {
     picked.clear();
     historySelectionAnchor = undefined;
@@ -2936,7 +2946,7 @@ export function initChat(store, api, fake) {
       const item = element("div", "history-item");
       const row = element("button", "history-row");
       row.type = "button";
-      row.append(element("span", "", entry.title), element("span", "small muted mono", entry.cwd));
+      row.append(element("span", "", entry.title), element("span", "small muted mono", entry.cwd), historyModel(entry));
       row.addEventListener("click", (event) => {
         if (dialogBusy) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || picked.size) {
@@ -2973,6 +2983,14 @@ export function initChat(store, api, fake) {
       syncPicked();
     }
   });
+  // The same sliding hover as the side panel, over the whole row (the delete button included); it rests on the last row through the gaps.
+  const historyList = byId("cli-list");
+  const historySlide = highlighter(historyList, "history-indicator");
+  historyList.addEventListener("pointerover", (event) => {
+    const item = event.pointerType === "touch" ? null : event.target.closest?.(".history-item");
+    if (item) historySlide.move(item);
+  });
+  historyList.addEventListener("pointerleave", () => historySlide.move(null));
   byId("cli-all").addEventListener("click", () => {
     if (picked.size === historyRows.length) picked.clear();
     else for (const {entry} of historyRows) picked.add(entry.id);

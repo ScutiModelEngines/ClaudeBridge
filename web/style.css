@@ -172,7 +172,9 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
   .mode-switch:has(> button:last-child:hover) { --tab-offset: 100%; }
   .mode-switch button:hover:not(:disabled) { color: var(--text); }
 }
-form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=resume] #start-session { display: none; }
+form[data-mode=resume] #start-session { display: none; }
+/* The other mode stays laid out (just unseen), so the panel keeps its size when switching between the two. */
+form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; pointer-events: none; }
 .history { margin-bottom: 12px; }
 #cli-list { max-height: min(300px, 40vh); overflow: auto; margin-top: 6px; }
 .history-item { display: flex; align-items: center; gap: 4px; }
@@ -569,12 +571,12 @@ dialog h2 { margin-bottom: 8px; }
 .row-group { width: 100%; margin: 8px 0 0; }
 .session-actions button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; }
 /* In "Continue a conversation" the choices come first and the list of conversations after them. */
-#new-form { display: flex; flex-direction: column; }
-#new-form .mode-switch { order: 0; }
-#new-form .fields { order: 1; }
-#new-form .history { order: 2; margin-block: 12px 0; }
-#new-form #new-error { order: 3; }
-#new-form .dialog-actions { order: 4; }
+#new-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#new-form .mode-switch { grid-row: 1; }
+#new-form .fields, #new-form .history { grid-row: 2; grid-column: 1; align-self: start; }
+#new-form .history { margin-block: 12px 0; }
+#new-form #new-error { grid-row: 3; }
+#new-form .dialog-actions { grid-row: 4; }
 .test-button .t-busy, .test-button .t-ok, .test-button .t-bad { display: none; }
 .test-button[data-state=busy] .t-idle, .test-button[data-state=ok] .t-idle, .test-button[data-state=bad] .t-idle { display: none; }
 .test-button[data-state=busy] .t-busy { display: block; }
@@ -837,3 +839,14 @@ html.vt .thread { view-transition-name: vt-thread; }
 [data-slide][data-slide] > button:not(.primary, .icon-button) { background: transparent; }
 .bar-indicator[data-edge=left] { border-bottom: 0; border-left: 2px solid var(--accent); }
 .bar-indicator[data-edge=left][data-tone=error] { border-left-color: var(--error); }
+
+/* Saved conversations: three lines per row, and one sliding hover over the whole row (delete button included). */
+#cli-list { position: relative; }
+.history-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.history-indicator.visible { opacity: 1; }
+.history-item { position: relative; z-index: 1; }
+#cli-list .history-row:hover:not(:disabled) { background: transparent; }
+.history-model { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.history-model .icon { width: 13px; height: 13px; }
+.history-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-item .history-delete:hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); border-left: 2px solid var(--error); }
