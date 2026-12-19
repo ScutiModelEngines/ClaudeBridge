@@ -4,9 +4,17 @@
 const nativeClose = HTMLDialogElement.prototype.close;
 const nativeShowModal = HTMLDialogElement.prototype.showModal;
 const closing = new WeakMap(); // dialog -> function that finishes its close at once
+const nativeOpen = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "open");
+
+// A dialog that is playing its switch-off already counts as closed, so code that checks `dialog.open` (a hash router that
+// re-opens an "open" page, a guard that blocks a second open) sees the state the user sees.
+Object.defineProperty(HTMLDialogElement.prototype, "open", {
+  ...nativeOpen,
+  get() { return nativeOpen.get.call(this) && !closing.has(this); }
+});
 
 HTMLDialogElement.prototype.close = function close(value) {
-  if (!this.open || closing.has(this)) return;
+  if (!nativeOpen.get.call(this) || closing.has(this)) return;
   const dialog = this;
   this.dataset.closing = "";
   let timer;
