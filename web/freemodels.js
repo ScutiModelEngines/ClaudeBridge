@@ -138,23 +138,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
   routingClose.type = "button";
   routingClose.autofocus = true;
   routingClose.addEventListener("click", () => routingDialog.close());
-  const pinButton = el("button", "secondary");
-  pinButton.type = "button";
-  pinButton.addEventListener("click", async () => {
-    const choice = routingChoice;
-    if (!choice) return;
-    pinButton.disabled = true;
-    try {
-      await api.putFreeModelsPinned(choice.id, !choice.pinned);
-      await loadStatus();
-      await notifyEligibility();
-    } catch (failure) {
-      say(statusError, failure.message);
-    } finally {
-      pinButton.disabled = false;
-    }
-  });
-  routingActions.append(pinButton, routingClose);
+  routingActions.append(routingClose);
   routingDialog.append(routingTitle, routingBody, routingActions);
   routingDialog.addEventListener("close", () => {
     routingChoice = null;
@@ -203,8 +187,6 @@ export function initFreeModels({api, refreshProviders, sources}) {
     const label = tierLabel(choice);
     const strategy = kind === "tier" ? statusStrategy : statusNamedStrategy;
     routingTitle.textContent = `${label} routing`;
-    pinButton.hidden = kind === "tier";
-    pinButton.textContent = choice.pinned ? "Unpin" : "Pin";
     routingBody.replaceChildren();
     if (strategy.length) {
       const group = el("div", "freemodels-routing-group");
@@ -253,6 +235,36 @@ export function initFreeModels({api, refreshProviders, sources}) {
     routingClose.focus();
   }
 
+  async function togglePin(choice, button) {
+    button.disabled = true;
+    try {
+      await api.putFreeModelsPinned(choice.id, !choice.pinned);
+      await loadStatus();
+      await notifyEligibility();
+    } catch (failure) {
+      say(statusError, failure.message);
+      button.disabled = false;
+    }
+  }
+
+  function pinToggle(choice) {
+    const button = el("button", "icon-button freemodels-pin");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(Boolean(choice.pinned)));
+    button.setAttribute("aria-label", `${choice.pinned ? "Unpin" : "Pin"} ${tierLabel(choice)}`);
+    button.title = choice.pinned ? "Unpin" : "Pin";
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const use = document.createElementNS(ns, "use");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-pin");
+    svg.append(use);
+    button.append(svg);
+    button.addEventListener("click", () => togglePin(choice, button));
+    return button;
+  }
+
   function renderChoices(list, choices, emptyText, kind) {
     if (!choices.length) {
       list.replaceChildren(el("p", "small muted", emptyText));
@@ -272,7 +284,10 @@ export function initFreeModels({api, refreshProviders, sources}) {
         el("span", "small muted", (choice.available ? "Available" : "Unavailable") + (kind === "named" ? tierName : "")));
       button.append(dot, copy);
       button.addEventListener("click", () => openRoutingDialog(choice, kind));
-      return button;
+      if (kind !== "named") return button;
+      const tile = el("div", "freemodels-tile");
+      tile.append(button, pinToggle(choice));
+      return tile;
     }));
   }
 

@@ -64,6 +64,9 @@
 .freemodels-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
 .freemodels-tier { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
 .freemodels-tier[data-available] { color: var(--text); border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); }
+.freemodels-tile { position: relative; display: grid; }
+.freemodels-tile .freemodels-tier-copy { padding-inline-end: 30px; }
+.freemodels-pin { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; width: 28px; height: 28px; }
 .freemodels-tier-button { width: 100%; min-height: 44px; text-align: start; cursor: pointer; }
 .freemodels-tier-button:hover:not(:disabled), .freemodels-tier-button:active:not(:disabled) { border-color: var(--accent); background: var(--surface); }
 .freemodels-routing-dialog { width: min(600px, 100%); overflow-y: auto; }
