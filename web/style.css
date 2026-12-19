@@ -134,7 +134,7 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .tab-badge .dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--panel); box-sizing: content-box; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab[data-active] .tab-title { font-weight: 700; }
-.tab-close { width: 24px; height: 24px; margin-inline-end: 3px; opacity: 0; }
+.tab-close { width: 24px; height: 24px; margin-inline-end: 3px; opacity: 0; border-radius: 6px; }
 .tab:hover .tab-close, .tab:focus-within .tab-close, .tab[data-active] .tab-close { opacity: 1; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-title, .tab-list[data-compact] .tab:not([data-active]) .tab-close { display: none; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-select { padding-inline: 6px; }
@@ -834,6 +834,8 @@ html.vt .thread { view-transition-name: vt-thread; }
 :is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:hover:not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
 
 /* An icon button at the end of a field row (folder browse, test): its hover line is on the right edge, the side away from the field. */
+/* The tab close button carries its hover line on the bottom edge, curving with the corners. */
+.tab .tab-close.tab-close.icon-button:hover:not(:disabled) { border-left: 1px solid transparent; border-bottom: 2px solid var(--accent); }
 .row > :is(input, select, .dropdown-button) ~ .icon-button:not(.primary):hover:not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
 .row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):hover:not(:disabled) { border-right-color: var(--error); }
 
