@@ -172,7 +172,7 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
   .mode-switch:has(> button:last-child:hover) { --tab-offset: 100%; }
   .mode-switch button:hover:not(:disabled) { color: var(--text); }
 }
-form[data-mode=resume] #start-session { display: none; }
+form[data-mode=resume] #start-session { visibility: hidden; pointer-events: none; } /* still takes its space: on the start screen it is the only button of the row */
 /* The other mode stays laid out (just unseen), so the panel keeps its size when switching between the two. */
 form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; pointer-events: none; }
 .history { margin-bottom: 12px; }
@@ -431,21 +431,22 @@ dialog { border-radius: var(--radius); }
 @media (max-width: 699px) { :root { --modal-gap: 12px; } }
 dialog { width: min(440px, 100%); max-width: calc(100vw - 2 * var(--modal-gap)); max-height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap)); padding: 16px; }
 dialog::backdrop { background: #0e1112b8; }
-/* every modal switches on and off like the welcome card (CRT); display and overlay in the closing keyframes keep it
-   in the top layer until the animation ends */
-dialog { transform-origin: 50% 50%; animation: modal-off 300ms cubic-bezier(.55, 0, .35, 1) both; }
+/* every modal switches on and off like the welcome card (CRT). dialog-motion.mjs keeps a closing dialog open and sets
+   data-closing while modal-off plays, then really closes it */
+dialog { transform-origin: 50% 50%; }
 dialog[open] { animation: vt-crt-on 340ms cubic-bezier(.2, .6, .3, 1) backwards; }
-dialog::backdrop { animation: modal-backdrop-off 300ms ease-in both; }
 dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
+dialog[open][data-closing] { animation: modal-off 300ms cubic-bezier(.55, 0, .35, 1) both; pointer-events: none; }
+dialog[open][data-closing]::backdrop { animation: modal-backdrop-off 300ms ease-in both; }
 @keyframes modal-off {
-  0% { display: block; overlay: auto; transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+  0% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
   55% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
   85% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
-  100% { display: none; overlay: none; transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+  100% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
 }
 @keyframes modal-backdrop-off {
-  0% { display: block; overlay: auto; opacity: 1; }
-  100% { display: none; overlay: none; opacity: 0; }
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 /* dropdowns: the items slide in one by one from the button's side, and leave back toward it in reverse order.
    --rank and --count come from positionMenu; the slash menu re-renders its items while typing, so it only fades. */
@@ -639,6 +640,8 @@ html.vt .thread { view-transition-name: vt-thread; }
 .slow-toast[hidden] { display: none; }
 .history-bar { gap: 8px; flex-wrap: wrap; margin-block: 8px; }
 .history-bar .small { flex: 1; min-width: 0; }
+/* While picking, the per-row delete button goes and the row (and its selection frame) takes the whole item. */
+#cli-list[data-selecting] .history-delete { display: none; }
 .history-item[data-selected] .history-row { background: var(--accent-soft, #2b3a36); box-shadow: inset 0 0 0 1px var(--accent); }
 .history-row { user-select: none; }
 .task-toast { bottom: 58px; }
@@ -849,4 +852,6 @@ html.vt .thread { view-transition-name: vt-thread; }
 .history-model { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .history-model .icon { width: 13px; height: 13px; }
 .history-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-model .history-provider { flex: none; }
+.history-model .history-tier { margin-inline-start: auto; text-align: right; }
 .history-item .history-delete:hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); border-left: 2px solid var(--error); }

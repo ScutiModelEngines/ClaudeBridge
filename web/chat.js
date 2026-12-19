@@ -1,3 +1,4 @@
+import "./dialog-motion.mjs";
 import {canSend} from "./store.js";
 import {initChatSearch} from "./chat-search.mjs";
 import {pickListItem} from "./list-selection.mjs";
@@ -2880,6 +2881,7 @@ export function initChat(store, api, fake) {
       row.setAttribute("aria-pressed", String(on));
     });
     const count = picked.size;
+    byId("cli-list").toggleAttribute("data-selecting", count > 0);
     byId("cli-bar").hidden = !historyRows.length;
     byId("cli-hint").textContent = count ? count + (count === 1 ? " conversation selected" : " conversations selected")
       : "Ctrl-click picks several, Ctrl+Shift-click a range.";
@@ -2928,14 +2930,16 @@ export function initChat(store, api, fake) {
       } else if (queued === 0) taskNote("", false);
     });
   }
-  // Third line of a saved conversation: the provider it ran on and its tier or named model.
+  // Second line of a saved conversation: the provider it ran on (left) and its tier or named model (right).
   function historyModel(entry) {
     const line = element("span", "history-model small muted");
     if (!entry.provider && !entry.model) { line.textContent = "Provider unknown"; return line; }
     const provider = entry.provider ? providerLabel(entry.provider, state.providers) : "Unknown provider";
     const model = entry.model ? modelLabel(state.providers, entry.provider, entry.model) : "";
     if (entry.provider && document.getElementById("i-p-" + entry.provider)) line.append(icon("p-" + entry.provider));
-    line.append(element("span", "", provider + (model ? " · " + model : "")));
+    // The provider sits at the left edge, its tier or model at the right.
+    line.append(element("span", "history-provider", provider));
+    if (model) line.append(element("span", "history-tier", model));
     return line;
   }
   function renderCliHistory(list) {
@@ -2946,7 +2950,7 @@ export function initChat(store, api, fake) {
       const item = element("div", "history-item");
       const row = element("button", "history-row");
       row.type = "button";
-      row.append(element("span", "", entry.title), element("span", "small muted mono", entry.cwd), historyModel(entry));
+      row.append(element("span", "", entry.title), historyModel(entry), element("span", "small muted mono", entry.cwd));
       row.addEventListener("click", (event) => {
         if (dialogBusy) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || picked.size) {
