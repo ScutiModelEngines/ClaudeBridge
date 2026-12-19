@@ -3230,9 +3230,9 @@ export function initChat(store, api, fake) {
   if (welcomeBar) underliner(welcomeBar, () => [...welcomeBar.querySelectorAll(":scope > .icon-button")]);
   const footerBar = document.querySelector(".side-panel-footer");
   if (footerBar) underliner(footerBar, () => [...footerBar.querySelectorAll(".icon-button")]);
-  // Buttons side by side in a dialog slide one hover between them, with the curved left line.
+  // Buttons side by side in a dialog slide one hover between them, with the curved left line (bottom line in the confirmation dialog).
   const wireActions = (root) => root.querySelectorAll?.(".dialog-actions").forEach((actions) => {
-    if (actions.dataset.slide === undefined) underliner(actions, () => [...actions.querySelectorAll(":scope > button:not(.primary):not(.icon-button)")], "left");
+    if (actions.dataset.slide === undefined) underliner(actions, () => [...actions.querySelectorAll(":scope > button:not(.primary):not(.icon-button)")], actions.closest("#confirm-action") ? "bottom" : "left");
   });
   wireActions(document);
 
