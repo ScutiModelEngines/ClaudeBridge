@@ -3400,8 +3400,6 @@ export function initChat(store, api, fake) {
     byId("confirm-copy").textContent = text;
     byId("confirm-yes").textContent = label;
     byId("confirm-yes").classList.toggle("error", danger);
-    confirmCancel.toggleAttribute("autofocus", danger);
-    byId("confirm-yes").toggleAttribute("autofocus", !danger);
     byId("confirm-error").hidden = true;
     confirmRun = run;
     confirmDialog.showModal();
