@@ -47,6 +47,39 @@ export function highlighter(container, className) {
   return {node, move};
 }
 
+// A line under the hovered icon button that slides from button to button. `buttons()` lists the group; the line stays on the
+// last button while the pointer is in the gaps of the group's box and goes away when the pointer leaves that box.
+export function underliner(container, buttons, className = "bar-indicator") {
+  const node = element("span", className);
+  node.setAttribute("aria-hidden", "true");
+  container.append(node);
+  let target = null;
+  const show = (button) => {
+    if (button === target) return;
+    target = button;
+    if (!button) { node.classList.remove("visible"); return; }
+    const showing = node.classList.contains("visible");
+    if (!showing) node.style.transition = "none";
+    node.style.width = `${button.offsetWidth - 8}px`;
+    node.style.transform = `translate(${button.offsetLeft + 4}px, ${button.offsetTop + button.offsetHeight - 2}px)`;
+    node.dataset.tone = button.matches(".stop-bridge, .error") ? "error" : "";
+    if (!showing) { node.getBoundingClientRect(); node.style.transition = ""; }
+    node.classList.add("visible");
+  };
+  container.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    const list = buttons().filter((button) => !button.hidden && !button.disabled);
+    const hit = list.find((button) => button.contains(event.target));
+    if (hit) return show(hit);
+    const boxes = list.map((button) => button.getBoundingClientRect());
+    const inside = boxes.length && event.clientX >= Math.min(...boxes.map((r) => r.left)) - 6 && event.clientX <= Math.max(...boxes.map((r) => r.right)) + 6
+      && event.clientY >= Math.min(...boxes.map((r) => r.top)) - 6 && event.clientY <= Math.max(...boxes.map((r) => r.bottom)) + 6;
+    if (!inside) show(null);
+  });
+  container.addEventListener("pointerleave", () => show(null));
+  return node;
+}
+
 // The button keeps its size while it works: CSS hides the label, and the spinner takes its place.
 export function setButtonBusy(button, busy, disabled = busy) {
   button.disabled = disabled;

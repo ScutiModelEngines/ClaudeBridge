@@ -81,6 +81,10 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 .secondary.error { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
 .secondary.error:hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
 .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button) { padding: 8px 14px; min-height: 36px; }
+/* The dropdown's hover line on every outlined, error and icon button: the left edge turns into a curved accent line (red on error buttons). Padding gives the 1px back, so nothing shifts. */
+:is(.secondary, .icon-button, button.error):not(.primary):hover:not(:disabled) { border-left: 2px solid var(--accent); }
+:is(.secondary, button.error):not(.primary, .icon-button):hover:not(:disabled) { padding-left: 13px; }
+:is(.error, .modal-close, .stop-bridge):is(.secondary, .icon-button, button):hover:not(:disabled) { border-left-color: var(--error); }
 button.error:not(.icon-button):not(.secondary) { border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
 button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
 .icon-button.primary { color: var(--accent-ink); background: var(--accent); }
@@ -459,6 +463,9 @@ dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
 .dropdown-button > .icon:last-child { margin-inline-start: auto; width: 13px; height: 13px; }
 .dropdown-button .icon:not(:last-child) { width: 14px; height: 14px; }
 .fields .row .dropdown-button { flex: 1; }
+/* on hover the left edge turns into a curved accent line that follows the rounded corners */
+.dropdown-button { transition: border-color .18s ease-out, background-color .12s; }
+.dropdown-button:hover:not(:disabled) { border-left: 2px solid var(--accent); padding-left: 11px; }
 .mark { display: inline-block; min-width: 14px; text-align: center; font-size: 12px; font-weight: 600; }
 .menu button .mark { margin-inline-end: 8px; }
 .menu hr { height: 8px; margin: 0; border: 0; }
@@ -805,3 +812,15 @@ html.vt .thread { view-transition-name: vt-thread; }
 #providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; }
 #providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
 #providers-page .connections-detail { min-height: 0; overflow-y: auto; }
+
+/* Bridge control icons (welcome corner, side-panel footer): the hover mark is a sliding line along the bottom, not the left edge. */
+.side-panel-footer { position: relative; }
+:is(.welcome > .icon-button, .side-panel-footer .icon-button):hover:not(:disabled) { border-left: 1px solid transparent; }
+.bar-indicator { position: absolute; left: 0; top: 0; height: 2px; width: 0; border-radius: 2px; background: var(--accent); opacity: 0; pointer-events: none; z-index: 1;
+  transition: transform .16s ease-out, width .16s ease-out, opacity .12s ease-out; }
+.bar-indicator.visible { opacity: 1; }
+.bar-indicator[data-tone=error] { background: var(--error); }
+
+/* An icon button at the end of a field row (folder browse, test): its hover line is on the right edge, the side away from the field. */
+.row > :is(input, select, .dropdown-button) ~ .icon-button:not(.primary):hover:not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
+.row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):hover:not(:disabled) { border-right-color: var(--error); }

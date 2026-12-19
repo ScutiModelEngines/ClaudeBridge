@@ -8,7 +8,7 @@ import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelGroup, groupModels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
-import {element, highlighter} from "./dom.mjs";
+import {element, highlighter, underliner} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -3206,6 +3206,12 @@ export function initChat(store, api, fake) {
     });
   }
   document.querySelectorAll(".menu").forEach(setupMenu);
+
+  // Sliding underline on the bridge control icons (welcome corner and side-panel footer).
+  const welcomeBar = document.querySelector(".welcome");
+  if (welcomeBar) underliner(welcomeBar, () => [...welcomeBar.querySelectorAll(":scope > .icon-button")]);
+  const footerBar = document.querySelector(".side-panel-footer");
+  if (footerBar) underliner(footerBar, () => [...footerBar.querySelectorAll(".icon-button")]);
 
   // The start panel's selects keep their native element (hidden) for the value and the form logic, and show the footer's dropdown instead.
   let dropdownCount = 0;
