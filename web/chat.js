@@ -7,7 +7,7 @@ import {playBoot} from "./boot.mjs";
 import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
-import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
+import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelGroup, groupModels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
 import {element, highlighter} from "./dom.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -1606,7 +1606,9 @@ export function initChat(store, api, fake) {
       } else opener.firstElementChild.textContent = text;
       opener.title = text;
       const current = meta?.[key];
-      const choices = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
+      const row = key === "model" ? providers.find(({id}) => id === meta?.provider) : undefined;
+      const listed = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
+      const choices = key === "model" ? groupModels(row, listed) : listed;
       const unavailable = new Set(key === "model"
         ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? [] : []);
       menuContent(menu).replaceChildren(...choices.flatMap((value, index) => {
@@ -1626,7 +1628,8 @@ export function initChat(store, api, fake) {
           if (document.activeElement === document.body && !opener.disabled) opener.focus();
         });
         // A gap between provider groups; the menu then flips with its items, so the gap stays between the same two.
-        const gap = key === "provider" && index && providerGroup(value) !== providerGroup(choices[index - 1]);
+        const gap = index && (key === "provider" ? providerGroup(value) !== providerGroup(choices[index - 1])
+          : key === "model" && modelGroup(row, value) !== modelGroup(row, choices[index - 1]));
         return gap ? [element("hr"), option] : [option];
       }));
     }
@@ -2387,7 +2390,7 @@ export function initChat(store, api, fake) {
     const anchor = context ? contextAnchor : byId(menuAnchors[menu.id]);
     if (!anchor) return;
     const bounds = anchor.getBoundingClientRect();
-    if (menu === slash) menu.style.width = bounds.width + "px";
+    if (menu === slash || "fit" in menu.dataset) menu.style.width = bounds.width + "px";
     const height = window.visualViewport?.height ?? innerHeight;
     const above = bounds.top - menu.offsetHeight - 6;
     const below = bounds.bottom + 6;
@@ -3147,7 +3150,7 @@ export function initChat(store, api, fake) {
     }
   }
 
-  for (const menu of document.querySelectorAll(".menu")) {
+  function setupMenu(menu) {
     menu.addEventListener("toggle", (event) => {
       if (event.newState === "open") positionMenu(menu);
       else {
@@ -3176,6 +3179,61 @@ export function initChat(store, api, fake) {
       options[index < 0 ? (step === 1 ? 0 : options.length - 1) : (index + step + options.length) % options.length].focus();
     });
   }
+  document.querySelectorAll(".menu").forEach(setupMenu);
+
+  // The start panel's selects keep their native element (hidden) for the value and the form logic, and show the footer's dropdown instead.
+  function enhanceDropdown(select) {
+    const id = "dd-" + select.name;
+    const trigger = element("button", "dropdown-button");
+    trigger.type = "button";
+    trigger.id = id;
+    trigger.setAttribute("popovertarget", id + "-menu");
+    const menu = element("div", "menu");
+    menu.id = id + "-menu";
+    menu.setAttribute("popover", "");
+    menu.setAttribute("aria-label", select.name.replace("_", " ") + " options");
+    menu.dataset.fit = "";
+    select.form.append(menu); // inside the form, so the modal dialog does not make it inert
+    setupScrollFade(wrapScrollBody(menu, "menu-body"));
+    setupMenu(menu);
+    menuAnchors[menu.id] = id;
+    select.before(trigger);
+    select.hidden = true;
+    const copy = (node) => [...node.childNodes].map((child) => child.cloneNode(true));
+    const refresh = () => {
+      trigger.disabled = select.disabled;
+      const chosen = select.selectedOptions[0];
+      trigger.replaceChildren(...(chosen ? copy(chosen) : []), icon("down"));
+      menuContent(menu).replaceChildren(...[...select.children].map((node) => {
+        if (node.tagName === "HR") return element("hr");
+        const item = element("button");
+        item.type = "button";
+        item.append(...copy(node));
+        item.disabled = node.disabled;
+        item.setAttribute("aria-pressed", String(node === chosen));
+        item.addEventListener("click", () => {
+          menu.hidePopover();
+          trigger.focus();
+          if (select.value === node.value) return;
+          select.value = node.value;
+          select.dispatchEvent(new Event("change", {bubbles: true}));
+        });
+        return item;
+      }));
+    };
+    new MutationObserver(refresh).observe(select, {childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"]});
+    select.addEventListener("change", refresh);
+    trigger.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown") return;
+      event.preventDefault();
+      refresh();
+      if (!menu.matches(":popover-open")) menu.showPopover({source: trigger});
+      positionMenu(menu);
+      menu.querySelector("button:not(:disabled)")?.focus();
+    });
+    refresh();
+  }
+  document.querySelectorAll("select[data-rich]").forEach(enhanceDropdown);
 
   for (const [menuId, anchorId] of Object.entries(menuAnchors)) {
     if (menuId === "slash-menu") continue;

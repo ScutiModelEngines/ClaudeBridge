@@ -155,9 +155,17 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .welcome-mark { width: 40px; height: 40px; color: var(--accent); }
 #welcome-form { margin-top: 8px; }
 .welcome [data-close] { display: none; }
-.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; margin-bottom: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
-.mode-switch button { padding: 6px 8px; border-radius: var(--radius); border-color: transparent; color: var(--muted); }
-.mode-switch button[aria-pressed=true] { background: var(--hover); color: var(--text); font-weight: 650; }
+/* Same look as the side panel tabs: a sliding highlight with an accent underline that follows the selection and the hover. */
+.mode-switch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+.mode-switch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 50%; border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
+.mode-switch:has(> button:last-child[aria-pressed=true]) { --tab-offset: 100%; }
+.mode-switch button { position: relative; min-height: 36px; padding: 6px 8px; border-radius: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.mode-switch button[aria-pressed=true] { color: var(--text); font-weight: 700; }
+@media (hover: hover) {
+  .mode-switch:has(> button:first-child:hover) { --tab-offset: 0%; }
+  .mode-switch:has(> button:last-child:hover) { --tab-offset: 100%; }
+  .mode-switch button:hover { color: var(--text); }
+}
 form[data-mode=new] .history, form[data-mode=resume] .fields, form[data-mode=resume] #start-session { display: none; }
 .history { margin-bottom: 12px; }
 #cli-list { max-height: min(300px, 40vh); overflow: auto; margin-top: 6px; }
@@ -440,28 +448,15 @@ dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
 @keyframes menu-out { 0% { display: block; overlay: auto; } 100% { display: none; overlay: none; } }
 @keyframes menu-item-in { from { opacity: 0; transform: translateY(var(--from)); } }
 @keyframes menu-item-out { to { opacity: 0; transform: translateY(var(--from)); } }
-/* Customizable select of the start panel: every option shows its mark (provider, tier, effort number, permission mode) and groups sit apart. */
-select[data-rich], select[data-rich]::picker(select) { appearance: base-select; }
-select[data-rich] > button { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
-select[data-rich] selectedcontent, select[data-rich] option { display: flex; align-items: center; gap: 8px; }
-select[data-rich]::picker(select) { margin-block: 6px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); }
-select[data-rich] option { padding: 6px 10px; border-radius: var(--radius); }
-select[data-rich] option:is(:hover, :focus-visible) { background: #263934; }
-select[data-rich] option:checked { color: var(--accent); }
-select[data-rich] option::checkmark { display: none; }
-select[data-rich] option:disabled { opacity: .5; }
-select[data-rich] .icon { width: 14px; height: 14px; }
+/* The start panel's selects are shown as the footer's dropdown: a button that opens a .menu. */
+.dropdown-button { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 8px 12px; text-align: left; background: var(--surface); border: 1px solid var(--edge); }
+.dropdown-button > span:not(.mark) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-button > .icon:last-child { margin-inline-start: auto; width: 13px; height: 13px; }
+.dropdown-button .icon:not(:last-child) { width: 14px; height: 14px; }
+.fields .row .dropdown-button { flex: 1; }
 .mark { display: inline-block; min-width: 14px; text-align: center; font-size: 12px; font-weight: 600; }
-/* A gap between groups is plain space, no line. */
-select[data-rich] hr, .menu hr { height: 8px; margin: 0; border: 0; }
-/* Same in/out motion as the footer menus: items slide from the side of the select they open toward, and back on close (data-side, --rank and --count come from settings.js). */
-select[data-rich] { --from: -10px; }
-select[data-rich]::picker(select) { opacity: 1; transition: opacity calc(110ms + var(--count, 0) * 14ms) linear, display calc(110ms + var(--count, 0) * 14ms) allow-discrete, overlay calc(110ms + var(--count, 0) * 14ms) allow-discrete; }
-select[data-rich]:not(:open)::picker(select) { opacity: 0; }
-select[data-rich] option { opacity: 1; transform: none; transition: opacity 110ms ease-in, transform 110ms ease-in, background-color .1s; transition-delay: calc((var(--count, 1) - 1 - var(--rank, 0)) * 14ms); }
-select[data-rich]:not(:open) option { opacity: 0; transform: translateY(var(--from)); }
-select[data-rich]:open option { transition: opacity 170ms ease-out, transform 170ms cubic-bezier(.2, .7, .3, 1), background-color .1s; transition-delay: calc(var(--rank, 0) * 18ms); }
-@starting-style { select[data-rich]:open option { opacity: 0; transform: translateY(var(--from)); } }
+.menu button .mark { margin-inline-end: 8px; }
+.menu hr { height: 8px; margin: 0; border: 0; }
 .bridge-status { align-self: center; justify-self: center; display: grid; justify-items: center; gap: 12px; margin: 16px; }
 dialog h2 { margin-bottom: 8px; }
 #new-heading, #info-title, #end-heading, #settings-heading { font-size: 18px; line-height: 1.3; }

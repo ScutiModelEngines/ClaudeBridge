@@ -48,20 +48,7 @@ function markNode(mark) {
   return svg;
 }
 
-// Before the list opens, work out which side it opens to, so its items slide from the select and the nearest one moves first.
-function placeItems(select) {
-  const items = [...select.querySelectorAll("option")];
-  const box = select.getBoundingClientRect();
-  const below = innerHeight - box.bottom;
-  const need = items.length * 34 + select.querySelectorAll("hr").length * 8 + 16;
-  const above = below < need && box.top > below;
-  select.dataset.side = above ? "above" : "below";
-  select.style.setProperty("--from", above ? "10px" : "-10px");
-  select.style.setProperty("--count", items.length);
-  items.forEach((item, index) => item.style.setProperty("--rank", above ? items.length - 1 - index : index));
-}
-
-// options: [value, label, mark?]; null is a gap. Only a select with data-rich (customizable select) shows marks and gaps.
+// options: [value, label, mark?]; null is a gap. A select with data-rich keeps marks and gaps in its options; the start panel shows them as the footer's dropdown.
 export function fillSelect(select, options, selected) {
   const rich = "rich" in select.dataset;
   const nodes = options.filter((entry) => rich || entry).map((entry) => {
@@ -73,16 +60,7 @@ export function fillSelect(select, options, selected) {
     else option.textContent = label;
     return option;
   });
-  if (rich) {
-    const button = document.createElement("button");
-    button.append(document.createElement("selectedcontent"));
-    nodes.unshift(button);
-  }
   select.replaceChildren(...nodes);
-  if (rich && !select.dataset.sided) {
-    select.dataset.sided = "";
-    for (const type of ["pointerdown", "keydown"]) select.addEventListener(type, () => placeItems(select), true);
-  }
   if (options.some((entry) => entry?.[0] === selected)) select.value = selected;
 }
 
@@ -102,12 +80,23 @@ export function modelLabel(providers, provider, model) {
   return providers.find(({id}) => id === provider)?.model_labels?.[model] ?? model;
 }
 
+const FREE_TIERS = ["light", "standard", "heavy", "extreme"];
+// FreeModels lists its four tiers, then the named models that are available, then those that are not; the number is the group (a gap goes between groups).
+export const modelGroup = (row, model) => row?.id !== "freemodels" ? 0
+  : FREE_TIERS.includes(model.replace(/^freemodels-/, "")) ? 0 : row.unavailable_models?.includes(model) ? 2 : 1;
+export const groupModels = (row, models) => row?.id === "freemodels"
+  ? [...models].sort((a, b) => modelGroup(row, a) - modelGroup(row, b)) : models;
+
 export function fillModels(select, providers, provider, selected) {
-  const models = providers.find(({id}) => id === provider)?.models ?? [];
+  const row = providers.find(({id}) => id === provider);
+  const models = groupModels(row, row?.models ?? []);
   // Standard unless told otherwise: the first tier in the list is Light.
   selected ??= models.includes("sonnet") ? "sonnet" : undefined;
   const options = [...new Set(selected ? [...models, selected] : models)];
-  fillSelect(select, options.map((model) => [model, modelLabel(providers, provider, model), tierMark(model)]), selected);
+  fillSelect(select, options.flatMap((model, index) => [
+    ...(index && modelGroup(row, model) !== modelGroup(row, options[index - 1]) ? [null] : []),
+    [model, modelLabel(providers, provider, model), tierMark(model)]
+  ]), selected);
 }
 
 // The browser cannot read a folder path, so the bridge opens the Windows folder dialog.
