@@ -49,9 +49,11 @@ export function highlighter(container, className) {
 
 // A line under the hovered icon button that slides from button to button. `buttons()` lists the group; the line stays on the
 // last button while the pointer is in the gaps of the group's box and goes away when the pointer leaves that box.
-export function underliner(container, buttons, className = "bar-indicator") {
+export function underliner(container, buttons, edge = "bottom", className = "bar-indicator") {
   const node = element("span", className);
   node.setAttribute("aria-hidden", "true");
+  node.dataset.edge = edge;
+  container.dataset.slide = "";
   container.append(node);
   let target = null;
   const show = (button) => {
@@ -60,8 +62,11 @@ export function underliner(container, buttons, className = "bar-indicator") {
     if (!button) { node.classList.remove("visible"); return; }
     const showing = node.classList.contains("visible");
     if (!showing) node.style.transition = "none";
-    node.style.width = `${button.offsetWidth - 8}px`;
-    node.style.transform = `translate(${button.offsetLeft + 4}px, ${button.offsetTop + button.offsetHeight - 2}px)`;
+    // The node is the button's own box with only a bottom border, so the line curves up with the rounded corners and thins out at the ends.
+    node.style.width = `${button.offsetWidth}px`;
+    node.style.height = `${button.offsetHeight}px`;
+    node.style.borderRadius = getComputedStyle(button).borderBottomLeftRadius;
+    node.style.transform = `translate(${button.offsetLeft}px, ${button.offsetTop}px)`;
     node.dataset.tone = button.matches(".stop-bridge, .error") ? "error" : "";
     if (!showing) { node.getBoundingClientRect(); node.style.transition = ""; }
     node.classList.add("visible");

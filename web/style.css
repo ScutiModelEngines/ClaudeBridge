@@ -82,9 +82,9 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 .secondary.error:hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
 .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button) { padding: 8px 14px; min-height: 36px; }
 /* The dropdown's hover line on every outlined, error and icon button: the left edge turns into a curved accent line (red on error buttons). Padding gives the 1px back, so nothing shifts. */
-:is(.secondary, .icon-button, button.error):not(.primary):hover:not(:disabled) { border-left: 2px solid var(--accent); }
-:is(.secondary, button.error):not(.primary, .icon-button):hover:not(:disabled) { padding-left: 13px; }
-:is(.error, .modal-close, .stop-bridge):is(.secondary, .icon-button, button):hover:not(:disabled) { border-left-color: var(--error); }
+:is(.secondary, .icon-button, button.error):not(.primary):not([data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); }
+:is(.secondary, button.error):not(.primary, .icon-button):not([data-slide] > *):hover:not(:disabled) { padding-left: 13px; }
+:is(.error, .modal-close, .stop-bridge):is(.secondary, .icon-button, button):not([data-slide] > *):hover:not(:disabled) { border-left-color: var(--error); }
 button.error:not(.icon-button):not(.secondary) { border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
 button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
 .icon-button.primary { color: var(--accent-ink); background: var(--accent); }
@@ -815,12 +815,25 @@ html.vt .thread { view-transition-name: vt-thread; }
 
 /* Bridge control icons (welcome corner, side-panel footer): the hover mark is a sliding line along the bottom, not the left edge. */
 .side-panel-footer { position: relative; }
-:is(.welcome > .icon-button, .side-panel-footer .icon-button):hover:not(:disabled) { border-left: 1px solid transparent; }
-.bar-indicator { position: absolute; left: 0; top: 0; height: 2px; width: 0; border-radius: 2px; background: var(--accent); opacity: 0; pointer-events: none; z-index: 1;
-  transition: transform .16s ease-out, width .16s ease-out, opacity .12s ease-out; }
+:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:hover:not(:disabled) { border-left: 1px solid transparent; } /* doubled class: the generic edge-line rule is more specific through button.error */
+.bar-indicator { position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-bottom: 2px solid var(--accent); background: var(--hover); opacity: 0; pointer-events: none; z-index: 0;
+  transition: transform .16s ease-out, width .16s ease-out, height .16s ease-out, opacity .12s ease-out; }
 .bar-indicator.visible { opacity: 1; }
-.bar-indicator[data-tone=error] { background: var(--error); }
+.bar-indicator[data-tone=error] { border-bottom-color: var(--error); background: rgba(240, 170, 167, .14); }
+/* The sliding node draws the whole hover (fill and line), so it can stay on the last icon through a gap; the buttons draw none of their own. */
+:is(.welcome > .icon-button, .side-panel-footer .icon-button) { z-index: 1; }
+.side-panel-footer .icon-button { position: relative; }
+:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:hover:not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
 
 /* An icon button at the end of a field row (folder browse, test): its hover line is on the right edge, the side away from the field. */
 .row > :is(input, select, .dropdown-button) ~ .icon-button:not(.primary):hover:not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
 .row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):hover:not(:disabled) { border-right-color: var(--error); }
+
+/* Every other text button gets the same curved left line on hover (margin-left: -1px keeps its box and text where they were). */
+:is(dialog, .welcome) button:not(.primary, .icon-button, .secondary, .error, .dropdown-button, .menu button, .mode-switch button, [role=tab], .connections-item, .tab-select, .history-row, .chat-metric, .tile-preview, [data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); margin-left: -1px; }
+
+/* Buttons side by side share one sliding hover node (see underliner): it draws the fill and the line, so it can rest on the last button through a gap. */
+[data-slide] > :is(button:not(.primary, .icon-button)) { position: relative; z-index: 1; }
+[data-slide][data-slide] > button:not(.primary, .icon-button) { background: transparent; }
+.bar-indicator[data-edge=left] { border-bottom: 0; border-left: 2px solid var(--accent); }
+.bar-indicator[data-edge=left][data-tone=error] { border-left-color: var(--error); }

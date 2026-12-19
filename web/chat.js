@@ -3212,6 +3212,11 @@ export function initChat(store, api, fake) {
   if (welcomeBar) underliner(welcomeBar, () => [...welcomeBar.querySelectorAll(":scope > .icon-button")]);
   const footerBar = document.querySelector(".side-panel-footer");
   if (footerBar) underliner(footerBar, () => [...footerBar.querySelectorAll(".icon-button")]);
+  // Buttons side by side in a dialog slide one hover between them, with the curved left line.
+  const wireActions = (root) => root.querySelectorAll?.(".dialog-actions").forEach((actions) => {
+    if (actions.dataset.slide === undefined) underliner(actions, () => [...actions.querySelectorAll(":scope > button:not(.primary):not(.icon-button)")], "left");
+  });
+  wireActions(document);
 
   // The start panel's selects keep their native element (hidden) for the value and the form logic, and show the footer's dropdown instead.
   let dropdownCount = 0;
@@ -3282,6 +3287,8 @@ export function initChat(store, api, fake) {
       if (node.nodeType !== 1) continue;
       if (node.matches("select")) enhanceDropdown(node);
       enhanceAll(node);
+      wireActions(node);
+      if (node.matches(".dialog-actions")) wireActions(node.parentElement);
     }
   }).observe(document.body, {childList: true, subtree: true});
 
