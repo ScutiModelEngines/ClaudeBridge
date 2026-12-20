@@ -330,31 +330,6 @@ def _parse_json(data: str | bytes) -> object:
         return None
 
 
-def _text_only(payload: dict[str, Any]) -> dict[str, Any]:
-    """OpenCodeService answers plain text, whole: no stream, no tools (its TODO lists both)."""
-    plain = {key: value for key, value in payload.items()
-             if key not in ("stream", "stream_options", "tools", "tool_choice", "parallel_tool_calls")}
-    return {**plain, "stream": False}
-
-
-def _as_event_stream(response: httpx.Response) -> httpx.Response:
-    """Replay a whole chat completion as the Chat Completions stream the translator reads."""
-    try:
-        data = response.json()
-        choice = data["choices"][0]
-        text = choice["message"].get("content") or ""
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        raise BridgeError(502, "The opencode connection sent a malformed answer.") from None
-    base = {"id": data.get("id") or "chatcmpl-opencode", "object": "chat.completion.chunk",
-            "model": data.get("model") or ""}
-    frames = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}]},
-              {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}]
-    if isinstance(data.get("usage"), dict):
-        frames.append({**base, "choices": [], "usage": data["usage"]})
-    body = "".join(f"data: {json.dumps(frame)}\n\n" for frame in frames) + "data: [DONE]\n\n"
-    return httpx.Response(200, content=body.encode(), headers={"content-type": "text/event-stream"})
-
-
 async def _chat_events(response: httpx.Response) -> AsyncIterator[dict]:
     """Read Chat Completions SSE. Stop at [DONE] even if the connection stays open."""
     buffer = b""
@@ -971,8 +946,7 @@ class FreeModels:
         url = f"{_base_url(router.url)}/v1/chat/completions"
         headers = {"authorization": f"Bearer {router.key}", "accept": "text/event-stream",
                    "user-agent": "claude-bridge/0.1.0"}
-        text_only = route.router == "opencode"
-        kwargs: dict[str, Any] = {"json": _text_only(payload) if text_only else payload, "headers": headers}
+        kwargs: dict[str, Any] = {"json": payload, "headers": headers}
         if timeout is not None:
             kwargs["timeout"] = httpx.Timeout(timeout)
         try:
@@ -980,11 +954,11 @@ class FreeModels:
         except (ValueError, TypeError, RecursionError, httpx.InvalidURL):
             raise BridgeError(400, "The FreeModels request could not be encoded.", final=True) from None
         try:
-            response = await self._http.send(request, stream=not text_only)
+            response = await self._http.send(request, stream=True)
         except httpx.HTTPError as error:
             raise BridgeError(502, f"The {label} connection did not answer ({type(error).__name__}).") from None
         if response.status_code == 200:
-            return _as_event_stream(response) if text_only else response
+            return response
         try:
             if response.is_redirect or 300 <= response.status_code < 400:
                 raise BridgeError(502, f"The {label} connection redirects. Set the final URL.", final=True)

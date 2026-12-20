@@ -963,27 +963,10 @@ def test_named_models_are_found_merged_pinned_and_ordered(tmp_path):
     asyncio.run(pins())
 
 
-def test_opencode_source_is_free_text_only():
-    import asyncio
-    import json
-
-    from src import freemodels, freemodels_registry as reg
+def test_opencode_source_is_free():
+    from src import freemodels_registry as reg
 
     routes = reg._parse_catalog("opencode", {"data": [
         {"id": t, "owned_by": "opencode"} for t in ("light", "heavy", "opencode/big-pickle")]}, set())
     assert list(routes) == ["opencode/big-pickle"]
     assert routes["opencode/big-pickle"].free_state == "yes"
-
-    sent = freemodels._text_only({"model": "m", "stream": True, "tools": [{}], "messages": []})
-    assert sent == {"model": "m", "messages": [], "stream": False}
-
-    import httpx
-    whole = httpx.Response(200, json={"id": "c1", "model": "m", "choices": [{"message": {"content": "hi"}}],
-                                      "usage": {"total_tokens": 3}})
-
-    async def read():
-        return [event async for event in freemodels._chat_events(freemodels._as_event_stream(whole))]
-
-    events = asyncio.run(read())
-    assert events[0]["choices"][0]["delta"]["content"] == "hi"
-    assert events[1]["choices"][0]["finish_reason"] == "stop" and events[2]["usage"] == {"total_tokens": 3}
