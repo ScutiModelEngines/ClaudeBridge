@@ -1562,3 +1562,16 @@ def test_connections_updates_route_for_minimax_lists_shipped_models_unchecked(tm
     answer = asyncio.run(scenario())
     assert answer["checked"] is False  # MiniMax publishes no model list
     assert "MiniMax-M4" in answer["models"]
+
+
+def test_freemodels_picker_lists_tiers_and_pinned_models_only():
+    from types import SimpleNamespace
+    from src.ui.api import UIApi
+
+    models = [{"id": "freemodels-light", "group": 0}, {"id": "freemodels-pinned", "group": 1},
+              {"id": "freemodels-other", "label": "Other", "group": 2}]
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(freemodels=SimpleNamespace(models=lambda: models))))
+    response = asyncio.run(UIApi.providers(SimpleNamespace(), request))
+    row = next(row for row in json.loads(response.body) if row["id"] == "freemodels")
+    assert row["models"] == ["freemodels-light", "freemodels-pinned"]
+    assert row["model_labels"]["freemodels-other"] == "Other"

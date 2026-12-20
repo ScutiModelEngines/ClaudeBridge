@@ -462,7 +462,9 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
             {allow_assumed_smart: importAssumedBox.checked});
           if (version !== state.version) return;
           state.previewId = answer.matching > 0 ? answer.preview_id : null;
-          state.status = answer.matching > 0
+          state.status = answer.catalog === 0
+            ? `Router catalog is empty or unreachable: no routes to match against. Check the connection in Sources. Invalid ${answer.invalid}`
+            : answer.matching > 0
             ? `Matching ${answer.matching} · Unmatched ${answer.unmatched} · Invalid ${answer.invalid}`
             : `No matching rows to import. Unmatched ${answer.unmatched} · Invalid ${answer.invalid}`;
         } catch (failure) {
@@ -791,6 +793,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
         + ` Up to ${answer.parallel ?? 4} routes run in parallel; rate-limited or timed-out routes move to the end and retry once.`
         + (answer.deferred ? ` ${answer.deferred} routes deferred by request budget.` : "")
         + (excluded.length ? ` ${excluded.length} routes excluded${blockedCount ? `, including ${blockedCount} blocked by router settings` : ""}.` : "")
+        + " This preview itself sent no generation requests; it lists disabled routes the routers expose, but does not enable them or check remaining quota."
         + (assumedCount ? ` ${assumedCount} assumed-free routes may incur charges.` : "")
         + (currentRunState === "running" ? " A run is already active." : ""));
       const items = coverage.map(({label, status, reasons}) => el("li", "",
@@ -1130,13 +1133,13 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   importBody.append(el("p", "connections-hint small muted", "Preview and import both service CSVs together. Imports send no generation requests; successful `ok`/`tools=yes` rows feed Smart routing."),
     importSources, importPricing, importStatus, importError, importActions);
   const runBody = el("div", "freemodels-run");
-  runBody.append(el("p", "connections-hint small muted", "Preview checks both live catalogs without sending generation requests. It lists disabled routes the routers expose, but does not enable them or check remaining quota."),
-    benchmarkActions, benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults);
+  runBody.append(optionsBody, benchmarkActions, benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults);
 
   function segments(label, items) {
     const bar = el("div", "freemodels-tabs");
     bar.setAttribute("role", "tablist");
     bar.setAttribute("aria-label", label);
+    bar.style.setProperty("--tabs", items.length);
     const buttons = new Map();
     const bodies = new Map();
     let current = items[0][0];
@@ -1176,8 +1179,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     section("Pinned named models", modelsList), section("Other named models", otherModelsList));
   addTab("benchmark", "Benchmarks", segments("Benchmark sections", [
     ["run", "Run", runBody],
-    ["import", "Import", importBody],
-    ["options", "Options", optionsBody]
+    ["import", "Import", importBody]
   ]));
   addTab("sources", "Sources", sources);
   selectTab("status", false);

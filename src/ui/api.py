@@ -551,8 +551,8 @@ class UIApi:
                    "selectable": provider not in ROUTERS}
             if provider == "freemodels":
                 tiers = await _freemodels_tiers(request)
-                if tiers:  # the live list: tiers, pinned, then unpinned named models, already ordered
-                    row["models"] = [item["id"] for item in tiers if "id" in item]
+                if tiers:  # the live list, already ordered; pickers offer tiers and pinned models only
+                    row["models"] = [item["id"] for item in tiers if "id" in item and item.get("group", 0) < 2]
                     row["model_labels"] = {item["id"]: item.get("label", item["id"]) for item in tiers if "id" in item}
                     row["model_groups"] = {item["id"]: item.get("group", 0) for item in tiers if "id" in item}
                 available = {item.get("id") for item in tiers if item.get("available")}

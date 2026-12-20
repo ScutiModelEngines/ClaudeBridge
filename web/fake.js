@@ -225,7 +225,7 @@ const freeRuns = new Map();
 
 export async function listProviders() {
   return [
-    {id: "freemodels", label: "FreeModels", models: freeModelList().map((model) => model.id),
+    {id: "freemodels", label: "FreeModels", models: freeModelList().filter((model) => model.group < 2).map((model) => model.id),
       model_labels: Object.fromEntries(freeModelList().map((model) => [model.id, model.label])),
       model_groups: Object.fromEntries(freeModelList().map((model) => [model.id, model.group])),
       unavailable_models: freeUnavailable()},

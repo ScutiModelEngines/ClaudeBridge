@@ -3074,14 +3074,17 @@ export function initChat(store, api, fake) {
     try {
       const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders()]);
       if (!inline && !newDialog.open) return;
-      // A new session starts on FreeModels while one of its tiers is available, else on Claude.
+      // From the start panel a new session starts on FreeModels while one of its tiers is available, else on Claude.
+      // From the chats page the dialog starts on what the focused chat uses.
       const free = providers.find(({id}) => id === "freemodels");
       const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model));
-      const start = freeUp ? "freemodels" : "claude";
+      const current = inline ? undefined : active()?.meta;
+      const reuse = current && selectableProviders(providers).some(({id}) => id === current.provider);
+      const start = reuse ? current.provider : freeUp ? "freemodels" : "claude";
       fillProviders(fields.provider, providers, start);
-      syncNewModels(start === defaults.default_provider ? defaults.default_model : undefined);
-      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), defaults.default_effort);
-      fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), defaults.default_permission_mode);
+      syncNewModels(reuse ? current.model : start === defaults.default_provider ? defaults.default_model : undefined);
+      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), reuse && current.effort ? current.effort : defaults.default_effort);
+      fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), reuse && current.permission_mode ? current.permission_mode : defaults.default_permission_mode);
       fields.cwd.value = defaults.default_cwd ?? "";
       api.listHistory().then((list) => { if (!inline ? newDialog.open : true) renderCliHistory(list); }).catch(() => {});
     } catch (failure) {

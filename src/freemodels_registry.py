@@ -1341,7 +1341,7 @@ class Registry:
                     apply_smart(state, key, key_id, route, row)
 
             await self._mutate(change)
-        return {"matching": matching, "unmatched": unmatched, "invalid": invalid}
+        return {"matching": matching, "unmatched": unmatched, "invalid": invalid, "catalog": len(routes)}
 
     async def preview_import(self, router: str, csv_text: str) -> dict:
         return await self._preview_or_apply(router, csv_text, apply=False)

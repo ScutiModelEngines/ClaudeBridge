@@ -78,11 +78,15 @@ export async function playBoot(target) {
   }
   const box = icon.getBoundingClientRect();
   const k = box.width / 24;
-  const rect = target.getBoundingClientRect();
   const style = getComputedStyle(target);
   const radius = parseFloat(style.borderTopLeftRadius) || 12;
   const from = SOURCE.map((d) => sampleSource(d, {x: box.x, y: box.y}, k));
-  const to = targets(rect, radius);
+  // Read again on every frame: the screen is still settling (models load, bands appear), so a single early read lands off the real sides.
+  const aim = () => {
+    const {x, y, width, height} = target.getBoundingClientRect();
+    const half = (parseFloat(getComputedStyle(target).borderTopWidth) || 0) / 2; // the line sits on the middle of the border
+    return targets({x: x + half, y: y + half, width: width - half * 2, height: height - half * 2}, radius - half);
+  };
   const accent = getComputedStyle(icon.querySelector("path")).stroke;
 
   const live = document.createElementNS(SVG, "svg");
@@ -102,6 +106,7 @@ export async function playBoot(target) {
     const started = performance.now();
     const frame = (now) => {
       const t = now - started;
+      const to = aim();
       paths.forEach((path, i) => {
         const [delay, length] = TIMING[i];
         // each point leaves a little after the one before it, so a line peels away like a ribbon instead of sliding as one piece
