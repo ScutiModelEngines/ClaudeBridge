@@ -56,7 +56,7 @@ class PinStore:
                         or not math.isfinite(float(expires)) or float(expires) <= now):
                     continue
                 router, model_id, upstream_id = route.get("router"), route.get("model_id"), route.get("upstream_id")
-                if not (isinstance(router, str) and router in router_settings.ROUTERS
+                if not (isinstance(router, str) and router in router_settings.SOURCES
                         and _valid_token(model_id) and _valid_token(upstream_id)):
                     continue
                 bucket[public_id] = {

@@ -81,7 +81,7 @@ def _valid_token(value: object) -> bool:
 
 def _find_router(name: str) -> router_settings.Router | None:
     try:
-        routers = router_settings.load()
+        routers = router_settings.load(names=router_settings.SOURCES)
     except Exception:
         return None
     for entry in routers:
@@ -298,6 +298,31 @@ def _parse_json(data: str | bytes) -> object:
         return None
 
 
+def _text_only(payload: dict[str, Any]) -> dict[str, Any]:
+    """OpenCodeService answers plain text, whole: no stream, no tools (its TODO lists both)."""
+    plain = {key: value for key, value in payload.items()
+             if key not in ("stream", "stream_options", "tools", "tool_choice", "parallel_tool_calls")}
+    return {**plain, "stream": False}
+
+
+def _as_event_stream(response: httpx.Response) -> httpx.Response:
+    """Replay a whole chat completion as the Chat Completions stream the translator reads."""
+    try:
+        data = response.json()
+        choice = data["choices"][0]
+        text = choice["message"].get("content") or ""
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise BridgeError(502, "The opencode connection sent a malformed answer.") from None
+    base = {"id": data.get("id") or "chatcmpl-opencode", "object": "chat.completion.chunk",
+            "model": data.get("model") or ""}
+    frames = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}]},
+              {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}]
+    if isinstance(data.get("usage"), dict):
+        frames.append({**base, "choices": [], "usage": data["usage"]})
+    body = "".join(f"data: {json.dumps(frame)}\n\n" for frame in frames) + "data: [DONE]\n\n"
+    return httpx.Response(200, content=body.encode(), headers={"content-type": "text/event-stream"})
+
+
 async def _chat_events(response: httpx.Response) -> AsyncIterator[dict]:
     """Read Chat Completions SSE. Stop at [DONE] even if the connection stays open."""
     buffer = b""
@@ -429,7 +454,7 @@ class PinStore:
                         or not math.isfinite(float(expires)) or float(expires) <= now):
                     continue
                 router, model_id, upstream_id = route.get("router"), route.get("model_id"), route.get("upstream_id")
-                if not (isinstance(router, str) and router in router_settings.ROUTERS
+                if not (isinstance(router, str) and router in router_settings.SOURCES
                         and _valid_token(model_id) and _valid_token(upstream_id)):
                     continue
                 bucket[public_id] = {
@@ -855,7 +880,8 @@ class FreeModels:
         url = f"{_base_url(router.url)}/v1/chat/completions"
         headers = {"authorization": f"Bearer {router.key}", "accept": "text/event-stream",
                    "user-agent": "claude-bridge/0.1.0"}
-        kwargs: dict[str, Any] = {"json": payload, "headers": headers}
+        text_only = route.router == "opencode"
+        kwargs: dict[str, Any] = {"json": _text_only(payload) if text_only else payload, "headers": headers}
         if timeout is not None:
             kwargs["timeout"] = httpx.Timeout(timeout)
         try:
@@ -863,11 +889,11 @@ class FreeModels:
         except (ValueError, TypeError, RecursionError, httpx.InvalidURL):
             raise BridgeError(400, "The FreeModels request could not be encoded.", final=True) from None
         try:
-            response = await self._http.send(request, stream=True)
+            response = await self._http.send(request, stream=not text_only)
         except httpx.HTTPError as error:
             raise BridgeError(502, f"The {label} connection did not answer ({type(error).__name__}).") from None
         if response.status_code == 200:
-            return response
+            return _as_event_stream(response) if text_only else response
         try:
             if response.is_redirect or 300 <= response.status_code < 400:
                 raise BridgeError(502, f"The {label} connection redirects. Set the final URL.", final=True)
@@ -969,7 +995,7 @@ class FreeModels:
         upstream_id = body["upstream_id"]
         tier = body["tier"]
         until = body["free_verified_until"]
-        if not isinstance(router, str) or router not in router_settings.ROUTERS:
+        if not isinstance(router, str) or router not in router_settings.SOURCES:
             raise BridgeError(400, "Unknown router.")
         if not _valid_token(model_id) or not _valid_token(upstream_id):
             raise BridgeError(400, "Invalid route identity.")
@@ -1043,7 +1069,7 @@ class FreeModels:
         allow_assumed_smart = body.get("allow_assumed_smart", False)
         if type(allow_assumed_smart) is not bool:
             raise BridgeError(400, "allow_assumed_smart must be true or false.")
-        if not isinstance(router, str) or router not in router_settings.ROUTERS:
+        if not isinstance(router, str) or router not in router_settings.SOURCES:
             raise BridgeError(400, "Unknown router.")
         try:
             size = len(csv_text.encode("utf-8")) if isinstance(csv_text, str) else MAX_BODY
@@ -1092,7 +1118,7 @@ class FreeModels:
             identity = {"router": router, "model_id": model_id, "upstream_id": upstream_id}
             row = by_model.get((router, model_id))
             reason: str | None = None
-            if router not in router_settings.ROUTERS:
+            if router not in router_settings.SOURCES:
                 reason = "Unknown router."
             elif row and row["upstream_id"] == upstream_id and row["direct"] and not row["available"]:
                 reason = "Blocked by router settings. Enable the route in its service to test it."
@@ -1105,7 +1131,7 @@ class FreeModels:
                 if row is None:
                     reason = "Route not found in discovery."
                 elif row["upstream_id"] != upstream_id or (automatic_catalog and (
-                        not row["direct"] or (router != "freellmapi" and not row["exact"]))):
+                        not row["direct"] or (router not in ("freellmapi", "opencode") and not row["exact"]))):
                     reason = "Exact upstream route not established."
                 elif not row["available"]:
                     reason = "Route is unavailable."

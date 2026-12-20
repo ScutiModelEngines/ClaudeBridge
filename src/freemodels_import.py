@@ -131,7 +131,7 @@ class CsvImporter:
 
     async def _preview_or_apply(self, router: str, csv_text: str, apply: bool,
                                 *, allow_assumed_smart: bool = False) -> dict:
-        if router not in router_settings.ROUTERS:
+        if router not in router_settings.SOURCES:
             raise ValueError("Unknown router.")
         now = time.time()
         rows, invalid = self.parse_import(csv_text, now)

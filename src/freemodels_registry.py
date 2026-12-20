@@ -53,6 +53,8 @@ _ALIAS_TARGET_FIELDS = (
     "alias_of", "aliasOf", "alias_target", "aliasTarget", "target", "targets",
     "canonical_id", "canonicalId", "maps_to", "mapsTo", "upstream_model", "upstreamModel",
 )
+# OpenCodeService lists its four tier names beside the models; they are aliases, not routes.
+OPENCODE_TIERS = frozenset({"light", "standard", "heavy", "extreme"})
 _EXPLICIT_UPSTREAM_FIELDS = (
     "upstream_id", "upstreamId", "upstream", "connection_id", "connectionId",
     "connection", "provider_id", "providerId", "provider", "keyId", "key_id",
@@ -106,7 +108,7 @@ def _base_url(url: str) -> str:
 
 def _load_routers() -> list[router_settings.Router]:
     try:
-        routers = router_settings.load()
+        routers = router_settings.load(names=router_settings.SOURCES)
     except Exception:
         return []
     return [r for r in routers
@@ -168,7 +170,7 @@ def _valid_key_value(value: object) -> bool:
 def _validate_key(key: RouteKey) -> None:
     if not isinstance(key, RouteKey):
         raise ValueError("key must be a RouteKey.")
-    if key.router not in router_settings.ROUTERS:
+    if key.router not in router_settings.SOURCES:
         raise ValueError("Unknown router.")
     if not _valid_key_value(key.model_id) or not _valid_key_value(key.upstream_id):
         raise ValueError("Invalid route key.")
@@ -523,7 +525,8 @@ def _parse_catalog(router: str, payload: object, combo_names: set[str]) -> dict[
             model_id = row.get("model")
         if not _valid_key_value(model_id):
             continue
-        if _COMBO_ID.match(model_id) or model_id in combo_names:
+        if _COMBO_ID.match(model_id) or model_id in combo_names or (
+                router == "opencode" and model_id in OPENCODE_TIERS):
             rejected.add(model_id)
             continue
         if _reject_row_row(router, row, combo_names):
@@ -539,7 +542,8 @@ def _parse_catalog(router: str, payload: object, combo_names: set[str]) -> dict[
             continue
         available = _row_available(row)
         tier = _service_tier(row)
-        free_state = _catalog_free_state(row)
+        # OpenCodeService serves free models only (its own rule), so its list carries no price.
+        free_state = "yes" if router == "opencode" else _catalog_free_state(row)
         pool = _pool_of(row)
         if is_alias:
             if target is None or target == model_id:
@@ -764,6 +768,8 @@ class Registry:
                 elif router.name == "freellmapi":
                     payload = await self._get_json(
                         client, f"{base}/v1/models", router.key, params={"available": "true"})
+                elif router.name == "opencode":
+                    payload = await self._get_json(client, f"{base}/v1/models", router.key)
                 else:
                     return None
                 if combo_names is None or payload is None:
@@ -915,7 +921,7 @@ class Registry:
         if (route is not None and route.upstream_id == key.upstream_id
                 and route.available and route.quota_pool):
             scope = f"pool:{key.router}:{route.quota_pool}"
-        elif key.router == "freellmapi":
+        elif key.router in ("freellmapi", "opencode"):
             scope = f"route:{key.router}:{key.upstream_id.casefold()}:{key.model_id.casefold()}"
 
         upstream_scope = f"upstream:{key.router}:{key.upstream_id.casefold()}"
@@ -942,7 +948,7 @@ class Registry:
         if route.upstream_id:
             upstream = route.upstream_id.casefold()
             upstream_until = max((state["cooldowns"].get(f"upstream:{name}:{upstream}", 0.0)
-                                  for name in router_settings.ROUTERS if name != route.router), default=0.0)
+                                  for name in router_settings.SOURCES if name != route.router), default=0.0)
         return max(router_until, route_until, pool_until, upstream_until)
 
     @staticmethod
@@ -1073,7 +1079,7 @@ class Registry:
             if (include_assumed and not approval and evaluated["assumed_allowed"]
                     and route.available and key and fingerprint):
                 approval = RouteEvidence(key, evaluated["tier"], fingerprint, now + PRICING_TTL, assumed=True)
-            if (not approval and route.direct and (route.exact or route.router == "freellmapi")
+            if (not approval and route.direct and (route.exact or route.router in ("freellmapi", "opencode"))
                     and route.available and key and fingerprint and not evaluated["lookup_pending"]
                     and evaluated["pricing"] != "paid"):
                 # A callable catalog ID is enough for measurement, not for selecting it in Smart.
@@ -1232,7 +1238,7 @@ class Registry:
 
     async def _preview_or_apply(self, router: str, csv_text: str, apply: bool,
                                 *, allow_assumed_smart: bool = False) -> dict:
-        if router not in router_settings.ROUTERS:
+        if router not in router_settings.SOURCES:
             raise ValueError("Unknown router.")
         now = time.time()
         rows, invalid = self._parse_import(csv_text, now)

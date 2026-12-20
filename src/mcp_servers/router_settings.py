@@ -1,7 +1,7 @@
 """Router settings saved by tools/routers.ps1.
 
 routers.json lives at the default path below and is an
-object with keys ``omniroute`` and ``freellmapi``, each with ``url`` and
+object with keys ``omniroute`` and ``freellmapi`` (plus ``opencode`` for FreeModels), each with ``url`` and
 ``key``. ``key`` is the output of PowerShell ``ConvertFrom-SecureString``: a
 hex string of a Windows DPAPI blob (current user) whose plaintext is UTF-16LE.
 
@@ -26,6 +26,8 @@ def bridge_dir() -> Path:
 
 
 ROUTERS: tuple[str, ...] = ("omniroute", "freellmapi")
+# FreeModels also reads OpenCode, whose API is text-only: the MCP servers never use it.
+SOURCES: tuple[str, ...] = (*ROUTERS, "opencode")
 
 try:  # CryptUnprotectData is Windows-only; on other platforms decryption just fails.
     _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
@@ -113,8 +115,8 @@ def configured(path: Path | None = None) -> tuple[str, ...]:
     return tuple(result)
 
 
-def load(path: Path | None = None) -> list[Router]:
-    """Routers in ROUTERS order with decrypted keys.
+def load(path: Path | None = None, names: tuple[str, ...] = ROUTERS) -> list[Router]:
+    """Routers in `names` order with decrypted keys.
 
     A router whose url is invalid or whose key cannot be decrypted is left out.
     """
@@ -122,7 +124,7 @@ def load(path: Path | None = None) -> list[Router]:
     if not isinstance(saved, dict):
         return []
     routers: list[Router] = []
-    for name in ROUTERS:
+    for name in names:
         entry = saved.get(name)
         if not isinstance(entry, dict):
             continue

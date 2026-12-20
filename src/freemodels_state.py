@@ -91,7 +91,7 @@ def _base_url(url: str) -> str:
 
 def _load_routers() -> list[router_settings.Router]:
     try:
-        routers = router_settings.load()
+        routers = router_settings.load(names=router_settings.SOURCES)
     except Exception:
         return []
     return [r for r in routers
@@ -121,7 +121,7 @@ def _valid_key_value(value: object) -> bool:
 def _validate_key(key: RouteKey) -> None:
     if not isinstance(key, RouteKey):
         raise ValueError("key must be a RouteKey.")
-    if key.router not in router_settings.ROUTERS:
+    if key.router not in router_settings.SOURCES:
         raise ValueError("Unknown router.")
     if not _valid_key_value(key.model_id) or not _valid_key_value(key.upstream_id):
         raise ValueError("Invalid route key.")

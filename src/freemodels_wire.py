@@ -42,7 +42,7 @@ def _valid_token(value: object) -> bool:
 
 def _find_router(name: str) -> router_settings.Router | None:
     try:
-        routers = router_settings.load()
+        routers = router_settings.load(names=router_settings.SOURCES)
     except Exception:
         return None
     for entry in routers:

@@ -239,9 +239,15 @@ if ($Edit) {
         if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
         $id = $ids[$number - 1]
         if ($id -eq 'freemodels') {
-            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, Enter = back)') {
+            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, Enter = back)') {
                 'o' { $id = 'omniroute' }
                 'f' { $id = 'freellmapi' }
+                'c' {
+                    # A FreeModels source only: its API has no Claude endpoint, so it is not a direct Claude provider.
+                    $id = 'opencode'
+                    $routerNames[$id] = 'OpenCode'
+                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29655'; auth = 'token' }
+                }
                 default { return }
             }
         }
@@ -271,7 +277,7 @@ if ($Edit) {
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
         # Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
-        if ($defaults.auth -ceq 'api_key') {
+        if ($defaults.auth -ceq 'api_key' -or $id -ceq 'opencode') {
             Save-Router $id $settings
             Write-Host "$name settings saved."
             return

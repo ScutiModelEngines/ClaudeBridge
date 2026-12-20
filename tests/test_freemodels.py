@@ -25,7 +25,7 @@ def sse(*choices):
 @pytest.fixture
 def bridge(tmp_path, monkeypatch):
     router = router_settings.Router("omniroute", "https://router.invalid", "mock-key")
-    monkeypatch.setattr(router_settings, "load", lambda: [router])
+    monkeypatch.setattr(router_settings, "load", lambda **_: [router])
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
     calls = []
     replies = []
@@ -158,7 +158,7 @@ def test_named_variants_share_upstream_cooldown_without_replaying(tmp_path, monk
     shared = "shared/google/gemini-4-neon:free"
     alternate = "other/google/gemini-4-neon:free"
     different = "other/google/gemini-4-neon-preview:free"
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://omni.invalid", "mock-key"),
         router_settings.Router("freellmapi", "https://free.invalid", "mock-key"),
     ])
@@ -217,7 +217,7 @@ def test_catalog_preview_and_assumed_free_smart_opt_in(tmp_path, monkeypatch):
         "other/org/unknown": {"tier": "standard"},
     }
     free_catalog = {}
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key"),
         router_settings.Router("freellmapi", "https://free.invalid", "mock-key"),
     ])
@@ -331,7 +331,7 @@ def test_routing_plan_covers_picker_choices_before_filling_the_batch(tmp_path, m
         {"id": "gateway/qwen/qwen4", "tier": "heavy", "free": True},
         {"id": "gateway/org/extreme-paid", "tier": "extreme", "free": False},
     ]
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
 
     def upstream(request):
@@ -372,7 +372,7 @@ def test_routing_plan_covers_picker_choices_before_filling_the_batch(tmp_path, m
 
 
 def test_benchmark_preview_exposes_but_blocks_disabled_catalog_routes(tmp_path, monkeypatch):
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://omni.invalid", "mock-key"),
         router_settings.Router("freellmapi", "https://free.invalid", "mock-key"),
     ])
@@ -427,7 +427,7 @@ def test_benchmark_preview_exposes_but_blocks_disabled_catalog_routes(tmp_path, 
 def test_full_sweep_requeues_a_rate_limited_route_at_the_end(tmp_path, monkeypatch):
     first = "gateway/org/a:free"
     second = "gateway/org/b:free"
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
     calls = []
 
@@ -479,7 +479,7 @@ def test_full_sweep_requeues_a_rate_limited_route_at_the_end(tmp_path, monkeypat
 
 def test_benchmark_runs_different_connections_in_parallel(tmp_path, monkeypatch):
     models = [(f"provider{i}/org/model-{i}:free", f"provider{i}") for i in range(6)]
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
     active = 0
     max_active = 0
@@ -535,7 +535,7 @@ def test_benchmark_runs_different_connections_in_parallel(tmp_path, monkeypatch)
 
 def test_benchmark_requeues_a_timed_out_route_and_retries_it(tmp_path, monkeypatch):
     model = "provider/org/model:free"
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
     first_round = 0
 
@@ -587,7 +587,7 @@ def test_benchmark_requeues_a_timed_out_route_and_retries_it(tmp_path, monkeypat
 
 def test_import_feeds_verified_routes_into_smart_tiers_and_named_models(tmp_path, monkeypatch):
     model = "provider/google/gemini-4-neon:free"
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
     calls = []
 
@@ -634,7 +634,7 @@ def test_import_maps_custom_csv_ids_to_live_named_routes_and_tiers(tmp_path, mon
     live = "googlegemini-4-neon"
     catalog_name = "google/gemini-4-neon"
     csv_id = "custom:google/gemini-4-neon#api.example-v1"
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("freellmapi", "https://free.invalid", "mock-key")])
     calls = []
 
@@ -693,7 +693,7 @@ def test_import_maps_custom_csv_ids_to_live_named_routes_and_tiers(tmp_path, mon
 
 def test_freellmapi_cooldown_only_blocks_the_limited_model(tmp_path, monkeypatch):
     from src.freemodels_registry import RouteKey
-    monkeypatch.setattr(router_settings, "load", lambda: [
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
         router_settings.Router("freellmapi", "https://free.invalid", "mock-key")])
 
     def upstream(request):
@@ -716,7 +716,7 @@ def test_freellmapi_cooldown_only_blocks_the_limited_model(tmp_path, monkeypatch
 
 def test_freemodels_choices_endpoint_reuses_discovery(tmp_path, monkeypatch):
     router = router_settings.Router("omniroute", "https://router.invalid", "mock-key")
-    monkeypatch.setattr(router_settings, "load", lambda: [router])
+    monkeypatch.setattr(router_settings, "load", lambda **_: [router])
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
     seen = []
 
@@ -806,3 +806,29 @@ def test_named_models_are_found_merged_pinned_and_ordered(tmp_path):
         assert "qwen3-coder" not in await service.pinned.set("qwen3-coder", False)
 
     asyncio.run(pins())
+
+
+def test_opencode_source_is_free_text_only():
+    import asyncio
+    import json
+
+    from src import freemodels, freemodels_registry as reg
+
+    routes = reg._parse_catalog("opencode", {"data": [
+        {"id": t, "owned_by": "opencode"} for t in ("light", "heavy", "opencode/big-pickle")]}, set())
+    assert list(routes) == ["opencode/big-pickle"]
+    assert routes["opencode/big-pickle"].free_state == "yes"
+
+    sent = freemodels._text_only({"model": "m", "stream": True, "tools": [{}], "messages": []})
+    assert sent == {"model": "m", "messages": [], "stream": False}
+
+    import httpx
+    whole = httpx.Response(200, json={"id": "c1", "model": "m", "choices": [{"message": {"content": "hi"}}],
+                                      "usage": {"total_tokens": 3}})
+
+    async def read():
+        return [event async for event in freemodels._chat_events(freemodels._as_event_stream(whole))]
+
+    events = asyncio.run(read())
+    assert events[0]["choices"][0]["delta"]["content"] == "hi"
+    assert events[1]["choices"][0]["finish_reason"] == "stop" and events[2]["usage"] == {"total_tokens": 3}

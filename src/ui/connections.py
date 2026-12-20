@@ -38,6 +38,8 @@ ROUTERS = {
     "omniroute": {"name": "OmniRoute", "url": "http://scutiserver1.local:29651", "window": 128000,
                   "opus": "auto/smart", "sonnet": "auto/coding", "haiku": "auto/fast", "fable": "auto/smart"},
 }
+# OpenCode is a FreeModels source only: no tier models, and its API speaks no Claude protocol.
+ROUTERS["opencode"] = {"name": "OpenCode", "url": "http://scutiserver1.local:29655", "window": 128000}
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
 # Providers whose tier models are picked from their catalog.

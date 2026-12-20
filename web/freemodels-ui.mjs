@@ -1,5 +1,5 @@
 // Pure FreeModels Connections controls, shared with the Node tests.
-export const ROUTER_LABELS = {omniroute: "OmniRoute", freellmapi: "FreeLLMAPI"};
+export const ROUTER_LABELS = {omniroute: "OmniRoute", freellmapi: "FreeLLMAPI", opencode: "OpenCode"};
 
 export function nextTab(current, keys, key) {
   const index = keys.indexOf(current);
