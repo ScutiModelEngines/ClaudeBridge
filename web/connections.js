@@ -110,8 +110,12 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     setCollapsed(collapsed);
     try { localStorage.setItem("connections-collapsed", collapsed ? "1" : ""); } catch {}
   });
-  side.append(nav, toggle);
-  layout.append(side, detail);
+  // Footer row of the modal: collapse control on the left, connection info on the right.
+  const footer = el("div", "connections-footer");
+  const info = infoPopover();
+  footer.append(toggle, info.node);
+  side.append(nav);
+  layout.append(side, detail, footer);
   let saved = "";
   try { saved = localStorage.getItem("connections-collapsed") ?? ""; } catch {}
   setCollapsed(Boolean(saved));
@@ -185,11 +189,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (!sources.childElementCount) sources.append(...providers.filter(isSource).map(panelFor));
       if (detail.firstElementChild !== freeModels.card) detail.replaceChildren(freeModels.card);
       freeModels.show(sourceLink);
+      info.set("");
       return;
     }
     const current = picked ?? providers[0];
     renderList(current.id);
     detail.replaceChildren(panelFor(current));
+    info.set(panelFor(current).dataset.info);
   }
 
   // After a change the status dots and the model menus of the chat must follow.
@@ -418,14 +424,39 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     } else {
       // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
       if (tiers) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
-      card.append(el("p", "connections-intro small muted",
-        "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again."),
-      section("Connection", connectionFields));
+      card.append(section("Connection", connectionFields));
+      card.dataset.info = "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.";
       if (tiers) card.append(section("Tier models", models, tiers.grid));
     }
     card.append(result, actions);
     sync(provider);
     loadModels(provider);
+  }
+
+  // One icon button in the footer; its text shows only while pressed, and only for providers that have one.
+  function infoPopover() {
+    const wrap = el("span", "connections-info");
+    const button = el("button", "icon-button");
+    button.type = "button";
+    button.setAttribute("popovertarget", "connections-info-pop");
+    button.title = button.ariaLabel = "About this connection";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-info");
+    svg.append(use);
+    button.append(svg);
+    const pop = el("div", "connections-info-pop small");
+    pop.id = "connections-info-pop";
+    pop.setAttribute("popover", "");
+    wrap.append(button, pop);
+    wrap.hidden = true;
+    return {node: wrap, set(text) {
+      pop.hidePopover();
+      pop.textContent = text ?? "";
+      wrap.hidden = !text;
+    }};
   }
 
   function buildPanel(provider) {

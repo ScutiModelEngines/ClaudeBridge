@@ -817,7 +817,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 
 /* Connections modal: the header and the provider list stay put; only the selected provider's content scrolls. */
 #providers-page[open] { display: flex; flex-direction: column; }
-#providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; }
+#providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr) auto; }
 #providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
 #providers-page .connections-detail { min-height: 0; overflow-y: auto; }
 

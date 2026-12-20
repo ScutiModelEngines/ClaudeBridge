@@ -4,8 +4,9 @@
 .connections-note { margin-block-end: 16px; max-width: 75ch; }
 
 .connections-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: clamp(18px, 2.4vw, 30px); align-items: start; }
-.connections-side { position: sticky; top: 0; display: grid; gap: 6px; grid-template-rows: auto 1fr; }
-.connections-toggle { align-self: end; justify-self: stretch; display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--radius); color: var(--muted); font-size: 12px; }
+.connections-side { position: sticky; top: 0; display: grid; gap: 6px; }
+.connections-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block-start: 8px; border-top: 1px solid var(--line); }
+.connections-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--radius); color: var(--muted); font-size: 12px; }
 .connections-toggle:hover { color: var(--text); }
 .connections-toggle .icon { width: 15px; height: 15px; transform: rotate(180deg); }
 .connections-layout[data-collapsed] .connections-toggle { justify-content: flex-start; }
@@ -32,6 +33,10 @@
 .connections-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .connections-badge[data-ready] { border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); background: color-mix(in srgb, var(--positive) 10%, transparent); color: var(--positive); }
 .connections-badge[data-ready]::before { background: var(--positive); }
+.connections-info { margin-inline-start: auto; }
+.connections-info[hidden] { display: none; }
+.connections-info > button { anchor-name: --connections-info; }
+.connections-info-pop { position-anchor: --connections-info; position-area: top span-left; margin: 0 0 8px; max-width: 300px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); line-height: 1.5; }
 .connections-intro { max-width: 75ch; line-height: 1.55; }
 
 .connections-section { display: grid; gap: 10px; min-width: 0; }
