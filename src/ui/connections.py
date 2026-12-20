@@ -26,7 +26,7 @@ from src.app import _read_body
 from src.auth import AuthStore
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
-from src.model_updates import updates
+from src.model_updates import newer_model, newest_with, sort_models, split_older, updates
 from src.providers import api_providers, delete, load_key, save, saved
 from src.tiers import CLAUDE_MODEL_ID, MODEL_ID, ROOT, load_claude_tiers, load_tiers
 
@@ -79,22 +79,41 @@ def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
 
 
 def _codex_row(folder: Path, signing_in: bool) -> dict:
-    """Codex: whether the bridge is signed in, its tier models and the models the account lists. Blocking."""
-    try:
-        cached = json.loads((folder / "models_cache.json").read_bytes())["models"]
-        models = sorted({entry["slug"] for entry in cached
-                         if entry.get("visibility") == "list" and MODEL_ID.fullmatch(entry["slug"])})
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        models = []
+    """Codex: whether the bridge is signed in, its tier models and the models the account lists. Blocking.
+
+    `models` are the current listed models; `deprecated` are hidden ones and listed ones a higher version replaced."""
+    # The bridge's own login may not have cached a list yet: Codex's default one is the next best.
+    listed: set[str] = set()
+    hidden: set[str] = set()
+    for cache in (folder / "models_cache.json", Path.home() / ".codex" / "models_cache.json"):
+        try:
+            for entry in json.loads(cache.read_bytes())["models"]:
+                if isinstance(entry.get("slug"), str) and MODEL_ID.fullmatch(entry["slug"]):
+                    {"list": listed, "hide": hidden}.get(entry.get("visibility"), set()).add(entry["slug"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if listed:
+            break
+    models, replaced = split_older(listed)
+    shipped = load_tiers(defaults_only=True)  # recommended: the shipped pick, or its newer version when the catalog has one
+    # A hidden id with no version (a placeholder such as gpt-reserve) is not a model to pick.
+    deprecated = sort_models(set(replaced) | {model for model in hidden if any(c.isdigit() for c in model)} - set(models))
     return {"id": "codex", "name": "Codex", "kind": "codex", "ready": AuthStore(folder, None).logged_in(),
-            "signing_in": signing_in, "tiers": True, "models": models, **load_tiers()}
+            "signing_in": signing_in, "tiers": True, "models": models, "deprecated": deprecated,
+            "recommended": {tier: newer_model(model, models) or model for tier, model in shipped.items()}, **load_tiers()}
 
 
-def _claude_row() -> dict:
-    """Claude: Claude Code signs itself in; the bridge only keeps which model each tier means. Blocking."""
+def _claude_row(catalog: list[str] | None = None) -> dict:
+    """Claude: Claude Code signs itself in; the bridge only keeps which model each tier means. Blocking.
+
+    The model lists come from the Anthropic catalog when it is known, plus the shipped and saved tier models."""
     tiers = load_claude_tiers()
+    shipped = load_claude_tiers(defaults_only=True)
+    models, deprecated = split_older({*(catalog or []), *tiers.values(), *shipped.values()})
+    recommended = {tier: newest_with(models, tier) or shipped.get(tier) for tier in TIERS}
     return {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": True,
-            "models": sorted(set(tiers.values())), **tiers}
+            "models": models, "deprecated": deprecated,
+            "recommended": {tier: model for tier, model in recommended.items() if model}, **tiers}
 
 
 class Connections:
@@ -244,19 +263,24 @@ class Connections:
         return JSONResponse({"models": await _provider_models(provider_id, spec)})
 
     async def updates(self, request: Request) -> Response:
-        """Tier models that have a newer version in the provider's catalog. Only a hint: nothing is changed.
+        """Tier models that have a newer version in the provider's catalog, with the lists the pickers show.
+        Only a hint: nothing is changed.
 
         Codex: the model list the bridge's Codex login cached. Claude: the Anthropic API list, when a key is saved."""
         provider_id = request.path_params["id"]
         if provider_id == "codex":
             row = await asyncio.to_thread(_codex_row, bridge_dir(), False)
-            tiers = {tier: row[tier] for tier in TIERS if row.get(tier)}
-            return JSONResponse({"checked": bool(row["models"]), "updates": updates(tiers, row["models"])})
-        if provider_id != "claude":
+            checked = bool(row["models"])
+        elif provider_id == "claude":
+            catalog = await self._anthropic_models()
+            row = await asyncio.to_thread(_claude_row, catalog)
+            checked = catalog is not None
+        else:
             raise BridgeError(404, "Unknown provider.")
-        catalog = await self._anthropic_models()
-        tiers = await asyncio.to_thread(load_claude_tiers)
-        return JSONResponse({"checked": catalog is not None, "updates": updates(tiers, catalog or [])})
+        tiers = {tier: row[tier] for tier in TIERS if row.get(tier)}
+        return JSONResponse({"checked": checked, "models": row["models"], "deprecated": row["deprecated"],
+                             "recommended": row["recommended"],
+                             "updates": updates(tiers, [*row["models"], *row["deprecated"]])})
 
     async def _anthropic_models(self) -> list[str] | None:
         """The Anthropic model list, reused for a few hours; None without a saved key or when it cannot be read."""

@@ -49,3 +49,38 @@ def updates(tiers: dict[str, str], catalog: Iterable[str]) -> dict[str, str]:
     """{tier: newer id} for each tier whose model has a newer version in the catalog."""
     ids = list(catalog)
     return {tier: found for tier, model in tiers.items() if (found := newer_model(model, ids))}
+
+
+def sort_models(catalog: Iterable[str]) -> list[str]:
+    """Same model together, newest version first."""
+    def key(model: str):
+        names, version, date = _parse(model)
+        return names, tuple(-part for part in version), -(date or 0)
+    return sorted(set(catalog), key=key)
+
+
+def split_older(catalog: Iterable[str]) -> tuple[list[str], list[str]]:
+    """(current, older): an id is older when the catalog has a higher version of the same model."""
+    ids = sort_models(catalog)
+    top: dict[tuple[str, ...], tuple[int, ...]] = {}
+    for model in ids:
+        names, version, _ = _parse(model)
+        if version > top.get(names, ()):
+            top[names] = version
+    current, older = [], []
+    for model in ids:
+        names, version, _ = _parse(model)
+        (current if not version or version >= top[names] else older).append(model)
+    return current, older
+
+
+def newest_with(catalog: Iterable[str], word: str) -> str | None:
+    """The newest id whose name has `word` as a token (`opus` in claude-opus-5-5); an undated alias wins a tie."""
+    best = None
+    for model in catalog:
+        names, version, date = _parse(model)
+        if word in names and version:
+            rank = (version, date is None, date or 0)
+            if best is None or rank > best[0]:
+                best = (rank, model)
+    return best[1] if best else None

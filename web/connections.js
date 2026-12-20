@@ -252,17 +252,50 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const grid = el("div", "connections-tiers");
     const list = el("datalist");
     list.id = "connections-models-" + provider.id;
+    // Codex and Claude pick from the models of their catalog; the other providers take any id.
+    const pick = provider.kind === "codex" || provider.kind === "claude";
     const inputs = {};
     for (const [id, label] of TIER_FIELDS) {
-      inputs[id] = textInput(id, provider[id] ?? "");
-      inputs[id].setAttribute("list", list.id);
+      if (pick) {
+        inputs[id] = el("select");
+        inputs[id].name = id;
+        inputs[id].append(new Option(provider[id] ?? "", provider[id] ?? ""));
+      } else {
+        inputs[id] = textInput(id, provider[id] ?? "");
+        inputs[id].setAttribute("list", list.id);
+      }
       grid.append(field(label, inputs[id]));
     }
     grid.append(list);
-    const suggest = (models) => list.replaceChildren(...models.map((model) => new Option(model)));
+    let catalog = {models: [], deprecated: [], recommended: {}};
+    // A select lists the current models, then the deprecated ones apart. The model it holds is always listed.
+    const fillOptions = () => {
+      const all = [...catalog.models, ...(catalog.deprecated ?? [])];
+      if (!pick) return list.replaceChildren(...all.map((model) => new Option(model)));
+      for (const [id] of TIER_FIELDS) {
+        const current = inputs[id].value;
+        const option = (model) => new Option(catalog.recommended?.[id] === model ? model + " (recommended)" : model, model);
+        const older = new Set(catalog.deprecated ?? []);
+        const now = [...new Set([...(current && !older.has(current) ? [current] : []), ...catalog.models])];
+        // A disabled heading, not an optgroup: the browser's menu merges an optgroup's items into one on hover.
+        const heading = new Option("Deprecated");
+        heading.disabled = true;
+        inputs[id].replaceChildren(...now.map(option), ...(older.size ? [heading, ...[...older].map(option)] : []));
+        inputs[id].value = current;
+      }
+    };
+    const suggest = (models) => { catalog = Array.isArray(models) ? {models} : models; fillOptions(); };
     const values = () => Object.fromEntries(TIER_FIELDS
       .map(([id]) => [id, inputs[id].value.trim()]).filter(([, value]) => value));
-    const fill = (row) => { for (const [id] of TIER_FIELDS) inputs[id].value = row[id] ?? ""; refresh(); };
+    const fill = (row) => {
+      for (const [id] of TIER_FIELDS) {
+        if (pick && row[id] && ![...inputs[id].options].some((option) => option.value === row[id])) {
+          inputs[id].prepend(new Option(row[id]));
+        }
+        inputs[id].value = row[id] ?? "";
+      }
+      refresh();
+    };
     // A newer version of a tier's model is only offered beside the field; the person decides to use it.
     let newer = {};
     const offers = {};
@@ -275,23 +308,26 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         const offer = el("button", "connections-update small", `Newer version: ${model}`);
         offer.type = "button";
         offer.title = "Use this model for the tier. Save models to apply it.";
-        offer.addEventListener("click", () => { inputs[id].value = model; refresh(); });
+        offer.addEventListener("click", () => {
+          if (pick && ![...inputs[id].options].some((option) => option.value === model)) inputs[id].prepend(new Option(model));
+          inputs[id].value = model;
+          refresh();
+        });
         offers[id] = offer;
         inputs[id].closest(".connections-field").append(offer);
       }
     }
-    for (const [id] of TIER_FIELDS) inputs[id].addEventListener("input", refresh);
+    for (const [id] of TIER_FIELDS) inputs[id].addEventListener(pick ? "change" : "input", refresh);
     const recommend = (updates) => { newer = updates ?? {}; refresh(); };
     return {grid, suggest, values, fill, recommend};
   }
 
   function codexPanel(provider, card, result) {
-    const state = el("p", "small muted", provider.ready ? "The bridge is signed in to ChatGPT." : "The bridge is not signed in.");
     const signIn = actionButton(provider.ready ? "Sign in again" : "Sign in with ChatGPT",
       provider.ready ? "secondary" : "primary");
     const tiers = tierGrid(provider);
-    tiers.suggest(provider.models ?? []);
-    api.modelUpdates(provider.id).then(({updates}) => tiers.recommend(updates), () => {});
+    tiers.suggest(provider);
+    api.modelUpdates(provider.id).then((data) => { tiers.suggest(data.models?.length ? data : provider); tiers.recommend(data.updates); }, () => {});
     const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit");
     const actions = el("div", "connections-actions row");
     actions.append(signIn, save);
@@ -311,7 +347,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       setBusy(signIn, false);
       say(result, row?.ready ? "Signed in." : "Sign-in did not finish.");
       result.classList.toggle("error", !row?.ready);
-      if (row?.ready) state.textContent = "The bridge is signed in to ChatGPT.";
       if (row) await update(row);
     }
 
@@ -348,19 +383,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         }
       })();
     });
-    card.append(state, section("Tier models",
+    card.append(section("Tier models",
       el("p", "connections-hint small muted", "The model each tier uses in bridge sessions."), tiers.grid), result, actions);
     if (provider.signing_in) waitForLogin().catch(fail);
   }
 
   function claudePanel(provider, card, result) {
     card.dataset.info = "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.";
-    const state = el("p", "small muted", "Claude Code is signed in with its own login.");
     const signIn = actionButton("Sign in again", "secondary");
     signIn.title = "Opens a terminal tab that runs claude /login.";
     const tiers = tierGrid(provider);
-    tiers.suggest(provider.models ?? []);
-    api.modelUpdates(provider.id).then(({updates}) => tiers.recommend(updates), () => {});
+    tiers.suggest(provider);
+    api.modelUpdates(provider.id).then((data) => { tiers.suggest(data.models?.length ? data : provider); tiers.recommend(data.updates); }, () => {});
     const save = actionButton("Save models", "primary", "submit");
     const actions = el("div", "connections-actions row");
     actions.append(signIn, save);
@@ -397,7 +431,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         }
       })();
     });
-    card.append(state, section("Tier models",
+    card.append(section("Tier models",
       el("p", "connections-hint small muted", "The model each tier uses in Claude sessions."), tiers.grid), result, actions);
   }
 
@@ -531,10 +565,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const card = el("form", "connections-card");
     card.noValidate = true;
     const badge = el("span", "connections-badge small");
-    const titles = el("div", "connections-titles");
-    titles.append(el(isSource(provider) ? "h4" : "h3", "", provider.name));
-    const head = el("div", "connections-card-head");
-    head.append(titles);
+    // The modal title names the provider; only a FreeModels source needs its own heading.
     card.badge = badge;
     const sync = (row) => {
       badge.textContent = statusText(row);
@@ -544,7 +575,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const result = note("small result-note");
     result.role = "status";
     const build = {codex: codexPanel, claude: claudePanel}[provider.kind] ?? keyPanel;
-    card.append(head);
+    if (isSource(provider)) {
+      const head = el("div", "connections-card-head");
+      head.append(el("h4", "", provider.name));
+      card.append(head);
+    }
     build(provider, card, result);
     return {card, sync};
   }

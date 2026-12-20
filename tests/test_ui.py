@@ -1460,7 +1460,7 @@ def test_connections_claude_saves_tier_models(tmp_path, monkeypatch):
     monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
     monkeypatch.setattr("src.ui.connections.ROOT", tmp_path)
     monkeypatch.setattr("src.tiers.ROOT", tmp_path)
-    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path,))
+    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path, False))
     (tmp_path / "claude-models.default.json").write_text('{"sonnet": "claude-s", "opus": "claude-o"}', encoding="utf-8")
 
     async def scenario():
@@ -1485,6 +1485,10 @@ def test_model_updates_pick_newer_version_of_the_same_model():
     # A dated snapshot of the same version is not newer than the alias; a later snapshot is newer than an earlier one.
     assert newer_model("claude-sonnet-4-5", ["claude-sonnet-4-5-20250929"]) is None
     assert newer_model("claude-sonnet-4-5-20250101", ["claude-sonnet-4-5-20250929"]) == "claude-sonnet-4-5-20250929"
+    from src.model_updates import newest_with, split_older
+    assert split_older(["gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-5.6-terra"]) == (
+        ["gpt-6.1-sol", "gpt-6.1-terra"], ["gpt-6-sol", "gpt-5.6-terra"])
+    assert newest_with(["claude-opus-4-1", "claude-opus-5-5", "claude-sonnet-9-9"], "opus") == "claude-opus-5-5"
     assert updates({"haiku": "gpt-1-a", "opus": "gpt-2-b"}, ["gpt-2-a"]) == {"haiku": "gpt-2-a"}
 
 
@@ -1492,8 +1496,8 @@ def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, m
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
     monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
     monkeypatch.setattr("src.ui.connections.ROOT", tmp_path)
-    monkeypatch.setattr("src.tiers.load_tiers.__defaults__", (tmp_path,))
-    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path,))
+    monkeypatch.setattr("src.tiers.load_tiers.__defaults__", (tmp_path, False))
+    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path, False))
     (tmp_path / "models.default.json").write_text('{"sonnet": "gpt-6.1-sol"}', encoding="utf-8")
     (tmp_path / "claude-models.default.json").write_text('{"sonnet": "claude-sonnet-5-5"}', encoding="utf-8")
     (tmp_path / "models_cache.json").write_text(json.dumps({"models": [
@@ -1509,5 +1513,6 @@ def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, m
 
     codex, claude = asyncio.run(scenario())
     assert codex["updates"] == {"sonnet": "gpt-6.2-sol"}
-    assert claude == {"checked": False, "updates": {}}  # no Anthropic key saved
+    assert claude["checked"] is False and claude["updates"] == {}  # no Anthropic key saved
+    assert claude["models"] == ["claude-sonnet-5-5"] and claude["recommended"] == {"sonnet": "claude-sonnet-5-5"}
     assert not (tmp_path / "models.json").exists()

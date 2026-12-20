@@ -43,11 +43,11 @@
 .connections-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 14px; align-items: start; }
 .connections-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
 .connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
-.connections-field input { width: 100%; min-width: 0; padding: 8px 12px; }
+.connections-field input, .connections-field select { width: 100%; min-width: 0; padding: 8px 12px; }
 .connections-hint { margin: 0; line-height: 1.45; }
 .connections-update { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); text-align: start; cursor: pointer; }
 .connections-update:hover { text-decoration: underline; }
-.connections-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 12px; }
+.connections-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .connections-actions { gap: 8px; flex-wrap: wrap; padding-block-start: 14px; border-top: 1px solid var(--line); }
 .connections-remove { margin-inline-start: auto; }
 
