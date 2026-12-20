@@ -7,7 +7,7 @@ async function request(path, method = "GET", payload) {
   });
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
-    throw new Error(failure?.error?.message || `Request failed (${response.status}).`);
+    throw Object.assign(new Error(failure?.error?.message || `Request failed (${response.status}).`), {status: response.status});
   }
   if (response.status !== 204) return response.json();
 }
@@ -29,7 +29,10 @@ export const answerPermission = (id, requestId, behavior, applySuggestion = fals
     request_id: requestId, behavior, apply_suggestion: applySuggestion
   });
 export const patchSession = (id, fields) => request(session(id), "PATCH", fields);
-export const deleteSession = (id) => request(session(id), "DELETE");
+// A session the server no longer has is already closed: drop it from the UI instead of failing.
+export const deleteSession = (id) => request(session(id), "DELETE").catch((error) => {
+  if (error.status !== 404) throw error;
+});
 export const listProviders = () => request("providers");
 export const listSkills = (cwd) => request("skills" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : ""));
 export const getSettings = () => request("settings");
