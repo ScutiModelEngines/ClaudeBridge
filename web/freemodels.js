@@ -85,7 +85,6 @@ function routesKey(row) {
 }
 
 export function initFreeModels({api, refreshProviders, sources}) {
-  let statusLoaded = false;
   let statusRequest = 0;
   let candidatesByKey = new Map();
   const selectedRoutes = new Map();
@@ -991,11 +990,15 @@ export function initFreeModels({api, refreshProviders, sources}) {
 
   // ----- Status loading and panel assembly ---------------------------
 
+  // The last status is kept in this browser so the panel shows it at once while the fresh one loads.
+  const STATUS_KEY = "freemodels-status";
   let lastStatus = null;
-  // Placeholder tiles with a moving shine stand in for the tiers and models while the status loads or refreshes.
+  try { lastStatus = JSON.parse(localStorage.getItem(STATUS_KEY)); } catch { /* no saved status */ }
+  // Placeholder tiles shaped like the real ones, pulsing, stand in for the tiers and models while the status loads or refreshes.
   function showSkeletons() {
     const tiles = (count) => Array.from({length: count}, () => {
-      const tile = el("div", "freemodels-skeleton");
+      const tile = el("div", "freemodels-tier freemodels-skeleton");
+      tile.append(el("span", "freemodels-skeleton-icon"), el("span", "freemodels-skeleton-name"));
       tile.setAttribute("aria-hidden", "true");
       return tile;
     });
@@ -1008,19 +1011,20 @@ export function initFreeModels({api, refreshProviders, sources}) {
   async function loadStatus() {
     const version = ++statusRequest;
     say(statusError, "");
-    showSkeletons();
+    if (lastStatus) renderStatus(lastStatus);
+    else showSkeletons();
     try {
       const data = await api.getFreeModels();
       if (version !== statusRequest) return;
-      statusLoaded = true;
       lastStatus = data;
+      try { localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch { /* storage full or blocked */ }
       renderStatus(data);
     } catch (failure) {
       if (version !== statusRequest) return;
       say(statusError, failure.message);
-      if (statusLoaded) renderStatus(lastStatus); // keep what was shown before the refresh failed
+      if (lastStatus) renderStatus(lastStatus); // keep what was shown before the refresh failed
       else for (const list of [tiersList, modelsList, otherModelsList]) list.replaceChildren();
-      if (!statusLoaded) {
+      if (!lastStatus) {
         badge.textContent = "Status unavailable";
         badge.removeAttribute("data-ready");
       }
@@ -1119,21 +1123,61 @@ export function initFreeModels({api, refreshProviders, sources}) {
     tabs.get(next).focus();
   });
 
-  const options = el("details", "freemodels-disclosure");
   const optionsBody = el("div", "freemodels-evidence-form");
   optionsBody.append(limitFields, pricingOptions, manualRoutes, evidenceDetails);
-  options.append(el("summary", "", "Benchmark options"), optionsBody);
-  const importSetup = el("details", "freemodels-disclosure");
   const importBody = el("div", "freemodels-source-body");
   importBody.append(el("p", "connections-hint small muted", "Preview and import both service CSVs together. Imports send no generation requests; successful `ok`/`tools=yes` rows feed Smart routing."),
     importSources, importPricing, importStatus, importError, importActions);
-  importSetup.append(el("summary", "", "Import service benchmarks"), importBody);
+  const runBody = el("div", "freemodels-run");
+  runBody.append(el("p", "connections-hint small muted", "Preview checks both live catalogs without sending generation requests. It lists disabled routes the routers expose, but does not enable them or check remaining quota."),
+    benchmarkActions, benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults);
+
+  function segments(label, items) {
+    const bar = el("div", "freemodels-tabs");
+    bar.setAttribute("role", "tablist");
+    bar.setAttribute("aria-label", label);
+    const buttons = new Map();
+    const bodies = new Map();
+    let current = items[0][0];
+    function pick(key) {
+      current = key;
+      for (const [name, button] of buttons) {
+        const on = name === key;
+        button.setAttribute("aria-selected", String(on));
+        button.tabIndex = on ? 0 : -1;
+        bodies.get(name).hidden = !on;
+      }
+    }
+    for (const [key, text, body] of items) {
+      const button = el("button", "freemodels-tab", text);
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.addEventListener("click", () => pick(key));
+      buttons.set(key, button);
+      bar.append(button);
+      body.classList.add("freemodels-segment");
+      bodies.set(key, body);
+    }
+    bar.addEventListener("keydown", (event) => {
+      const next = nextTab(current, [...buttons.keys()], event.key);
+      if (next === null) return;
+      event.preventDefault();
+      pick(next);
+      buttons.get(next).focus();
+    });
+    pick(current);
+    const wrap = el("div", "freemodels-segments");
+    wrap.append(bar, ...bodies.values());
+    return wrap;
+  }
+
   addTab("status", "Status", section("Smart tiers", statusActions, statusNote, statusError, tiersList),
     section("Pinned named models", modelsList), section("Other named models", otherModelsList));
-  addTab("benchmark", "Benchmarks", importSetup, section("Run ClaudeBridge benchmark",
-    el("p", "connections-hint small muted", "Preview checks both live catalogs without sending generation requests. It lists disabled routes the routers expose, but does not enable them or check remaining quota."),
-    options, benchmarkActions,
-    benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults));
+  addTab("benchmark", "Benchmarks", segments("Benchmark sections", [
+    ["run", "Run", runBody],
+    ["import", "Import", importBody],
+    ["options", "Options", optionsBody]
+  ]));
   addTab("sources", "Sources", el("p", "connections-hint small muted",
     "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own."), sources);
   selectTab("status", false);

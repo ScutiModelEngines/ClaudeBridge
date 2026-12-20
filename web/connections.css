@@ -92,6 +92,7 @@
   .freemodels-tab:hover:not(:disabled) { color: var(--text); }
 }
 .freemodels-panel { min-width: 0; }
+.freemodels-segment { margin-block-start: 12px; min-width: 0; }
 #freemodels-panel-sources > .freemodels-source-body { margin-block-start: 12px; }
 .freemodels-card .connections-field select,
 .freemodels-card .connections-field textarea { width: 100%; min-width: 0; padding: 8px 12px; }
@@ -132,8 +133,10 @@
 .freemodels-tier-icon { width: 17px; height: 17px; color: var(--muted); }
 .freemodels-tier[data-available] .freemodels-tier-icon { color: var(--positive); }
 .freemodels-card .connections-section + .connections-section { border-top: 0; }
-.freemodels-skeleton { min-height: 46px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .08) 50%, transparent 70%) 0 0 / 200% 100% no-repeat, var(--surface); animation: freemodels-shine 1.2s linear infinite; }
-@keyframes freemodels-shine { to { background-position: -200% 0, 0 0; } }
+.freemodels-skeleton { min-height: 46px; animation: freemodels-pulse 1.2s ease-in-out infinite; }
+.freemodels-skeleton-icon { width: 17px; height: 17px; border-radius: 50%; background: var(--line); }
+.freemodels-skeleton-name { height: 10px; width: 60%; border-radius: 5px; background: var(--line); }
+@keyframes freemodels-pulse { 50% { opacity: .45; } }
 .freemodels-tier-name { font-weight: 650; }
 .freemodels-routes { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .freemodels-routes legend { padding: 0; font-size: 12px; font-weight: 600; color: var(--text); }
@@ -154,7 +157,6 @@
 .freemodels-disclosure { border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
 .freemodels-disclosure summary { min-height: 44px; padding: 11px 12px; border-radius: calc(var(--radius) - 1px); font-weight: 600; }
 .freemodels-disclosure[open] summary { border-block-end: 1px solid var(--line); border-end-start-radius: 0; border-end-end-radius: 0; }
-.freemodels-panel > .freemodels-disclosure + .connections-section { padding-block-start: 16px; border-top: 1px solid var(--line); }
 .freemodels-disclosure > :not(summary) { margin: 12px; }
 .freemodels-evidence-form { display: grid; gap: 12px; min-width: 0; }
 .freemodels-pricing { display: grid; gap: 6px; min-width: 0; }
