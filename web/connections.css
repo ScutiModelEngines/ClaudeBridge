@@ -1,7 +1,6 @@
 /* Connections modal content; the modal sizes are in style.css. */
 
 .connections-head { margin-block-end: 4px; }
-.connections-note { margin-block-end: 16px; max-width: 75ch; }
 
 .connections-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: clamp(18px, 2.4vw, 30px); align-items: start; }
 .connections-side { position: sticky; top: 0; display: grid; gap: 6px; }
@@ -28,12 +27,11 @@
 .connections-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
 .connections-titles { display: grid; gap: 2px; min-width: 0; }
 .connections-card h3 { font-size: 18px; line-height: 1.25; }
-.connections-kind { font-size: 12px; }
-.connections-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.connections-badge { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: 11rem; padding: 3px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); white-space: nowrap; }
 .connections-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .connections-badge[data-ready] { border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); background: color-mix(in srgb, var(--positive) 10%, transparent); color: var(--positive); }
 .connections-badge[data-ready]::before { background: var(--positive); }
-.connections-info { margin-inline-start: auto; }
+.connections-footer-end { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
 .connections-info[hidden] { display: none; }
 .connections-info > button { anchor-name: --connections-info; }
 .connections-info-pop { position-anchor: --connections-info; position-area: top span-left; margin: 0 0 8px; max-width: 300px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); line-height: 1.5; }

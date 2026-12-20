@@ -61,14 +61,15 @@ function say(node, text) {
 
 const statusText = (provider) => provider.kind === "claude" ? "Built in"
   : provider.ready ? "Ready" : provider.kind === "codex" ? "Not signed in" : "Not set up";
-const kindText = {codex: "Bridge sign-in", claude: "Built in", router: "Router", key: "API provider"};
 
 const selectedId = () => location.hash.split("/")[1] ?? "";
 
 export function initConnections({api, root, refreshProviders, askConfirm}) {
   const head = pageHead("connections-head", "Connections");
-  const intro = el("p", "connections-note small muted",
-    "Set up FreeModels sources, sign in to Codex, or save an API key.");
+  const title = head.querySelector("h2");
+  const setTitle = (name) => {
+    title.textContent = name ? `Connections | ${name}` : "Connections";
+  };
   const error = note("small error result-note");
   error.role = "alert";
   const loading = note("small muted");
@@ -108,18 +109,21 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   toggle.addEventListener("click", () => {
     const collapsed = !layout.hasAttribute("data-collapsed");
     setCollapsed(collapsed);
-    try { localStorage.setItem("connections-collapsed", collapsed ? "1" : ""); } catch {}
+    try { localStorage.setItem("connections-collapsed", collapsed ? "1" : "0"); } catch {}
   });
   // Footer row of the modal: collapse control on the left, connection info on the right.
   const footer = el("div", "connections-footer");
   const info = infoPopover();
-  footer.append(toggle, info.node);
+  const status = el("span", "connections-status");
+  const end = el("div", "connections-footer-end");
+  end.append(info.node, status);
+  footer.append(toggle, end);
   side.append(nav);
   layout.append(side, detail, footer);
-  let saved = "";
-  try { saved = localStorage.getItem("connections-collapsed") ?? ""; } catch {}
-  setCollapsed(Boolean(saved));
-  root.replaceChildren(head, intro, error, loading, layout);
+  let saved = "1"; // collapsed until the user chooses otherwise
+  try { saved = localStorage.getItem("connections-collapsed") ?? saved; } catch {}
+  setCollapsed(saved !== "0");
+  root.replaceChildren(head, error, loading, layout);
 
   let providers = [];
   let freeModels = null;
@@ -189,13 +193,17 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (!sources.childElementCount) sources.append(...providers.filter(isSource).map(panelFor));
       if (detail.firstElementChild !== freeModels.card) detail.replaceChildren(freeModels.card);
       freeModels.show(sourceLink);
-      info.set("");
+      setTitle("FreeModels");
+      info.set(freeModels.card.dataset.info);
+      status.replaceChildren(...(freeModels.card.badge ? [freeModels.card.badge] : []));
       return;
     }
     const current = picked ?? providers[0];
     renderList(current.id);
     detail.replaceChildren(panelFor(current));
+    setTitle(current.name);
     info.set(panelFor(current).dataset.info);
+    status.replaceChildren(panelFor(current).badge);
   }
 
   // After a change the status dots and the model menus of the chat must follow.
@@ -326,11 +334,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   }
 
   function claudePanel(provider, card, result) {
-    const text = el("p", "connections-intro small muted", "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.");
+    card.dataset.info = "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.";
     const actions = el("div", "connections-actions row");
     testControls(provider, actions, result);
     card.addEventListener("submit", (event) => event.preventDefault());
-    card.append(text, result, actions);
+    card.append(result, actions);
   }
 
   function keyPanel(provider, card, result) {
@@ -465,9 +473,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const badge = el("span", "connections-badge small");
     const titles = el("div", "connections-titles");
     titles.append(el(isSource(provider) ? "h4" : "h3", "", provider.name));
-    if (!isSource(provider)) titles.append(el("span", "connections-kind small muted", kindText[provider.kind] ?? "Provider"));
     const head = el("div", "connections-card-head");
-    head.append(titles, badge);
+    head.append(titles);
+    card.badge = badge;
     const sync = (row) => {
       badge.textContent = statusText(row);
       badge.toggleAttribute("data-ready", Boolean(row.ready));

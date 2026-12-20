@@ -100,13 +100,13 @@ export function initFreeModels({api, refreshProviders, sources}) {
   let currentRunState = "idle";
 
   const card = el("div", "connections-card freemodels-card");
+  card.dataset.info = "Configure OmniRoute and FreeLLMAPI as sources, qualify routes with benchmarks, and review what Smart routing uses.";
   const head = el("div", "connections-card-head");
   const titles = el("div", "connections-titles");
-  titles.append(el("h3", "", "FreeModels"), el("span", "connections-kind small muted", "Smart routing"));
+  titles.append(el("h3", "", "FreeModels"));
   const badge = el("span", "connections-badge small", "Loading…");
-  head.append(titles, badge);
-  const intro = el("p", "connections-intro small muted",
-    "Configure OmniRoute and FreeLLMAPI as sources, qualify routes with benchmarks, and review what Smart routing uses.");
+  head.append(titles);
+  card.badge = badge;
 
   async function notifyEligibility() {
     try {
@@ -1108,7 +1108,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
     "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own."), sources);
   selectTab("benchmark");
 
-  card.append(head, intro, tabList, ...tabPanels.values(), routingDialog);
+  card.append(head, tabList, ...tabPanels.values(), routingDialog);
 
   return {
     card,
