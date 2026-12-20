@@ -74,6 +74,34 @@ _DURATION_TOKEN = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?")
 log = logging.getLogger("uvicorn.error")
 
 
+def _estimate_tokens(body: dict) -> int:
+    """A rough prompt size: four characters a token, plus a flat amount for each image or document."""
+    chars = 0
+    media = 0
+
+    def visit(value: Any) -> None:
+        nonlocal chars, media
+        if isinstance(value, str):
+            chars += len(value)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+        elif isinstance(value, dict):
+            kind = value.get("type")
+            if kind == "image":
+                media += 1000
+            elif kind == "document":
+                media += 2000
+            else:
+                for item in value.values():
+                    visit(item)
+
+    visit(body.get("system"))
+    visit(body.get("messages"))
+    visit(body.get("tools"))
+    return max(1, chars // 4 + media)
+
+
 def _base_url(url: str) -> str:
     base = str(url).rstrip("/")
     return base[:-3] if base.endswith("/v1") else base
@@ -634,30 +662,7 @@ class FreeModels:
         body = await _read_json(request)
         if not isinstance(body, dict) or self._tier_from_model(body.get("model")) is None:
             raise BridgeError(400, "Unknown FreeModels selection.", final=True)
-        chars = 0
-        media = 0
-
-        def visit(value: Any) -> None:
-            nonlocal chars, media
-            if isinstance(value, str):
-                chars += len(value)
-            elif isinstance(value, list):
-                for item in value:
-                    visit(item)
-            elif isinstance(value, dict):
-                kind = value.get("type")
-                if kind == "image":
-                    media += 1000
-                elif kind == "document":
-                    media += 2000
-                else:
-                    for item in value.values():
-                        visit(item)
-
-        visit(body.get("system"))
-        visit(body.get("messages"))
-        visit(body.get("tools"))
-        return JSONResponse({"input_tokens": max(1, chars // 4 + media)})
+        return JSONResponse({"input_tokens": _estimate_tokens(body)})
 
     async def messages(self, request: Request) -> Response:
         try:
@@ -702,6 +707,13 @@ class FreeModels:
             tiers = TIERS[TIERS.index(tier):]
             for higher in tiers[1:]:
                 eligible.extend(await self.registry.eligible(higher))
+        # Routes known to have rejected a prompt this size go last, so a big request meets a larger window first.
+        size = _estimate_tokens(body)
+        try:
+            limits = await self.registry.window_limits()
+        except Exception:
+            limits = {}
+        eligible.sort(key=lambda item: limits.get(self.registry._window_name(item.key), size + 1) <= size)
         # The pinned route goes first; when it is cooled or no longer eligible the turn moves to the next route.
         if pinned_to is not None:
             eligible.sort(key=lambda item: not (item.key == pinned_to[0]
@@ -712,6 +724,7 @@ class FreeModels:
         evidence = eligible[0]
         alternates = eligible[1:FAILOVER_ROUTES]
         spill = tiers
+        window = size
         mapping = {item_id: record["upstream_tool_id"] for item_id, record in records.items()}
         try:
             payload = protocol.to_chat(body, model_id=evidence.key.model_id, upstream_tool_ids=mapping)
@@ -738,7 +751,7 @@ class FreeModels:
                 return public_id
 
             translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-            opening = Opening(self._open_message(candidates, build, started, chosen, payload, spill))
+            opening = Opening(self._open_message(candidates, build, started, chosen, payload, spill, window))
             try:
                 if await opening.wait(self._ping_interval):
                     opening.response()  # raises a failure that arrived before streaming started
@@ -748,7 +761,7 @@ class FreeModels:
                 with anyio.CancelScope(shield=True):
                     await opening.close()
                 raise
-        work = asyncio.create_task(self._collect(candidates, build, payload, chosen, public_model, scope, started, spill))
+        work = asyncio.create_task(self._collect(candidates, build, payload, chosen, public_model, scope, started, spill, window))
         # The request body is consumed, so the next ASGI receive is a disconnect.
         disconnect = asyncio.create_task(request.receive())
         try:
@@ -815,7 +828,7 @@ class FreeModels:
 
     async def _collect(self, candidates: list[registry_module.RouteEvidence], build: Any, payload: dict,
                        chosen: list[registry_module.RouteEvidence], public_model: str,
-                       scope: str, started: float, tiers: tuple[str, ...] = ()) -> Response:
+                       scope: str, started: float, tiers: tuple[str, ...] = (), window: int = 0) -> Response:
         pending: list[tuple[str, str]] = []
 
         def new_tool_id(upstream_id: str) -> str:
@@ -824,7 +837,7 @@ class FreeModels:
             return public_id
 
         translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-        response = await self._open_message(candidates, build, started, chosen, payload, tiers)
+        response = await self._open_message(candidates, build, started, chosen, payload, tiers, window)
         evidence = chosen[0]
         route = evidence.key
         first_ms: float | None = None
@@ -887,6 +900,18 @@ class FreeModels:
         finally:
             self.registry.invalidate_discovery()
 
+    async def _note_window(self, route: registry_module.RouteKey, tokens: int, *, fits: bool) -> None:
+        try:
+            await self.registry.note_window(route, tokens, fits=fits)
+        except (OSError, ValueError):
+            pass
+
+    async def _learn_window(self, evidence: registry_module.RouteEvidence, window: int,
+                            response: httpx.Response) -> httpx.Response:
+        if window:
+            await self._note_window(evidence.key, window, fits=True)
+        return response
+
     async def _record_failure(self, route: registry_module.RouteKey, error: BridgeError,
                               started: float | None) -> None:
         """A limit or a dropped connection only rests the route for a while; failing the evidence would keep it out of
@@ -901,7 +926,7 @@ class FreeModels:
 
     async def _open_message(self, candidates: list[registry_module.RouteEvidence], build: Any, started: float,
                             chosen: list[registry_module.RouteEvidence], first_payload: dict,
-                            tiers: tuple[str, ...] = ()) -> httpx.Response:
+                            tiers: tuple[str, ...] = (), window: int = 0) -> httpx.Response:
         """Open the first route that answers; a limit or connection failure moves on to the next live route."""
         remaining = list(candidates)
         first = True
@@ -911,14 +936,16 @@ class FreeModels:
             try:
                 work = self._open_chat(evidence, first_payload if first else build(evidence))
                 if not remaining:  # the last route gets all the time it needs
-                    return await work
+                    return await self._learn_window(evidence, window, await work)
                 limit = TEXT_ONLY_ATTEMPT_TIMEOUT if evidence.key.router == "opencode" else ATTEMPT_TIMEOUT
                 try:
-                    return await asyncio.wait_for(work, limit)
+                    return await self._learn_window(evidence, window, await asyncio.wait_for(work, limit))
                 except asyncio.TimeoutError:
                     raise BridgeError(502, f"The {evidence.key.router} route did not answer in {int(limit)} s.") from None
             except BridgeError as error:
                 await self._record_failure(evidence.key, error, started)
+                if getattr(error, "context_limit", False) and window:
+                    await self._note_window(evidence.key, window, fits=False)
                 if (not remaining or not tiers
                         or (error.status in (400, 404, 413) and not getattr(error, "route_rejected", False))):
                     raise

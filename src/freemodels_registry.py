@@ -203,7 +203,7 @@ def _truthy(value: object) -> bool:
 
 
 def _empty_state() -> dict:
-    return {"version": 1, "evidence": {}, "local": {}, "imported": {}, "cooldowns": {}}
+    return {"version": 1, "evidence": {}, "local": {}, "imported": {}, "cooldowns": {}, "windows": {}}
 
 
 def _normalise_state(raw: object) -> dict:
@@ -276,6 +276,12 @@ def _normalise_state(raw: object) -> dict:
             number = _number(until, non_negative=False)
             if number is not None:
                 state["cooldowns"][scope] = float(number)
+    windows = raw.get("windows")
+    if isinstance(windows, dict):
+        for name, tokens in windows.items():
+            number = _number(tokens)
+            if isinstance(name, str) and name and number is not None and number > 0:
+                state["windows"][name] = int(number)
     return state
 
 
@@ -930,6 +936,32 @@ class Registry:
             cooldowns = state["cooldowns"]
             for name in (scope, upstream_scope):
                 cooldowns[name] = max(float(until_value), cooldowns.get(name, 0.0))
+
+        await self._mutate(change)
+
+    # ----- learned context windows ------------------------------------
+
+    @staticmethod
+    def _window_name(key: RouteKey) -> str:
+        return f"{key.router}|{key.model_id.casefold()}"
+
+    async def window_limits(self) -> dict[str, int]:
+        """The smallest prompt size (estimated tokens) each route is known to have rejected."""
+        return dict((await self._snapshot()).get("windows", {}))
+
+    async def note_window(self, key: RouteKey, tokens: int, *, fits: bool) -> None:
+        """Learn from an answer: a rejected prompt lowers the route's known limit, one that fit lifts it."""
+        name = self._window_name(key)
+        known = (await self._snapshot()).get("windows", {}).get(name)
+        if fits and (known is None or tokens < known) or not fits and known is not None and known <= tokens:
+            return
+
+        def change(state: dict) -> None:
+            windows = state.setdefault("windows", {})
+            if fits:
+                windows.pop(name, None)
+            else:
+                windows[name] = min(int(tokens), windows.get(name, int(tokens)))
 
         await self._mutate(change)
 
