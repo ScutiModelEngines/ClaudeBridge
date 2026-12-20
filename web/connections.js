@@ -7,13 +7,43 @@ const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy
 const LOGIN_POLL_MS = 2000;
 const PICKERS = ["openai", "anthropic"]; // API providers whose tier models are picked from their catalog
 
-function actionButton(label, className, type = "button") {
-  const button = el("button", "connections-button " + className);
+// The action buttons are icon buttons in the corner of the first section; the name is the tooltip, the result goes to the footer.
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-" + name);
+  svg.append(use);
+  return svg;
+}
+
+function actionButton(label, className, type = "button", glyph = "check") {
+  const button = el("button", "icon-button connections-button " + className);
   button.type = type;
+  button.title = button.ariaLabel = label;
   const spinner = el("span", "spinner");
   spinner.hidden = true;
-  button.append(el("span", "", label), spinner);
+  button.append(icon(glyph), spinner); // while busy the spinner takes the icon's place
   return button;
+}
+
+const NO_CATALOG = {
+  codex: "Codex has not cached a model list yet. Open Codex once, then refresh.",
+  claude: "No model list: save an Anthropic API key in the Anthropic API connection.",
+  anthropic: "No model list: save the API key first.",
+  openai: "No model list: save the API key first.",
+};
+// A standing note of a panel (for example "no model list") shows in the footer while that panel is open.
+function standing(card, result, text) {
+  card.standing = text || "";
+  if (!card.isConnected) return;
+  result.classList.remove("error");
+  say(result, card.standing);
+}
+function report(result, _button, text, error = false) {
+  result.classList.toggle("error", error);
+  say(result, text);
 }
 
 const DISMISSED = "connections-dismissed-updates";
@@ -119,8 +149,10 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const footer = el("div", "connections-footer");
   const info = infoPopover();
   const status = el("span", "connections-status");
+  const message = note("small result-note connections-message");
+  message.role = "status";
   const end = el("div", "connections-footer-end");
-  end.append(info.node, status);
+  end.append(message, info.node, status);
   footer.append(toggle, end);
   side.append(nav);
   layout.append(side, detail, footer);
@@ -189,6 +221,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
   function render() {
     if (!providers.length) return;
+    say(message, "");
     const picked = providers.find(({id}) => id === selectedId());
     const sourceLink = picked != null && isSource(picked);
     if (!picked || isFreeModels(selectedId()) || sourceLink) {
@@ -205,6 +238,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const current = picked;
     renderList(current.id);
     detail.replaceChildren(panelFor(current));
+    message.classList.remove("error");
+    say(message, panelFor(current).standing);
     setTitle(current.name);
     info.set(panelFor(current).dataset.info);
     status.replaceChildren(panelFor(current).badge);
@@ -225,26 +260,24 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   }
 
   function testControls(provider, actions, result) {
-    const test = actionButton("Test connection", "secondary");
+    const test = actionButton("Test connection", "secondary", "button", "pulse");
     const source = isSource(provider);
     test.title = source ? "Checks the saved model list without sending a generation request."
       : "Sends one short request; it costs a few tokens.";
     test.addEventListener("click", async () => {
       setBusy(test, true);
-      say(result, "Testing…");
-      result.classList.remove("error");
+      say(result, "");
+      report(result, test, "Testing…");
       try {
         if (source) {
           const {models} = await api.listModels(provider.id);
-          say(result, `Connected. ${models.length} model IDs listed.`);
+          report(result, test, `Connected. ${models.length} model IDs listed.`);
         } else {
           const answer = await api.testRoute(provider.id, "sonnet");
-          result.classList.toggle("error", !answer.ok);
-          say(result, answer.message);
+          report(result, test, answer.message, !answer.ok);
         }
       } catch (failure) {
-        result.classList.add("error");
-        say(result, failure.message);
+        report(result, test, failure.message, true);
       } finally {
         setBusy(test, false);
       }
@@ -271,17 +304,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       grid.append(field(label, inputs[id]));
     }
     grid.append(list);
-    let catalog = {models: [], deprecated: [], recommended: {}};
-    // A select lists the current models, then the deprecated ones apart. The model it holds is always listed.
+    let catalog = {models: [], old: [], recommended: {}};
+    const own = provider.kind === "codex" || provider.kind === "claude";
+    // A select lists the current models, then the old ones apart. The model it holds is always listed.
     const fillOptions = () => {
-      const all = [...catalog.models, ...(catalog.deprecated ?? [])];
+      const all = [...catalog.models, ...(catalog.old ?? [])];
       if (!pick) return list.replaceChildren(...all.map((model) => new Option(model)));
       for (const [id] of TIER_FIELDS) {
         const current = inputs[id].value;
         const option = (model) => new Option(catalog.recommended?.[id] === model ? model + " (recommended)" : model, model);
-        const older = new Set(catalog.deprecated ?? []);
+        const older = new Set(own ? [] : catalog.old ?? []); // Codex and Claude list current models only
         const now = [...new Set([...(current && !older.has(current) ? [current] : []), ...catalog.models])];
-        // A blank separator sets the deprecated models apart. Not an optgroup (the menu merges its items on hover), and not a styled disabled option (the select then stops repainting its chosen value).
+        // A blank separator sets the old models apart. Not an optgroup (the menu merges its items on hover), and not a styled disabled option (the select then stops repainting its chosen value).
         const gap = el("hr");
         gap.className = "connections-option-gap";
         inputs[id].replaceChildren(...now.map(option), ...(older.size ? [gap, ...[...older].map(option)] : []));
@@ -298,8 +332,24 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         }
         inputs[id].value = row[id] ?? "";
       }
+      base = snapshot();
       refresh();
+      changed();
     };
+    // Whether a tier differs from the last saved or loaded state, so "Save models" shows only then.
+    const snapshot = () => JSON.stringify(values());
+    let base = snapshot();
+    // Puts the tiers back to the last saved or loaded models.
+    const revert = () => {
+      const saved = JSON.parse(base);
+      for (const [id] of TIER_FIELDS) {
+        const model = saved[id] ?? "";
+        if (pick && model && ![...inputs[id].options].some((option) => option.value === model)) inputs[id].prepend(new Option(model));
+        inputs[id].value = model;
+        inputs[id].dispatchEvent(new Event(pick ? "change" : "input", {bubbles: true}));
+      }
+    };
+    let changed = () => {};
     // A newer version of a tier's model is only offered beside the field; the person decides to use it.
     let newer = {};
     const offers = {};
@@ -335,27 +385,57 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         inputs[id].closest(".connections-field").append(offer);
       }
     }
-    for (const [id] of TIER_FIELDS) inputs[id].addEventListener(pick ? "change" : "input", refresh);
+    for (const [id] of TIER_FIELDS) inputs[id].addEventListener(pick ? "change" : "input", () => { refresh(); changed(); });
     const recommend = (updates) => { newer = updates ?? {}; refresh(); };
-    return {grid, suggest, values, fill, recommend};
+    return {grid, suggest, values, fill, recommend, dirty: () => snapshot() !== base, revert, watch: (fn) => { changed = fn; }};
+  }
+
+  // Asks the catalog again (the server drops its cached list) and hands the answer to `apply`.
+  function refreshButton(provider, result, apply) {
+    const button = actionButton("Refresh models: check the model catalog again", "secondary", "button", "retry");
+    button.addEventListener("click", async () => {
+      setBusy(button, true);
+      report(result, button, "Checking the model catalog…");
+      try {
+        const data = await api.modelUpdates(provider.id, true);
+        apply(data);
+        if (data.checked === false) report(result, button, NO_CATALOG[provider.id] ?? "Could not read the model catalog.", true);
+        else report(result, button, "Model catalog checked.");
+      } catch (failure) {
+        report(result, button, failure.message, true);
+      } finally {
+        setBusy(button, false);
+      }
+    });
+    return button;
   }
 
   function codexPanel(provider, card, result) {
     const signIn = actionButton(provider.ready ? "Sign in again" : "Sign in with ChatGPT",
-      provider.ready ? "secondary" : "primary");
+      provider.ready ? "secondary" : "primary", "button", "key");
     const tiers = tierGrid(provider);
     tiers.suggest(provider);
-    api.modelUpdates(provider.id).then((data) => { tiers.suggest(data.models?.length ? data : provider); tiers.recommend(data.updates); }, () => {});
-    const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit");
-    const actions = el("div", "connections-actions row");
-    actions.append(signIn, save);
+    api.modelUpdates(provider.id).then((data) => apply(data), () => {});
+    const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit", "check");
+    const actions = el("div", "connections-toolbar");
+    const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
+    undo.addEventListener("click", tiers.revert);
+    actions.append(save, undo, signIn);
+    const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
+    tiers.watch(syncSave);
+    syncSave();
     testControls(provider, actions, result);
+    const apply = (data) => {
+      tiers.suggest(data.models?.length ? data : provider);
+      tiers.recommend(data.updates);
+      standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
+    };
+    actions.append(refreshButton(provider, result, apply));
 
     // The sign-in happens in the browser tab Codex opens: ask until the bridge has the login, or Codex has ended.
     async function waitForLogin() {
       setBusy(signIn, true);
-      say(result, "Finish the sign-in in the browser tab that opened.");
-      result.classList.remove("error");
+      report(result, signIn, "Finish the sign-in in the browser tab that opened.");
       let row = null;
       while (card.isConnected || !row) {
         await new Promise((resolve) => setTimeout(resolve, LOGIN_POLL_MS));
@@ -363,15 +443,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         if (!row.signing_in) break;
       }
       setBusy(signIn, false);
-      say(result, row?.ready ? "Signed in." : "Sign-in did not finish.");
-      result.classList.toggle("error", !row?.ready);
+      report(result, signIn, row?.ready ? "Signed in." : "Sign-in did not finish.", !row?.ready);
       if (row) await update(row);
     }
 
     const fail = (failure) => {
       setBusy(signIn, false);
-      result.classList.add("error");
-      say(result, failure.message);
+      report(result, signIn, failure.message, true);
     };
     signIn.addEventListener("click", async () => {
       setBusy(signIn, true);
@@ -384,73 +462,82 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     });
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled) return;
+      if (save.disabled || save.hidden) return;
       setBusy(save, true);
       (async () => {
         try {
           const row = await api.saveConnection("codex", tiers.values());
           tiers.fill(row);
-          result.classList.remove("error");
-          say(result, "Saved. New sessions use these models.");
+          report(result, save, "Saved. New sessions use these models.");
           await update(row);
         } catch (failure) {
-          result.classList.add("error");
-          say(result, failure.message);
+          report(result, save, failure.message, true);
         } finally {
           setBusy(save, false);
         }
       })();
     });
-    card.append(section("Tier models",
-      el("p", "connections-hint small muted", "The model each tier uses in bridge sessions."), tiers.grid), result, actions);
+    const tierSection = section("Tier models",
+      el("p", "connections-hint small muted", "The model each tier uses in bridge sessions."), tiers.grid);
+    tierSection.append(actions);
+    card.append(tierSection);
     if (provider.signing_in) waitForLogin().catch(fail);
   }
 
   function claudePanel(provider, card, result) {
     card.dataset.info = "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.";
-    const signIn = actionButton("Sign in again", "secondary");
+    const signIn = actionButton("Sign in again", "secondary", "button", "key");
     signIn.title = "Opens a terminal tab that runs claude /login.";
     const tiers = tierGrid(provider);
     tiers.suggest(provider);
-    api.modelUpdates(provider.id).then((data) => { tiers.suggest(data.models?.length ? data : provider); tiers.recommend(data.updates); }, () => {});
-    const save = actionButton("Save models", "primary", "submit");
-    const actions = el("div", "connections-actions row");
-    actions.append(signIn, save);
+    api.modelUpdates(provider.id).then((data) => apply(data), () => {});
+    const save = actionButton("Save models", "primary", "submit", "check");
+    const actions = el("div", "connections-toolbar");
+    const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
+    undo.addEventListener("click", tiers.revert);
+    actions.append(save, undo, signIn);
+    const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
+    tiers.watch(syncSave);
+    syncSave();
     testControls(provider, actions, result);
+    const apply = (data) => {
+      tiers.suggest(data.models?.length ? data : provider);
+      tiers.recommend(data.updates);
+      standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
+    };
+    actions.append(refreshButton(provider, result, apply));
     signIn.addEventListener("click", async () => {
       setBusy(signIn, true);
-      result.classList.remove("error");
       try {
         await api.claudeLogin();
-        say(result, "Finish the sign-in in the terminal tab that opened.");
+        report(result, signIn, "Finish the sign-in in the terminal tab that opened.");
       } catch (failure) {
-        result.classList.add("error");
-        say(result, failure.message);
+        report(result, signIn, failure.message, true);
       } finally {
         setBusy(signIn, false);
       }
     });
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled) return;
+      if (save.disabled || save.hidden) return;
       setBusy(save, true);
       (async () => {
         try {
           const row = await api.saveConnection("claude", tiers.values());
           tiers.fill(row);
-          result.classList.remove("error");
-          say(result, "Saved. New sessions use these models.");
+          report(result, save, "Saved. New sessions use these models.");
           await update(row);
         } catch (failure) {
-          result.classList.add("error");
-          say(result, failure.message);
+          report(result, save, failure.message, true);
         } finally {
           setBusy(save, false);
         }
       })();
     });
-    card.append(section("Tier models",
-      el("p", "connections-hint small muted", "The model each tier uses in Claude sessions."), tiers.grid), result, actions);
+    const tierSection = section("Tier models",
+      el("p", "connections-hint small muted", "The model each tier uses in Claude sessions."), tiers.grid);
+    tierSection.append(actions);
+    card.append(tierSection);
   }
 
   function keyPanel(provider, card, result) {
@@ -463,11 +550,14 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     windowInput.inputMode = "numeric";
     const tiers = !source && provider.tiers ? tierGrid(provider) : null;
     const models = note("connections-hint small muted");
-    const save = actionButton("Save", "primary", "submit");
-    const remove = actionButton("Remove key", "secondary error connections-remove");
-    const actions = el("div", "connections-actions row");
+    const save = actionButton("Save", "primary", "submit", "check");
+    const remove = actionButton("Remove key", "secondary error", "button", "trash");
+    const actions = el("div", "connections-toolbar");
     actions.append(save);
     testControls(provider, actions, result);
+    if (tiers && PICKERS.includes(provider.id)) {
+      actions.append(refreshButton(provider, result, (data) => { tiers.suggest(data); tiers.recommend(data.updates); standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : ""); }));
+    }
     actions.append(remove);
 
     const sync = (row) => {
@@ -478,16 +568,22 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       tiers?.fill(row);
     };
     const loadModels = async (row) => {
-      if (!tiers || !row.has_key) return;
-      say(models, "Reading the model list…");
-      try {
-        if (PICKERS.includes(provider.id)) {
+      if (!tiers) return;
+      if (PICKERS.includes(provider.id)) {
+        say(models, "Reading the model list…");
+        try {
           const data = await api.modelUpdates(provider.id);
           tiers.suggest(data);
           tiers.recommend(data.updates);
-          say(models, "");
-          return;
+          standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
+        } catch (failure) {
+          say(models, failure.message);
         }
+        return;
+      }
+      if (!row.has_key) return;
+      say(models, "Reading the model list…");
+      try {
         const {models: ids} = await api.listModels(provider.id);
         tiers.suggest(ids);
         say(models, ids.length ? ids.length + " models to choose from: start typing in a tier field." : "");
@@ -502,13 +598,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         const row = await action();
         key.value = "";
         sync(row);
-        result.classList.remove("error");
-        say(result, done);
+        report(result, button, done);
         await update(row);
         await loadModels(row);
       } catch (failure) {
-        result.classList.add("error");
-        say(result, failure.message);
+        report(result, button, failure.message, true);
       } finally {
         setBusy(button, false);
       }
@@ -518,8 +612,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       event.preventDefault();
       if (save.disabled) return;
       if (!url.checkValidity()) {
-        result.classList.add("error");
-        say(result, "Enter a URL, for example https://api.example.com/endpoint.");
+        report(result, save, "Enter a URL, for example https://api.example.com/endpoint.", true);
         url.focus();
         return;
       }
@@ -547,15 +640,20 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."),
       field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again."));
     if (source) {
-      card.append(connectionFields);
+      card.append(actions, connectionFields);
     } else {
       // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
       if (tiers && provider.window != null) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
-      card.append(section("Connection", connectionFields));
+      const connection = section("Connection", connectionFields);
+      connection.append(actions);
+      card.append(connection);
       card.dataset.info = "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.";
-      if (tiers) card.append(section("Tier models", models, tiers.grid));
+      if (tiers) {
+        const use = provider.id === "openai" ? "bridge" : "Claude";
+        const tierSection = section("Tier models", el("p", "connections-hint small muted", `The model each tier uses in ${use} sessions.`), models, tiers.grid);
+        card.append(tierSection);
+      }
     }
-    card.append(result, actions);
     sync(provider);
     loadModels(provider);
   }
@@ -597,8 +695,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       badge.toggleAttribute("data-ready", Boolean(row.ready));
     };
     sync(provider);
-    const result = note("small result-note");
-    result.role = "status";
+    const result = message;
     const build = {codex: codexPanel, claude: claudePanel}[provider.kind] ?? keyPanel;
     if (isSource(provider)) {
       const head = el("div", "connections-card-head");

@@ -1521,11 +1521,14 @@ def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, m
     assert not (tmp_path / "models.json").exists()
 
 
-def test_connections_updates_route_for_openai_lists_current_and_deprecated(tmp_path, monkeypatch):
+def test_connections_updates_route_for_openai_lists_current_and_old(tmp_path, monkeypatch):
     from src.ui import connections
     monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
 
+    asked = []
+
     async def listing(provider_id, spec):
+        asked.append(provider_id)
         return ["gpt-5.6-sol", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"]
 
     monkeypatch.setattr(connections, "_provider_models", listing)
@@ -1534,10 +1537,14 @@ def test_connections_updates_route_for_openai_lists_current_and_deprecated(tmp_p
         transport = httpx.ASGITransport(app=build_app(tmp_path))
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
                                      headers={"X-Bridge-UI": "1"}) as client:
-            return (await client.get("/web/api/connections/openai/updates")).json()
+            first = (await client.get("/web/api/connections/openai/updates")).json()
+            await client.get("/web/api/connections/openai/updates")  # cached
+            await client.get("/web/api/connections/openai/updates?refresh=1")  # asks again
+            return first
 
     answer = asyncio.run(scenario())
+    assert asked == ["openai", "openai"]
     assert answer["checked"] is True
-    assert answer["models"][0] == "gpt-6.2-sol" and "gpt-5.6-sol" in answer["deprecated"]
+    assert answer["models"][0] == "gpt-6.2-sol" and "gpt-5.6-sol" in answer["old"]
     assert answer["recommended"]["opus"] == "gpt-6.2-sol"
     assert answer["updates"]  # the shipped haiku/sonnet picks have newer versions in this list

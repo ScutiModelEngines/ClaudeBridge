@@ -372,9 +372,9 @@ export async function setMcp(id, enabled) {
 
 const demoTiers = {opus: "auto/smart", sonnet: "auto/coding", haiku: "auto/fast", fable: "auto/smart"};
 const demoConnections = [
-  {id: "codex", name: "Codex", kind: "codex", ready: true, signing_in: false, tiers: true, models: ["gpt-6.1-terra", "gpt-6.2-sol"], deprecated: ["gpt-5.6-terra"], recommended: {haiku: "gpt-6.1-terra", sonnet: "gpt-6.1-terra", opus: "gpt-6.2-sol", fable: "gpt-6.2-sol"},
+  {id: "codex", name: "Codex", kind: "codex", ready: true, signing_in: false, tiers: true, models: ["gpt-6.1-terra", "gpt-6.2-sol"], old: ["gpt-5.6-terra"], recommended: {haiku: "gpt-6.1-terra", sonnet: "gpt-6.1-terra", opus: "gpt-6.2-sol", fable: "gpt-6.2-sol"},
     opus: "gpt-6.2-sol", sonnet: "gpt-6.1-terra", haiku: "gpt-6.1-terra", fable: "gpt-6.2-sol"},
-  {id: "claude", name: "Claude", kind: "claude", ready: true, tiers: true, models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"], deprecated: ["claude-opus-4-1"], recommended: {haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2"},
+  {id: "claude", name: "Claude", kind: "claude", ready: true, tiers: true, models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"], old: ["claude-opus-4-1"], recommended: {haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2"},
     opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2"},
   {id: "freellmapi", name: "FreeLLMAPI", kind: "router", ready: false, has_key: false, tiers: true, url: "http://router.local:29652", window: 128000, ...demoTiers},
   {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
@@ -405,9 +405,9 @@ export async function listModels() {
 }
 
 export async function modelUpdates(id) {
-  return {checked: true, models: id === "claude" ? ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-2"] : ["gpt-6.1-terra", "gpt-6.2-terra", "gpt-6.2-sol"],
-    deprecated: id === "claude" ? ["claude-opus-4-1"] : ["gpt-5.6-terra"], recommended: {},
-    updates: id === "claude" ? {sonnet: "claude-sonnet-5-6"} : {haiku: "gpt-6.2-terra"}};
+  return {checked: true, models: id === "claude" || id === "anthropic" ? ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-2"] : ["gpt-6.1-terra", "gpt-6.2-terra", "gpt-6.2-sol"],
+    old: id === "claude" || id === "anthropic" ? ["claude-opus-4-1"] : ["gpt-5.6-terra"], recommended: {},
+    updates: id === "claude" || id === "anthropic" ? {sonnet: "claude-sonnet-5-6"} : {haiku: "gpt-6.2-terra"}};
 }
 
 export async function codexLogin() {

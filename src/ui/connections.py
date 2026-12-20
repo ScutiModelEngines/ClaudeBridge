@@ -83,7 +83,7 @@ def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
 def _codex_row(folder: Path, signing_in: bool) -> dict:
     """Codex: whether the bridge is signed in, its tier models and the models the account lists. Blocking.
 
-    `models` are the current listed models; `deprecated` are hidden ones and listed ones a higher version replaced."""
+    `models` are the current listed models; `old` are hidden ones and listed ones a higher version replaced."""
     # The bridge's own login may not have cached a list yet: Codex's default one is the next best.
     listed: set[str] = set()
     hidden: set[str] = set()
@@ -99,19 +99,19 @@ def _codex_row(folder: Path, signing_in: bool) -> dict:
     models, replaced = split_older(listed)
     shipped = load_tiers(defaults_only=True)  # recommended: the shipped pick, or its newer version when the catalog has one
     # A hidden id with no version (a placeholder such as gpt-reserve) is not a model to pick.
-    deprecated = sort_models(set(replaced) | {model for model in hidden if any(c.isdigit() for c in model)} - set(models))
+    old = sort_models(set(replaced) | {model for model in hidden if any(c.isdigit() for c in model)} - set(models))
     return {"id": "codex", "name": "Codex", "kind": "codex", "ready": AuthStore(folder, None).logged_in(),
-            "signing_in": signing_in, "tiers": True, "models": models, "deprecated": deprecated,
+            "signing_in": signing_in, "tiers": True, "models": models, "old": old,
             "recommended": {tier: newer_model(model, models) or model for tier, model in shipped.items()}, **load_tiers()}
 
 
 def _key_pick_row(provider_id: str, spec: dict, catalog: list[str] | None) -> dict:
     """An API provider whose tiers are picked from its catalog: the saved tiers, the lists and the recommended ids."""
     row = key_row(provider_id, spec, saved(provider_id))
-    models, deprecated = split_older({*(catalog or []), *(row[tier] for tier in TIERS if row.get(tier))})
+    models, old = split_older({*(catalog or []), *(row[tier] for tier in TIERS if row.get(tier))})
     recommended = {tier: newest_with(models, tier) or newer_model(spec[tier], models) or spec[tier]
                    for tier in TIERS if spec.get(tier)}
-    return {**row, "models": models, "deprecated": deprecated, "recommended": recommended}
+    return {**row, "models": models, "old": old, "recommended": recommended}
 
 
 def _claude_row(catalog: list[str] | None = None) -> dict:
@@ -120,10 +120,10 @@ def _claude_row(catalog: list[str] | None = None) -> dict:
     The model lists come from the Anthropic catalog when it is known, plus the shipped and saved tier models."""
     tiers = load_claude_tiers()
     shipped = load_claude_tiers(defaults_only=True)
-    models, deprecated = split_older({*(catalog or []), *tiers.values(), *shipped.values()})
+    models, old = split_older({*(catalog or []), *tiers.values(), *shipped.values()})
     recommended = {tier: newest_with(models, tier) or shipped.get(tier) for tier in TIERS}
     return {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": True,
-            "models": models, "deprecated": deprecated,
+            "models": models, "old": old,
             "recommended": {tier: model for tier, model in recommended.items() if model}, **tiers}
 
 
@@ -282,6 +282,8 @@ class Connections:
         Codex: the model list the bridge's Codex login cached. Claude, OpenAI: the provider's own list, asked with
         the saved key (Claude uses the Anthropic API key)."""
         provider_id = request.path_params["id"]
+        if request.query_params.get("refresh"):  # the user asked for a fresh look at the catalog
+            self._catalogs.pop("anthropic" if provider_id == "claude" else provider_id, None)
         if provider_id == "codex":
             row = await asyncio.to_thread(_codex_row, bridge_dir(), False)
             checked = bool(row["models"])
@@ -297,9 +299,9 @@ class Connections:
         else:
             raise BridgeError(404, "Unknown provider.")
         tiers = {tier: row[tier] for tier in TIERS if row.get(tier)}
-        return JSONResponse({"checked": checked, "models": row["models"], "deprecated": row["deprecated"],
+        return JSONResponse({"checked": checked, "models": row["models"], "old": row["old"],
                              "recommended": row["recommended"],
-                             "updates": updates(tiers, [*row["models"], *row["deprecated"]])})
+                             "updates": updates(tiers, [*row["models"], *row["old"]])})
 
     async def _catalog(self, provider_id: str) -> list[str] | None:
         """A provider's model list, reused for a few hours; None without a saved key or when it cannot be read."""
