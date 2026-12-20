@@ -277,10 +277,10 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         const option = (model) => new Option(catalog.recommended?.[id] === model ? model + " (recommended)" : model, model);
         const older = new Set(catalog.deprecated ?? []);
         const now = [...new Set([...(current && !older.has(current) ? [current] : []), ...catalog.models])];
-        // A disabled heading, not an optgroup: the browser's menu merges an optgroup's items into one on hover.
-        const heading = new Option("Deprecated");
-        heading.disabled = true;
-        inputs[id].replaceChildren(...now.map(option), ...(older.size ? [heading, ...[...older].map(option)] : []));
+        // A blank disabled row sets the deprecated models apart. Not an optgroup: the menu merges its items on hover.
+        const gap = new Option("\u00a0");
+        gap.disabled = true;
+        inputs[id].replaceChildren(...now.map(option), ...(older.size ? [gap, ...[...older].map(option)] : []));
         inputs[id].value = current;
       }
     };
