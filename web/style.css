@@ -175,8 +175,8 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
   .mode-switch button:hover:not(:disabled) { color: var(--text); }
 }
 form[data-mode=resume] #start-session { visibility: hidden; pointer-events: none; } /* still takes its space: on the start screen it is the only button of the row */
-/* The other mode stays laid out (just unseen), so the panel keeps its size when switching between the two. */
-form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; pointer-events: none; }
+/* The other mode takes no space, so each tab is as tall as its own content (no gap under the last field). */
+form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
 .history { margin-bottom: 12px; }
 #cli-list { max-height: min(300px, 40vh); overflow: auto; margin-top: 6px; }
 /* The list scrolls and clips, so the focus ring sits inside the row instead of outside it. */
