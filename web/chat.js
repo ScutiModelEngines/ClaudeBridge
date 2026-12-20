@@ -2405,7 +2405,8 @@ export function initChat(store, api, fake) {
     const height = window.visualViewport?.height ?? innerHeight;
     const above = bounds.top - menu.offsetHeight - 6;
     const below = bounds.bottom + 6;
-    const top = above < 8 && below + menu.offsetHeight <= height ? below : above;
+    // Below its button by default; above only when it does not fit below.
+    const top = below + menu.offsetHeight <= height - 8 || above < 8 && height - below > bounds.top ? below : above;
     const left = context ? contextPoint?.x ?? bounds.left : bounds.left;
     const y = context ? contextPoint?.y ?? bounds.bottom : top;
     menu.style.left = Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8)) + "px";
