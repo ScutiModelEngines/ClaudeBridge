@@ -295,8 +295,9 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
     if model in FREEMODELS_MODELS:
         return "freemodels", model
     for provider in (*_ROUTERS, *_API):
-        # A "bridge" provider takes the same GPT ids as Codex: only its origin record names it.
-        if _API_TABLE.get(provider, {}).get("auth") == "bridge":
+        # A "bridge" provider takes the same GPT ids as Codex, an "api_key" one the same Claude ids as Claude:
+        # only its origin record names it.
+        if _API_TABLE.get(provider, {}).get("auth") in ("bridge", "api_key"):
             continue
         for tier, known in _tier_models(provider).items():
             if known == model:

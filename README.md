@@ -47,9 +47,10 @@ The web UI also has Restart and Stop buttons. After a stop, its **Start bridge**
 
 | Tier | Model |
 |---|---|
-| opus, fable | `gpt-6.2-sol` |
-| sonnet (session start) | `gpt-6.1-sol` |
-| haiku (background tasks) | `gpt-5.6-terra` |
+| opus | `gpt-6.2-sol` |
+| fable | `gpt-6.3-astra` |
+| sonnet (session start) | `gpt-6.1-terra` |
+| haiku (background tasks) | `gpt-6-luna` |
 
 ## FreeModels
 

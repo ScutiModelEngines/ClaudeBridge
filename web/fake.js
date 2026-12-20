@@ -382,7 +382,8 @@ const demoConnections = [
     opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3.1-Flash", fable: "MiniMax-M4"},
   {id: "openai", name: "OpenAI API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.openai.com", window: 200000,
     opus: "gpt-6.2-sol", sonnet: "gpt-6.1-sol", haiku: "gpt-5.6-terra", fable: "gpt-6.2-sol"},
-  {id: "anthropic", name: "Anthropic API", kind: "key", ready: false, has_key: false, tiers: false, url: "https://api.anthropic.com", window: null},
+  {id: "anthropic", name: "Anthropic API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.anthropic.com", window: null,
+    opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2"},
 ];
 
 export async function listConnections() {

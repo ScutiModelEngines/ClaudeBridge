@@ -113,9 +113,9 @@ Each server also works in other MCP clients on this PC, such as the Claude and C
 | Tier | Default |
 |---|---|
 | opus | `gpt-6.2-sol` |
-| sonnet (session start) | `gpt-6.1-sol` |
-| haiku (background tasks) | `gpt-5.6-terra` |
-| fable | `gpt-6.2-sol` |
+| sonnet (session start) | `gpt-6.1-terra` |
+| haiku (background tasks) | `gpt-6-luna` |
+| fable | `gpt-6.3-astra` |
 
 Check a new id with `uv run python -m tools.probe <model>`. Not every listed model has to work through the bridge.
 
@@ -199,10 +199,10 @@ Open the model or effort control to choose a new value. The model list shows eac
 
 ```
 [ Auto ] [ Close ]
-[ Light ]      gpt-5.6-terra
-[ * Standard ] gpt-6.1-sol
+[ Light ]      gpt-6-luna
+[ * Standard ] gpt-6.1-terra
 [ Heavy ]      gpt-6.2-sol
-[ Extreme ]    gpt-6.2-sol
+[ Extreme ]    gpt-6.3-astra
 ```
 
 Selecting a tier or effort runs `/model` or `/effort`. Typing either command updates the band too. Claude Code decides whether the value is saved as your default for new sessions, plain `claude` included.

@@ -40,6 +40,8 @@ ROUTERS = {
 }
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
+# Providers whose tier models are picked from their catalog.
+PICKERS = ("openai", "anthropic")
 _CATALOG_SECONDS = 6 * 3600  # how long a fetched Anthropic model list is reused
 
 
@@ -103,6 +105,15 @@ def _codex_row(folder: Path, signing_in: bool) -> dict:
             "recommended": {tier: newer_model(model, models) or model for tier, model in shipped.items()}, **load_tiers()}
 
 
+def _key_pick_row(provider_id: str, spec: dict, catalog: list[str] | None) -> dict:
+    """An API provider whose tiers are picked from its catalog: the saved tiers, the lists and the recommended ids."""
+    row = key_row(provider_id, spec, saved(provider_id))
+    models, deprecated = split_older({*(catalog or []), *(row[tier] for tier in TIERS if row.get(tier))})
+    recommended = {tier: newest_with(models, tier) or newer_model(spec[tier], models) or spec[tier]
+                   for tier in TIERS if spec.get(tier)}
+    return {**row, "models": models, "deprecated": deprecated, "recommended": recommended}
+
+
 def _claude_row(catalog: list[str] | None = None) -> dict:
     """Claude: Claude Code signs itself in; the bridge only keeps which model each tier means. Blocking.
 
@@ -124,7 +135,7 @@ class Connections:
         self._reaper: asyncio.Task[None] | None = None
         self._starting = asyncio.Lock()
         self._writes = Lock()
-        self._anthropic_catalog: tuple[float, list[str]] | None = None
+        self._catalogs: dict[str, tuple[float, list[str]]] = {}
 
     def routes(self) -> list[BaseRoute]:
         return [
@@ -178,6 +189,8 @@ class Connections:
                 raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
             if gpt_only and tier in body and not MODEL_ID.fullmatch(body[tier]):
                 raise BridgeError(400, f"{tier} needs a gpt- model id.")
+            if spec.get("auth") == "api_key" and tier in body and not CLAUDE_MODEL_ID.fullmatch(body[tier]):
+                raise BridgeError(400, f"{tier} needs a claude- model id.")
         if "window" in body and (type(body["window"]) is not int or body["window"] <= 0):
             raise BridgeError(400, "window must be a positive integer.")
 
@@ -266,14 +279,20 @@ class Connections:
         """Tier models that have a newer version in the provider's catalog, with the lists the pickers show.
         Only a hint: nothing is changed.
 
-        Codex: the model list the bridge's Codex login cached. Claude: the Anthropic API list, when a key is saved."""
+        Codex: the model list the bridge's Codex login cached. Claude, OpenAI: the provider's own list, asked with
+        the saved key (Claude uses the Anthropic API key)."""
         provider_id = request.path_params["id"]
         if provider_id == "codex":
             row = await asyncio.to_thread(_codex_row, bridge_dir(), False)
             checked = bool(row["models"])
         elif provider_id == "claude":
-            catalog = await self._anthropic_models()
+            catalog = await self._catalog("anthropic")
             row = await asyncio.to_thread(_claude_row, catalog)
+            checked = catalog is not None
+        elif provider_id in PICKERS:
+            _, spec = await self._spec(request)
+            catalog = await self._catalog(provider_id)
+            row = await asyncio.to_thread(_key_pick_row, provider_id, spec, catalog)
             checked = catalog is not None
         else:
             raise BridgeError(404, "Unknown provider.")
@@ -282,18 +301,18 @@ class Connections:
                              "recommended": row["recommended"],
                              "updates": updates(tiers, [*row["models"], *row["deprecated"]])})
 
-    async def _anthropic_models(self) -> list[str] | None:
-        """The Anthropic model list, reused for a few hours; None without a saved key or when it cannot be read."""
-        cached = self._anthropic_catalog
+    async def _catalog(self, provider_id: str) -> list[str] | None:
+        """A provider's model list, reused for a few hours; None without a saved key or when it cannot be read."""
+        cached = self._catalogs.get(provider_id)
         if cached and time.monotonic() - cached[0] < _CATALOG_SECONDS:
             return cached[1]
-        spec = (await asyncio.to_thread(_table)).get("anthropic")
+        spec = (await asyncio.to_thread(_table)).get(provider_id)
         try:
-            ids = await _provider_models("anthropic", spec) if spec else None
+            ids = await _provider_models(provider_id, spec) if spec else None
         except BridgeError:
             return None
         if ids:
-            self._anthropic_catalog = (time.monotonic(), ids)
+            self._catalogs[provider_id] = (time.monotonic(), ids)
         return ids or None
 
     async def login(self, request: Request) -> Response:

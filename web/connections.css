@@ -45,8 +45,17 @@
 .connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
 .connections-field input, .connections-field select { width: 100%; min-width: 0; padding: 8px 12px; }
 .connections-hint { margin: 0; line-height: 1.45; }
+.connections-card > .connections-section:first-child > h4:first-child { margin-block-start: 0; }
+.connections-section > h4:has(+ .connections-hint) { margin-block-end: -8px; }
+.connections-section > h4 + .connections-hint { margin-block-end: 16px; }
+.connections-option-gap { height: 8px; margin: 0; border: 0; }
 .connections-update { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); text-align: start; cursor: pointer; }
-.connections-update:hover { text-decoration: underline; }
+.connections-tiers .connections-field { grid-template-rows: auto auto minmax(20px, auto); }
+.connections-tiers .connections-update { min-height: 0; line-height: 1.4; align-self: start; }
+.connections-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-inline: -6px; }
+.connections-offer .connections-update { padding: 2px 6px; border-radius: var(--radius); }
+.connections-offer .connections-update:nth-child(2) { margin-inline-start: auto; }
+.connections-offer .connections-update:nth-child(3) { color: var(--muted); }
 .connections-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .connections-actions { gap: 8px; flex-wrap: wrap; padding-block-start: 14px; border-top: 1px solid var(--line); }
 .connections-remove { margin-inline-start: auto; }

@@ -5,6 +5,7 @@ import {providerGroup, providerRank} from "./settings.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
 const LOGIN_POLL_MS = 2000;
+const PICKERS = ["openai", "anthropic"]; // API providers whose tier models are picked from their catalog
 
 function actionButton(label, className, type = "button") {
   const button = el("button", "connections-button " + className);
@@ -14,6 +15,9 @@ function actionButton(label, className, type = "button") {
   button.append(el("span", "", label), spinner);
   return button;
 }
+
+const DISMISSED = "connections-dismissed-updates";
+const dismissed = () => { try { return JSON.parse(localStorage.getItem(DISMISSED)) ?? []; } catch { return []; } };
 
 let fieldCount = 0;
 function field(label, input, hint) {
@@ -253,7 +257,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const list = el("datalist");
     list.id = "connections-models-" + provider.id;
     // Codex and Claude pick from the models of their catalog; the other providers take any id.
-    const pick = provider.kind === "codex" || provider.kind === "claude";
+    const pick = provider.kind === "codex" || provider.kind === "claude" || PICKERS.includes(provider.id);
     const inputs = {};
     for (const [id, label] of TIER_FIELDS) {
       if (pick) {
@@ -277,9 +281,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         const option = (model) => new Option(catalog.recommended?.[id] === model ? model + " (recommended)" : model, model);
         const older = new Set(catalog.deprecated ?? []);
         const now = [...new Set([...(current && !older.has(current) ? [current] : []), ...catalog.models])];
-        // A blank disabled row sets the deprecated models apart. Not an optgroup: the menu merges its items on hover.
-        const gap = new Option("\u00a0");
-        gap.disabled = true;
+        // A blank separator sets the deprecated models apart. Not an optgroup (the menu merges its items on hover), and not a styled disabled option (the select then stops repainting its chosen value).
+        const gap = el("hr");
+        gap.className = "connections-option-gap";
         inputs[id].replaceChildren(...now.map(option), ...(older.size ? [gap, ...[...older].map(option)] : []));
         inputs[id].value = current;
       }
@@ -304,15 +308,29 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         offers[id]?.remove();
         delete offers[id];
         const model = newer[id];
-        if (!model || inputs[id].value.trim() === model) continue;
-        const offer = el("button", "connections-update small", `Newer version: ${model}`);
-        offer.type = "button";
-        offer.title = "Use this model for the tier. Save models to apply it.";
-        offer.addEventListener("click", () => {
+        const key = `${provider.id}:${id}:${model}`;
+        if (!model || inputs[id].value.trim() === model || dismissed().includes(key)) continue;
+        const offer = el("div", "connections-offer");
+        const button = (text, title) => {
+          const node = el("button", "connections-update small", text);
+          node.type = "button";
+          node.title = title;
+          return node;
+        };
+        // The link and Apply select the model; saving still applies it. Disregard hides this offer for good.
+        const apply = () => {
           if (pick && ![...inputs[id].options].some((option) => option.value === model)) inputs[id].prepend(new Option(model));
           inputs[id].value = model;
-          refresh();
-        });
+          // The event makes the select repaint its shown value (a bare .value set left the old text) and refreshes the offers.
+          inputs[id].dispatchEvent(new Event(pick ? "change" : "input", {bubbles: true}));
+        };
+        const link = button(`Newer version: ${model}`, "Use this model for the tier. Save models to apply it.");
+        const use = button("Apply", "Use this model for the tier. Save models to apply it.");
+        const skip = button("Disregard", "Stop offering this version.");
+        link.addEventListener("click", apply);
+        use.addEventListener("click", apply);
+        skip.addEventListener("click", () => { localStorage.setItem(DISMISSED, JSON.stringify([...dismissed(), key])); refresh(); });
+        offer.append(link, use, skip);
         offers[id] = offer;
         inputs[id].closest(".connections-field").append(offer);
       }
@@ -463,6 +481,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (!tiers || !row.has_key) return;
       say(models, "Reading the model list…");
       try {
+        if (PICKERS.includes(provider.id)) {
+          const data = await api.modelUpdates(provider.id);
+          tiers.suggest(data);
+          tiers.recommend(data.updates);
+          say(models, "");
+          return;
+        }
         const {models: ids} = await api.listModels(provider.id);
         tiers.suggest(ids);
         say(models, ids.length ? ids.length + " models to choose from: start typing in a tier field." : "");
@@ -525,7 +550,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       card.append(connectionFields);
     } else {
       // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-      if (tiers) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+      if (tiers && provider.window != null) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
       card.append(section("Connection", connectionFields));
       card.dataset.info = "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.";
       if (tiers) card.append(section("Tier models", models, tiers.grid));

@@ -2,7 +2,8 @@
 # provider mod, in a running session). A router call needs tools\routers.ps1 dot-sourced first.
 
 # $router is the router's name, or nothing for Codex. A router's key takes the place of "local". $auth is where a
-# provider's key goes (see providers.ps1): with "api_key" Claude Code talks to Anthropic as it does on its own.
+# provider's key goes (see providers.ps1): with "api_key" Claude Code talks to Anthropic as it does on its own,
+# on the tier models saved for it.
 function Get-ProviderVariables([string]$url, $models, [string]$router, [string]$auth) {
     $variables = [ordered]@{
         ANTHROPIC_BASE_URL                     = $url
@@ -23,7 +24,10 @@ function Get-ProviderVariables([string]$url, $models, [string]$router, [string]$
     if ($router -ceq 'FreeModels') { $variables['ANTHROPIC_API_KEY'] = $null }
     if ($auth -ceq 'api_key') {
         foreach ($name in @($variables.Keys)) {
-            if ($name -notin 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_BRIDGE_ROUTER') { $variables[$name] = $null }
+            if ($name -notin 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_BRIDGE_ROUTER', 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+                'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL') {
+                $variables[$name] = $null
+            }
         }
     }
     $variables

@@ -1128,7 +1128,10 @@ def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
             await client.put("/web/api/connections/openai", json={"url": "https://proxy.example", "key": "k1"})
             saved = await client.put("/web/api/connections/anthropic",
                                      json={"url": "https://api.anthropic.com", "key": "k2"})
-            assert (saved.json()["ready"], saved.json()["tiers"], saved.json()["window"]) == (True, False, None)
+            assert (saved.json()["ready"], saved.json()["tiers"], saved.json()["window"]) == (True, True, None)
+            bad = await client.put("/web/api/connections/anthropic",
+                                   json={"url": "https://api.anthropic.com", "sonnet": "gpt-x"})
+            assert bad.status_code == 400
             listed = await client.get("/web/api/connections/openai/models")
             assert listed.json() == {"models": ["gpt-9"]}
             await client.get("/web/api/connections/anthropic/models")
@@ -1516,3 +1519,25 @@ def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, m
     assert claude["checked"] is False and claude["updates"] == {}  # no Anthropic key saved
     assert claude["models"] == ["claude-sonnet-5-5"] and claude["recommended"] == {"sonnet": "claude-sonnet-5-5"}
     assert not (tmp_path / "models.json").exists()
+
+
+def test_connections_updates_route_for_openai_lists_current_and_deprecated(tmp_path, monkeypatch):
+    from src.ui import connections
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+
+    async def listing(provider_id, spec):
+        return ["gpt-5.6-sol", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"]
+
+    monkeypatch.setattr(connections, "_provider_models", listing)
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=build_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            return (await client.get("/web/api/connections/openai/updates")).json()
+
+    answer = asyncio.run(scenario())
+    assert answer["checked"] is True
+    assert answer["models"][0] == "gpt-6.2-sol" and "gpt-5.6-sol" in answer["deprecated"]
+    assert answer["recommended"]["opus"] == "gpt-6.2-sol"
+    assert answer["updates"]  # the shipped haiku/sonnet picks have newer versions in this list

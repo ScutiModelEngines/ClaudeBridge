@@ -270,7 +270,7 @@ if ($Edit) {
         $catalog = Get-ProviderCatalog $id $url $key -Available:($id -eq 'freellmapi')
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
-        # Anthropic serves the Claude models under their own names: no tier models and no window to choose.
+        # Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
         if ($defaults.auth -ceq 'api_key') {
             Save-Router $id $settings
             Write-Host "$name settings saved."
