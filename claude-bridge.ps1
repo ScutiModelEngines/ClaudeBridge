@@ -206,7 +206,11 @@ if (-not $plain) {
         $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
     }
 }
-else { $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null }
+else {
+    $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null
+    $claudeTiers = & (Join-Path $PSScriptRoot 'tools\claude-models.ps1')
+    foreach ($tier in $claudeTiers.Keys) { $variables["ANTHROPIC_DEFAULT_$($tier.ToUpper())_MODEL"] = $claudeTiers[$tier] }
+}
 # What the provider-picker mod needs to move the running session to another provider.
 $variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
 $variables['CLAUDE_CODE_BRIDGE_HOME'] = $PSScriptRoot

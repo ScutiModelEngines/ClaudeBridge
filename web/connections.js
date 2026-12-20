@@ -335,10 +335,49 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
   function claudePanel(provider, card, result) {
     card.dataset.info = "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login.";
+    const state = el("p", "small muted", "Claude Code is signed in with its own login.");
+    const signIn = actionButton("Sign in again", "secondary");
+    signIn.title = "Opens a terminal tab that runs claude /login.";
+    const tiers = tierGrid(provider);
+    tiers.suggest(provider.models ?? []);
+    const save = actionButton("Save models", "primary", "submit");
     const actions = el("div", "connections-actions row");
+    actions.append(signIn, save);
     testControls(provider, actions, result);
-    card.addEventListener("submit", (event) => event.preventDefault());
-    card.append(result, actions);
+    signIn.addEventListener("click", async () => {
+      setBusy(signIn, true);
+      result.classList.remove("error");
+      try {
+        await api.claudeLogin();
+        say(result, "Finish the sign-in in the terminal tab that opened.");
+      } catch (failure) {
+        result.classList.add("error");
+        say(result, failure.message);
+      } finally {
+        setBusy(signIn, false);
+      }
+    });
+    card.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      setBusy(save, true);
+      (async () => {
+        try {
+          const row = await api.saveConnection("claude", tiers.values());
+          tiers.fill(row);
+          result.classList.remove("error");
+          say(result, "Saved. New sessions use these models.");
+          await update(row);
+        } catch (failure) {
+          result.classList.add("error");
+          say(result, failure.message);
+        } finally {
+          setBusy(save, false);
+        }
+      })();
+    });
+    card.append(state, section("Tier models",
+      el("p", "connections-hint small muted", "The model each tier uses in Claude sessions."), tiers.grid), result, actions);
   }
 
   function keyPanel(provider, card, result) {

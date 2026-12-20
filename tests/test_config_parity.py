@@ -88,3 +88,22 @@ def test_router_defaults_match_between_routers_ps1_and_connections_py(tmp_path):
         assert names[provider_id] == spec["name"]
         for field in ("url", "auth", "models_url", "window", "opus", "sonnet", "haiku", "fable"):
             assert defaults[provider_id].get(field) == spec.get(field)
+
+
+def test_claude_models_ps1_and_tiers_py_read_the_same_files(tmp_path):
+    from src.tiers import load_claude_tiers
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    script = tools / "claude-models.ps1"
+    shutil.copy(ROOT / "tools" / "claude-models.ps1", script)
+    shipped = '{"opus": "claude-a", "sonnet": "claude-b", "haiku": "claude-h", "fable": "claude-f"}'
+    quoted = str(script).replace("'", "''")
+    for saved in (None, '{"opus": "claude-c", "sonnet": "gpt-x", "extra": "claude-y"}', "{broken"):
+        (tmp_path / "claude-models.default.json").write_text(shipped, encoding="utf-8")
+        path = tmp_path / "claude-models.json"
+        if path.exists():
+            path.unlink()
+        if saved is not None:
+            path.write_text(saved, encoding="utf-8")
+        ps_map = json.loads(ps(f"$m = & '{quoted}'; $m | ConvertTo-Json -Compress"))
+        assert ps_map == load_claude_tiers(tmp_path)

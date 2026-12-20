@@ -374,7 +374,8 @@ const demoTiers = {opus: "auto/smart", sonnet: "auto/coding", haiku: "auto/fast"
 const demoConnections = [
   {id: "codex", name: "Codex", kind: "codex", ready: true, signing_in: false, tiers: true, models: ["gpt-6.1-terra", "gpt-6.2-sol"],
     opus: "gpt-6.2-sol", sonnet: "gpt-6.1-terra", haiku: "gpt-6.1-terra", fable: "gpt-6.2-sol"},
-  {id: "claude", name: "Claude", kind: "claude", ready: true, tiers: false},
+  {id: "claude", name: "Claude", kind: "claude", ready: true, tiers: true, models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
+    opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2"},
   {id: "freellmapi", name: "FreeLLMAPI", kind: "router", ready: false, has_key: false, tiers: true, url: "http://router.local:29652", window: 128000, ...demoTiers},
   {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
   {id: "minimax", name: "MiniMax API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.minimax.io/anthropic", window: 1000000,
@@ -404,6 +405,10 @@ export async function listModels() {
 
 export async function codexLogin() {
   return {signing_in: true};
+}
+
+export async function claudeLogin() {
+  return {opened: true};
 }
 
 export async function stopBridge() { return {start: "claudebridge://start"}; }

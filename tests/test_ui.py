@@ -1453,3 +1453,25 @@ def test_context_process_exit_does_not_trap_next_prompt(tmp_path):
         assert launched[1].stdin.lines[-1]["message"]["content"] == "next"
         await manager.shutdown()
     asyncio.run(run())
+
+
+def test_connections_claude_saves_tier_models(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.ui.connections.ROOT", tmp_path)
+    monkeypatch.setattr("src.tiers.ROOT", tmp_path)
+    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path,))
+    (tmp_path / "claude-models.default.json").write_text('{"sonnet": "claude-s", "opus": "claude-o"}', encoding="utf-8")
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=build_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            bad = await client.put("/web/api/connections/claude", json={"sonnet": "gpt-x"})
+            good = await client.put("/web/api/connections/claude", json={"sonnet": "claude-new"})
+            return bad.status_code, good.json()
+
+    status, row = asyncio.run(scenario())
+    assert status == 400
+    assert (row["sonnet"], row["opus"], row["tiers"]) == ("claude-new", "claude-o", True)
+    assert json.loads((tmp_path / "claude-models.json").read_text())["sonnet"] == "claude-new"

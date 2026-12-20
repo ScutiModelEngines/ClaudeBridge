@@ -28,3 +28,23 @@ def load_tiers(root: Path = ROOT) -> dict[str, str]:
     except (OSError, AttributeError, ValueError):
         pass
     return tiers
+
+
+CLAUDE_MODEL_ID = re.compile(r"claude-[A-Za-z0-9._\[\]-]+")
+
+
+def load_claude_tiers(root: Path = ROOT) -> dict[str, str]:
+    """Tier to Claude model id for Claude sessions: claude-models.default.json, then valid claude-models.json overrides.
+    Reads the same keys as tools/claude-models.ps1. A missing or broken file, or a bad id, is skipped. Blocking."""
+    tiers: dict[str, str] = {}
+    for name, only_known in (("claude-models.default.json", False), ("claude-models.json", True)):
+        try:
+            saved = json.loads((root / name).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(saved, dict):
+            continue
+        for tier, model in saved.items():
+            if isinstance(model, str) and CLAUDE_MODEL_ID.fullmatch(model) and (tier in tiers or not only_known):
+                tiers[tier] = model
+    return tiers

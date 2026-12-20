@@ -1,7 +1,7 @@
 """The Connections modal of the web UI: what each provider needs before a session can use it.
 
 Routers and API providers keep their URL, key, tier models and window in routers.json, as `setup.bat routers` does.
-Codex keeps its login in the bridge's auth folder and its tier models in models.json. Claude Code signs itself in.
+Codex keeps its login in the bridge's auth folder and its tier models in models.json. Claude Code signs itself in; its tier models are in claude-models.json.
 A key is never returned, logged or put in an error message.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from src.auth import AuthStore
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
 from src.providers import api_providers, delete, load_key, save, saved
-from src.tiers import MODEL_ID, ROOT, load_tiers
+from src.tiers import CLAUDE_MODEL_ID, MODEL_ID, ROOT, load_claude_tiers, load_tiers
 
 TIERS = ("haiku", "sonnet", "opus", "fable")
 # The routers' names and defaults, as in tools/routers.ps1: change them together.
@@ -87,6 +87,13 @@ def _codex_row(folder: Path, signing_in: bool) -> dict:
             "signing_in": signing_in, "tiers": True, "models": models, **load_tiers()}
 
 
+def _claude_row() -> dict:
+    """Claude: Claude Code signs itself in; the bridge only keeps which model each tier means. Blocking."""
+    tiers = load_claude_tiers()
+    return {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": True,
+            "models": sorted(set(tiers.values())), **tiers}
+
+
 class Connections:
     """The HTTP handlers of the Connections modal."""
 
@@ -100,6 +107,7 @@ class Connections:
         return [
             Route("/connections", self.list),
             Route("/connections/codex/login", self.login, methods=["POST"]),
+            Route("/connections/claude/login", self.claude_login, methods=["POST"]),
             Route("/connections/{id}/models", self.models),
             Route("/connections/{id}", self.save, methods=["PUT"]),
             Route("/connections/{id}", self.remove, methods=["DELETE"]),
@@ -118,7 +126,7 @@ class Connections:
     async def list(self, request: Request) -> Response:
         def rows() -> list[dict]:
             return [_codex_row(bridge_dir(), self._signing_in()),
-                    {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": False},
+                    _claude_row(),
                     *(key_row(provider_id, spec, saved(provider_id)) for provider_id, spec in _table().items())]
 
         return JSONResponse({"providers": await asyncio.to_thread(rows)})
@@ -129,6 +137,8 @@ class Connections:
             raise BridgeError(400, "The request body must be a JSON object.")
         if request.path_params["id"] == "codex":
             return await self._save_codex(body)
+        if request.path_params["id"] == "claude":
+            return await self._save_claude(body)
         provider_id, spec = await self._spec(request)
         known = tuple(tier for tier in TIERS if tier in spec)
         allowed = {"url", "key", "window", *known}
@@ -169,6 +179,34 @@ class Connections:
     def _invalidate_source(request: Request, provider_id: str) -> None:
         if provider_id in ROUTERS:
             request.app.state.freemodels.registry.invalidate_discovery()
+
+    async def _save_claude(self, body: dict) -> Response:
+        if not body or set(body) - set(TIERS) or any(
+                not isinstance(model, str) or not CLAUDE_MODEL_ID.fullmatch(model) for model in body.values()):
+            raise BridgeError(400, "Each tier needs a claude- model id.")
+
+        def write() -> dict:
+            (ROOT / "claude-models.json").write_text(json.dumps({**load_claude_tiers(), **body}), encoding="utf-8")
+            return _claude_row()
+
+        try:
+            return JSONResponse(await asyncio.to_thread(write))
+        except OSError:
+            raise BridgeError(503, "Unable to save claude-models.json.") from None
+
+    async def claude_login(self, request: Request) -> Response:
+        """Opens `claude /login` in a terminal tab: Claude Code owns its login and asks its questions there."""
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("ANTHROPIC", "CLAUDE_CODE_"))}
+        if shutil.which("claude") is None:
+            raise BridgeError(409, "Claude Code is not installed. Run setup.bat to install it.")
+        argv = (["wt", "-w", "claude-bridge", "new-tab", "--title", "Claude login", "claude", "/login"]
+                if shutil.which("wt") else ["cmd", "/c", "start", "Claude login", "claude", "/login"])
+        try:
+            await asyncio.to_thread(subprocess.Popen, argv, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            raise BridgeError(503, "The terminal could not start.") from None
+        return JSONResponse({"opened": True}, status_code=202)
 
     async def _save_codex(self, body: dict) -> Response:
         if not body or set(body) - set(TIERS) or any(

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from src.mcp_servers.catalog import claude_args
-from src.tiers import ROOT, load_tiers
+from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.events import (MapState, control_allow, control_deny, history_events, rewind_point, typed_text, user_line)
 from src.ui.insights import predicted_percent
 from src.ui.project import project_context
@@ -167,6 +167,10 @@ class SessionManager(SessionEventsMixin):
             window = os.environ.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") or await asyncio.to_thread(codex_window, tiers)
             if window:
                 env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(window)
+        elif provider == "claude":
+            # Like claude-bridge.ps1 --plain: the model each tier alias means in Claude sessions.
+            for tier, model in (await asyncio.to_thread(load_claude_tiers)).items():
+                env[f"ANTHROPIC_DEFAULT_{tier.upper()}_MODEL"] = model
         elif provider in _ROUTERS or provider in _API:
             # API key providers ride the same switch script as the routers.
             for name, value in (await _router_variables(provider, model if provider == "freemodels" else None)).items():
