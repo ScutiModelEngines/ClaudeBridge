@@ -146,7 +146,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   toggle.addEventListener("click", () => {
     const collapsed = !layout.hasAttribute("data-collapsed");
     setCollapsed(collapsed);
-    try { localStorage.setItem("connections-collapsed", collapsed ? "1" : "0"); } catch {}
   });
   // Footer row of the modal: collapse control on the left, connection info on the right.
   const footer = el("div", "connections-footer");
@@ -159,9 +158,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   footer.append(toggle, end);
   side.append(nav);
   layout.append(side, detail, footer);
-  let saved = "1"; // collapsed until the user chooses otherwise
-  try { saved = localStorage.getItem("connections-collapsed") ?? saved; } catch {}
-  setCollapsed(saved !== "0");
+  setCollapsed(true); // always starts collapsed
   root.replaceChildren(head, error, loading, layout);
 
   let providers = [];

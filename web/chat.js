@@ -467,7 +467,7 @@ export function initChat(store, api, fake) {
   try { panelPrefs = JSON.parse(localStorage.getItem(panelPrefsKey) ?? "{}") ?? {}; } catch { /* defaults */ }
   let panelMode = panelPrefs.mode === "activity" ? "activity" : "sessions";
   const narrow = matchMedia("(width < 700px)");
-  if (!narrow.matches && panelPrefs.open === true) state.panelOpen = true;
+  // the panel always starts collapsed; only its mode is remembered
   const thread = byId("thread");
   const history = byId("history");
   const search = initChatSearch(thread, history);
