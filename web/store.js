@@ -186,6 +186,12 @@ export function createStore() {
       case "rewind": {
         const index = target.messages.findIndex((message) => message.message_id === data.message_id);
         if (index >= 0) target.messages.length = index;
+        // Tool calls of the dropped turn belong to no message now: forget them, or they show as a loose fold.
+        if (target.tools) {
+          const kept = new Set(target.messages.flatMap((message) => (message.blocks ?? [])
+            .map((block) => block?.id ?? block?.tool_use_id)));
+          for (const key of [...target.tools.keys()]) if (!kept.has(key)) target.tools.delete(key);
+        }
         break;
       }
       case "tool_use":
@@ -257,9 +263,9 @@ export function createStore() {
   const actions = {
     async send(text, files = []) {
       const id = state.activeId;
-      if (id === null || sending.has(id) || !text.trim()) return;
+      if (id === null || sending.has(id) || !text.trim()) return false;
       const target = session(id);
-      if (!canSend(target.status) || target.pendingPermission) return;
+      if (!canSend(target.status) || target.pendingPermission) return false;
       sending.add(id);
       // The first request of a new conversation names the tab, unless the user already did.
       const folder = (target.meta.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
@@ -299,6 +305,7 @@ export function createStore() {
         sending.delete(id);
         notify();
       }
+      return true;
     },
     // A message typed while a turn runs. The "waiting" and "message" events show it.
     async add(text, files = [], queue = false) {

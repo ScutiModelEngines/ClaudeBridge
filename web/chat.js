@@ -1252,7 +1252,12 @@ export function initChat(store, api, fake) {
           rewound = await actions.retry(message.message_id);
         });
         if (state.activeId !== id) return;
-        if (!ok || !rewound) { fill(before.text, before.files); return; }
+        if (!ok || !rewound) {
+          // The server may have rewound before the answer failed: then the request is gone, so keep its text in the box.
+          const stillShown = active()?.messages?.some((item) => item.message_id === message.message_id);
+          if (stillShown) fill(before.text, before.files);
+          return;
+        }
         if (rewound.text !== undefined && rewound.text !== text && prompt.value === text) fill(rewound.text, files);
       }, undefined, !rework);
       const edit = actionButton("edit", "Edit message", () => {
@@ -2834,6 +2839,8 @@ export function initChat(store, api, fake) {
   async function sendText(value, queue = false) {
     const copy = value.trim();
     if (!copy || !active()) return;
+    // A retry or an edit is still rewinding the conversation: keep the text in the box until it has finished.
+    if (actionPending("retry") || actionPending("edit")) return;
     // Not ready for a new turn yet (starting, permission pending, another send on its way): join the running turn.
     const running = !canSend(active()?.status) || Boolean(active()?.starting) || Boolean(actionPending("send"));
     const id = state.activeId;
@@ -2846,7 +2853,10 @@ export function initChat(store, api, fake) {
     renderTiles();
     prompt.value = "";
     resetPromptHistory();
-    const success = await runAction(actionPending("send") ? "add" : "send", () => running ? actions.add(copy, sentFiles, queue) : actions.send(copy, sentFiles));
+    const success = await runAction(actionPending("send") ? "add" : "send", async () => {
+      if (running) { await actions.add(copy, sentFiles, queue); return; }
+      if (await actions.send(copy, sentFiles) === false) throw new Error("The message could not be sent yet. Try again.");
+    });
     sendingDrafts.delete(id);
     if (!success) {
       const draft = state.activeId === id ? {text: prompt.value, scroll: thread.scrollTop} : drafts.get(id);

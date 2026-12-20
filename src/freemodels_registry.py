@@ -921,7 +921,7 @@ class Registry:
         if (route is not None and route.upstream_id == key.upstream_id
                 and route.available and route.quota_pool):
             scope = f"pool:{key.router}:{route.quota_pool}"
-        elif key.router in ("freellmapi", "opencode"):
+        elif key.router in ("freellmapi", "opencode", "omniroute"):
             scope = f"route:{key.router}:{key.upstream_id.casefold()}:{key.model_id.casefold()}"
 
         upstream_scope = f"upstream:{key.router}:{key.upstream_id.casefold()}"
@@ -948,7 +948,8 @@ class Registry:
         if route.upstream_id:
             upstream = route.upstream_id.casefold()
             upstream_until = max((state["cooldowns"].get(f"upstream:{name}:{upstream}", 0.0)
-                                  for name in router_settings.SOURCES if name != route.router), default=0.0)
+                                  for name in router_settings.SOURCES
+                                  if name != route.router or route.router == "omniroute"), default=0.0)
         return max(router_until, route_until, pool_until, upstream_until)
 
     @staticmethod

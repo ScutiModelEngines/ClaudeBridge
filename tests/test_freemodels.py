@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from src.app import build_app
+from src import freemodels
 from src.mcp_servers import router_settings
 
 
@@ -79,6 +80,7 @@ def test_learning_and_smart_streaming_tool_round_trip(bridge):
             report = {"router": "omniroute", "csv": f"id,status,tools,free\n{MODEL},ok,yes,yes\n"}
             preview = await client.post(f"{API}/import/preview", json=report, headers=UI)
             assert preview.status_code == 200, preview.text
+            assert preview.json()["catalog"] >= 1
             response = await client.post(f"{API}/import", json={"preview_id": preview.json()["preview_id"]}, headers=UI)
             assert response.json() == {"matching": 1, "unmatched": 0, "invalid": 0}
             assert not calls
@@ -152,7 +154,7 @@ def test_learning_and_smart_streaming_tool_round_trip(bridge):
     asyncio.run(check())
 
 
-def test_named_variants_share_upstream_cooldown_without_replaying(tmp_path, monkeypatch):
+def test_limit_fails_over_to_next_route_skipping_same_upstream(tmp_path, monkeypatch):
     from src.freemodels_registry import RouteKey
 
     shared = "shared/google/gemini-4-neon:free"
@@ -192,8 +194,8 @@ def test_named_variants_share_upstream_cooldown_without_replaying(tmp_path, monk
         body = {"model": "freemodels-gemini-4-neon", "max_tokens": 64,
                 "messages": [{"role": "user", "content": "Hello"}]}
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-            assert (await client.post(CHAT, json=body)).status_code == 429
-            assert calls == [("omni.invalid", shared)]
+            assert (await client.post(CHAT, json=body)).status_code == 200
+            assert calls == [("omni.invalid", shared), ("free.invalid", alternate)]
             state = (await client.get(API)).json()
             rows = state["candidates"]
             assert next(row for row in rows if row["router"] == "freellmapi" and row["model_id"] == shared)["cooled"]
@@ -205,9 +207,109 @@ def test_named_variants_share_upstream_cooldown_without_replaying(tmp_path, monk
                 ("freellmapi", alternate): "Ready",
             }
             assert (await client.post(CHAT, json=body)).status_code == 200
+            assert calls == [("omni.invalid", shared), ("free.invalid", alternate), ("free.invalid", alternate)]
+
+    asyncio.run(check())
+
+
+def test_route_rejection_fails_over_to_next_route(tmp_path, monkeypatch):
+    from src.freemodels_registry import RouteKey
+
+    shared = "shared/google/gemini-4-neon:free"
+    alternate = "other/google/gemini-4-neon:free"
+    different = "other/google/gemini-4-neon-preview:free"
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
+        router_settings.Router("omniroute", "https://omni.invalid", "mock-key"),
+        router_settings.Router("freellmapi", "https://free.invalid", "mock-key"),
+    ])
+    calls = []
+
+    def upstream(request):
+        host = request.url.host
+        if request.url.path == "/api/combos":
+            return httpx.Response(200, json={"combos": [], "total": 0})
+        if request.url.path == "/api/models/catalog":
+            return httpx.Response(404)
+        if request.url.path == "/v1/models":
+            ids = [shared] if host == "omni.invalid" else [shared, alternate, different]
+            return httpx.Response(200, json={"data": [
+                {"id": model, "upstream_id": model.split("/")[0], "tier": "light", "free": True}
+                for model in ids]})
+        assert request.url.path == "/v1/chat/completions"
+        calls.append((host, json.loads(request.content)["model"]))
+        if host == "omni.invalid":
+            return httpx.Response(400, json={"error": {"code": "bad_request"}})
+        return sse({"index": 0, "delta": {"content": "ok"}, "finish_reason": "stop"})
+
+    app = build_app(tmp_path, transport=httpx.MockTransport(upstream))
+
+    async def check():
+        registry = app.state.freemodels.registry
+        for router, model, latency in [("omniroute", shared, 2), ("freellmapi", shared, 3),
+                                       ("freellmapi", alternate, 4), ("freellmapi", different, 1)]:
+            await registry.record_probe(RouteKey(router, model, model.split("/")[0]), passed=True,
+                                        first_ms=latency, total_ms=latency)
+        body = {"model": "freemodels-gemini-4-neon", "max_tokens": 64,
+                "messages": [{"role": "user", "content": "Hello"}]}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            assert (await client.post(CHAT, json=body)).status_code == 200
             assert calls == [("omni.invalid", shared), ("free.invalid", alternate)]
 
     asyncio.run(check())
+
+
+
+
+def test_slow_route_is_skipped_after_attempt_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(freemodels, "ATTEMPT_TIMEOUT", 0.2)
+    from src.freemodels_registry import RouteKey
+
+    shared = "shared/google/gemini-4-neon:free"
+    alternate = "other/google/gemini-4-neon:free"
+    different = "other/google/gemini-4-neon-preview:free"
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
+        router_settings.Router("omniroute", "https://omni.invalid", "mock-key"),
+        router_settings.Router("freellmapi", "https://free.invalid", "mock-key"),
+    ])
+    calls = []
+
+    async def upstream(request):
+        host = request.url.host
+        if request.url.path == "/api/combos":
+            return httpx.Response(200, json={"combos": [], "total": 0})
+        if request.url.path == "/api/models/catalog":
+            return httpx.Response(404)
+        if request.url.path == "/v1/models":
+            ids = [shared] if host == "omni.invalid" else [shared, alternate, different]
+            return httpx.Response(200, json={"data": [
+                {"id": model, "upstream_id": model.split("/")[0], "tier": "light", "free": True}
+                for model in ids]})
+        assert request.url.path == "/v1/chat/completions"
+        calls.append((host, json.loads(request.content)["model"]))
+        if host == "omni.invalid":
+            await asyncio.sleep(2)
+            return httpx.Response(200)
+        return sse({"index": 0, "delta": {"content": "ok"}, "finish_reason": "stop"})
+
+    app = build_app(tmp_path, transport=httpx.MockTransport(upstream))
+
+    async def check():
+        registry = app.state.freemodels.registry
+        for router, model, latency in [("omniroute", shared, 2), ("freellmapi", shared, 3),
+                                       ("freellmapi", alternate, 4), ("freellmapi", different, 1)]:
+            await registry.record_probe(RouteKey(router, model, model.split("/")[0]), passed=True,
+                                        first_ms=latency, total_ms=latency)
+        body = {"model": "freemodels-gemini-4-neon", "max_tokens": 64,
+                "messages": [{"role": "user", "content": "Hello"}]}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            assert (await client.post(CHAT, json=body)).status_code == 200
+            assert calls == [("omni.invalid", shared), ("free.invalid", alternate)]
+
+    asyncio.run(check())
+
+
+
+
 
 
 def test_catalog_preview_and_assumed_free_smart_opt_in(tmp_path, monkeypatch):

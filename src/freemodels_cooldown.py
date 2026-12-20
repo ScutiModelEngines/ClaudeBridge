@@ -28,7 +28,7 @@ def _reset_note(until: float) -> str:
 def _rate_error(router: str, until: float) -> BridgeError:
     label = LABELS.get(router, router)
     remaining = max(0, int(math.ceil(until - time.time())))
-    error = BridgeError(429, f"{label} rate or usage limit exhausted; the request stopped without switching routes."
+    error = BridgeError(429, f"{label} rate or usage limit exhausted; no other route was available."
                              f"{_reset_note(until)}", retry_after=str(remaining), final=True)
     error.cooldown_until = until  # type: ignore[attr-defined]
     return error

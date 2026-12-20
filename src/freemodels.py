@@ -52,16 +52,20 @@ SMART_ROUTING_STRATEGY = [
     "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
     "Within each pricing group, routes rank by recent reliability, then median latency.",
     "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
-    "A rate or usage limit ends that request without replay or switching routes.",
+    "A limit or connection failure before the answer starts moves the request to the next route.",
 ]
 SMART_NAMED_STRATEGY = [
     "Only exact routes for this named model are used across OmniRoute and FreeLLMAPI; no different release or tier is substituted.",
     "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
     "Within each pricing group, routes rank by recent reliability, then median latency.",
     "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
-    "A rate or usage limit ends that request without replay or switching routes.",
+    "A limit or connection failure before the answer starts moves the request to the next route.",
 ]
 
+TRANSIENT_COOLDOWN = 60.0  # seconds a route rests after a dropped connection
+ATTEMPT_TIMEOUT = 30.0  # seconds a route may take to start its answer while other routes are left
+TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
+FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the client
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _COMBO = re.compile(r"^(?:combo/|auto$|auto/|auto:|default$)", re.I)
@@ -137,7 +141,7 @@ def _reset_note(until: float) -> str:
 def _rate_error(router: str, until: float) -> BridgeError:
     label = LABELS.get(router, router)
     remaining = max(0, int(math.ceil(until - time.time())))
-    error = BridgeError(429, f"{label} rate or usage limit exhausted; the request stopped without switching routes."
+    error = BridgeError(429, f"{label} rate or usage limit exhausted; no other route was available."
                              f"{_reset_note(until)}", retry_after=str(remaining), final=True)
     error.cooldown_until = until  # type: ignore[attr-defined]
     return error
@@ -682,6 +686,7 @@ class FreeModels:
         records = await self.pins.get_many(scope, needed)
         if any(item_id not in records for item_id in needed):
             raise BridgeError(400, "A tool call pin could not be recovered for this conversation.", final=True)
+        pinned_to = None
         if trailing:
             pin = records[trailing[0]]
             route = registry_module.RouteKey(**pin["route"])
@@ -689,17 +694,24 @@ class FreeModels:
             if any(records[item_id]["route"] != pin["route"]
                    or records[item_id]["connection_fingerprint"] != fingerprint for item_id in trailing[1:]):
                 raise BridgeError(400, "The tool results belong to different pinned routes.", final=True)
-            evidence = next((item for item in await self.registry.eligible(tier)
-                             if item.key == route and item.connection_fingerprint == fingerprint), None)
-            if evidence is None:
-                raise BridgeError(409, f"The pinned route is no longer eligible for the {choice_label(tier)} tier.",
-                                  final=True)
-        else:
-            eligible = await self.registry.eligible(tier)
-            if not eligible:
-                raise BridgeError(503, f"The {choice_label(tier)} FreeModels tier is unavailable; no eligible route was found.",
-                                  final=True)
-            evidence = eligible[0]
+            pinned_to = (route, fingerprint)
+        eligible = await self.registry.eligible(tier)
+        # A smart tier with nothing left to try moves up: the routes of the tiers above it follow its own.
+        tiers = (tier,)
+        if tier in TIERS:
+            tiers = TIERS[TIERS.index(tier):]
+            for higher in tiers[1:]:
+                eligible.extend(await self.registry.eligible(higher))
+        # The pinned route goes first; when it is cooled or no longer eligible the turn moves to the next route.
+        if pinned_to is not None:
+            eligible.sort(key=lambda item: not (item.key == pinned_to[0]
+                                                and item.connection_fingerprint == pinned_to[1]))
+        if not eligible:
+            raise BridgeError(503, f"The {choice_label(tier)} FreeModels tier is unavailable; no eligible route was found.",
+                              final=True)
+        evidence = eligible[0]
+        alternates = eligible[1:FAILOVER_ROUTES]
+        spill = tiers
         mapping = {item_id: record["upstream_tool_id"] for item_id, record in records.items()}
         try:
             payload = protocol.to_chat(body, model_id=evidence.key.model_id, upstream_tool_ids=mapping)
@@ -707,6 +719,16 @@ class FreeModels:
             raise BridgeError(400, "The FreeModels request contains unsupported or malformed messages or tools.",
                               final=True) from None
         started = time.monotonic()
+        candidates = [evidence, *alternates]
+        chosen = [evidence]
+
+        def build(item: registry_module.RouteEvidence) -> dict:
+            try:
+                return protocol.to_chat(body, model_id=item.key.model_id, upstream_tool_ids=mapping)
+            except BridgeError:
+                raise BridgeError(400, "The FreeModels request contains unsupported or malformed messages or tools.",
+                                  final=True) from None
+
         if body.get("stream") is True:
             pending: list[tuple[str, str]] = []
 
@@ -716,17 +738,17 @@ class FreeModels:
                 return public_id
 
             translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-            opening = Opening(self._open_message(evidence, payload, started))
+            opening = Opening(self._open_message(candidates, build, started, chosen, payload, spill))
             try:
                 if await opening.wait(self._ping_interval):
                     opening.response()  # raises a failure that arrived before streaming started
-                frames = self._frames(translator, opening, evidence, scope, pending, started)
+                frames = self._frames(translator, opening, chosen, scope, pending, started)
                 return _FreeModelsStream(frames, opening)
             except BaseException:
                 with anyio.CancelScope(shield=True):
                     await opening.close()
                 raise
-        work = asyncio.create_task(self._collect(evidence, payload, public_model, scope, started))
+        work = asyncio.create_task(self._collect(candidates, build, payload, chosen, public_model, scope, started, spill))
         # The request body is consumed, so the next ASGI receive is a disconnect.
         disconnect = asyncio.create_task(request.receive())
         try:
@@ -738,9 +760,9 @@ class FreeModels:
                 disconnect.cancel()
                 await asyncio.gather(work, disconnect, return_exceptions=True)
 
-    async def _frames(self, translator: protocol.ChatStream, opening: Opening, evidence: registry_module.RouteEvidence,
+    async def _frames(self, translator: protocol.ChatStream, opening: Opening,
+                      chosen: list[registry_module.RouteEvidence],
                       scope: str, pending: list[tuple[str, str]], started: float) -> AsyncIterator[bytes]:
-        route = evidence.key
         message = {**translator.message, "content": []}
         translator._started = True  # ChatStream has no public start; avoids a duplicate message_start
         yield _frame(("message_start", {"type": "message_start", "message": message}))
@@ -752,6 +774,8 @@ class FreeModels:
             _log_failure(error)
             yield _error_frame(error)
             return
+        evidence = chosen[0]
+        route = evidence.key
         first_ms: float | None = None
         try:
             async with (aclosing(upstream), aclosing(_chat_events(upstream)) as chunks,
@@ -779,17 +803,19 @@ class FreeModels:
         except (BridgeError, httpx.HTTPError) as error:
             failure = error if isinstance(error, BridgeError) else BridgeError(
                 502, f"The {route.router} stream ended early.")
-            await self._record_limit(route, failure)
-            await self._safe_record_chat(route, False, first_ms, _elapsed_ms(started))
+            if getattr(failure, "cooldown_until", None) is not None:
+                await self._record_limit(route, failure)
+            else:
+                await self._safe_record_chat(route, False, first_ms, _elapsed_ms(started))
             _log_failure(failure)
             yield _error_frame(failure)
             return
         await self._safe_record_chat(route, True, first_ms, _elapsed_ms(started))
         _log_success(translator.message)
 
-    async def _collect(self, evidence: registry_module.RouteEvidence, payload: dict, public_model: str,
-                       scope: str, started: float) -> Response:
-        route = evidence.key
+    async def _collect(self, candidates: list[registry_module.RouteEvidence], build: Any, payload: dict,
+                       chosen: list[registry_module.RouteEvidence], public_model: str,
+                       scope: str, started: float, tiers: tuple[str, ...] = ()) -> Response:
         pending: list[tuple[str, str]] = []
 
         def new_tool_id(upstream_id: str) -> str:
@@ -798,7 +824,9 @@ class FreeModels:
             return public_id
 
         translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-        response = await self._open_message(evidence, payload, started)
+        response = await self._open_message(candidates, build, started, chosen, payload, tiers)
+        evidence = chosen[0]
+        route = evidence.key
         first_ms: float | None = None
         try:
             try:
@@ -818,8 +846,10 @@ class FreeModels:
         except (BridgeError, httpx.HTTPError) as error:
             failure = error if isinstance(error, BridgeError) else BridgeError(
                 502, f"The {route.router} stream ended early.")
-            await self._record_limit(route, failure)
-            await self._safe_record_chat(route, False, first_ms, _elapsed_ms(started))
+            if getattr(failure, "cooldown_until", None) is not None:
+                await self._record_limit(route, failure)
+            else:
+                await self._safe_record_chat(route, False, first_ms, _elapsed_ms(started))
             raise failure from None
         try:
             await self.pins.put(scope, evidence, pending, time.time() + PIN_TTL)
@@ -857,15 +887,49 @@ class FreeModels:
         finally:
             self.registry.invalidate_discovery()
 
-    async def _open_message(self, evidence: registry_module.RouteEvidence, payload: dict, started: float
-                            ) -> httpx.Response:
-        try:
-            return await self._open_chat(evidence, payload)
-        except BridgeError as error:
-            await self._record_limit(evidence.key, error)
-            if error.status in (401, 403, 429, 502):
-                await self._safe_record_chat(evidence.key, False, None, _elapsed_ms(started))
-            raise
+    async def _record_failure(self, route: registry_module.RouteKey, error: BridgeError,
+                              started: float | None) -> None:
+        """A limit or a dropped connection only rests the route for a while; failing the evidence would keep it out of
+        every tier until a later probe passes. Refused credentials do fail it."""
+        if getattr(error, "cooldown_until", None) is not None:
+            await self._record_limit(route, error)
+        elif error.status == 502 or (getattr(error, "route_rejected", False)
+                                     and not getattr(error, "context_limit", False)):
+            await self._apply_cooldown(route, time.time() + TRANSIENT_COOLDOWN)
+        elif error.status in (401, 403):
+            await self._safe_record_chat(route, False, None, _elapsed_ms(started) if started is not None else None)
+
+    async def _open_message(self, candidates: list[registry_module.RouteEvidence], build: Any, started: float,
+                            chosen: list[registry_module.RouteEvidence], first_payload: dict,
+                            tiers: tuple[str, ...] = ()) -> httpx.Response:
+        """Open the first route that answers; a limit or connection failure moves on to the next live route."""
+        remaining = list(candidates)
+        first = True
+        while remaining:
+            evidence = remaining.pop(0)
+            chosen[0] = evidence
+            try:
+                work = self._open_chat(evidence, first_payload if first else build(evidence))
+                if not remaining:  # the last route gets all the time it needs
+                    return await work
+                limit = TEXT_ONLY_ATTEMPT_TIMEOUT if evidence.key.router == "opencode" else ATTEMPT_TIMEOUT
+                try:
+                    return await asyncio.wait_for(work, limit)
+                except asyncio.TimeoutError:
+                    raise BridgeError(502, f"The {evidence.key.router} route did not answer in {int(limit)} s.") from None
+            except BridgeError as error:
+                await self._record_failure(evidence.key, error, started)
+                if (not remaining or not tiers
+                        or (error.status in (400, 404, 413) and not getattr(error, "route_rejected", False))):
+                    raise
+                # The failure may have cooled routes that share its upstream: drop them.
+                live = {item.key for tier in tiers for item in await self.registry.eligible(tier)}
+                remaining = [item for item in remaining if item.key in live]
+                if not remaining:
+                    raise
+                _log_failure(error)
+                first = False
+        raise BridgeError(503, "No FreeModels route answered.")
 
     async def _open_chat(self, evidence: registry_module.RouteEvidence, payload: dict[str, Any],
                          timeout: float | None = None) -> httpx.Response:
@@ -904,11 +968,17 @@ class FreeModels:
                 raise BridgeError(response.status_code, f"The {label} connection refused the request.", final=True)
             if 400 <= response.status_code < 500:
                 if "context_length_exceeded" in _error_code_strings(data):
-                    raise BridgeError(400, "prompt is too long: The selected FreeModels route rejected the context.",
-                                      final=True)
+                    too_long = BridgeError(400, "prompt is too long: The selected FreeModels route rejected the context.",
+                                           final=True)
+                    # Another route may have a bigger window; only when none has does Claude Code see this and compact.
+                    too_long.route_rejected = True  # type: ignore[attr-defined]
+                    too_long.context_limit = True  # type: ignore[attr-defined]
+                    raise too_long
                 status = response.status_code if response.status_code in (400, 404, 413) else 400
-                raise BridgeError(status, f"The {label} route rejected the request (HTTP {response.status_code}).",
-                                  final=True)
+                rejected = BridgeError(status, f"The {label} route rejected the request (HTTP {response.status_code}).",
+                                       final=True)
+                rejected.route_rejected = True  # type: ignore[attr-defined]  # another route may accept it
+                raise rejected
             raise BridgeError(502, f"The {label} connection failed (HTTP {response.status_code}).")
         finally:
             with anyio.CancelScope(shield=True):
@@ -1084,7 +1154,8 @@ class FreeModels:
         preview_id = self._store_preview({"kind": "import", "router": router, "csv": csv_text,
                                           "allow_assumed_smart": allow_assumed_smart})
         return JSONResponse({"preview_id": preview_id, "matching": counts["matching"],
-                             "unmatched": counts["unmatched"], "invalid": counts["invalid"]})
+                             "unmatched": counts["unmatched"], "invalid": counts["invalid"],
+                             "catalog": counts["catalog"]})
 
     async def ui_import(self, request: Request) -> Response:
         _require_ui(request)
@@ -1096,7 +1167,7 @@ class FreeModels:
         except ValueError as error:
             raise BridgeError(400, str(error)) from None
         self.registry.invalidate_discovery()
-        return JSONResponse(counts)
+        return JSONResponse({key: counts[key] for key in ("matching", "unmatched", "invalid")})
 
     # ----- UI: benchmark ----------------------------------------------
 

@@ -176,7 +176,7 @@ const freeStrategy = [
   "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
   "Within each pricing group, routes rank by recent reliability, then median latency.",
   "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
-  "A rate or usage limit ends that request without replay or switching routes."
+  "A limit or connection failure before the answer starts moves the request to the next route."
 ];
 const freeTiers = [
   {id: "freemodels-light", label: "Light", available: true, routes: [
