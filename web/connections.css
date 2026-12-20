@@ -41,8 +41,11 @@
 
 .connections-section { position: relative; display: grid; gap: 10px; min-width: 0; }
 .connections-section + .connections-section { padding-block-start: 16px; border-top: 1px solid var(--line); }
+.connections-section + .connections-section.no-rule { border-top: 0; }
 .connections-card h4 { font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: .02em; }
 .connections-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 14px; align-items: start; }
+.connections-fields.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.connections-fields.pair .wide { grid-column: 1 / -1; }
 .connections-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
 .connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
 .connections-field input, .connections-field select { width: 100%; min-width: 0; padding: 8px 12px; }
@@ -61,10 +64,12 @@
 .connections-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .connections-actions { gap: 8px; flex-wrap: wrap; padding-block-start: 14px; border-top: 1px solid var(--line); }
 .connections-remove { margin-inline-start: auto; }
-.connections-toolbar { position: absolute; top: -8px; inset-inline-end: -6px; display: flex; gap: 2px; }
+.connections-toolbar { position: absolute; top: -8px; inset-inline-end: -6px; display: flex; gap: 14px; }
 .connections-card > .connections-toolbar { position: static; justify-content: flex-end; margin-block-start: -8px; }
 .connections-toolbar .connections-button { width: 30px; height: 30px; border-color: transparent; }
 .connections-toolbar [hidden] { display: none; }
+.connections-group { display: flex; gap: 2px; }
+.connections-group:not(:has(> :not([hidden]))) { display: none; }
 .connections-toolbar .connections-button.primary { background: var(--accent); color: var(--bg); }
 .freemodels-card .connections-toolbar .connections-button { min-height: 30px; flex: none; }
 
@@ -168,6 +173,7 @@
   .connections-actions button, .connections-item { min-height: 44px; }
   .freemodels-card .connections-actions button { flex: 1 1 auto; }
   .connections-remove { margin-inline-start: 0; }
+  .connections-fields.pair { grid-template-columns: minmax(0, 1fr); }
   .connections-toolbar .connections-button, .freemodels-card .connections-toolbar .connections-button { width: 44px; height: 44px; min-height: 44px; }
   .freemodels-card { padding: 14px; }
   .freemodels-card .connections-field :is(input, select, textarea), .freemodels-filter input { font-size: 16px; }

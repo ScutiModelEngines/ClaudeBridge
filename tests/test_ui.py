@@ -1548,3 +1548,17 @@ def test_connections_updates_route_for_openai_lists_current_and_old(tmp_path, mo
     assert answer["models"][0] == "gpt-6.2-sol" and "gpt-5.6-sol" in answer["old"]
     assert answer["recommended"]["opus"] == "gpt-6.2-sol"
     assert answer["updates"]  # the shipped haiku/sonnet picks have newer versions in this list
+
+
+def test_connections_updates_route_for_minimax_lists_shipped_models_unchecked(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=build_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            return (await client.get("/web/api/connections/minimax/updates")).json()
+
+    answer = asyncio.run(scenario())
+    assert answer["checked"] is False  # MiniMax publishes no model list
+    assert "MiniMax-M4" in answer["models"]

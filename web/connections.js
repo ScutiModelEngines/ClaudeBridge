@@ -5,7 +5,7 @@ import {providerGroup, providerRank} from "./settings.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
 const LOGIN_POLL_MS = 2000;
-const PICKERS = ["openai", "anthropic"]; // API providers whose tier models are picked from their catalog
+const PICKERS = ["openai", "anthropic", "deepseek", "minimax"]; // API providers whose tier models are picked from their catalog
 
 // The action buttons are icon buttons in the corner of the first section; the name is the tooltip, the result goes to the footer.
 function icon(name) {
@@ -33,6 +33,8 @@ const NO_CATALOG = {
   claude: "No model list: save an Anthropic API key in the Anthropic API connection.",
   anthropic: "No model list: save the API key first.",
   openai: "No model list: save the API key first.",
+  deepseek: "No model list: save the API key first.",
+  minimax: "MiniMax publishes no model list: only the shipped models are offered.",
 };
 // A standing note of a panel (for example "no model list") shows in the footer while that panel is open.
 function standing(card, result, text) {
@@ -259,6 +261,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     await refreshProviders?.();
   }
 
+  // Buttons that belong together; the toolbar spaces the groups apart.
+  const group = (...buttons) => { const node = el("span", "connections-group"); node.append(...buttons); return node; };
+
   function testControls(provider, actions, result) {
     const test = actionButton("Test connection", "secondary", "button", "pulse");
     const source = isSource(provider);
@@ -322,7 +327,13 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         inputs[id].value = current;
       }
     };
-    const suggest = (models) => { catalog = Array.isArray(models) ? {models} : models; fillOptions(); };
+    const suggest = (models) => {
+      catalog = Array.isArray(models) ? {models} : models;
+      const clean = snapshot() === base;
+      fillOptions();
+      // An empty tier shows the list's first model; that is the starting state, not a change.
+      if (clean) { base = snapshot(); changed(); }
+    };
     const values = () => Object.fromEntries(TIER_FIELDS
       .map(([id]) => [id, inputs[id].value.trim()]).filter(([, value]) => value));
     const fill = (row) => {
@@ -420,17 +431,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const actions = el("div", "connections-toolbar");
     const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
     undo.addEventListener("click", tiers.revert);
-    actions.append(save, undo, signIn);
+    const account = group(signIn);
+    actions.append(group(save, undo), account);
     const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
     tiers.watch(syncSave);
     syncSave();
-    testControls(provider, actions, result);
+    testControls(provider, account, result);
     const apply = (data) => {
       tiers.suggest(data.models?.length ? data : provider);
       tiers.recommend(data.updates);
       standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
     };
-    actions.append(refreshButton(provider, result, apply));
+    actions.append(group(refreshButton(provider, result, apply)));
 
     // The sign-in happens in the browser tab Codex opens: ask until the bridge has the login, or Codex has ended.
     async function waitForLogin() {
@@ -495,17 +507,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const actions = el("div", "connections-toolbar");
     const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
     undo.addEventListener("click", tiers.revert);
-    actions.append(save, undo, signIn);
+    const account = group(signIn);
+    actions.append(group(save, undo), account);
     const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
     tiers.watch(syncSave);
     syncSave();
-    testControls(provider, actions, result);
+    testControls(provider, account, result);
     const apply = (data) => {
       tiers.suggest(data.models?.length ? data : provider);
       tiers.recommend(data.updates);
       standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
     };
-    actions.append(refreshButton(provider, result, apply));
+    actions.append(group(refreshButton(provider, result, apply)));
     signIn.addEventListener("click", async () => {
       setBusy(signIn, true);
       try {
@@ -553,24 +566,36 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const save = actionButton("Save", "primary", "submit", "check");
     const remove = actionButton("Remove key", "secondary error", "button", "trash");
     const actions = el("div", "connections-toolbar");
-    actions.append(save);
-    testControls(provider, actions, result);
+    const check = group();
+    actions.append(group(save), check);
+    testControls(provider, check, result);
+    let refresh = null;
     if (tiers && PICKERS.includes(provider.id)) {
-      actions.append(refreshButton(provider, result, (data) => { tiers.suggest(data); tiers.recommend(data.updates); standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : ""); }));
+      check.append(refresh = refreshButton(provider, result, (data) => { tiers.suggest(data); tiers.recommend(data.updates); standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : ""); }));
     }
-    actions.append(remove);
+    check.append(remove);
 
+    // The pickers show Save only once something changed; the other key panels always show it.
+    let saved = {url: "", window: ""};
+    const syncSave = () => {
+      if (!tiers || !PICKERS.includes(provider.id)) return;
+      save.hidden = !(tiers.dirty() || key.value !== "" || url.value !== saved.url || windowInput.value !== saved.window);
+    };
+    for (const input of [url, key, windowInput]) input.addEventListener("input", syncSave);
+    tiers?.watch(syncSave);
     const sync = (row) => {
       key.placeholder = row.has_key ? "Saved — type to replace" : "";
       remove.hidden = !row.has_key;
       url.value = row.url ?? "";
       windowInput.value = row.window ?? "";
+      saved = {url: url.value, window: windowInput.value};
       tiers?.fill(row);
+      syncSave();
     };
     const loadModels = async (row) => {
       if (!tiers) return;
       if (PICKERS.includes(provider.id)) {
-        say(models, "Reading the model list…");
+        setBusy(refresh, true);
         try {
           const data = await api.modelUpdates(provider.id);
           tiers.suggest(data);
@@ -578,6 +603,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
           standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
         } catch (failure) {
           say(models, failure.message);
+        } finally {
+          setBusy(refresh, false);
         }
         return;
       }
@@ -610,7 +637,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled) return;
+      if (save.disabled || save.hidden) return;
       if (!url.checkValidity()) {
         report(result, save, "Enter a URL, for example https://api.example.com/endpoint.", true);
         url.focus();
@@ -636,14 +663,17 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     });
 
     const connectionFields = el("div", "connections-fields");
-    connectionFields.append(
-      field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."),
-      field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again."));
+    const keyField = field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again.");
+    connectionFields.append(field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."));
     if (source) {
+      connectionFields.append(keyField);
       card.append(actions, connectionFields);
     } else {
       // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-      if (tiers && provider.window != null) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+      const windowed = tiers && (provider.window != null || provider.id === "anthropic");
+      if (windowed) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+      if (PICKERS.includes(provider.id)) { connectionFields.classList.add("pair"); keyField.classList.add("wide"); }
+      connectionFields.append(keyField);
       const connection = section("Connection", connectionFields);
       connection.append(actions);
       card.append(connection);
@@ -651,6 +681,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (tiers) {
         const use = provider.id === "openai" ? "bridge" : "Claude";
         const tierSection = section("Tier models", el("p", "connections-hint small muted", `The model each tier uses in ${use} sessions.`), models, tiers.grid);
+        tierSection.classList.add("no-rule");
         card.append(tierSection);
       }
     }

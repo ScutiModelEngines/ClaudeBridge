@@ -380,6 +380,8 @@ const demoConnections = [
   {id: "omniroute", name: "OmniRoute", kind: "router", ready: true, has_key: true, tiers: true, url: "http://router.local:29651", window: 180000, ...demoTiers},
   {id: "minimax", name: "MiniMax API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.minimax.io/anthropic", window: 1000000,
     opus: "MiniMax-M4", sonnet: "MiniMax-M4", haiku: "MiniMax-M3.1-Flash", fable: "MiniMax-M4"},
+  {id: "deepseek", name: "DeepSeek API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.deepseek.com/anthropic", window: 1000000,
+    opus: "deepseek-flash", sonnet: "deepseek-flash", haiku: "deepseek-flash", fable: "deepseek-flash"},
   {id: "openai", name: "OpenAI API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.openai.com", window: 200000,
     opus: "gpt-6.2-sol", sonnet: "gpt-6.1-sol", haiku: "gpt-5.6-terra", fable: "gpt-6.2-sol"},
   {id: "anthropic", name: "Anthropic API", kind: "key", ready: false, has_key: false, tiers: true, url: "https://api.anthropic.com", window: null,
@@ -405,6 +407,8 @@ export async function listModels() {
 }
 
 export async function modelUpdates(id) {
+  if (id === "deepseek") return {checked: true, models: ["deepseek-flash", "deepseek-pro"], old: ["deepseek-chat"], recommended: {}, updates: {}};
+  if (id === "minimax") return {checked: false, models: ["MiniMax-M4", "MiniMax-M3.1-Flash"], old: [], recommended: {}, updates: {}};
   return {checked: true, models: id === "claude" || id === "anthropic" ? ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-2"] : ["gpt-6.1-terra", "gpt-6.2-terra", "gpt-6.2-sol"],
     old: id === "claude" || id === "anthropic" ? ["claude-opus-4-1"] : ["gpt-5.6-terra"], recommended: {},
     updates: id === "claude" || id === "anthropic" ? {sonnet: "claude-sonnet-5-6"} : {haiku: "gpt-6.2-terra"}};

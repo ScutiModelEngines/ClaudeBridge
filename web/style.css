@@ -63,6 +63,7 @@ button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 .menu button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
+input::-ms-reveal, input::-ms-clear { display: none; } /* the browser's own show-password and clear buttons draw an unthemed line and focus box inside the field */
 .icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
 .icon-button[aria-expanded=true], .icon-button[aria-pressed=true] { color: var(--accent); background: #263934; }

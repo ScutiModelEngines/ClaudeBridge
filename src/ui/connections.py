@@ -41,7 +41,7 @@ ROUTERS = {
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
 # Providers whose tier models are picked from their catalog.
-PICKERS = ("openai", "anthropic")
+PICKERS = ("openai", "anthropic", "deepseek", "minimax")
 _CATALOG_SECONDS = 6 * 3600  # how long a fetched Anthropic model list is reused
 
 
