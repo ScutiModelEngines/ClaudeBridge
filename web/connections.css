@@ -77,10 +77,20 @@
 .freemodels-card { min-width: 0; overflow-wrap: anywhere; }
 .freemodels-card h4 { margin: 0; font-size: 15px; }
 .freemodels-card .connections-section { gap: 12px; }
-.freemodels-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.freemodels-tab { min-height: 44px; padding: 6px 4px; border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); color: var(--muted); font-weight: 600; line-height: 1.3; }
-.freemodels-tab:hover:not(:disabled) { color: var(--text); }
-.freemodels-tab[aria-selected=true] { border-color: var(--edge); border-block-end-color: var(--accent); background: var(--surface); color: var(--text); }
+/* The same sliding tab bar as the chats side panel (#side-panel-tabs in panel.css), for three tabs. */
+.freemodels-tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.freemodels-tabs::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / 3); border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
+.freemodels-tabs:has(> .freemodels-tab:nth-child(2)[aria-selected=true]) { --tab-offset: 100%; }
+.freemodels-tabs:has(> .freemodels-tab:nth-child(3)[aria-selected=true]) { --tab-offset: 200%; }
+.freemodels-tab, .freemodels-tab:is(:hover, :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border: 0; border-radius: var(--radius); background: transparent; }
+.freemodels-tab { color: var(--muted); }
+.freemodels-tab[aria-selected=true] { color: var(--text); font-weight: 700; }
+@media (hover: hover) {
+  .freemodels-tabs:has(> .freemodels-tab:nth-child(1):hover) { --tab-offset: 0%; }
+  .freemodels-tabs:has(> .freemodels-tab:nth-child(2):hover) { --tab-offset: 100%; }
+  .freemodels-tabs:has(> .freemodels-tab:nth-child(3):hover) { --tab-offset: 200%; }
+  .freemodels-tab:hover:not(:disabled) { color: var(--text); }
+}
 .freemodels-panel { min-width: 0; }
 #freemodels-panel-sources > .freemodels-source-body { margin-block-start: 12px; }
 .freemodels-card .connections-field select,
@@ -97,11 +107,13 @@
 .freemodels-import-notes { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); white-space: pre-line; }
 .freemodels-import-notes.error { color: var(--error); border-color: color-mix(in srgb, var(--error) 35%, var(--line)); }
 .freemodels-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
-.freemodels-tier { display: grid; grid-template-columns: 17px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
+.freemodels-tier { display: grid; grid-template-columns: 17px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
 .freemodels-tier[data-available] { color: var(--text); border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); }
 .freemodels-tile { position: relative; display: grid; }
 .freemodels-tile .freemodels-tier-copy { padding-inline-end: 30px; }
-.freemodels-pin { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; width: 28px; height: 28px; }
+.freemodels-pin, .freemodels-pin:is(:hover, :active):not(:disabled) { position: absolute; inset-block-start: 50%; inset-inline-end: 6px; transform: translateY(-50%); width: 28px; height: 28px; background: transparent; border-color: transparent; color: var(--muted); }
+.freemodels-pin:hover:not(:disabled) { color: var(--text); }
+.freemodels-pin[aria-pressed=true]:not(:disabled), .freemodels-pin[aria-pressed=true]:is(:hover, :active):not(:disabled) { color: var(--accent); background: transparent; }
 .freemodels-tier-button { width: 100%; min-height: 44px; text-align: start; cursor: pointer; }
 .freemodels-tier-button:hover:not(:disabled), .freemodels-tier-button:active:not(:disabled) { border-color: var(--accent); background: var(--surface); }
 .freemodels-routing-dialog { width: min(600px, 100%); overflow-y: auto; }
@@ -117,8 +129,11 @@
 .freemodels-named-models { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
 .freemodels-named-routes { margin: 4px 0 0; padding-inline-start: 1em; }
 .freemodels-named-routes li + li { margin-block-start: 4px; }
-.freemodels-dot { width: 8px; height: 8px; margin-block-start: 5px; border-radius: 50%; background: var(--muted); flex: none; }
-.freemodels-tier[data-available] .freemodels-dot { background: var(--positive); }
+.freemodels-tier-icon { width: 17px; height: 17px; color: var(--muted); }
+.freemodels-tier[data-available] .freemodels-tier-icon { color: var(--positive); }
+.freemodels-card .connections-section + .connections-section { border-top: 0; }
+.freemodels-skeleton { min-height: 46px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .08) 50%, transparent 70%) 0 0 / 200% 100% no-repeat, var(--surface); animation: freemodels-shine 1.2s linear infinite; }
+@keyframes freemodels-shine { to { background-position: -200% 0, 0 0; } }
 .freemodels-tier-name { font-weight: 650; }
 .freemodels-routes { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .freemodels-routes legend { padding: 0; font-size: 12px; font-weight: 600; color: var(--text); }

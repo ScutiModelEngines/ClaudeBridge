@@ -101,11 +101,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
 
   const card = el("div", "connections-card freemodels-card");
   card.dataset.info = "Configure OmniRoute and FreeLLMAPI as sources, qualify routes with benchmarks, and review what Smart routing uses.";
-  const head = el("div", "connections-card-head");
-  const titles = el("div", "connections-titles");
-  titles.append(el("h3", "", "FreeModels"));
   const badge = el("span", "connections-badge small", "Loading…");
-  head.append(titles);
   card.badge = badge;
 
   async function notifyEligibility() {
@@ -149,8 +145,19 @@ export function initFreeModels({api, refreshProviders, sources}) {
   statusNote.role = "status";
   const statusError = note("small error result-note");
   statusError.role = "alert";
-  const refreshButton = actionButton("Refresh status", "secondary");
-  const statusActions = el("div", "connections-actions row");
+  const refreshButton = el("button", "icon-button connections-button secondary");
+  refreshButton.type = "button";
+  refreshButton.title = refreshButton.ariaLabel = "Refresh status";
+  const refreshIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const refreshUse = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  refreshIcon.setAttribute("class", "icon");
+  refreshIcon.setAttribute("aria-hidden", "true");
+  refreshUse.setAttribute("href", "#i-retry");
+  refreshIcon.append(refreshUse);
+  const refreshSpinner = el("span", "spinner");
+  refreshSpinner.hidden = true;
+  refreshButton.append(refreshIcon, refreshSpinner); // while busy the spinner takes the icon's place
+  const statusActions = el("div", "connections-toolbar"); // sits on the "Smart tiers" title row, at the right
   statusActions.append(refreshButton);
 
   function tierLabel(choice) {
@@ -276,13 +283,20 @@ export function initFreeModels({api, refreshProviders, sources}) {
       button.toggleAttribute("data-available", Boolean(choice.available));
       button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-controls", routingDialog.id);
-      const dot = el("span", "freemodels-dot");
-      dot.setAttribute("aria-hidden", "true");
       const copy = el("div", "freemodels-tier-copy");
-      const tierName = choice.tier ? ` · ${TIER_LABELS[choice.tier] ?? choice.tier}` : "";
-      copy.append(el("span", "freemodels-tier-name", tierLabel(choice)),
-        el("span", "small muted", (choice.available ? "Available" : "Unavailable") + (kind === "named" ? tierName : "")));
-      button.append(dot, copy);
+      // The mark is the tier's icon (the plug for a model with no tier); green when available, which is all the status shown.
+      const tierKey = kind === "tier" ? String(choice.id).replace(/^freemodels-/, "") : choice.tier;
+      const glyph = tierKey && document.getElementById("i-t-" + tierKey) ? "t-" + tierKey : "plug";
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      mark.setAttribute("class", "icon freemodels-tier-icon");
+      mark.setAttribute("aria-hidden", "true");
+      use.setAttribute("href", "#i-" + glyph);
+      mark.append(use);
+      copy.append(el("span", "freemodels-tier-name", tierLabel(choice)));
+      const tierName = kind === "named" && choice.tier ? ` · ${TIER_LABELS[choice.tier] ?? choice.tier}` : "";
+      button.title = tierLabel(choice) + tierName + (choice.available ? ": available" : ": unavailable");
+      button.append(mark, copy);
       button.addEventListener("click", () => openRoutingDialog(choice, kind));
       if (kind !== "named") return button;
       const tile = el("div", "freemodels-tile");
@@ -977,20 +991,35 @@ export function initFreeModels({api, refreshProviders, sources}) {
 
   // ----- Status loading and panel assembly ---------------------------
 
+  let lastStatus = null;
+  // Placeholder tiles with a moving shine stand in for the tiers and models while the status loads or refreshes.
+  function showSkeletons() {
+    const tiles = (count) => Array.from({length: count}, () => {
+      const tile = el("div", "freemodels-skeleton");
+      tile.setAttribute("aria-hidden", "true");
+      return tile;
+    });
+    tiersList.replaceChildren(...tiles(4));
+    modelsList.replaceChildren(...tiles(4));
+    otherModelsList.replaceChildren(...tiles(2));
+    for (const list of [tiersList, modelsList, otherModelsList]) list.setAttribute("aria-busy", "true");
+  }
+
   async function loadStatus() {
     const version = ++statusRequest;
-    if (!statusLoaded) say(statusNote, "Reading FreeModels status…");
     say(statusError, "");
+    showSkeletons();
     try {
       const data = await api.getFreeModels();
       if (version !== statusRequest) return;
       statusLoaded = true;
+      lastStatus = data;
       renderStatus(data);
-      say(statusNote, "");
     } catch (failure) {
       if (version !== statusRequest) return;
-      say(statusNote, "");
       say(statusError, failure.message);
+      if (statusLoaded) renderStatus(lastStatus); // keep what was shown before the refresh failed
+      else for (const list of [tiersList, modelsList, otherModelsList]) list.replaceChildren();
       if (!statusLoaded) {
         badge.textContent = "Status unavailable";
         badge.removeAttribute("data-ready");
@@ -1007,6 +1036,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
       ? data.strategy.filter((line) => typeof line === "string" && line) : [];
     statusNamedStrategy = Array.isArray(data?.named_strategy)
       ? data.named_strategy.filter((line) => typeof line === "string" && line) : [];
+    for (const list of [tiersList, modelsList, otherModelsList]) list.removeAttribute("aria-busy");
     renderChoices(tiersList, shownTiers, "No FreeModels tier status was reported.", "tier");
     const ready = tiers.filter((tier) => tier && tier.available).length;
     badge.toggleAttribute("data-ready", ready > 0);
@@ -1049,7 +1079,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
   tabList.setAttribute("aria-label", "FreeModels sections");
   let activeTab = "status";
 
-  function selectTab(key) {
+  function selectTab(key, load = true) {
     if (!tabs.has(key)) return;
     activeTab = key;
     for (const [name, tab] of tabs) {
@@ -1058,7 +1088,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
       tab.tabIndex = selected ? 0 : -1;
       tabPanels.get(name).hidden = !selected;
     }
-    if (key === "status") void loadStatus();
+    if (key === "status" && load) void loadStatus();
   }
 
   function addTab(key, label, ...children) {
@@ -1098,22 +1128,22 @@ export function initFreeModels({api, refreshProviders, sources}) {
   importBody.append(el("p", "connections-hint small muted", "Preview and import both service CSVs together. Imports send no generation requests; successful `ok`/`tools=yes` rows feed Smart routing."),
     importSources, importPricing, importStatus, importError, importActions);
   importSetup.append(el("summary", "", "Import service benchmarks"), importBody);
+  addTab("status", "Status", section("Smart tiers", statusActions, statusNote, statusError, tiersList),
+    section("Pinned named models", modelsList), section("Other named models", otherModelsList));
   addTab("benchmark", "Benchmarks", importSetup, section("Run ClaudeBridge benchmark",
     el("p", "connections-hint small muted", "Preview checks both live catalogs without sending generation requests. It lists disabled routes the routers expose, but does not enable them or check remaining quota."),
     options, benchmarkActions,
     benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults));
-  addTab("status", "Status", section("Smart tiers", statusActions, statusNote, statusError, tiersList),
-    section("Pinned named models", modelsList), section("Other named models", otherModelsList));
   addTab("sources", "Sources", el("p", "connections-hint small muted",
     "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own."), sources);
-  selectTab("benchmark");
+  selectTab("status", false);
 
-  card.append(head, tabList, ...tabPanels.values(), routingDialog);
+  card.append(tabList, ...tabPanels.values(), routingDialog);
 
   return {
     card,
     show(openSources) {
-      if (openSources) selectTab("sources");
+      selectTab(openSources ? "sources" : "status", false);
       return loadStatus();
     },
     sourceChanged(router) {
