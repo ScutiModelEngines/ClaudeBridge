@@ -84,7 +84,7 @@ function routesKey(row) {
   return JSON.stringify([row.router, row.model_id, row.upstream_id]);
 }
 
-export function initFreeModels({api, refreshProviders, sources}) {
+export function initFreeModels({api, refreshProviders, sources, onTab}) {
   let statusRequest = 0;
   let candidatesByKey = new Map();
   const selectedRoutes = new Map();
@@ -1092,6 +1092,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
       tab.tabIndex = selected ? 0 : -1;
       tabPanels.get(name).hidden = !selected;
     }
+    onTab?.(key);
     if (key === "status" && load) void loadStatus();
   }
 
@@ -1178,8 +1179,7 @@ export function initFreeModels({api, refreshProviders, sources}) {
     ["import", "Import", importBody],
     ["options", "Options", optionsBody]
   ]));
-  addTab("sources", "Sources", el("p", "connections-hint small muted",
-    "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own."), sources);
+  addTab("sources", "Sources", sources);
   selectTab("status", false);
 
   card.append(tabList, ...tabPanels.values(), routingDialog);

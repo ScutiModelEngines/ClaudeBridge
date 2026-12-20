@@ -36,6 +36,7 @@ const NO_CATALOG = {
   deepseek: "No model list: save the API key first.",
   minimax: "MiniMax publishes no model list: only the shipped models are offered.",
 };
+const SOURCES_NOTE = "Save a separate server URL and API key for each source you use. FreeModels can use either source on its own.";
 // A standing note of a panel (for example "no model list") shows in the footer while that panel is open.
 function standing(card, result, text) {
   card.standing = text || "";
@@ -228,7 +229,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const sourceLink = picked != null && isSource(picked);
     if (!picked || isFreeModels(selectedId()) || sourceLink) {
       renderList(FREEMODELS);
-      freeModels ??= initFreeModels({api, refreshProviders, sources});
+      freeModels ??= initFreeModels({api, refreshProviders, sources, onTab(key) {
+        // The Sources hint is the standing footer message while that tab is open.
+        message.classList.remove("error");
+        say(message, key === "sources" ? SOURCES_NOTE : "");
+      }});
       if (!sources.childElementCount) sources.append(...providers.filter(isSource).map(panelFor));
       if (detail.firstElementChild !== freeModels.card) detail.replaceChildren(freeModels.card);
       freeModels.show(sourceLink);
@@ -575,11 +580,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     }
     check.append(remove);
 
-    // The pickers show Save only once something changed; the other key panels always show it.
+    // The pickers and sources show Save only once something changed; the other key panels always show it.
     let saved = {url: "", window: ""};
     const syncSave = () => {
-      if (!tiers || !PICKERS.includes(provider.id)) return;
-      save.hidden = !(tiers.dirty() || key.value !== "" || url.value !== saved.url || windowInput.value !== saved.window);
+      if (!source && !(tiers && PICKERS.includes(provider.id))) return;
+      save.hidden = !(tiers?.dirty() || key.value !== "" || url.value !== saved.url || windowInput.value !== saved.window);
     };
     for (const input of [url, key, windowInput]) input.addEventListener("input", syncSave);
     tiers?.watch(syncSave);
@@ -645,7 +650,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       }
       const body = {url: url.value.trim(), ...(tiers?.values() ?? {})};
       if (key.value) body.key = key.value; // an empty field is never sent, so the saved key stays until replaced
-      if (tiers && windowInput.value.trim()) body.window = Number(windowInput.value.trim());
+      if ((tiers || (source && provider.window != null)) && windowInput.value.trim()) body.window = Number(windowInput.value.trim());
       run(save, () => api.saveConnection(provider.id, body), source ? "Source saved." : "Saved. New sessions use it.");
     });
     remove.addEventListener("click", () => {
@@ -666,8 +671,12 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const keyField = field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again.");
     connectionFields.append(field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."));
     if (source) {
+      if (provider.window != null) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+      connectionFields.classList.add("pair");
+      keyField.classList.add("wide");
       connectionFields.append(keyField);
-      card.append(actions, connectionFields);
+      card.querySelector(".connections-card-head").append(actions);
+      card.append(connectionFields);
     } else {
       // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
       const windowed = tiers && (provider.window != null || provider.id === "anthropic");
