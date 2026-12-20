@@ -187,7 +187,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     if (!providers.length) return;
     const picked = providers.find(({id}) => id === selectedId());
     const sourceLink = picked != null && isSource(picked);
-    if (isFreeModels(selectedId()) || sourceLink) {
+    if (!picked || isFreeModels(selectedId()) || sourceLink) {
       renderList(FREEMODELS);
       freeModels ??= initFreeModels({api, refreshProviders, sources});
       if (!sources.childElementCount) sources.append(...providers.filter(isSource).map(panelFor));
@@ -198,7 +198,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       status.replaceChildren(...(freeModels.card.badge ? [freeModels.card.badge] : []));
       return;
     }
-    const current = picked ?? providers[0];
+    const current = picked;
     renderList(current.id);
     detail.replaceChildren(panelFor(current));
     setTitle(current.name);
@@ -262,8 +262,27 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const suggest = (models) => list.replaceChildren(...models.map((model) => new Option(model)));
     const values = () => Object.fromEntries(TIER_FIELDS
       .map(([id]) => [id, inputs[id].value.trim()]).filter(([, value]) => value));
-    const fill = (row) => { for (const [id] of TIER_FIELDS) inputs[id].value = row[id] ?? ""; };
-    return {grid, suggest, values, fill};
+    const fill = (row) => { for (const [id] of TIER_FIELDS) inputs[id].value = row[id] ?? ""; refresh(); };
+    // A newer version of a tier's model is only offered beside the field; the person decides to use it.
+    let newer = {};
+    const offers = {};
+    function refresh() {
+      for (const [id] of TIER_FIELDS) {
+        offers[id]?.remove();
+        delete offers[id];
+        const model = newer[id];
+        if (!model || inputs[id].value.trim() === model) continue;
+        const offer = el("button", "connections-update small", `Newer version: ${model}`);
+        offer.type = "button";
+        offer.title = "Use this model for the tier. Save models to apply it.";
+        offer.addEventListener("click", () => { inputs[id].value = model; refresh(); });
+        offers[id] = offer;
+        inputs[id].closest(".connections-field").append(offer);
+      }
+    }
+    for (const [id] of TIER_FIELDS) inputs[id].addEventListener("input", refresh);
+    const recommend = (updates) => { newer = updates ?? {}; refresh(); };
+    return {grid, suggest, values, fill, recommend};
   }
 
   function codexPanel(provider, card, result) {
@@ -272,6 +291,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       provider.ready ? "secondary" : "primary");
     const tiers = tierGrid(provider);
     tiers.suggest(provider.models ?? []);
+    api.modelUpdates(provider.id).then(({updates}) => tiers.recommend(updates), () => {});
     const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit");
     const actions = el("div", "connections-actions row");
     actions.append(signIn, save);
@@ -340,6 +360,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     signIn.title = "Opens a terminal tab that runs claude /login.";
     const tiers = tierGrid(provider);
     tiers.suggest(provider.models ?? []);
+    api.modelUpdates(provider.id).then(({updates}) => tiers.recommend(updates), () => {});
     const save = actionButton("Save models", "primary", "submit");
     const actions = el("div", "connections-actions row");
     actions.append(signIn, save);

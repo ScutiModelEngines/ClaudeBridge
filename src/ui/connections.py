@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlparse
@@ -25,6 +26,7 @@ from src.app import _read_body
 from src.auth import AuthStore
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
+from src.model_updates import updates
 from src.providers import api_providers, delete, load_key, save, saved
 from src.tiers import CLAUDE_MODEL_ID, MODEL_ID, ROOT, load_claude_tiers, load_tiers
 
@@ -38,6 +40,7 @@ ROUTERS = {
 }
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
+_CATALOG_SECONDS = 6 * 3600  # how long a fetched Anthropic model list is reused
 
 
 def _table() -> dict[str, dict]:
@@ -102,6 +105,7 @@ class Connections:
         self._reaper: asyncio.Task[None] | None = None
         self._starting = asyncio.Lock()
         self._writes = Lock()
+        self._anthropic_catalog: tuple[float, list[str]] | None = None
 
     def routes(self) -> list[BaseRoute]:
         return [
@@ -109,6 +113,7 @@ class Connections:
             Route("/connections/codex/login", self.login, methods=["POST"]),
             Route("/connections/claude/login", self.claude_login, methods=["POST"]),
             Route("/connections/{id}/models", self.models),
+            Route("/connections/{id}/updates", self.updates),
             Route("/connections/{id}", self.save, methods=["PUT"]),
             Route("/connections/{id}", self.remove, methods=["DELETE"]),
         ]
@@ -236,32 +241,36 @@ class Connections:
     async def models(self, request: Request) -> Response:
         """The model ids of a provider's own list, asked with the saved key at the saved address only."""
         provider_id, spec = await self._spec(request)
-        entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
-        listing = spec.get("models_url")
-        auth = spec.get("auth")
-        if provider_id not in ROUTERS and not listing:
-            return JSONResponse({"models": []})
-        if not key or not isinstance(entry.get("url"), str):
-            raise BridgeError(409, "Save the URL and key first.")
-        suffix = "?available=true" if provider_id == "freellmapi" else ""
-        # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
-        if auth in ("bridge", "api_key"):
-            listing = None
-        headers = ({"x-api-key": key, "anthropic-version": "2023-06-01"} if auth == "api_key"
-                   else {"Authorization": f"Bearer {key}"})
+        return JSONResponse({"models": await _provider_models(provider_id, spec)})
+
+    async def updates(self, request: Request) -> Response:
+        """Tier models that have a newer version in the provider's catalog. Only a hint: nothing is changed.
+
+        Codex: the model list the bridge's Codex login cached. Claude: the Anthropic API list, when a key is saved."""
+        provider_id = request.path_params["id"]
+        if provider_id == "codex":
+            row = await asyncio.to_thread(_codex_row, bridge_dir(), False)
+            tiers = {tier: row[tier] for tier in TIERS if row.get(tier)}
+            return JSONResponse({"checked": bool(row["models"]), "updates": updates(tiers, row["models"])})
+        if provider_id != "claude":
+            raise BridgeError(404, "Unknown provider.")
+        catalog = await self._anthropic_models()
+        tiers = await asyncio.to_thread(load_claude_tiers)
+        return JSONResponse({"checked": catalog is not None, "updates": updates(tiers, catalog or [])})
+
+    async def _anthropic_models(self) -> list[str] | None:
+        """The Anthropic model list, reused for a few hours; None without a saved key or when it cannot be read."""
+        cached = self._anthropic_catalog
+        if cached and time.monotonic() - cached[0] < _CATALOG_SECONDS:
+            return cached[1]
+        spec = (await asyncio.to_thread(_table)).get("anthropic")
         try:
-            async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
-                answer = await client.get(listing or f"{entry['url']}/v1/models{suffix}", headers=headers)
-            if answer.status_code in (401, 403):
-                raise BridgeError(502, "The provider refused the key.")
-            if answer.status_code != 200:
-                raise BridgeError(502, f"The model list returned HTTP {answer.status_code}.")
-            ids = {row["id"] for row in answer.json()["data"]
-                   if isinstance(row.get("id"), str) and _TIER_ID.match(row["id"])
-                   and (auth != "bridge" or MODEL_ID.fullmatch(row["id"]))}
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-            raise BridgeError(502, "The model list could not be read.") from None
-        return JSONResponse({"models": sorted(ids)[:2000]})
+            ids = await _provider_models("anthropic", spec) if spec else None
+        except BridgeError:
+            return None
+        if ids:
+            self._anthropic_catalog = (time.monotonic(), ids)
+        return ids or None
 
     async def login(self, request: Request) -> Response:
         """Runs `codex login` for the bridge's own auth folder; it opens the browser. The page polls the list."""
@@ -289,6 +298,36 @@ class Connections:
             await asyncio.wait_for(process.wait(), _LOGIN_SECONDS)
         except TimeoutError:
             await _kill_tree(process)
+
+
+async def _provider_models(provider_id: str, spec: dict) -> list[str]:
+    """The model ids of a provider's own list, asked with the saved key at the saved address only."""
+    entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
+    listing = spec.get("models_url")
+    auth = spec.get("auth")
+    if provider_id not in ROUTERS and not listing:
+        return []
+    if not key or not isinstance(entry.get("url"), str):
+        raise BridgeError(409, "Save the URL and key first.")
+    suffix = "?available=true" if provider_id == "freellmapi" else "?limit=1000" if auth == "api_key" else ""
+    # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
+    if auth in ("bridge", "api_key"):
+        listing = None
+    headers = ({"x-api-key": key, "anthropic-version": "2023-06-01"} if auth == "api_key"
+               else {"Authorization": f"Bearer {key}"})
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
+            answer = await client.get(listing or f"{entry['url']}/v1/models{suffix}", headers=headers)
+        if answer.status_code in (401, 403):
+            raise BridgeError(502, "The provider refused the key.")
+        if answer.status_code != 200:
+            raise BridgeError(502, f"The model list returned HTTP {answer.status_code}.")
+        ids = {row["id"] for row in answer.json()["data"]
+               if isinstance(row.get("id"), str) and _TIER_ID.match(row["id"])
+               and (auth != "bridge" or MODEL_ID.fullmatch(row["id"]))}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        raise BridgeError(502, "The model list could not be read.") from None
+    return sorted(ids)[:2000]
 
 
 async def _kill_tree(process: asyncio.subprocess.Process) -> None:

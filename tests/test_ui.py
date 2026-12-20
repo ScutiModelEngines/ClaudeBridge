@@ -1136,7 +1136,7 @@ def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
     asyncio.run(scenario())
     # The key goes to the saved address, never to the table's models_url.
     assert [str(request.url) for request in asked] == ["https://proxy.example/v1/models",
-                                                       "https://api.anthropic.com/v1/models"]
+                                                       "https://api.anthropic.com/v1/models?limit=1000"]
     assert asked[0].headers["authorization"] == "Bearer k1"
     assert asked[1].headers["x-api-key"] == "k2" and "authorization" not in asked[1].headers
 
@@ -1475,3 +1475,39 @@ def test_connections_claude_saves_tier_models(tmp_path, monkeypatch):
     assert status == 400
     assert (row["sonnet"], row["opus"], row["tiers"]) == ("claude-new", "claude-o", True)
     assert json.loads((tmp_path / "claude-models.json").read_text())["sonnet"] == "claude-new"
+
+
+def test_model_updates_pick_newer_version_of_the_same_model():
+    from src.model_updates import newer_model, updates
+    assert newer_model("gpt-6.1-sol", ["gpt-6.2-sol", "gpt-6.3-terra", "gpt-6.0-sol"]) == "gpt-6.2-sol"
+    assert newer_model("gpt-6.2-sol", ["gpt-6.2-sol", "gpt-6.2-terra"]) is None
+    assert newer_model("claude-opus-4-5", ["claude-opus-5-5", "claude-sonnet-9-9"]) == "claude-opus-5-5"
+    # A dated snapshot of the same version is not newer than the alias; a later snapshot is newer than an earlier one.
+    assert newer_model("claude-sonnet-4-5", ["claude-sonnet-4-5-20250929"]) is None
+    assert newer_model("claude-sonnet-4-5-20250101", ["claude-sonnet-4-5-20250929"]) == "claude-sonnet-4-5-20250929"
+    assert updates({"haiku": "gpt-1-a", "opus": "gpt-2-b"}, ["gpt-2-a"]) == {"haiku": "gpt-2-a"}
+
+
+def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.ui.connections.ROOT", tmp_path)
+    monkeypatch.setattr("src.tiers.load_tiers.__defaults__", (tmp_path,))
+    monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path,))
+    (tmp_path / "models.default.json").write_text('{"sonnet": "gpt-6.1-sol"}', encoding="utf-8")
+    (tmp_path / "claude-models.default.json").write_text('{"sonnet": "claude-sonnet-5-5"}', encoding="utf-8")
+    (tmp_path / "models_cache.json").write_text(json.dumps({"models": [
+        {"slug": "gpt-6.1-sol", "visibility": "list"}, {"slug": "gpt-6.2-sol", "visibility": "list"}]}), encoding="utf-8")
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=build_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            codex = (await client.get("/web/api/connections/codex/updates")).json()
+            claude = (await client.get("/web/api/connections/claude/updates")).json()
+            return codex, claude
+
+    codex, claude = asyncio.run(scenario())
+    assert codex["updates"] == {"sonnet": "gpt-6.2-sol"}
+    assert claude == {"checked": False, "updates": {}}  # no Anthropic key saved
+    assert not (tmp_path / "models.json").exists()

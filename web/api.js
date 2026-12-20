@@ -49,6 +49,7 @@ export const listConnections = () => request("connections");
 export const saveConnection = (id, fields) => request("connections/" + encodeURIComponent(id), "PUT", fields);
 export const deleteConnection = (id) => request("connections/" + encodeURIComponent(id), "DELETE");
 export const listModels = (id) => request("connections/" + encodeURIComponent(id) + "/models");
+export const modelUpdates = (id) => request("connections/" + encodeURIComponent(id) + "/updates");
 export const codexLogin = () => request("connections/codex/login", "POST");
 export const claudeLogin = () => request("connections/claude/login", "POST");
 export const getFreeModels = () => request("freemodels");

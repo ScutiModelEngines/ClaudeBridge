@@ -403,6 +403,10 @@ export async function listModels() {
   return {models: ["auto/smart", "auto/coding", "auto/fast"]};
 }
 
+export async function modelUpdates(id) {
+  return {checked: true, updates: id === "claude" ? {sonnet: "claude-sonnet-5-6"} : {haiku: "gpt-6.2-terra"}};
+}
+
 export async function codexLogin() {
   return {signing_in: true};
 }
