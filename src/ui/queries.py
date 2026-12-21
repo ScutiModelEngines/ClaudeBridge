@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, TypeVar
@@ -358,6 +359,30 @@ async def _usable(provider: str) -> bool:
 def _bridge_started(path: Path) -> bool:
     """Whether a conversation started on the bridge, on any of its providers, as cli.bat's list decides: a router
     origin record, else a GPT model giving the first answer. Plain Claude conversations are not. Blocking."""
+_USABLE_CACHE: dict[str, tuple[float, bool]] = {}
+
+
+_USABLE_REFRESH: dict[str, asyncio.Task] = {}
+
+
+async def _usable_cached(provider: str) -> bool:
+    """`_usable`, remembered; a stale answer is returned at once and renewed in the background, so the list never waits."""
+    now = time.monotonic()
+    hit = _USABLE_CACHE.get(provider)
+    if hit is None:
+        ok = await _usable(provider)
+        _USABLE_CACHE[provider] = (now, ok)
+        return ok
+    if now - hit[0] >= 30 and provider not in _USABLE_REFRESH:
+        async def renew() -> None:
+            try:
+                _USABLE_CACHE[provider] = (time.monotonic(), await _usable(provider))
+            finally:
+                _USABLE_REFRESH.pop(provider, None)
+        _USABLE_REFRESH[provider] = asyncio.create_task(renew())
+    return hit[1]
+
+
     if _origin(path) is not None:
         return True
     with path.open("rb") as stream:
