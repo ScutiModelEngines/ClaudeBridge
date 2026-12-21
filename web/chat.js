@@ -617,6 +617,12 @@ export function initChat(store, api, fake) {
     } else body.replaceChildren(element("pre", "", file.text ?? ""));
     if (!attachmentPreview.open) attachmentPreview.showModal();
   }
+  const copyLink = byId("info-link-copy");
+  copyLink.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(byId("info-link").value); copyLink.dataset.copied = ""; }
+    catch { byId("info-link").select(); return; }
+    setTimeout(() => delete copyLink.dataset.copied, 2000);
+  });
   byId("attachment-preview-download").addEventListener("click", () => {
     if (!previewAttachment) return;
     const file = previewAttachment;
@@ -3203,8 +3209,8 @@ export function initChat(store, api, fake) {
     }[key];
     if (!report) return;
     const link = byId("info-link");
-    link.hidden = key !== "share";
-    if (!link.hidden) {
+    byId("info-link-row").hidden = key !== "share";
+    if (key === "share") {
       const url = new URL(location.href);
       url.searchParams.set("session", state.activeId);
       link.value = url.href;

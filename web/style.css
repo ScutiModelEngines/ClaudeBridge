@@ -573,7 +573,9 @@ dialog h2 { margin-bottom: 8px; }
 .info-embed { position: relative; }
 .info-embed .copy-corner { right: calc(var(--sb) + 5px); }
 .info-embed pre { height: min(320px, 50vh); padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
-#info-link { width: 100%; margin-block-start: 8px; }
+#info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
+#info-link { flex: 1; min-width: 0; }
+#info-link-copy[data-copied] { color: var(--accent); }
 #start-session, #save-settings { display: inline-grid; place-items: center; }
 #start-session { white-space: nowrap; }
 #start-session > span, #save-settings > span { grid-area: 1 / 1; }
