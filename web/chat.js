@@ -34,6 +34,36 @@ function icon(name, extra = "") {
   return node;
 }
 
+// Shared copy feedback: check icon + pop animation + "Copied" popover; the button ignores clicks for 1s, then shows its icon again.
+let copyTip;
+function showCopyTip(button) {
+  if (!copyTip) {
+    copyTip = element("div", "copy-tip");
+    copyTip.setAttribute("popover", "manual");
+    copyTip.setAttribute("role", "status");
+    copyTip.textContent = "Copied";
+    document.body.append(copyTip);
+  }
+  copyTip.hidePopover?.();
+  delete copyTip.dataset.placed;
+  copyTip.showPopover();
+  const anchor = button.getBoundingClientRect(), tip = copyTip.getBoundingClientRect();
+  const above = anchor.top - tip.height - 6;
+  copyTip.style.left = Math.max(4, Math.min(anchor.left + anchor.width / 2 - tip.width / 2, innerWidth - tip.width - 4)) + "px";
+  copyTip.style.top = (above >= 4 ? above : anchor.bottom + 6) + "px";
+  copyTip.dataset.placed = "";
+}
+async function copyWithFeedback(button, getText) {
+  if ("copied" in button.dataset) return null;
+  try { await navigator.clipboard.writeText(getText()); } catch { return false; }
+  const use = button.querySelector("use"), original = use?.getAttribute("href");
+  button.dataset.copied = "";
+  use?.setAttribute("href", "#i-check");
+  showCopyTip(button);
+  setTimeout(() => { delete button.dataset.copied; use?.setAttribute("href", original); copyTip?.hidePopover?.(); }, 1000);
+  return true;
+}
+
 // Copy icon button for a text block: put it in the block's upper right corner. Returns the button and its live status node.
 function copyButton(getText, label = "Copy") {
   const button = element("button", "icon-button copy-corner");
@@ -45,15 +75,11 @@ function copyButton(getText, label = "Copy") {
   feedback.setAttribute("role", "status");
   let clear;
   button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(getText());
-      feedback.textContent = "Copied";
-      button.dataset.copied = "";
-    } catch {
-      feedback.textContent = "Copy failed";
-    }
+    const copied = await copyWithFeedback(button, getText);
+    if (copied === null) return;
+    feedback.textContent = copied ? "Copied" : "Copy failed";
     clearTimeout(clear);
-    clear = setTimeout(() => { feedback.textContent = ""; delete button.dataset.copied; }, 2000);
+    clear = setTimeout(() => { feedback.textContent = ""; }, 2000);
   });
   return [button, feedback];
 }
@@ -619,9 +645,7 @@ export function initChat(store, api, fake) {
   }
   const copyLink = byId("info-link-copy");
   copyLink.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(byId("info-link").value); copyLink.dataset.copied = ""; }
-    catch { byId("info-link").select(); return; }
-    setTimeout(() => delete copyLink.dataset.copied, 2000);
+    if (await copyWithFeedback(copyLink, () => byId("info-link").value) === false) byId("info-link").select();
   });
   byId("attachment-preview-download").addEventListener("click", () => {
     if (!previewAttachment) return;
@@ -1225,11 +1249,7 @@ export function initChat(store, api, fake) {
   }
   function messageActions(message, role, text = textOf(message)) {
     const bar = element("div", "msg-actions row");
-    const copy = actionButton("copy", "Copy", async (button) => {
-      try { await navigator.clipboard.writeText(text); } catch { return; }
-      button.replaceChildren(icon("check"));
-      setTimeout(() => button.replaceChildren(icon("copy")), 1200);
-    });
+    const copy = actionButton("copy", "Copy", (button) => copyWithFeedback(button, () => text));
     const fork = actionButton("fork", "Fork conversation", async () => {
       const meta = active()?.meta;
       if (!meta?.claude_session_id) { taskNote("Send a message first: there is nothing to fork yet.", false); return; }
