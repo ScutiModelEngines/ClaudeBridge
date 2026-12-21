@@ -6,14 +6,11 @@ const panelMarkup = `
       <div class="env-links session-actions">
         <button type="button" id="chat-search-button" aria-controls="chat-search" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search this chat</button>
         <button type="button" id="action-workflow"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Task workflow</button>
-        <button type="button" data-report="analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Session analytics</button>
-        <button type="button" data-report="insights"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>CLI and web analytics</button>
-        <button type="button" data-report="diagnostics"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>Developer diagnostics</button>
-        <button type="button" id="action-details" data-report="details"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Session details</button>
+        <button type="button" data-report="analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Analytics</button>
         <button type="button" id="share-button"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share session</button>
         <button type="button" id="action-mcp"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>MCP servers</button>
         <button type="button" id="action-providers"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Connections</button>
-        <button type="button" id="action-end" disabled><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Close session</button>
+        <button type="button" id="action-end" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Close session</button>
       </div>
     </details>
   </section>

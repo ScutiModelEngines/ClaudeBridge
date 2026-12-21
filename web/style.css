@@ -280,8 +280,9 @@ button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled
 .markdown-table :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: start; }
 .markdown-table th { background: var(--surface); }
 .markdown-code { position: relative; border-radius: var(--radius); background: #141516; }
-.code-copy { min-height: 30px; color: var(--accent); font-size: 12px; }
-.message .markdown-code pre { margin: 0; padding: 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+.copy-corner { position: absolute; top: 4px; right: 4px; }
+.copy-corner[data-copied] { color: var(--accent); }
+.message .markdown-code pre { margin: 0; padding: 12px 48px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
   background: #141516; border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
 }
@@ -560,6 +561,9 @@ dialog h2 { margin-bottom: 8px; }
 .footer-line button span { overflow-wrap: anywhere; }
 .topbar > .row:first-child, .footer-line > .row { min-width: 0; }
 #info-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+#info-dialog { width: min(640px, 100%); }
+.info-embed { position: relative; }
+.info-embed pre { height: min(320px, 50vh); padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
 #info-link { width: 100%; margin-block-start: 8px; }
 #start-session, #save-settings { display: inline-grid; place-items: center; }
 #start-session { white-space: nowrap; }
@@ -682,9 +686,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 #history .message-markdown :is(th, td, a) { overflow-wrap: anywhere; }
 #history .message-markdown blockquote > * + * { margin-block-start: 8px; }
 #history .markdown-code { border: 1px solid var(--line); }
-#history .markdown-code .code-toolbar { padding: 2px 6px 0 14px; }
-#history .code-copy { color: var(--muted); }
-#history .message .markdown-code pre { padding: 6px 14px 12px; }
+#history .message .markdown-code pre { padding: 10px 48px 10px 14px; }
 #history .turn-done { margin-block-start: 6px; font-variant-numeric: tabular-nums; }
 #history .msg-actions { margin-block-start: 4px; gap: 2px; flex-wrap: wrap; align-items: center; color: var(--muted); }
 #history .msg-action { width: 30px; height: 30px; }
@@ -735,7 +737,6 @@ html.vt .thread { view-transition-name: vt-thread; }
 .media-preview:is(audio) { width: 320px; height: 54px; }
 @media (max-width: 699px), (pointer: coarse) {
   #history .msg-action { width: 44px; height: 44px; }
-  #history .code-copy { min-height: 44px; }
   #history :is(.activity-group, .thinking-block) > summary, #history .card-toggle { min-height: 44px; }
   #history .card-toggle { display: grid; grid-template-columns: 14px 15px minmax(0, 1fr) auto auto; }
   #history .card-input { grid-column: 3 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }

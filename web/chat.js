@@ -10,6 +10,7 @@ import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelGroup, groupModels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
 import {element, highlighter, underliner} from "./dom.mjs";
+import {nextTab} from "./freemodels-ui.mjs";
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -19,7 +20,7 @@ const stateLabels = {
 };
 const FREE_BY_TIER = {haiku: "freemodels-light", sonnet: "freemodels-standard", opus: "freemodels-heavy",
   fable: "freemodels-extreme"};
-const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .code-copy, .message-edit textarea";
+const messageFocusSelector = "summary, pre, .markdown-table, .message-markdown a, .copy-corner, .message-edit textarea";
 const taskDone = ({status}) => status === "completed" || status === "done";
 
 function icon(name, extra = "") {
@@ -31,6 +32,30 @@ function icon(name, extra = "") {
   use.setAttribute("href", "#i-" + name);
   node.append(use);
   return node;
+}
+
+// Copy icon button for a text block: put it in the block's upper right corner. Returns the button and its live status node.
+function copyButton(getText, label = "Copy") {
+  const button = element("button", "icon-button copy-corner");
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(icon("copy"));
+  const feedback = element("span", "sr-only");
+  feedback.setAttribute("role", "status");
+  let clear;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(getText());
+      feedback.textContent = "Copied";
+      button.dataset.copied = "";
+    } catch {
+      feedback.textContent = "Copy failed";
+    }
+    clearTimeout(clear);
+    clear = setTimeout(() => { feedback.textContent = ""; delete button.dataset.copied; }, 2000);
+  });
+  return [button, feedback];
 }
 
 function preformatted(text, label) {
@@ -65,27 +90,8 @@ function markdownBlock(text, sessionId) {
     pre.tabIndex = 0;
     pre.setAttribute("aria-label", "Code block");
     const block = element("div", "markdown-code");
-    const toolbar = element("div", "row spread code-toolbar");
-    const feedback = element("span", "small muted");
-    feedback.setAttribute("role", "status");
-    const copy = element("button", "code-copy", "Copy code");
-    copy.type = "button";
-    let clearFeedback;
-    copy.addEventListener("click", async () => {
-      let message;
-      try {
-        await navigator.clipboard.writeText(pre.textContent);
-        message = "Copied";
-      } catch {
-        message = "Copy failed";
-      }
-      clearTimeout(clearFeedback);
-      feedback.textContent = message;
-      clearFeedback = setTimeout(() => { feedback.textContent = ""; }, 2500);
-    });
-    toolbar.append(feedback, copy);
     pre.replaceWith(block);
-    block.append(toolbar, pre);
+    block.append(pre, ...copyButton(() => pre.textContent, "Copy code"));
   }
   for (const table of body.querySelectorAll("table")) {
     const scroller = element("div", "markdown-table");
@@ -2267,7 +2273,6 @@ export function initChat(store, api, fake) {
     byId("chat-search-button").hidden = !session;
     byId("chat-rename").disabled = !session || Boolean(actionPending("patch"));
     byId("chat-save").disabled = Boolean(actionPending("patch"));
-    byId("action-details").disabled = !session;
     byId("action-end").disabled = !session;
     syncComposer();
     setStatus();
@@ -2558,7 +2563,7 @@ export function initChat(store, api, fake) {
     } else if (anchor.matches(".live")) {
       const summary = anchor.querySelector(":scope > summary");
       commands = [[anchor.open ? "Collapse tasks" : "Expand tasks", () => summary?.click()],
-        ["Session details", () => openReport("details")]];
+        ["Analytics", () => openReport("analytics")]];
     } else if (anchor.matches(".jump-latest")) {
       commands = [["Jump to latest", () => anchor.click()]];
     } else if (anchor.matches("#banner")) {
@@ -2568,8 +2573,7 @@ export function initChat(store, api, fake) {
       if (title) commands.push(["Copy notice", () => copy([title, detail].filter(Boolean).join(" "))]);
     } else if (anchor.matches(".status-band")) {
       commands = [["Toggle session details", () => byId("session-status-toggle").click()],
-        ["Session details", () => openReport("details")],
-        ["Session analytics", () => openReport("analytics")],
+        ["Analytics", () => openReport("analytics")],
         ["Review", () => openReport("review")],
         ["Audit", () => openReport("audit")],
         ["Board", () => openReport("board")]];
@@ -2616,7 +2620,7 @@ export function initChat(store, api, fake) {
     } else if (anchor.matches(".dock")) {
       commands = [["Focus message", () => prompt.focus()],
         ["Search this chat", () => byId("chat-search-button").click(), byId("chat-search-button").hidden],
-        ["Session details", () => openReport("details")],
+        ["Analytics", () => openReport("analytics")],
         ["New tab", openNew],
         ["Close tab", () => byId("action-end").click(), byId("action-end").disabled]];
     } else if (anchor.matches(".topbar")) {
@@ -3107,18 +3111,69 @@ export function initChat(store, api, fake) {
     button.querySelector(".spinner").hidden = !busy;
   }
 
+  // A read-only text block with a copy icon button in its upper right corner.
+  function infoEmbed(text) {
+    const node = element("div", "info-embed");
+    const pre = element("pre", "", text);
+    pre.tabIndex = 0;
+    const [copy, feedback] = copyButton(() => pre.textContent);
+    node.append(pre, copy, feedback);
+    return {node, set: (value) => { pre.textContent = value; }};
+  }
+
+  // Segmented tab bar (same look as the FreeModels tabs) that shows one body at a time.
+  function segmentTabs(label, items) {
+    const bar = element("div", "freemodels-tabs");
+    bar.setAttribute("role", "tablist");
+    bar.setAttribute("aria-label", label);
+    bar.style.setProperty("--tabs", items.length);
+    const buttons = new Map();
+    let current = items[0][0];
+    const pick = (name) => {
+      current = name;
+      for (const [key, , body] of items) {
+        const on = key === name;
+        buttons.get(key).setAttribute("aria-selected", String(on));
+        buttons.get(key).tabIndex = on ? 0 : -1;
+        body.hidden = !on;
+      }
+    };
+    for (const [key, text, body] of items) {
+      const button = element("button", "freemodels-tab", text);
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.addEventListener("click", () => pick(key));
+      buttons.set(key, button);
+      bar.append(button);
+      body.classList.add("freemodels-segment");
+    }
+    bar.addEventListener("keydown", (event) => {
+      const next = nextTab(current, [...buttons.keys()], event.key);
+      if (next === null) return;
+      event.preventDefault();
+      pick(next);
+      buttons.get(next).focus();
+    });
+    pick(current);
+    const wrap = element("div", "freemodels-segments");
+    wrap.append(bar, ...items.map(([, , body]) => body));
+    return wrap;
+  }
+
   let reportRequest = 0;
   async function openReport(key) {
+    if (key === "details") key = "analytics";
     const stamp = ++reportRequest;
     const session = active();
     const meta = session?.meta;
     const tools = [...(session?.tools?.values() ?? [])];
     const edits = tools.filter(({name}) => name === "Edit" || name === "Write");
     const report = {
-      insights: ["CLI and web analytics", "Loading local transcript statistics…"],
-      diagnostics: ["Developer diagnostics", "Checking local components…"],
-      analytics: ["Session analytics", meta ? [
+      analytics: ["Analytics", meta ? [
         "Current session",
+        [labelProvider(meta.provider), modelLabel(state.providers, meta.provider, meta.model),
+          meta.effort ? titleCase(meta.effort) + " effort" : "", modeLabels[meta.permission_mode], meta.cwd].filter(Boolean).join(" · "),
+        ...(meta.project?.markers?.length ? ["Project markers: " + meta.project.markers.join(", ")] : []),
         "Health: " + (session?.status || "Unknown"),
         ...Object.values(meta.checkpoint?.active_tools || {}).map(tool => {
           const seconds = Math.max(0, Math.round(Date.now() / 1000 - tool.started_at));
@@ -3144,10 +3199,6 @@ export function initChat(store, api, fake) {
         name + " · " + (failed ? "Failed" : complete ? "Complete" : "Running")).join("\n") || "No tool calls recorded."],
       board: ["Board", session?.todos.map(({content, status}) => titleCase(status.replaceAll("_", " ")) + " · " + content).join("\n")
         || "No tasks recorded."],
-      details: ["Session details", meta ? [labelProvider(meta.provider), modelLabel(state.providers, meta.provider, meta.model),
-        meta.effort ? titleCase(meta.effort) + " effort" : "", modeLabels[meta.permission_mode], meta.cwd,
-        ...(meta.project?.markers?.length ? ["Project markers: " + meta.project.markers.join(", ")] : [])].filter(Boolean).join(" · ")
-        : "Select a session for details."],
       share: ["Share session", "Copy this link to reopen this session in ClaudeBridge."]
     }[key];
     if (!report) return;
@@ -3160,40 +3211,51 @@ export function initChat(store, api, fake) {
     }
     setText("info-title", report[0]);
     setText("info-copy", report[1]);
+    // Analytics splits into segmented tabs: session report, CLI/web transcript statistics, component diagnostics.
+    const embeds = key === "analytics" ? [infoEmbed(report[1]), infoEmbed("Loading local transcript statistics…"), infoEmbed("Checking local components…")] : [];
+    const infoBody = byId("info-body");
+    byId("info-copy").hidden = embeds.length > 0;
+    infoBody.hidden = !embeds.length;
+    infoBody.replaceChildren(...(embeds.length ? [segmentTabs("Analytics", [["session", "Session", embeds[0].node],
+      ["insights", "CLI and web", embeds[1].node], ["diagnostics", "Diagnostics", embeds[2].node]])] : []));
     const dialog = byId("info-dialog");
     if (!dialog.open) dialog.showModal();
-    if (key === "insights" || key === "diagnostics") {
+    if (key !== "analytics") return;
+    const fill = async (index, load, format) => {
+      let text;
       try {
-        const load = key === "insights" ? api.getInsights : api.getDiagnostics;
-        const data = load ? await load() : {status: "Unavailable in demo mode."};
-        if (stamp !== reportRequest || !dialog.open) return;
-        if (key === "insights" && data.sessions) {
-          const groups = new Map();
-          for (const row of data.sessions) {
-            const group = groups.get(row.origin) || {sessions: 0, calls: 0, errors: {}, models: {}};
-            group.sessions++; group.calls += row.tool_calls;
-            for (const [name, count] of Object.entries(row.tool_errors)) group.errors[name] = (group.errors[name] || 0) + count;
-            for (const [model, usage] of Object.entries(row.models)) {
-              const total = group.models[model] ||= {messages: 0, input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0};
-              for (const field of Object.keys(total)) total[field] += usage[field] || 0;
-            }
-            groups.set(row.origin, group);
-          }
-          const lines = [data.scope, "", ...[...groups].flatMap(([origin, group]) => [
-            origin + ": " + group.sessions + " conversations, " + group.calls + " tool calls",
-            ...Object.entries(group.errors).map(([name, count]) => "  " + name.replaceAll("_", " ") + ": " + count),
-            ...Object.entries(group.models).map(([name, usage]) => "  " + name + ": " + usage.messages + " responses, " +
-              usage.input_tokens.toLocaleString() + " input, " + usage.output_tokens.toLocaleString() + " output, " +
-              usage.cache_read_input_tokens.toLocaleString() + " cached tokens"), ""])];
-          if (!groups.size) lines.push("No recent transcripts found.");
-          setText("info-copy", lines.join("\n"));
-        } else {
-          setText("info-copy", Object.entries(data).map(([key, value]) => key.replaceAll("_", " ") + ": " + value).join("\n"));
-        }
+        text = format(load ? await load() : {status: "Unavailable in demo mode."});
       } catch (error) {
-        if (stamp === reportRequest && dialog.open) setText("info-copy", error.message);
+        text = error.message;
       }
-    }
+      if (stamp !== reportRequest || !dialog.open) return;
+      embeds[index].set(text);
+    };
+    const plain = data => Object.entries(data).map(([key, value]) => key.replaceAll("_", " ") + ": " + value).join("\n");
+    await Promise.all([
+      fill(1, api.getInsights, data => {
+        if (!data.sessions) return plain(data);
+        const groups = new Map();
+        for (const row of data.sessions) {
+          const group = groups.get(row.origin) || {sessions: 0, calls: 0, errors: {}, models: {}};
+          group.sessions++; group.calls += row.tool_calls;
+          for (const [name, count] of Object.entries(row.tool_errors)) group.errors[name] = (group.errors[name] || 0) + count;
+          for (const [model, usage] of Object.entries(row.models)) {
+            const total = group.models[model] ||= {messages: 0, input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0};
+            for (const field of Object.keys(total)) total[field] += usage[field] || 0;
+          }
+          groups.set(row.origin, group);
+        }
+        const lines = [data.scope, "", ...[...groups].flatMap(([origin, group]) => [
+          origin + ": " + group.sessions + " conversations, " + group.calls + " tool calls",
+          ...Object.entries(group.errors).map(([name, count]) => "  " + name.replaceAll("_", " ") + ": " + count),
+          ...Object.entries(group.models).map(([name, usage]) => "  " + name + ": " + usage.messages + " responses, " +
+            usage.input_tokens.toLocaleString() + " input, " + usage.output_tokens.toLocaleString() + " output, " +
+            usage.cache_read_input_tokens.toLocaleString() + " cached tokens"), ""])];
+        if (!groups.size) lines.push("No recent transcripts found.");
+        return lines.join("\n").trimEnd();
+      }),
+      fill(2, api.getDiagnostics, plain)]);
   }
 
   // A dropdown inside a dialog sits on a box that can still move after it opens (scrollbar, layout, opening scale): keep it on its input.
