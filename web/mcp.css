@@ -7,6 +7,9 @@
 .mcp-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mcp-info p { margin: 4px 0 0; }
 .mcp-name { display: block; font-size: 14px; }
+.mcp-info details { margin-block-start: 4px; }
+.mcp-info summary { list-style-position: inside; padding: 4px 8px; margin-inline: -8px; border-radius: var(--radius); }
+.mcp-info details ul { margin: 2px 0 0; padding-inline-start: 24px; }
 
 .mcp-switch { display: inline-flex; flex: none; cursor: pointer; }
 .mcp-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
