@@ -53,9 +53,10 @@ export function fillSelect(select, options, selected) {
   const rich = "rich" in select.dataset;
   const nodes = options.filter((entry) => rich || entry).map((entry) => {
     if (!entry) return document.createElement("hr");
-    const [value, label, mark] = entry;
+    const [value, label, mark, disabled] = entry;
     const option = document.createElement("option");
     option.value = value;
+    option.disabled = Boolean(disabled);
     if (rich && mark) option.append(markNode(mark), Object.assign(document.createElement("span"), {textContent: label}));
     else option.textContent = label;
     return option;
@@ -70,8 +71,10 @@ export function selectableProviders(providers) {
 
 export function fillProviders(select, providers, selected) {
   const rows = selectableProviders(providers);
-  fillSelect(select, rows.flatMap(({id, label}, index) => [
-    ...(index && providerGroup(id) !== providerGroup(rows[index - 1].id) ? [null] : []), [id, label ?? id, "p-" + id]
+  // A provider that is not set up or not reachable stays listed but cannot be picked.
+  fillSelect(select, rows.flatMap(({id, label, usable}, index) => [
+    ...(index && providerGroup(id) !== providerGroup(rows[index - 1].id) ? [null] : []),
+    [id, (label ?? id) + (usable === false ? " (Unavailable)" : ""), "p-" + id, usable === false && id !== selected]
   ]), selected);
 }
 

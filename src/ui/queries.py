@@ -18,7 +18,7 @@ from src.app import _read_body
 from src.auth import AuthStore
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
-from src.tiers import ROOT, load_tiers
+from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.events import active_rows
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.session_policy import claude_dir
@@ -153,7 +153,10 @@ def _router_settings(provider: str) -> dict:
 def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
     """Model ids and their labels. Claude and API providers without tier ids keep their own names;
     the others show the tier and the model behind it."""
-    if provider == "claude" or _api_is_plain(provider):
+    if provider == "claude":  # four tiers, each on the Claude model of claude-models.json
+        tiers = load_claude_tiers()
+        return MODELS, {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
+    if _api_is_plain(provider):
         return PLAIN_MODELS, {model: model.title() for model in PLAIN_MODELS}
     if provider == "freemodels":
         return FREEMODELS_MODELS, {model: FREEMODELS_LABELS[model] for model in FREEMODELS_MODELS}
@@ -309,7 +312,7 @@ def _guess_provider(model: str | None) -> tuple[str | None, str | None]:
             return "codex", tier
     if model.startswith("gpt-"):
         return "codex", None
-    for tier in PLAIN_MODELS:
+    for tier in MODELS:
         if tier in model:
             return "claude", tier
     return None, None
@@ -356,9 +359,6 @@ async def _usable(provider: str) -> bool:
     return True
 
 
-def _bridge_started(path: Path) -> bool:
-    """Whether a conversation started on the bridge, on any of its providers, as cli.bat's list decides: a router
-    origin record, else a GPT model giving the first answer. Plain Claude conversations are not. Blocking."""
 _USABLE_CACHE: dict[str, tuple[float, bool]] = {}
 
 
@@ -383,6 +383,9 @@ async def _usable_cached(provider: str) -> bool:
     return hit[1]
 
 
+def _bridge_started(path: Path) -> bool:
+    """Whether a conversation started on the bridge, on any of its providers, as cli.bat's list decides: a router
+    origin record, else a GPT model giving the first answer. Plain Claude conversations are not. Blocking."""
     if _origin(path) is not None:
         return True
     with path.open("rb") as stream:

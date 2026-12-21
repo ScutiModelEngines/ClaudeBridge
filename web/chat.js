@@ -1649,13 +1649,14 @@ export function initChat(store, api, fake) {
       const listed = key !== "provider" && current && !values.includes(current) ? [...values, current] : values;
       const choices = key === "model" ? groupModels(row, listed) : listed;
       const unavailable = new Set(key === "model"
-        ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? [] : []);
+        ? providers.find(({id}) => id === meta?.provider)?.unavailable_models ?? []
+        : key === "provider" ? providers.filter(({usable}) => usable === false).map(({id}) => id) : []);
       menuContent(menu).replaceChildren(...choices.flatMap((value, index) => {
         const option = element("button", "", `${short ? short(value) + " · " : ""}${label(value)}${unavailable.has(value) ? " (Unavailable)" : ""}`);
         option.type = "button";
         if (iconName || menuMark) option.prepend(mark((iconName ?? menuMark)(value)));
         option.setAttribute("aria-pressed", String(value === meta?.[key]));
-        option.disabled = unavailable.has(value);
+        option.disabled = unavailable.has(value) && value !== meta?.[key];
         option.addEventListener("click", async () => {
           menu.hidePopover();
           opener.focus();
@@ -3116,7 +3117,7 @@ export function initChat(store, api, fake) {
       const free = providers.find(({id}) => id === "freemodels");
       const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model));
       const current = inline ? undefined : active()?.meta;
-      const reuse = current && selectableProviders(providers).some(({id}) => id === current.provider);
+      const reuse = current && selectableProviders(providers).some(({id, usable}) => id === current.provider && usable !== false);
       const start = keep?.provider ?? (reuse ? current.provider : freeUp ? "freemodels" : "claude");
       fillProviders(fields.provider, providers, start);
       syncNewModels(keep?.model ?? (reuse ? current.model : start === defaults.default_provider ? defaults.default_model : undefined));

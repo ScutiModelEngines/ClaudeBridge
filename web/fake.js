@@ -229,8 +229,8 @@ export async function listProviders() {
       model_labels: Object.fromEntries(freeModelList().map((model) => [model.id, model.label])),
       model_groups: Object.fromEntries(freeModelList().map((model) => [model.id, model.group])),
       unavailable_models: freeUnavailable()},
-    {id: "codex", label: "Codex", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
-    {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus"], model_labels: {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus"}},
+    {id: "codex", label: "Codex", usable: true, models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · gpt-5.6-terra", sonnet: "Standard · gpt-6.1-sol", opus: "Heavy · gpt-6.2-sol", fable: "Extreme · gpt-6.2-sol"}},
+    {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · claude-haiku-5-5", sonnet: "Standard · claude-sonnet-5-5", opus: "Heavy · claude-opus-5-5", fable: "Extreme · claude-fable-5-2"}},
     {id: "freellmapi", label: "FreeLLMAPI", selectable: false, models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
     {id: "omniroute", label: "OmniRoute", selectable: false, models: ["haiku", "sonnet", "opus", "fable"], model_labels: {haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme"}},
   ];

@@ -26,7 +26,7 @@ from src.ui.queries import (CHOICES, CREATE_FIELDS, FREEMODELS_BY_TIER, FREEMODE
                             FREEMODELS_TIER, MODELS, PLAIN_MODELS, PROVIDER_LABELS, UPDATE_FIELDS,
                             WORKFLOW_FIELDS, _MEDIA_TYPES, _NO_WINDOW, _SESSION_ID, _api_is_plain, _attachments,
                             _body, _cwd, _guess_provider, _history, _infer_provider, _is_open, _manager_call,
-                            _media_file, _origin, _provider_models, _resume_info, _tier_models, _text, _title, _usable,
+                            _media_file, _origin, _provider_models, _resume_info, _tier_models, _text, _title, _usable, _usable_cached,
                             pick_folder, saved_history)
 from src.ui.runner import PROVIDERS
 from src.ui.session_policy import COMPACT_THRESHOLDS, claude_dir
@@ -248,9 +248,9 @@ class UIApi:
         for candidate in dict.fromkeys([wanted, "codex", "claude"]):
             if await _usable(candidate):
                 break
-        if candidate == "claude" or _api_is_plain(candidate):
+        if _api_is_plain(candidate):
             if tier not in PLAIN_MODELS:
-                tier = "opus"  # plain Claude and tierless API providers have no Extreme tier
+                tier = "opus"  # tierless API providers have no Extreme tier
         fields = {"provider": candidate, "model": tier}
         if info["cwd"]:
             fields["cwd"] = info["cwd"]
@@ -295,9 +295,9 @@ class UIApi:
             fields["auto"] = False
         if provider_changed or model_changed:
             model = fields.get("model", current.model)
-            if target_provider == "claude" or _api_is_plain(target_provider):
+            if _api_is_plain(target_provider):
                 if model not in PLAIN_MODELS:
-                    model = "opus"  # plain Claude and tierless API providers have no Extreme tier
+                    model = "opus"  # tierless API providers have no Extreme tier
             elif target_provider == "freemodels":
                 if provider_changed and "model" not in fields:
                     model = FREEMODELS_BY_TIER.get(current.model, current.model)
@@ -381,7 +381,7 @@ class UIApi:
                         provider = task.get("provider") or parent.provider
                         effort = task.get("effort") or parent.effort
                         await self._check_model(request, provider, task["model"])
-                        if (provider == "claude" or _api_is_plain(provider)) and task["model"] not in PLAIN_MODELS:
+                        if _api_is_plain(provider) and task["model"] not in PLAIN_MODELS:
                             raise ValueError("This provider does not offer the Extreme tier.")
                         task["status"] = "starting"
                         await self.store.save_workflow(owner_id, tasks)
@@ -547,11 +547,15 @@ class UIApi:
 
     async def providers(self, request: Request) -> Response:
         rows = []
+        selectable = [provider for provider in PROVIDERS if provider not in ROUTERS and provider != "freemodels"]
+        ready = dict(zip(selectable, await asyncio.gather(*(_usable_cached(provider) for provider in selectable))))
         for provider in PROVIDERS:
             models, labels = await asyncio.to_thread(_provider_models, provider)
             # Keep model labels for existing direct sessions, but no longer offer these sources as choices.
             row = {"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels,
                    "selectable": provider not in ROUTERS}
+            if provider in ready:
+                row["usable"] = ready[provider]
             if provider == "freemodels":
                 tiers = await _freemodels_tiers(request)
                 if tiers:  # the live list, already ordered; pickers offer tiers and pinned models only
@@ -560,6 +564,7 @@ class UIApi:
                     row["model_groups"] = {item["id"]: item.get("group", 0) for item in tiers if "id" in item}
                 available = {item.get("id") for item in tiers if item.get("available")}
                 row["unavailable_models"] = [model for model in row["models"] if model not in available]
+                row["usable"] = bool(available)
             rows.append(row)
         return JSONResponse(rows)
 

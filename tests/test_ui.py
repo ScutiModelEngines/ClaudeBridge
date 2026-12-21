@@ -329,7 +329,10 @@ def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch)
     assert rows["omniroute"]["model_labels"]["opus"] == "Heavy · combo/heavy"
     assert rows["omniroute"]["model_labels"]["haiku"] == "Light"
     assert rows["codex"]["model_labels"]["fable"].startswith("Extreme")
-    assert rows["claude"]["model_labels"] == {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus"}
+    assert list(rows["claude"]["models"]) == ["haiku", "sonnet", "opus", "fable"]
+    assert rows["claude"]["model_labels"]["fable"].startswith("Extreme · claude-")
+    assert rows["claude"]["usable"] is True and rows["omniroute"].get("usable") is None
+    assert rows["codex"]["usable"] is False  # no login in tmp_path
     assert "secret" not in json.dumps(rows)
 
 
