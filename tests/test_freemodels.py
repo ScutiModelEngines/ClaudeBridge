@@ -150,6 +150,8 @@ def test_learning_and_smart_streaming_tool_round_trip(bridge):
             assert limited.status_code == 429 and limited.headers["x-should-retry"] == "false"
             unavailable = await client.post(CHAT, json=body, headers=scope)
             assert unavailable.status_code == 503 and len(calls) == 5
+            assert not freemodels._rate_error("omniroute", time.time() + 5).final
+            assert freemodels._rate_error("omniroute", time.time() + 120).final
 
     asyncio.run(check())
 

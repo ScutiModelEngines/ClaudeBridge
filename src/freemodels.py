@@ -73,6 +73,7 @@ EXPIRED_HINT = (" Tier assignments from the benchmark import have expired;"
                 " import the benchmark CSV again in Connections > FreeModels > Benchmarks.")
 MIN_ATTEMPT_TIMEOUT = 10.0  # floor of the timeout learned from a route's own first-token time
 TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
+RETRY_SOON = 30  # a limit that lifts within this many seconds is worth a client retry
 FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the client
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode"}
@@ -185,6 +186,8 @@ def _reset_note(until: float) -> str:
         moment = datetime.fromtimestamp(until).strftime("%Y-%m-%d %H:%M")
     except (TypeError, ValueError, OverflowError, OSError):
         return ""
+    if until - time.time() <= RETRY_SOON:
+        return f" The limit resets {moment} (in seconds)."
     return f" The limit resets {moment} (in {minutes // 60} h {minutes % 60} min)."
 
 
@@ -192,7 +195,7 @@ def _rate_error(router: str, until: float) -> BridgeError:
     label = LABELS.get(router, router)
     remaining = max(0, int(math.ceil(until - time.time())))
     error = BridgeError(429, f"{label} rate or usage limit exhausted; no other route was available."
-                             f"{_reset_note(until)}", retry_after=str(remaining), final=True)
+                             f"{_reset_note(until)}", retry_after=str(remaining), final=remaining > RETRY_SOON)
     error.cooldown_until = until  # type: ignore[attr-defined]
     return error
 
