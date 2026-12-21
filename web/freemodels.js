@@ -1,6 +1,7 @@
 // FreeModels under Connections: routing status, service benchmark import and custom benchmark.
 import {element as el, setButtonBusy as setBusy} from "./dom.mjs";
-import {benchmarkProgress, nextTab, ROUTER_LABELS, routeMatches} from "./freemodels-ui.mjs";
+import {createRoutingDialog} from "./freemodels-routing.js";
+import {activeTierRoutes, benchmarkProgress, importTotals, nextTab, ROUTER_LABELS, routeMatches, statusTotals} from "./freemodels-ui.mjs";
 
 const ROUTER_OPTIONS = Object.entries(ROUTER_LABELS);
 const IMPORT_FILE_HINTS = {
@@ -113,7 +114,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
 
   // ----- Smart status -----------------------------------------------
 
-  const tiersList = el("div", "freemodels-tiers");
+  const tiersList = el("div", "freemodels-tiers smart-tier-list");
   const modelsList = el("div", "freemodels-tiers freemodels-named-models");
   const otherModelsList = el("div", "freemodels-tiers freemodels-named-models");
   let statusTiers = [];
@@ -122,19 +123,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   let routingChoice = null;
   let routingKind = null;
 
-  const routingDialog = el("dialog", "freemodels-routing-dialog");
-  routingDialog.id = "freemodels-routing-dialog";
-  const routingTitle = el("h2", "");
-  routingTitle.id = "freemodels-routing-title";
-  routingDialog.setAttribute("aria-labelledby", routingTitle.id);
-  const routingBody = el("div", "freemodels-routing-body");
-  const routingActions = el("div", "dialog-actions");
-  const routingClose = el("button", "primary", "Close");
-  routingClose.type = "button";
-  routingClose.autofocus = true;
-  routingClose.addEventListener("click", () => routingDialog.close());
-  routingActions.append(routingClose);
-  routingDialog.append(routingTitle, routingBody, routingActions);
+  const routing = createRoutingDialog();
+  const routingDialog = routing.dialog;
   routingDialog.addEventListener("close", () => {
     routingChoice = null;
     routingKind = null;
@@ -144,7 +134,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   statusNote.role = "status";
   const statusError = note("small error result-note");
   statusError.role = "alert";
-  const refreshButton = el("button", "icon-button connections-button secondary");
+  const refreshButton = el("button", "connections-button secondary status-refresh");
   refreshButton.type = "button";
   refreshButton.title = refreshButton.ariaLabel = "Refresh status";
   const refreshIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -155,91 +145,38 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   refreshIcon.append(refreshUse);
   const refreshSpinner = el("span", "spinner");
   refreshSpinner.hidden = true;
-  refreshButton.append(refreshIcon, refreshSpinner); // while busy the spinner takes the icon's place
-  const statusActions = el("div", "connections-toolbar"); // sits on the "Smart tiers" title row, at the right
-  statusActions.append(refreshButton);
+  const refreshLabel = el("span", "status-refresh-label");
+  refreshLabel.append(refreshIcon, document.createTextNode("Refresh status"));
+  refreshButton.append(refreshLabel, refreshSpinner);
+
+  function statusMetric(label, caption) {
+    const node = el("div", "status-metric");
+    const value = el("strong", "", "—");
+    node.append(el("span", "status-caption", label), value, el("span", "status-caption", caption));
+    return {node, value};
+  }
+
+  const readyMetric = statusMetric("Smart tiers ready", "Available for Smart routing");
+  const routesMetric = statusMetric("Active tier routes", "Qualified routes outside cooldown");
+  const pinnedMetric = statusMetric("Pinned models ready", "Available in your model picker");
+  const statusMetrics = el("div", "status-metrics");
+  statusMetrics.append(readyMetric.node, routesMetric.node, pinnedMetric.node);
 
   function tierLabel(choice) {
     return choice.label ?? TIER_LABELS[String(choice.id).replace(/^freemodels-/, "")] ?? choice.id;
   }
 
-  function latencyText(ms) {
-    if (ms == null) return "";
-    return ms >= 1000 ? `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s` : `${Math.round(ms)} ms`;
-  }
-
-  function renderRouteList(routes, emptyText) {
-    if (!routes.length) return el("p", "small muted", emptyText);
-    const list = el("ol", "freemodels-tier-routes");
-    for (const route of routes) {
-      const item = el("li", "freemodels-tier-route");
-      const cooldown = route.cooled
-        ? `Cooling down${route.cooldown_until ? ` until ${new Date(route.cooldown_until * 1000).toLocaleString()}` : ""}`
-        : "";
-      const details = [
-        cooldown,
-        route.assumed ? "Assumed free" : "Free verified",
-        route.recent_success_rate != null ? `${Math.round(route.recent_success_rate * 100)}% recent success` : "",
-        route.median_latency_ms != null ? `median ${latencyText(route.median_latency_ms)}` : "",
-      ].filter(Boolean);
-      item.append(el("span", "freemodels-tier-route-model", `${ROUTER_LABELS[route.router] ?? route.router} · ${route.model_id}`),
-        el("span", "small muted", details.join(" · ")));
-      list.append(item);
-    }
-    return list;
-  }
-
   function renderRoutingContent(choice, kind) {
-    const label = tierLabel(choice);
     const own = Array.isArray(choice?.strategy) ? choice.strategy.filter((line) => typeof line === "string" && line) : [];
     const strategy = kind === "tier" ? statusStrategy : [...own, ...statusNamedStrategy];
-    routingTitle.textContent = `${label} routing`;
-    routingBody.replaceChildren();
-    if (strategy.length) {
-      const group = el("div", "freemodels-routing-group");
-      const strategyList = el("ul", "freemodels-strategy small muted");
-      for (const line of strategy) strategyList.append(el("li", "", line));
-      group.append(el("h3", "", "Routing strategy"), strategyList);
-      routingBody.append(group);
-    }
-    const smartRoutes = (kind === "tier" ? choice.routes : choice.smart_routes) ?? [];
-    const activeRoutes = smartRoutes.filter((route) => !route.cooled);
-    const coolingRoutes = smartRoutes.filter((route) => route.cooled);
-    const group = el("div", "freemodels-routing-group");
-    group.append(el("h3", "", kind === "tier"
-        ? "Models routed on this tier (priority order)" : "Models routed on this named model (priority order)"),
-      renderRouteList(activeRoutes, kind === "tier"
-        ? "No active Smart-qualified routes for this tier right now."
-        : "No active Smart-qualified routes for this named model right now."));
-    routingBody.append(group);
-    if (coolingRoutes.length) {
-      const coolingGroup = el("div", "freemodels-routing-group");
-      coolingGroup.append(el("h3", "", "Qualified routes cooling down"), renderRouteList(coolingRoutes, ""));
-      routingBody.append(coolingGroup);
-    }
-    if (kind !== "tier") {
-      const catalogRoutes = Array.isArray(choice.routes) ? choice.routes : [];
-      const catalogGroup = el("div", "freemodels-routing-group");
-      catalogGroup.append(el("h3", "", "Catalog routes"));
-      if (catalogRoutes.length) {
-        const list = el("ul", "freemodels-named-routes small muted");
-        for (const route of catalogRoutes) {
-          list.append(el("li", "", `${ROUTER_LABELS[route.router] ?? route.router} · ${route.model_id} · ${route.status}`));
-        }
-        catalogGroup.append(list);
-      } else {
-        catalogGroup.append(el("p", "small muted", "Not listed in available catalogs."));
-      }
-      routingBody.append(catalogGroup);
-    }
+    routing.render(choice, kind, tierLabel(choice), strategy);
   }
 
   function openRoutingDialog(choice, kind) {
     routingChoice = choice;
     routingKind = kind;
     renderRoutingContent(choice, kind);
-    if (!routingDialog.open) routingDialog.showModal();
-    routingClose.focus();
+    routing.show();
   }
 
   async function togglePin(choice, button) {
@@ -285,7 +222,6 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-controls", routingDialog.id);
       const copy = el("div", "freemodels-tier-copy");
-      // The mark is the tier's icon (the plug for a model with no tier); green when available, which is all the status shown.
       const tierKey = kind === "tier" ? String(choice.id).replace(/^freemodels-/, "") : choice.tier;
       const glyph = tierKey && document.getElementById("i-t-" + tierKey) ? "t-" + tierKey : "plug";
       const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -294,12 +230,29 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       mark.setAttribute("aria-hidden", "true");
       use.setAttribute("href", "#i-" + glyph);
       mark.append(use);
-      copy.append(el("span", "freemodels-tier-name", tierLabel(choice)));
       const tierName = kind === "named" && choice.tier ? ` · ${TIER_LABELS[choice.tier] ?? choice.tier}` : "";
       button.title = tierLabel(choice) + tierName + (choice.available ? ": available" : ": unavailable");
-      button.append(mark, copy);
       button.addEventListener("click", () => openRoutingDialog(choice, kind));
-      if (kind !== "named") return button;
+      const availability = el("span", "tier-status", choice.available ? "Ready" : "Unavailable");
+      if (kind === "tier") {
+        const routes = activeTierRoutes(choice);
+        const first = routes[0];
+        const title = el("span", "tier-title");
+        title.append(mark, el("span", "", tierLabel(choice)));
+        const primary = el("span", "tier-primary");
+        const model = el("strong", "", first ? first.model_id.split("/").pop() : "No qualified route");
+        if (first) model.title = first.model_id;
+        primary.append(el("span", "", first ? "Top qualified route" : "Active routes"), model);
+        if (first) primary.append(el("span", "", ROUTER_LABELS[first.router] ?? first.router));
+        const footer = el("span", "tier-link");
+        footer.append(el("span", "", `${routes.length} route${routes.length === 1 ? "" : "s"}`), el("span", "", "Details ›"));
+        button.append(title, availability, primary, footer);
+        return button;
+      }
+      const meta = el("span", "named-meta");
+      meta.append(availability, el("span", "", choice.tier ? TIER_LABELS[choice.tier] ?? choice.tier : "Unassigned"));
+      copy.append(el("span", "freemodels-tier-name", tierLabel(choice)), meta);
+      button.append(mark, copy);
       const tile = el("div", "freemodels-tile");
       tile.append(button, pinToggle(choice));
       return tile;
@@ -309,6 +262,11 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   // ----- Service benchmark import -----------------------------------
 
   const importSources = el("div", "freemodels-import-sources");
+  const importTabs = el("div", "freemodels-import-tabs");
+  importTabs.setAttribute("role", "tablist");
+  importTabs.setAttribute("aria-label", "Benchmark export providers");
+  const importRouters = ROUTER_OPTIONS.map(([router]) => router);
+  let activeImportRouter = importRouters[0];
   const importControls = new Map();
   for (const [router, label] of ROUTER_OPTIONS) {
     const file = textInput("file", "file");
@@ -324,9 +282,40 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       field("Load export file", file, IMPORT_FILE_HINTS[router]),
       field("Benchmark export (CSV)", csv, "Load a file or paste the export. Import sends no generation requests."));
     source.append(el("legend", "", label), sourceBody);
-    importSources.append(source);
-    importControls.set(router, {file, csv});
+    const tab = el("button", "freemodels-import-tab");
+    tab.type = "button";
+    tab.id = "freemodels-import-tab-" + router;
+    tab.setAttribute("role", "tab");
+    const panel = el("div", "freemodels-import-editor");
+    panel.id = "freemodels-import-editor-" + router;
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-controls", panel.id);
+    const loaded = el("span", "", "No export");
+    tab.append(el("strong", "", label), loaded);
+    tab.addEventListener("click", () => selectImportSource(router));
+    panel.append(source);
+    importTabs.append(tab);
+    importSources.append(panel);
+    importControls.set(router, {file, csv, tab, panel, loaded});
   }
+  function selectImportSource(router) {
+    activeImportRouter = router;
+    for (const [key, {tab, panel}] of importControls) {
+      const selected = key === router;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      panel.hidden = !selected;
+    }
+  }
+  importTabs.addEventListener("keydown", (event) => {
+    const next = nextTab(activeImportRouter, importRouters, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    selectImportSource(next);
+    importControls.get(next).tab.focus();
+  });
+  selectImportSource(activeImportRouter);
   const importAssumed = el("label", "freemodels-route");
   const importAssumedBox = el("input");
   importAssumedBox.type = "checkbox";
@@ -339,7 +328,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       invalidateImport(router, "Import option changed. Preview again before importing.");
     }
   });
-  const importStatus = note("small muted freemodels-import-notes");
+  const importStatus = note("sr-only");
   importStatus.role = "status";
   const importError = note("small error result-note freemodels-import-notes");
   importError.role = "alert";
@@ -348,13 +337,26 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   importButton.disabled = true;
   const importActions = el("div", "connections-actions row");
   importActions.append(previewImport, importButton);
+  const importLoaded = el("span", "freemodels-import-chip", `0 of ${importRouters.length} loaded`);
+  const importMetrics = el("div", "freemodels-benchmark-metrics");
+  const importMetricValues = new Map();
+  for (const [kind, label] of [["matching", "Matching"], ["unmatched", "Unmatched"], ["invalid", "Invalid"]]) {
+    const tile = el("div", "freemodels-benchmark-stat");
+    tile.dataset.kind = kind;
+    const value = el("strong", "", "–");
+    tile.append(value, el("span", "", label));
+    importMetrics.append(tile);
+    importMetricValues.set(kind, value);
+  }
+  const importResults = el("div", "freemodels-import-results");
+  const importEmpty = el("p", "freemodels-benchmark-empty", "Load an export, then preview to check which rows match existing routes.");
   let importPreviewing = false;
   let importImporting = false;
 
   function importState(router) {
     if (!importStates.has(router)) {
       importStates.set(router, {
-        csv: "", previewId: null, status: "", error: "", reading: false, invalid: false, version: 0
+        csv: "", previewId: null, status: "", error: "", reading: false, invalid: false, version: 0, counts: null, imported: false
       });
     }
     return importStates.get(router);
@@ -365,11 +367,38 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     const reading = states.some(([, state]) => state.reading);
     const status = [];
     const errors = [];
+    const results = [];
+    let loadedCount = 0;
     for (const [router, label] of ROUTER_OPTIONS) {
       const state = importState(router);
+      const {tab, loaded} = importControls.get(router);
+      const hasCsv = Boolean(state.csv.trim());
+      if (hasCsv) loadedCount++;
+      tab.toggleAttribute("data-loaded", hasCsv);
+      loaded.textContent = state.reading ? "Reading export…" : hasCsv ? "CSV loaded" : "No export";
       if (state.status) status.push(`${label}: ${state.status}`);
       if (state.error) errors.push(`${label}: ${state.error}`);
+      if (!state.status && !state.counts) continue;
+      const row = el("div", "freemodels-import-result");
+      const detail = el("div");
+      detail.append(el("strong", "", label));
+      const counts = state.counts;
+      if (counts && counts.catalog !== 0) {
+        detail.append(el("p", "", `${counts.unmatched} unmatched · ${counts.invalid} invalid`));
+        if (state.imported) detail.append(el("p", "", "Preview again to import more."));
+        row.append(detail, el("span", "freemodels-import-match", `${counts.matching} ${state.imported ? "imported" : "matching"}`));
+      } else {
+        detail.append(el("p", "", state.status));
+        row.append(detail);
+      }
+      results.push(row);
     }
+    importLoaded.textContent = `${loadedCount} of ${importRouters.length} loaded`;
+    const totals = importTotals(states.map(([, state]) => state.counts));
+    for (const [kind, element] of importMetricValues) element.textContent = totals ? String(totals[kind]) : "–";
+    importResults.replaceChildren(...results);
+    importResults.hidden = !results.length;
+    importEmpty.hidden = Boolean(results.length || errors.length);
     say(importStatus, status.join("\n"));
     say(importError, errors.join("\n"));
     setBusy(previewImport, importPreviewing);
@@ -383,6 +412,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     const had = Boolean(state.previewId);
     state.version++;
     state.previewId = null;
+    state.counts = null;
+    state.imported = false;
     state.reading = false;
     state.invalid = false;
     state.error = "";
@@ -435,17 +466,18 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       state.error = "";
       state.status = "";
       state.previewId = null;
+      state.counts = null;
+      state.imported = false;
       importControls.get(router).csv.removeAttribute("aria-invalid");
     }
     if (!targets.length) {
-      for (const [router] of ROUTER_OPTIONS) {
-        const state = importState(router);
-        state.invalid = true;
-        state.error = "Load a benchmark export or paste its CSV first.";
-        importControls.get(router).csv.setAttribute("aria-invalid", "true");
-      }
+      const state = importState(activeImportRouter);
+      const {csv} = importControls.get(activeImportRouter);
+      state.invalid = true;
+      state.error = "Load a benchmark export or paste its CSV first.";
+      csv.setAttribute("aria-invalid", "true");
       renderImport();
-      importControls.get(ROUTER_OPTIONS[0][0]).csv.focus();
+      csv.focus();
       return;
     }
     importPreviewing = true;
@@ -464,6 +496,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
             {allow_assumed_smart: importAssumedBox.checked});
           if (version !== state.version) return;
           state.previewId = answer.matching > 0 ? answer.preview_id : null;
+          state.counts = answer;
           state.status = answer.catalog === 0
             ? `Router catalog is empty or unreachable: no routes to match against. Check the connection in Sources. Invalid ${answer.invalid}`
             : answer.matching > 0
@@ -489,22 +522,27 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       .map(([router, state]) => {
         const previewId = state.previewId;
         state.previewId = null;
+        state.counts = null;
         state.error = "";
         state.status = "Importing…";
-        return {router, previewId};
+        return {router, previewId, version: state.version};
       });
     if (!targets.length) return;
     importImporting = true;
     renderImport();
     let changed = false;
     try {
-      await Promise.all(targets.map(async ({router, previewId}) => {
+      await Promise.all(targets.map(async ({router, previewId, version}) => {
         const state = importState(router);
         try {
           const result = await api.importFreeModels(previewId);
-          state.status = `Imported ${result.matching} matching rows. Unmatched ${result.unmatched} · Invalid ${result.invalid}. Preview again to import more.`;
           changed = true;
+          if (version !== state.version) return;
+          state.counts = result;
+          state.imported = true;
+          state.status = `Imported ${result.matching} matching rows. Unmatched ${result.unmatched} · Invalid ${result.invalid}. Preview again to import more.`;
         } catch (failure) {
+          if (version !== state.version) return;
           state.status = "";
           state.error = failure.message;
         }
@@ -786,6 +824,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   previewSummary.role = "status";
   const previewList = el("ul", "freemodels-preview-list small");
   previewList.hidden = true;
+  previewList.tabIndex = 0;
+  previewList.setAttribute("aria-label", "Routing plan routes");
   const benchmarkError = note("small error result-note");
   benchmarkError.role = "alert";
   const runStatus = note("small muted");
@@ -804,6 +844,19 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   runResults.hidden = true;
   const runError = note("small error result-note");
   runError.role = "alert";
+  const metrics = el("div", "freemodels-benchmark-metrics");
+  const metricValues = [["tested", "Routes tested"], ["passed", "Passed"], ["failed", "Failed"]].map(([kind, label]) => {
+    const metric = el("div", "freemodels-benchmark-stat");
+    metric.dataset.kind = kind;
+    const value = el("strong", "", "0");
+    metric.append(value, el("span", "", label));
+    metrics.append(metric);
+    return value;
+  });
+
+  function updateMetrics(tested, passed, failed) {
+    [tested, passed, failed].forEach((count, index) => { metricValues[index].textContent = String(count); });
+  }
 
   function invalidateBenchmarkPreview(message = "") {
     benchmarkVersion++;
@@ -938,7 +991,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   });
 
   function renderRun(snapshot) {
-    const {tested, planned, active, limitRouter} = benchmarkProgress(snapshot);
+    const {tested, passed, failed, planned, active, limitRouter} = benchmarkProgress(snapshot);
+    updateMetrics(tested, passed, failed);
     const limit = limitRouter ? `${limitRouter} limit` : "provider limit";
     const stateNames = {running: "Testing routes", completed: "Completed", cancelled: "Cancelled",
       failed: "Failed", limited: `Stopped on ${limit}`};
@@ -960,6 +1014,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     runResults.replaceChildren(...results.map((result) => {
       const item = el("li", "freemodels-result");
       item.toggleAttribute("data-passed", Boolean(result.passed));
+      item.toggleAttribute("data-deferred", Boolean(result.rate_limited || result.requeued));
       const details = [
         result.router + " · " + result.model_id,
         `tool call ${result.tool_call ? "yes" : "no"}`,
@@ -971,7 +1026,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
         result.requeued ? "requeued" : "",
         result.error ?? ""
       ].filter(Boolean);
-      item.append(el("span", "freemodels-result-state", result.passed ? "Passed" : "Failed"),
+      const outcome = result.rate_limited ? "Limited" : result.requeued ? "Requeued" : result.passed ? "Passed" : "Failed";
+      item.append(el("span", "freemodels-result-state", outcome),
         el("span", "small muted", details.join(" · ")));
       return item;
     }));
@@ -1039,6 +1095,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       currentRunState = "running";
       runResults.replaceChildren();
       runResults.hidden = true;
+      updateMetrics(0, 0, 0);
       cancelRun.disabled = false;
       say(previewSummary, "");
       previewList.replaceChildren();
@@ -1138,6 +1195,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
 
   function renderStatus(data) {
     const tiers = Array.isArray(data?.tiers) ? data.tiers : [];
+    const models = Array.isArray(data?.named_models) ? data.named_models : [];
     const tierRank = (choice) => ["extreme", "heavy", "standard", "light"].indexOf(String(choice.id).replace(/^freemodels-/, ""));
     const shownTiers = [...tiers].sort((a, b) => Number(!a.available) - Number(!b.available) || tierRank(a) - tierRank(b));
     statusTiers = tiers;
@@ -1147,9 +1205,12 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       ? data.named_strategy.filter((line) => typeof line === "string" && line) : [];
     for (const list of [tiersList, modelsList, otherModelsList]) list.removeAttribute("aria-busy");
     renderChoices(tiersList, shownTiers, "No FreeModels tier status was reported.", "tier");
-    const ready = tiers.filter((tier) => tier && tier.available).length;
-    badge.toggleAttribute("data-ready", ready > 0);
-    badge.textContent = tiers.length ? `${ready} of ${tiers.length} tiers ready` : "No tier status";
+    const totals = statusTotals(tiers, models);
+    readyMetric.value.textContent = `${totals.ready} / ${totals.tiers}`;
+    routesMetric.value.textContent = String(totals.routes);
+    pinnedMetric.value.textContent = `${totals.pinnedReady} / ${totals.pinned}`;
+    badge.toggleAttribute("data-ready", totals.ready > 0);
+    badge.textContent = tiers.length ? `${totals.ready} of ${totals.tiers} tiers ready` : "No tier status";
     const expired = Number(data?.expired_assignments) || 0;
     // The hint never replaces a real error; it updates or clears itself on each render.
     if (!statusError.textContent || statusError.dataset.hint) {
@@ -1158,7 +1219,6 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       if (expired > 0) statusError.dataset.hint = "expired";
       else delete statusError.dataset.hint;
     }
-    const models = Array.isArray(data?.named_models) ? data.named_models : [];
     renderChoices(modelsList, models.filter((item) => item.pinned), "No pinned named model. Pin one from the list below.", "named");
     renderChoices(otherModelsList, models.filter((item) => !item.pinned), "Every named model is pinned.", "named");
     if (routingDialog.open && routingChoice) {
@@ -1261,13 +1321,43 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     tabs.get(next).focus();
   });
 
-  const optionsBody = el("div", "freemodels-evidence-form");
-  optionsBody.append(limitFields, pricingOptions, manualRoutes, evidenceDetails);
-  const importBody = el("div", "freemodels-source-body");
-  importBody.append(el("p", "connections-hint small muted", "Preview and import both service CSVs together. Imports send no generation requests; successful `ok`/`tools=yes` rows feed Smart routing."),
-    importSources, importPricing, importStatus, importError, importActions);
+  const importBody = el("div", "freemodels-import");
   const runBody = el("div", "freemodels-run");
-  runBody.append(optionsBody, benchmarkActions, benchmarkError, previewSummary, previewList, runIndicator, runProgress, runError, runResults);
+  function benchmarkSection(title, description, ...children) {
+    const body = el("section", "freemodels-benchmark-card");
+    body.append(el("h4", "", title));
+    if (description) body.append(el("p", "freemodels-benchmark-description", description));
+    body.append(...children);
+    return body;
+  }
+  const importIntro = el("div", "freemodels-benchmark-intro");
+  importIntro.append(el("h3", "", "Import benchmark results"), el("p", "small muted", "Review service CSV exports and qualify matching routes for Smart routing."));
+  const exportsCard = benchmarkSection("Benchmark exports", "Select a provider to load a file or paste CSV. You can preview multiple exports together.", importTabs, importSources);
+  const exportsHead = el("div", "freemodels-import-header");
+  exportsHead.append(exportsCard.firstChild, importLoaded);
+  exportsCard.prepend(exportsHead);
+  const importReview = el("div", "freemodels-benchmark-column");
+  importReview.append(benchmarkSection("Import preview", "Matching rows can be imported. Unmatched and invalid rows are skipped.", importMetrics, importResults, importEmpty, importStatus, importError, importActions),
+    benchmarkSection("Pricing safety", "Verified-free evidence is preferred. Imports send no generation requests.", importPricing));
+  const importGrid = el("div", "freemodels-import-grid");
+  importGrid.append(exportsCard, importReview);
+  importBody.append(importIntro, importGrid);
+  renderImport();
+  const intro = el("div", "freemodels-benchmark-intro");
+  intro.append(el("h3", "", "Model benchmark"),
+    el("p", "small muted", "Test tool compatibility and qualify free routes for Smart routing."));
+  const setup = el("div", "freemodels-benchmark-column");
+  setup.append(benchmarkSection("Run configuration", "Choose the request budget and execution limits.", limitFields),
+    benchmarkSection("Route selection", "All eligible providers are included by default.", manualRoutes, evidenceDetails),
+    benchmarkSection("Pricing safety", "Verified-free routes are the default.", pricingOptions));
+  const output = el("div", "freemodels-benchmark-column");
+  const planEmpty = el("p", "freemodels-benchmark-empty plan-empty", "Preview your routing plan to see scheduled models and request budget.");
+  const resultsEmpty = el("p", "freemodels-benchmark-empty results-empty", "Run a benchmark to see compatibility and response times.");
+  output.append(benchmarkSection("Routing plan", "", benchmarkActions, benchmarkError, previewSummary, planEmpty, previewList),
+    benchmarkSection("Benchmark results", "Tool call and tool result checks, per route.", metrics, runIndicator, runProgress, runError, resultsEmpty, runResults));
+  const grid = el("div", "freemodels-benchmark-grid");
+  grid.append(setup, output);
+  runBody.append(intro, grid);
 
   function segments(label, items) {
     const bar = el("div", "freemodels-tabs");
@@ -1309,8 +1399,22 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     return wrap;
   }
 
-  addTab("status", "Status", section("Smart tiers", statusActions, statusNote, statusError, tiersList),
-    section("Pinned named models", modelsList), section("Other named models", otherModelsList));
+  function statusBlock(title, description, ...children) {
+    const block = section(title, el("p", "status-caption", description), ...children);
+    block.classList.add("status-block");
+    return block;
+  }
+  const statusIntro = el("div", "status-intro");
+  const statusCopy = el("div");
+  statusCopy.append(el("h3", "", "Routing status"), el("p", "small muted", "Review available Smart tiers and manage named models."));
+  statusIntro.append(statusCopy, refreshButton);
+  const namedGrid = el("div", "named-grid");
+  namedGrid.append(statusBlock("Pinned named models", "Quick access in your chat model picker.", modelsList),
+    statusBlock("Other named models", "Inspect routing or pin a model for quick access.", otherModelsList));
+  const statusBody = el("div", "freemodels-status");
+  statusBody.append(statusIntro, statusMetrics,
+    statusBlock("Smart tiers", "Choose a tier to inspect route priority and routing strategy.", statusNote, statusError, tiersList), namedGrid);
+  addTab("status", "Status", statusBody);
   addTab("benchmark", "Benchmarks", segments("Benchmark sections", [
     ["run", "Run", runBody],
     ["import", "Import", importBody]

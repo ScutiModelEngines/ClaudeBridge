@@ -94,8 +94,42 @@
 }
 .freemodels-panel { min-width: 0; }
 .freemodels-segment { margin-block-start: 12px; min-width: 0; }
-#freemodels-panel-sources > .freemodels-source-body { gap: 28px; }
-#freemodels-panel-sources .connections-card { padding: 0; background: transparent; }
+.freemodels-source-body.freemodels-sources { container-type: inline-size; min-width: 0; gap: 0; }
+.freemodels-sources .source-intro { display: grid; gap: 3px; padding: 10px 0 18px; }
+.freemodels-sources .source-intro h3 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; }
+.freemodels-sources .source-layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.45fr); gap: 14px; align-items: start; }
+.freemodels-sources .source-list-card, .freemodels-sources .source-editor-card { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.freemodels-sources .source-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.freemodels-sources .source-heading h4 { font-size: 15px; }
+.freemodels-sources .source-count { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.freemodels-sources .source-list { display: grid; gap: 8px; min-width: 0; }
+.freemodels-sources .source-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; min-width: 0; min-height: 66px; text-align: start; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.freemodels-sources .source-option[aria-selected=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.freemodels-sources .source-option strong { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.freemodels-sources .source-option .source-address { grid-column: 1 / -1; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+.freemodels-sources .source-option .source-ready { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.freemodels-sources .source-ready::before { content: ""; width: 7px; height: 7px; flex: none; background: var(--edge); border-radius: 50%; }
+.freemodels-sources .source-option[data-ready] .source-ready { color: var(--positive); }
+.freemodels-sources .source-option[data-ready] .source-ready::before { background: var(--positive); }
+.freemodels-sources .source-help { font-size: 12px; color: var(--muted); line-height: 1.5; margin-block-start: -4px; }
+.freemodels-sources .source-editor-card .connections-card { background: transparent; padding: 0; gap: 14px; }
+.freemodels-sources .source-editor-card .connections-card-head h4 { font-size: 20px; letter-spacing: -.025em; }
+.freemodels-sources .source-editor-card .connections-badge { width: auto; padding: 4px 10px; font-size: 11px; }
+.freemodels-sources .source-editor-card .connections-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.freemodels-sources .source-editor-card .connections-field input { min-height: 44px; background: var(--surface); }
+.freemodels-sources .source-status { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.freemodels-sources .source-status p { font-size: 12px; color: var(--muted); }
+.freemodels-sources .source-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.freemodels-sources .source-actions .connections-button { min-height: 44px; min-width: 0; white-space: normal; }
+.freemodels-sources .source-actions .source-action-content { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.freemodels-sources .source-action-content .icon { width: 16px; height: 16px; flex: none; }
+.freemodels-sources .source-actions .error { grid-column: 1 / -1; justify-self: start; color: var(--error); border-color: transparent; background: transparent; padding-inline: 0; }
+.freemodels-sources .source-actions .error:hover:not(:disabled) { background: var(--hover); }
+.freemodels-sources .source-security { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 12px; display: grid; gap: 4px; }
+.freemodels-sources .source-security strong { font-size: 13px; }
+.freemodels-sources .source-security p { font-size: 12px; line-height: 1.5; color: var(--muted); }
+@container (max-width: 620px) { .freemodels-sources .source-layout { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 340px) { .freemodels-sources .source-actions, .freemodels-sources .source-option { grid-template-columns: minmax(0, 1fr); } }
 .freemodels-card .connections-field select,
 .freemodels-card .connections-field textarea { width: 100%; min-width: 0; padding: 8px 12px; }
 .freemodels-card .connections-field textarea { background: var(--surface); border: 1px solid var(--edge); resize: vertical; font: inherit; line-height: 1.45; min-height: 112px; }
@@ -119,19 +153,61 @@
 .freemodels-pin[aria-pressed=true]:not(:disabled), .freemodels-pin[aria-pressed=true]:is(:hover, :active):not(:disabled) { color: var(--accent); background: transparent; }
 .freemodels-tier-button { width: 100%; min-height: 44px; text-align: start; cursor: pointer; }
 .freemodels-tier-button:hover:not(:disabled), .freemodels-tier-button:active:not(:disabled) { border-color: var(--accent); background: var(--surface); }
-.freemodels-routing-dialog { width: min(600px, 100%); overflow-y: auto; }
-.freemodels-routing-dialog h2 { margin: 0 0 12px; font-size: 18px; line-height: 1.3; }
-.freemodels-routing-body { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
-.freemodels-routing-group { display: grid; gap: 8px; min-width: 0; }
-.freemodels-routing-group h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--muted); letter-spacing: .02em; }
-.freemodels-strategy { display: grid; gap: 4px; margin: 0; padding-inline-start: 1.2em; line-height: 1.45; }
-.freemodels-tier-routes { display: grid; gap: 8px; margin: 0; padding-inline-start: 1.4em; min-width: 0; }
-.freemodels-tier-route { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.freemodels-tier-route-model { font-weight: 600; }
+.freemodels-routing-dialog { width: min(850px, 100%); overflow: hidden; padding: 20px; scrollbar-gutter: auto; }
+.freemodels-routing-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; }
+.freemodels-routing-dialog .routing-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.freemodels-routing-dialog .routing-head h2 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin: 0 0 5px; }
+.freemodels-routing-dialog .routing-description { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.freemodels-routing-dialog .routing-ready { width: auto; padding: 5px 10px; margin-top: 4px; }
+.freemodels-routing-dialog .freemodels-routing-body { display: grid; align-content: start; min-width: 0; min-height: 0; gap: 14px; overflow-y: auto; overflow-wrap: anywhere; padding: 0 3px 2px; scrollbar-gutter: stable; }
+.freemodels-routing-dialog .routing-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.freemodels-routing-dialog .routing-metric { display: grid; gap: 6px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.freemodels-routing-dialog .routing-metric strong { font-size: 25px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.freemodels-routing-dialog .routing-metric:first-child strong { color: var(--positive); }
+.freemodels-routing-dialog .routing-section { display: grid; gap: 10px; padding: 14px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.freemodels-routing-dialog .routing-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.freemodels-routing-dialog .routing-section h3 { font-size: 15px; font-weight: 650; margin: 0 0 3px; }
+.freemodels-routing-dialog .routing-routes { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; min-width: 0; }
+.freemodels-routing-dialog .routing-route { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(91px, auto) 70px 69px; gap: 10px; align-items: center; min-width: 0; padding: 10px 11px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.freemodels-routing-dialog .routing-route:first-child:not(.routing-cooling) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.freemodels-routing-dialog .routing-rank { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.freemodels-routing-dialog .routing-route:first-child:not(.routing-cooling) .routing-rank { color: var(--accent); }
+.freemodels-routing-dialog .routing-route-name { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.freemodels-routing-dialog .routing-route-name strong { font-size: 12px; font-weight: 650; line-height: 1.45; }
+.freemodels-routing-dialog .routing-label { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.freemodels-routing-dialog .routing-value { display: grid; gap: 4px; min-width: 0; }
+.freemodels-routing-dialog .routing-value strong { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.freemodels-routing-dialog .routing-price { color: var(--positive); font-size: 11px; font-weight: 600; }
+.freemodels-routing-dialog .routing-price.assumed { color: var(--muted); }
+.freemodels-routing-dialog .routing-cooling { grid-template-columns: minmax(0, 1fr) minmax(93px, auto) 70px 69px; }
+.freemodels-routing-dialog .routing-cooldown { grid-column: 1 / -1; display: block; color: var(--muted); font-size: 11px; padding-block-start: 7px; border-top: 1px solid var(--line); }
+.freemodels-routing-dialog .routing-catalog { display: grid; list-style: none; padding: 0; margin: 0; gap: 8px; }
+.freemodels-routing-dialog .routing-catalog li { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; padding: 11px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+.freemodels-routing-dialog .routing-strategy { padding: 0 14px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.freemodels-routing-dialog .routing-strategy summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 650; list-style: none; }
+.freemodels-routing-dialog .routing-strategy summary::-webkit-details-marker { display: none; }
+.freemodels-routing-dialog .routing-strategy summary .icon { width: 14px; height: 14px; transition: transform .15s; }
+.freemodels-routing-dialog .routing-strategy[open] summary .icon { transform: rotate(90deg); }
+.freemodels-routing-dialog .routing-strategy ul { margin: 0 0 14px; padding-inline-start: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.freemodels-routing-dialog .dialog-actions { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+.freemodels-routing-dialog .dialog-actions button { min-height: 44px; min-width: 90px; }
+@media (max-width: 700px) {
+  .freemodels-routing-dialog { padding: 14px; gap: 12px; }
+  .freemodels-routing-dialog .routing-route { grid-template-columns: 28px repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .freemodels-routing-dialog .routing-route:not(.routing-cooling) .routing-route-name { grid-column: 2 / -1; }
+  .freemodels-routing-dialog .routing-route:not(.routing-cooling) .routing-price { grid-column: 1 / 3; }
+  .freemodels-routing-dialog .routing-cooling { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .freemodels-routing-dialog .routing-cooling .routing-route-name { grid-column: 1 / -1; }
+  .freemodels-routing-dialog .routing-metric { padding: 10px; }
+}
+@media (max-width: 400px) {
+  .freemodels-routing-dialog .routing-head h2 { font-size: 21px; }
+  .freemodels-routing-dialog .routing-section { padding: 10px; }
+  .freemodels-routing-dialog .routing-metric strong { font-size: 22px; }
+  .freemodels-routing-dialog .dialog-actions button { min-width: 100%; }
+}
 .freemodels-tier-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .freemodels-named-models { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
-.freemodels-named-routes { margin: 4px 0 0; padding-inline-start: 1em; }
-.freemodels-named-routes li + li { margin-block-start: 4px; }
 .freemodels-tier-icon { width: 17px; height: 17px; color: var(--muted); }
 .freemodels-tier[data-available] .freemodels-tier-icon { color: var(--positive); }
 .freemodels-card .connections-section + .connections-section { border-top: 0; }
@@ -140,6 +216,52 @@
 .freemodels-skeleton-name { height: 10px; width: 60%; border-radius: var(--radius); background: var(--line); }
 @keyframes freemodels-pulse { 50% { opacity: .45; } }
 .freemodels-tier-name { font-weight: 650; }
+.freemodels-status { container-type: inline-size; min-width: 0; }
+.freemodels-status .status-intro { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 10px 0 18px; }
+.freemodels-status .status-intro h3 { margin: 0 0 3px; font-size: 24px; font-weight: 650; letter-spacing: -.035em; }
+.freemodels-status .status-refresh { min-height: 44px; min-width: 126px; }
+.freemodels-status .status-refresh-label { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.freemodels-status .status-refresh-label .icon { width: 15px; height: 15px; }
+.freemodels-status .status-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-block-end: 14px; }
+.freemodels-status .status-metric { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.freemodels-status .status-metric strong { font-size: 27px; font-weight: 650; letter-spacing: -.04em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.freemodels-status .status-metric:first-child strong { color: var(--positive); }
+.freemodels-status .status-caption { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.freemodels-status .status-block { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.freemodels-status .connections-section.status-block { padding: 14px; border: 1px solid var(--line); }
+.freemodels-status .status-block > h4 { font-size: 16px; margin: 0; }
+.freemodels-status .status-block > .status-caption { margin-block-start: -8px; }
+.freemodels-status .smart-tier-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.freemodels-status .smart-tier-list .freemodels-tier { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 12px; min-width: 0; min-height: 155px; border-color: var(--line); background: var(--surface); }
+.freemodels-status .smart-tier-list .freemodels-tier:hover { border-color: var(--accent); }
+.freemodels-status .tier-title { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; min-width: 0; }
+.freemodels-status .tier-title .freemodels-tier-icon { flex: none; }
+.freemodels-status .tier-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.freemodels-status .tier-status::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--muted); }
+.freemodels-status [data-available] .tier-status { color: var(--positive); }
+.freemodels-status [data-available] .tier-status::before { background: var(--positive); }
+.freemodels-status .tier-primary { display: grid; gap: 3px; min-width: 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.freemodels-status .tier-primary strong { font-size: 12px; font-weight: 550; color: var(--text); overflow-wrap: anywhere; }
+.freemodels-status .tier-link { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-block-start: auto; padding-block-start: 8px; border-top: 1px solid var(--line); color: var(--accent); font-size: 11px; }
+.freemodels-status .named-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-block-start: 14px; align-items: start; }
+.freemodels-status .freemodels-named-models { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.freemodels-status .freemodels-named-models .freemodels-tile { grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.freemodels-status .freemodels-named-models .freemodels-tier { grid-template-columns: 17px minmax(0, 1fr); border-color: transparent; padding: 8px 6px; min-height: 54px; gap: 10px; background: transparent; }
+.freemodels-status .freemodels-named-models .freemodels-tier:hover { border-color: var(--accent); }
+.freemodels-status .freemodels-named-models .freemodels-tier-copy { padding: 0; gap: 4px; }
+.freemodels-status .freemodels-named-models .freemodels-tier-name { font-size: 13px; }
+.freemodels-status .named-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; color: var(--muted); font-size: 11px; }
+.freemodels-status .freemodels-named-models .freemodels-pin { position: static; transform: none; width: 44px; height: 44px; }
+.freemodels-status .freemodels-named-models .freemodels-pin .icon { width: 17px; height: 17px; }
+@container (max-width: 730px) {
+  .freemodels-status .smart-tier-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .freemodels-status .named-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 390px) {
+  .freemodels-status .status-metrics { grid-template-columns: minmax(0, 1fr); }
+  .freemodels-status .smart-tier-list { grid-template-columns: minmax(0, 1fr); }
+  .freemodels-status .status-intro .status-refresh { width: 100%; }
+}
 .freemodels-routes { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .freemodels-routes legend { padding: 0; font-size: 12px; font-weight: 600; color: var(--text); }
 .freemodels-routes:focus { outline: none; }
@@ -178,6 +300,80 @@
 .freemodels-result[data-passed] { border-color: color-mix(in srgb, var(--positive) 35%, var(--line)); }
 .freemodels-result-state { font-weight: 600; color: var(--error); }
 .freemodels-result[data-passed] .freemodels-result-state { color: var(--positive); }
+
+.freemodels-run { container-type: inline-size; }
+.freemodels-benchmark-intro { padding: 10px 0 18px; }
+.freemodels-card .freemodels-benchmark-intro h3 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin-block-end: 3px; }
+.freemodels-benchmark-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: start; }
+.freemodels-benchmark-column { display: grid; gap: 14px; min-width: 0; }
+.freemodels-benchmark-card { display: grid; gap: 10px; min-width: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.freemodels-card .freemodels-benchmark-card h4 { font-size: 15px; letter-spacing: -.01em; }
+.freemodels-benchmark-description { font-size: 12px; color: var(--muted); line-height: 1.5; margin-block-start: -6px; }
+.freemodels-benchmark-card > .connections-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.freemodels-benchmark-card > .connections-fields .connections-field:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+.freemodels-benchmark-card > .connections-fields input { min-height: 44px; background: var(--surface); }
+.freemodels-benchmark-card > .freemodels-pricing { gap: 3px; }
+.freemodels-benchmark-card > .freemodels-pricing .freemodels-route { border: 0; padding: 8px 2px; background: transparent; min-height: 44px; }
+.freemodels-benchmark-card > .freemodels-pricing .freemodels-route:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.freemodels-benchmark-card > .freemodels-disclosure { background: var(--surface); }
+.freemodels-benchmark-card > .connections-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.freemodels-benchmark-card > .connections-actions button { white-space: normal; min-width: 0; height: auto; }
+.freemodels-benchmark-card > .connections-actions .error { grid-column: 1 / -1; }
+.freemodels-benchmark-card > .connections-actions .error:disabled:not([aria-busy=true]) { display: none; }
+.freemodels-benchmark-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.freemodels-benchmark-stat { display: grid; gap: 4px; padding: 12px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.freemodels-benchmark-stat strong { font-size: 25px; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.freemodels-benchmark-stat span { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.freemodels-benchmark-stat[data-kind=passed] strong { color: var(--positive); }
+.freemodels-benchmark-stat[data-kind=failed] strong { color: var(--error); }
+.freemodels-benchmark-empty { border: 1px dashed var(--edge); border-radius: var(--radius); padding: 20px 12px; text-align: center; color: var(--muted); font-size: 12px; }
+.freemodels-benchmark-card:has(> .freemodels-preview-list:not([hidden]), > p[role=status]:not([hidden]), > p[role=alert]:not([hidden])) .plan-empty,
+.freemodels-benchmark-card:has(> .freemodels-run-indicator:not([hidden]), > .freemodels-results:not([hidden])) .results-empty { display: none; }
+.freemodels-run .freemodels-preview-list { max-height: 240px; overflow: auto; padding-inline-end: 3px; scrollbar-gutter: stable; }
+.freemodels-run .freemodels-preview-list > li { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 0; }
+.freemodels-run .freemodels-result { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); padding: 10px; }
+.freemodels-run .freemodels-result-state { font-size: 11px; padding: 3px 5px; align-self: start; text-align: center; border-radius: 5px; background: color-mix(in srgb, var(--error) 12%, var(--surface)); }
+.freemodels-run .freemodels-result[data-passed] .freemodels-result-state { background: color-mix(in srgb, var(--positive) 12%, var(--surface)); }
+.freemodels-run .freemodels-result[data-deferred] .freemodels-result-state { color: var(--muted); background: var(--hover); }
+.freemodels-run .freemodels-run-progress { height: 10px; }
+.freemodels-run .freemodels-provider-toggle { min-height: 44px; }
+
+.freemodels-import { container-type: inline-size; min-width: 0; }
+.freemodels-import-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.freemodels-import-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.freemodels-import-chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.freemodels-import-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.freemodels-import-tab { display: grid; gap: 3px; text-align: start; padding: 10px; min-width: 0; min-height: 62px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.freemodels-import-tab[aria-selected=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.freemodels-import-tab strong { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.freemodels-import-tab span { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.freemodels-import-tab span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--edge); flex: none; }
+.freemodels-import-tab[data-loaded] span::before { background: var(--positive); }
+.freemodels-import-editor { min-width: 0; }
+.freemodels-import-editor .freemodels-source { margin-block-start: 4px; padding: 10px 12px 12px; }
+.freemodels-import-editor .freemodels-source legend { font-size: 14px; }
+.freemodels-import-editor .connections-field textarea { min-height: 140px; line-height: 1.65; }
+.freemodels-import-editor .connections-field input[type=file] { min-height: 44px; }
+.freemodels-import-editor .connections-field input[type=file]::file-selector-button { min-height: 34px; }
+.freemodels-benchmark-stat[data-kind=matching] strong { color: var(--positive); }
+.freemodels-benchmark-stat[data-kind=invalid] strong { color: var(--error); }
+.freemodels-import-results { display: grid; min-width: 0; gap: 6px; }
+.freemodels-import-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.freemodels-import-result strong { font-size: 13px; }
+.freemodels-import-result p { color: var(--muted); font-size: 12px; margin-block-start: 3px; }
+.freemodels-import-match { color: var(--positive); font-weight: 650; font-size: 12px; align-self: start; }
+
+@container (max-width: 660px) {
+  .freemodels-import-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 640px) {
+  .freemodels-benchmark-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 340px) {
+  .freemodels-benchmark-card > .connections-fields, .freemodels-benchmark-card > .connections-actions { grid-template-columns: minmax(0, 1fr); }
+  .freemodels-benchmark-card { padding: 12px; }
+}
 
 @media (max-width: 699px) {
   .connections-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }

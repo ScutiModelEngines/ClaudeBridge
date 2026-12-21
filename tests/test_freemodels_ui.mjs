@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {benchmarkProgress, nextTab, routeMatches} from "../web/freemodels-ui.mjs";
+import {activeTierRoutes, benchmarkProgress, importTotals, nextTab, routeMatches, routingDetails, statusTotals} from "../web/freemodels-ui.mjs";
 import {providerLabel, selectableProviders} from "../web/settings.js";
 import {configureTransport, createStore} from "../web/store.js";
 
@@ -31,10 +31,30 @@ test("Benchmark progress counts tested routes, not rate-limited attempts", () =>
   const snapshot = {state: "running", planned_routes: 797, results: [{passed: false},
     {rate_limited: true, router: "omniroute"}, {passed: false, timed_out: true, requeued: true},
     {passed: true}]};
-  assert.deepEqual(benchmarkProgress(snapshot), {tested: 2, planned: 797, active: true, limitRouter: "OmniRoute"});
+  assert.deepEqual(benchmarkProgress(snapshot), {tested: 2, passed: 1, failed: 1, planned: 797, active: true, limitRouter: "OmniRoute"});
   assert.equal(benchmarkProgress({...snapshot, resume_at: 1000}).active, false);
   assert.deepEqual(benchmarkProgress({...snapshot, state: "limited"}),
-    {tested: 2, planned: 797, active: false, limitRouter: "OmniRoute"});
+    {tested: 2, passed: 1, failed: 1, planned: 797, active: false, limitRouter: "OmniRoute"});
+  assert.deepEqual(benchmarkProgress({}), {tested: 0, passed: 0, failed: 0, planned: 0, active: false, limitRouter: undefined});
+});
+
+test("Status totals exclude cooling routes and unpinned models", () => {
+  const active = {model_id: "ready"};
+  const tier = {available: true, routes: [{model_id: "cooling", cooled: true}, active]};
+  const tiers = [tier, {available: false}];
+  const models = [{pinned: true, available: false}, {pinned: true, available: true}, {pinned: false, available: true}];
+  assert.deepEqual(activeTierRoutes(tier), [active]);
+  assert.deepEqual(activeTierRoutes(tiers[1]), []);
+  assert.deepEqual(statusTotals(tiers, models), {ready: 1, tiers: 2, routes: 1, pinnedReady: 1, pinned: 2});
+  assert.deepEqual(statusTotals([], []), {ready: 0, tiers: 0, routes: 0, pinnedReady: 0, pinned: 0});
+});
+
+test("Routing details preserve route priority and count only active verified-free routes", () => {
+  const first = {model_id: "first", assumed: false};
+  const third = {model_id: "third", assumed: true};
+  const cooling = {model_id: "second", cooled: true, assumed: false};
+  assert.deepEqual(routingDetails([first, cooling, third]), {active: [first, third], cooling: [cooling], verified: 1});
+  assert.deepEqual(routingDetails([]), {active: [], cooling: [], verified: 0});
 });
 
 test("FreeModels tabs wrap with arrow, Home and End keys", () => {
@@ -45,6 +65,14 @@ test("FreeModels tabs wrap with arrow, Home and End keys", () => {
   assert.equal(nextTab("sources", keys, "Home"), "benchmark");
   assert.equal(nextTab("benchmark", keys, "End"), "sources");
   assert.equal(nextTab("status", keys, "Enter"), null);
+});
+
+test("Import totals combine only current provider results and retain zero counts", () => {
+  const first = {matching: 2, unmatched: 1, invalid: 0};
+  const second = {matching: 0, unmatched: 0, invalid: 3};
+  assert.deepEqual(importTotals([first, null, second]), {matching: 2, unmatched: 1, invalid: 3});
+  assert.deepEqual(importTotals([null, second]), second);
+  assert.equal(importTotals([null, null]), null);
 });
 
 test("FreeModels route filter matches router labels and route fields", () => {
