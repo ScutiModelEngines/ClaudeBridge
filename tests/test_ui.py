@@ -1575,3 +1575,15 @@ def test_freemodels_picker_lists_tiers_and_pinned_models_only():
     row = next(row for row in json.loads(response.body) if row["id"] == "freemodels")
     assert row["models"] == ["freemodels-light", "freemodels-pinned"]
     assert row["model_labels"]["freemodels-other"] == "Other"
+
+
+def test_workflow_task_provider_and_effort(tmp_path):
+    from src.ui.workflow import add_task
+    base = {"title": "T", "prompt": "p", "model": "sonnet", "files": ["a.py"]}
+    task = add_task([], {**base, "provider": "claude", "effort": "high"}, str(tmp_path))
+    assert (task["provider"], task["effort"]) == ("claude", "high")
+    task = add_task([], {**base, "provider": "", "effort": ""}, str(tmp_path))
+    assert (task["provider"], task["effort"]) == (None, None)
+    for bad in ({"provider": "nope"}, {"effort": "huge"}):
+        with pytest.raises(ValueError):
+            add_task([], {**base, **bad}, str(tmp_path))

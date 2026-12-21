@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 from src.ui.project import project_context
+from src.ui.queries import CHOICES
 from uuid import uuid4
 
 
@@ -13,8 +14,14 @@ def add_task(tasks: list[dict], body: dict, cwd: str) -> dict:
         raise ValueError("Enter a task title, up to 120 characters.")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("Enter a task prompt, up to 20,000 characters.")
-    if model not in ("haiku", "sonnet", "opus", "fable"):
-        raise ValueError("Select a task tier.")
+    if model not in CHOICES["model"]:
+        raise ValueError("Select a task model.")
+    # Empty means: use the session's own provider or effort when the task starts.
+    provider, effort = (body.get(k) or None for k in ("provider", "effort"))
+    if provider is not None and provider not in CHOICES["provider"]:
+        raise ValueError("Select a supported provider.")
+    if effort is not None and effort not in CHOICES["effort"]:
+        raise ValueError("Select a supported effort level.")
     dependencies = body.get("depends_on", [])
     if not isinstance(dependencies, list) or any(not isinstance(d, str) or d not in
             {t["id"] for t in tasks} for d in dependencies):
@@ -32,7 +39,7 @@ def add_task(tasks: list[dict], body: dict, cwd: str) -> dict:
             raise ValueError("Owned files must stay inside the project.")
         paths.append(str(path.relative_to(root)))
     return {"id": uuid4().hex, "title": title.strip(), "prompt": prompt, "model": model,
-            "files": list(dict.fromkeys(paths)), "depends_on": list(dict.fromkeys(dependencies)),
+            "provider": provider, "effort": effort, "files": list(dict.fromkeys(paths)), "depends_on": list(dict.fromkeys(dependencies)),
             "status": "pending", "session_id": None, "cwd": str(root)}
 
 

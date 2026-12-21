@@ -38,7 +38,7 @@ CHOICES = {
 }
 CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
 UPDATE_FIELDS = {"cwd", "title", "provider", "model", "effort", "permission_mode", "auto", "auto_compact"}
-WORKFLOW_FIELDS = {"action", "title", "prompt", "model", "files", "depends_on", "task_id", "plan", "review", "request_id", "behavior", "message"}
+WORKFLOW_FIELDS = {"action", "title", "prompt", "model", "files", "depends_on", "task_id", "plan", "review", "request_id", "behavior", "message", "provider", "effort"}
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # the bridge is hidden: a child console would flash
 T = TypeVar("T")
 

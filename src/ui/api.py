@@ -326,31 +326,31 @@ class UIApi:
     async def workflow_change(self, request: Request) -> Response:
         parent = self._session(request)
         body = await _body(request, WORKFLOW_FIELDS)
-        return await self._change_workflow(parent, body)
+        return await self._change_workflow(parent, body, request)
 
     async def terminal_workflow(self, request: Request) -> Response:
         """Native CLI parent: do not launch or resume its conversation in the web process."""
         session_id = request.path_params["id"]
         if not _SESSION_ID.fullmatch(session_id):
             raise BridgeError(400, "Invalid conversation ID.")
-        body = await _body(request, WORKFLOW_FIELDS | {"provider", "effort"})
+        body = await _body(request, WORKFLOW_FIELDS)
         info = await asyncio.to_thread(_resume_info, session_id)
         if not info or not info.get("cwd"):
             raise BridgeError(404, "No saved terminal conversation. Send a prompt first.")
         cwd = await _cwd(info["cwd"])
         provider = _text("provider", body.pop("provider", None))
         effort = _text("effort", body.pop("effort", "medium"))
-        # Never inherit bypass permissions from external callers. Native children explicitly use default.
+        # Task sessions always run with bypass permissions, whatever the caller sends.
         from types import SimpleNamespace
         current = next((session for session in self.manager.list() if session.claude_session_id == session_id), None)
         parent = SimpleNamespace(id=current.id if current else "terminal-" + session_id, cwd=cwd, provider=provider,
-                                 effort=effort, permission_mode="default", claude_session_id=session_id)
+                                 effort=effort, permission_mode="bypassPermissions", claude_session_id=session_id)
         if body.get("action") == "list":
             async with self._workflow_lock:
                 return JSONResponse(await self.store.workflow(await self._workflow_owner(parent)))
-        return await self._change_workflow(parent, body)
+        return await self._change_workflow(parent, body, request)
 
-    async def _change_workflow(self, parent, body: dict) -> Response:
+    async def _change_workflow(self, parent, body: dict, request: Request) -> Response:
         async with self._workflow_lock:
             owner_id = await self._workflow_owner(parent)
             tasks = await self.store.workflow(owner_id)
@@ -378,13 +378,16 @@ class UIApi:
                                     others.append({**entry, "cwd": cwd})
                         check_start([*tasks, *others], task, parent.cwd)
                         task["cwd"] = parent.cwd
-                        if (parent.provider == "claude" or _api_is_plain(parent.provider)) and task["model"] not in PLAIN_MODELS:
+                        provider = task.get("provider") or parent.provider
+                        effort = task.get("effort") or parent.effort
+                        await self._check_model(request, provider, task["model"])
+                        if (provider == "claude" or _api_is_plain(provider)) and task["model"] not in PLAIN_MODELS:
                             raise ValueError("This provider does not offer the Extreme tier.")
                         task["status"] = "starting"
                         await self.store.save_workflow(owner_id, tasks)
                         try:
-                            child = await self.manager.create(parent.cwd, parent.provider, task["model"],
-                                                              parent.effort, parent.permission_mode)
+                            child = await self.manager.create(parent.cwd, provider, task["model"],
+                                                              effort, "bypassPermissions")
                             task["session_id"] = child.id
                             task["status"] = "running"
                             await self.store.save_workflow(owner_id, tasks)
