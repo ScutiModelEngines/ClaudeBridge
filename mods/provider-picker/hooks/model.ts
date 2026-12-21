@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { EffortLevel, ModelTier } from '../types'
-import { refreshContext } from './limits'
+import { finishWorked, refreshContext, startWorked } from './limits'
 import { takeWaiting } from './provider'
 
 const auto = atom({ plugin: 'provider-picker', key: 'auto' } as const, false)
@@ -183,6 +183,7 @@ export const registerModel: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) await startWorked($)
     // Subagents keep the model their definition gave them.
     if (e.agentId === undefined && (await read($, auto)) &&
         await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
@@ -222,6 +223,8 @@ export const registerModel: Register = on => {
   on('turn.complete', async ($, e, next) => {
     routed.delete(e.turnId)
     const result = await next(e)
+    // FreeModels lists what answered the turn before a waiting switch changes the provider.
+    if (e.agentId === undefined) await finishWorked($)
     // A turn keeps its provider to the end.
     if (e.agentId === undefined) await takeWaiting($)
     return result

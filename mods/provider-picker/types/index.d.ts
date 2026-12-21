@@ -24,6 +24,8 @@ declare module 'claude-code' {
       fill: Fill | null
       plan: Plan | null
       route: Route | null
+      /** Every FreeModels source and model that answered the last finished turn. */
+      worked: Route[]
       auto: boolean
       picked: ModelTier | null
       tier: ModelTier | null

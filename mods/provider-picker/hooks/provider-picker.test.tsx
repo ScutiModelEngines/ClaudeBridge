@@ -331,3 +331,26 @@ test('while FreeModels works, the band names the source and model answering this
   expect(await working.find({ type: 'Text', text: 'via OmniRoute · prov/model-x:free' })).toBeDefined()
   await working.unmount()
 })
+
+test('when a FreeModels turn ends, the band lists every source and model that answered it', async ($, on) => {
+  engine(on, {
+    CLAUDE_CODE_BRIDGE_PROVIDER: 'freemodels', CLAUDE_CODE_BRIDGE_HOME: 'C:\\bridge',
+    ANTHROPIC_BASE_URL: 'http://127.0.0.1:29654/freemodels',
+  })
+  on('session.info', () => ({ value: { transcriptPath: 'C:\\claude\\projects\\x\\abc-123.jsonl' } }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ route: null, answered: [
+    { source: 'OmniRoute', model: 'old/model', at: -5 }, // answered an earlier turn
+    { source: 'OmniRoute', model: 'a/one', at: 1 },
+    { source: 'FreeLLMAPI', model: 'b/two', at: 2 },
+    { source: 'OmniRoute', model: 'a/one', at: 3 },
+  ] }) } }))
+  await $.session.start(START)
+  await $.turn.start({ turnId: 't1', text: 'hi' } as never)
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one, FreeLLMAPI · b/two' })).toBeDefined()
+  await ui.unmount()
+})

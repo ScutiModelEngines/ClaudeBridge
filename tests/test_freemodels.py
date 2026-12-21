@@ -1059,20 +1059,24 @@ def test_session_route_is_reported_and_announced(tmp_path, monkeypatch):
 
     app = build_app(tmp_path, transport=httpx.MockTransport(upstream))
     heard = []
-    app.state.freemodels.route_listeners.append(lambda scope, info: heard.append((scope, info["source"], info["model"])))
+    app.state.freemodels.route_listeners.append(
+        lambda scope, info: heard.append((scope, info["source"], info["model"], info["answered"])))
 
     async def check():
         await app.state.freemodels.registry.record_probe(RouteKey("omniroute", model, "provider"), passed=True,
                                                          first_ms=5, total_ms=5)
         body = {"model": "freemodels-gemini-4-neon", "max_tokens": 64, "messages": [{"role": "user", "content": "Hi"}]}
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-            assert (await client.get("/freemodels/route?session=s-1")).json() == {"route": None}
-            sent = await client.post(CHAT, json=body, headers={"x-claude-code-session-id": "s-1"})
-            assert sent.status_code == 200, sent.text
-            route = (await client.get("/freemodels/route?session=s-1")).json()["route"]
-            assert (route["source"], route["model"]) == ("OmniRoute", model)
-            assert (await client.get("/freemodels/route?session=../x")).json() == {"route": None}
-        assert heard == [("s-1", "OmniRoute", model)]
+            assert (await client.get("/freemodels/route?session=s-1")).json() == {"route": None, "answered": []}
+            for _ in range(2):
+                sent = await client.post(CHAT, json=body, headers={"x-claude-code-session-id": "s-1"})
+                assert sent.status_code == 200, sent.text
+            reply = (await client.get("/freemodels/route?session=s-1")).json()
+            assert (reply["route"]["source"], reply["route"]["model"]) == ("OmniRoute", model)
+            # Every answer is listed, so a turn's caller can enumerate all routes that worked since it began.
+            assert [(item["source"], item["model"]) for item in reply["answered"]] == [("OmniRoute", model)] * 2
+            assert (await client.get("/freemodels/route?session=../x")).json() == {"route": None, "answered": []}
+        assert heard == [("s-1", "OmniRoute", model, False), ("s-1", "OmniRoute", model, True)] * 2
 
     asyncio.run(check())
 
@@ -1091,6 +1095,7 @@ def test_manager_shows_freemodels_route_only_on_its_session(tmp_path):
 
     mine, other = active("freemodels", "c-1"), active("freemodels", "c-2")
     manager._sessions = {"a": mine, "b": other}
-    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x"})
-    assert [(e["type"], e["source"], e["model"]) for e in mine.ring] == [("route", "FreeLLMAPI", "m/x")]
+    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True})
+    assert [(e["type"], e["source"], e["model"], e["answered"]) for e in mine.ring] == [
+        ("route", "FreeLLMAPI", "m/x", True)]
     assert not other.ring

@@ -1519,10 +1519,12 @@ export function initChat(store, api, fake) {
         }
         if (attachmentRow.children.length) parts.push(attachmentRow);
         if (message.done && !caret) {
-          const {duration_s: duration, finished_at: finished, provider, model, route} = message.done;
+          const {duration_s: duration, finished_at: finished, provider, model, worked} = message.done;
+          // FreeModels: every source and model that answered during the turn, in the order they first answered.
+          const via = Array.isArray(worked) && worked.length
+            ? "via " + worked.map((each) => `${each.source} · ${each.model}`).join(", ") : "";
           const summary = ["Replied in " + spoken(duration), clock(finished),
-            [labelProvider(provider), modelLabel(state.providers, provider, model),
-              route ? `via ${route.source} · ${route.model}` : ""].filter(Boolean).join(" · ")];
+            [labelProvider(provider), modelLabel(state.providers, provider, model), via].filter(Boolean).join(" · ")];
           parts.push(element("p", "turn-done small muted", summary.filter(Boolean).join(" · ")));
         }
         if (!editingThis && final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {

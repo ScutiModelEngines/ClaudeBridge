@@ -6,6 +6,8 @@ import type { Fill, Limit, Route } from '../types'
 const fill = atom({ plugin: 'provider-picker', key: 'fill' } as const, null)
 const plan = atom({ plugin: 'provider-picker', key: 'plan' } as const, null)
 const route = atom({ plugin: 'provider-picker', key: 'route' } as const, null)
+const worked = atom({ plugin: 'provider-picker', key: 'worked' } as const, [] as Route[])
+let turnStarted = 0
 
 /** How often the plan limits are read again: the countdown moves, and other sessions use the same plan. */
 const EVERY = 60_000
@@ -74,28 +76,61 @@ async function readPlan($: EngineInterface): Promise<void> {
   }
 }
 
-/** Reads which FreeModels source and model answer this session. Other providers clear it. */
-async function readRoute($: EngineInterface): Promise<void> {
+const asRoute = (value: unknown): Route | null => {
+  const found = value as Partial<Route> | null
+  return found && typeof found === 'object' && typeof found.source === 'string' && typeof found.model === 'string'
+    ? { source: found.source, model: found.model } : null
+}
+
+/** Asks the bridge about this session's FreeModels routes; null on another provider or when it does not answer. */
+async function askRoutes($: EngineInterface): Promise<{ route: unknown; answered: unknown } | null | undefined> {
   const base = await $.env.get('ANTHROPIC_BASE_URL')
   const origin = /^(http:\/\/127\.0\.0\.1:\d+)\/freemodels$/.exec(base ?? '')?.[1]
-  if (!origin || await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
-    if (await read($, route) !== null) await update($, route, () => null)
-    return
-  }
+  if (!origin || await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') return null
   try {
     // The bridge knows a session by Claude Code's session id, which is the transcript's file name.
     const { transcriptPath } = await $.session.info()
     const session = /([A-Za-z0-9._-]+)\.jsonl$/.exec(transcriptPath ?? '')?.[1]
-    if (!session) return
+    if (!session) return undefined
     const reply = await $.http.fetch(`${origin}/freemodels/route?session=${encodeURIComponent(session)}`)
-    const found: unknown = reply.ok ? JSON.parse(reply.text).route : undefined
-    const next = found && typeof found === 'object' && typeof (found as Route).source === 'string' &&
-      typeof (found as Route).model === 'string' ? { source: (found as Route).source, model: (found as Route).model } : null
-    const last = await read($, route)
-    if (last?.source !== next?.source || last?.model !== next?.model) await update($, route, () => next)
+    return reply.ok ? JSON.parse(reply.text) : undefined
   } catch {
-    // The bridge is closed or answered with something else: keep the last reading.
+    return undefined // the bridge is closed or answered with something else
   }
+}
+
+/** Reads which FreeModels source and model answer this session. Other providers clear it. */
+async function readRoute($: EngineInterface): Promise<void> {
+  const reply = await askRoutes($)
+  if (reply === undefined) return // keep the last reading
+  const next = reply === null ? null : asRoute(reply.route)
+  const last = await read($, route)
+  if (last?.source !== next?.source || last?.model !== next?.model) await update($, route, () => next)
+}
+
+/** A main turn starts: the band's list of answering routes starts over. Called from model.ts's turn.start. */
+export async function startWorked($: EngineInterface): Promise<void> {
+  if (await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') return
+  turnStarted = await $.clock.now()
+  if ((await read($, worked) ?? []).length) await update($, worked, () => [])
+}
+
+/** A main turn ended: list what answered it. Called from model.ts's turn.complete. */
+export async function finishWorked($: EngineInterface): Promise<void> {
+  await readWorked($, turnStarted)
+}
+
+/** When a turn ends: every source and model that answered since it started, in first-answer order. */
+async function readWorked($: EngineInterface, since: number): Promise<void> {
+  const reply = await askRoutes($)
+  const answered = reply && Array.isArray(reply.answered) ? reply.answered : []
+  const list: Route[] = []
+  for (const item of answered as { at?: unknown }[]) {
+    const each = asRoute(item)
+    if (each && typeof item.at === 'number' && item.at * 1000 >= since &&
+        !list.some(seen => seen.source === each.source && seen.model === each.model)) list.push(each)
+  }
+  await update($, worked, () => list)
 }
 
 export async function refreshContext($: EngineInterface): Promise<void> {

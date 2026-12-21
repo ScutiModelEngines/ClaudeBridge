@@ -77,6 +77,7 @@ FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the cli
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode"}
 MAX_ROUTE_SESSIONS = 256  # sessions whose current route is remembered in memory
+MAX_ANSWERED = 200  # answered requests remembered per session, for the list at the end of a turn
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _COMBO = re.compile(r"^(?:combo/|auto$|auto/|auto:|default$)", re.I)
 _DURATION_TOKEN = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?")
@@ -593,6 +594,7 @@ class FreeModels:
         self._runs: dict[str, _BenchmarkRun] = {}
         # Which source and model answers each Claude Code session right now; the web UI and the CLI band show it.
         self._routes: dict[str, dict] = {}
+        self._answered: dict[str, deque] = {}  # per session: the routes whose answers arrived, newest last
         self.route_listeners: list[Any] = []
 
     # ----- tiers -------------------------------------------------------
@@ -814,6 +816,7 @@ class FreeModels:
             yield _error_frame(failure)
             return
         await self._safe_record_chat(route, True, first_ms, _elapsed_ms(started))
+        self._note_route(scope, route, answered=True)
         _log_success(translator.message)
 
     async def _collect(self, candidates: list[registry_module.RouteEvidence], build: Any, payload: dict,
@@ -859,6 +862,7 @@ class FreeModels:
         except Exception:
             raise BridgeError(503, "The tool call binding could not be saved.", final=True) from None
         await self._safe_record_chat(route, True, first_ms, _elapsed_ms(started))
+        self._note_route(scope, route, answered=True)
         _log_success(result)
         return JSONResponse(result)
 
@@ -946,16 +950,23 @@ class FreeModels:
                 first = False
         raise BridgeError(503, "No FreeModels route answered.")
 
-    def _note_route(self, scope: str, route: registry_module.RouteKey) -> None:
-        """Remember and announce the route a session's request is trying now."""
+    def _note_route(self, scope: str, route: registry_module.RouteKey, *, answered: bool = False) -> None:
+        """Remember and announce the route a session's request is trying now, or that just answered it."""
         if not scope:
             return
         info = {"source": SOURCE_LABELS.get(route.router, route.router), "router": route.router,
-                "model": route.model_id, "at": time.time()}
-        self._routes.pop(scope, None)
-        self._routes[scope] = info
-        while len(self._routes) > MAX_ROUTE_SESSIONS:
-            self._routes.pop(next(iter(self._routes)))
+                "model": route.model_id, "at": time.time(), "answered": answered}
+        if answered:
+            # Re-inserted so the most recently active session is the last one evicted.
+            history = self._answered.pop(scope, None) or deque(maxlen=MAX_ANSWERED)
+            history.append(info)
+            self._answered[scope] = history
+        else:
+            self._routes.pop(scope, None)
+            self._routes[scope] = info
+        for table in (self._routes, self._answered):
+            while len(table) > MAX_ROUTE_SESSIONS:
+                table.pop(next(iter(table)))
         for listener in list(self.route_listeners):
             try:
                 listener(scope, info)
@@ -965,8 +976,10 @@ class FreeModels:
     async def route_of(self, request: Request) -> Response:
         """The source and model last used by one Claude Code session (`?session=`), for the CLI band."""
         session = request.query_params.get("session", "")
-        info = self._routes.get(session) if SESSION_ID.fullmatch(session) else None
-        return JSONResponse({"route": info}, headers={"cache-control": "no-store"})
+        if not SESSION_ID.fullmatch(session):
+            return JSONResponse({"route": None, "answered": []}, headers={"cache-control": "no-store"})
+        return JSONResponse({"route": self._routes.get(session), "answered": list(self._answered.get(session, ()))},
+                            headers={"cache-control": "no-store"})
 
     def _attempt_limit(self, route: registry_module.RouteKey) -> float:
         """Seconds a route may take to start while others wait: three times its usual first-token time."""

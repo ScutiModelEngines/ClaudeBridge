@@ -62,6 +62,9 @@ export const register: Register = (on, options) => {
     const quota = provider === 'codex' ? await read($, { plugin: 'provider-picker', key: 'plan' }) : null
     const route = provider === 'freemodels' ? await read($, { plugin: 'provider-picker', key: 'route' }) ?? null : null
     const routeLabel = route ? `via ${route.source} · ${route.model}` : ''
+    const worked = provider === 'freemodels' && !isWorking
+      ? await read($, { plugin: 'provider-picker', key: 'worked' }) ?? [] : []
+    const workedLabel = worked.length ? `Answered by ${worked.map(each => `${each.source} · ${each.model}`).join(', ')}` : ''
     const isBroken = provider === 'broken'
     const providerLabel = isBroken ? 'Switch stopped' : PROVIDER_NAMES[provider]
     const modelTier = isAuto ? lastPick : ownTier
@@ -188,6 +191,7 @@ export const register: Register = (on, options) => {
           ))}
           <Button key="limits" label="Limits" onPress={() => toggle('limits')} />
         </Box>
+        {workedLabel ? <Text dimColor wrap="wrap">{workedLabel}</Text> : null}
         {open === 'provider' ? (
           <Box columnGap={1} flexWrap="wrap">
             {PROVIDERS.map(value => option(`via-${value}`, PROVIDER_NAMES[value], provider === value,
