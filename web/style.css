@@ -33,7 +33,7 @@
 body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
 /* every scroller keeps its gutter, thumb only, no arrow buttons */
 :root { --sb: 10px; --sb-thumb: color-mix(in srgb, var(--muted) 45%, transparent); }
-* { scrollbar-gutter: stable; }
+:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .waiting-list, .side-panel > [role=tabpanel], .freemodels-routing-dialog, .freemodels-route-list, .freemodels-excluded-list, #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
