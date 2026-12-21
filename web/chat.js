@@ -532,6 +532,10 @@ export function initChat(store, api, fake) {
   });
   document.addEventListener("toggle", (event) => {
     if (event.newState === "closed" && event.target.matches?.(".menu")) menuHighlights.get(event.target)?.move(null);
+    // Availability changes while the page is open (FreeModels warms its catalog after the bridge starts): ask again.
+    if (event.newState === "open" && ["provider-menu", "model-menu"].includes(event.target.id)) {
+      actions.loadProviders({refresh: true}).catch(() => {});
+    }
   }, true);
   function wrapScrollBody(container, className) {
     const body = element("div", className);
@@ -3082,7 +3086,7 @@ export function initChat(store, api, fake) {
     if (!inline) newDialog.showModal();
     setNewBusy(true);
     try {
-      const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders()]);
+      const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders({refresh: true})]);
       if (!inline && !newDialog.open) return;
       // From the start panel a new session starts on FreeModels while one of its tiers is available, else on Claude.
       // From the chats page the dialog starts on what the focused chat uses.

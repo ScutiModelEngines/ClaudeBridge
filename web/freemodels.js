@@ -1024,6 +1024,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       lastStatus = data;
       try { localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch { /* storage full or blocked */ }
       renderStatus(data);
+      void notifyEligibility(); // the provider pickers read the same availability; keep them in step
     } catch (failure) {
       if (version !== statusRequest) return;
       delete statusError.dataset.hint;
