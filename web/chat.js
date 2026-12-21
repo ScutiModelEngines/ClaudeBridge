@@ -1856,6 +1856,7 @@ export function initChat(store, api, fake) {
   }
 
   function saveLayout() {
+  const activeKey = fake ? "bridge-demo-active" : "bridge-ui-active";
     try {
       localStorage.setItem(layoutKey, JSON.stringify({tabs: tabOrder, folders: folderOrder, groups: Object.fromEntries(tabGroups)}));
     } catch { /* private mode still keeps the layout in memory */ }
@@ -2091,12 +2092,24 @@ export function initChat(store, api, fake) {
   }
 
   function syncTabs() {
+  // Save the shown order and the focused tab, so a restart reopens the same strip (the server list order moves).
+  function rememberTabs(items) {
+    if (!state.sessions.length) return;
+    const shown = [...items.values()].flat().map(({id}) => id);
+    if (JSON.stringify(shown) !== JSON.stringify(tabOrder)) {
+      tabOrder = shown;
+      saveLayout();
+    }
+    if (state.activeId !== null) try { localStorage.setItem(activeKey, state.activeId); } catch { /* private mode */ }
+  }
+
     const list = state.sessions;
     byId("tabs").hidden = !list.length;
     trackFinished(list);
     if (pruneGroups()) saveLayout();
     const items = tabItems();
     const signature = JSON.stringify([[...items].map(([key, tabs]) => [key, tabs.map((session) =>
+    rememberTabs(items);
       [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd])]), state.activeId]);
     if (signature === lastTabs) return;
     lastTabs = signature;
@@ -4096,7 +4109,9 @@ export function initChat(store, api, fake) {
     if (list.status === "fulfilled") {
       dispatch({type: "ui:sessions", sessions: list.value});
       const requested = new URLSearchParams(location.search).get("session");
-      const initial = list.value.find(({id}) => id === requested) ?? list.value[0];
+      let saved = null;
+      try { saved = localStorage.getItem(activeKey); } catch { /* none saved */ }
+      const initial = list.value.find(({id}) => id === requested) ?? list.value.find(({id}) => id === saved) ?? list.value[0];
       if (state.activeId === null && initial) actions.select(initial.id);
     } else {
       alertFailure(list.reason);
