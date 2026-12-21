@@ -1855,8 +1855,8 @@ export function initChat(store, api, fake) {
     return header;
   }
 
-  function saveLayout() {
   const activeKey = fake ? "bridge-demo-active" : "bridge-ui-active";
+  function saveLayout() {
     try {
       localStorage.setItem(layoutKey, JSON.stringify({tabs: tabOrder, folders: folderOrder, groups: Object.fromEntries(tabGroups)}));
     } catch { /* private mode still keeps the layout in memory */ }
@@ -2091,7 +2091,6 @@ export function initChat(store, api, fake) {
     return tab;
   }
 
-  function syncTabs() {
   // Save the shown order and the focused tab, so a restart reopens the same strip (the server list order moves).
   function rememberTabs(items) {
     if (!state.sessions.length) return;
@@ -2103,13 +2102,14 @@ export function initChat(store, api, fake) {
     if (state.activeId !== null) try { localStorage.setItem(activeKey, state.activeId); } catch { /* private mode */ }
   }
 
+  function syncTabs() {
     const list = state.sessions;
     byId("tabs").hidden = !list.length;
     trackFinished(list);
     if (pruneGroups()) saveLayout();
     const items = tabItems();
-    const signature = JSON.stringify([[...items].map(([key, tabs]) => [key, tabs.map((session) =>
     rememberTabs(items);
+    const signature = JSON.stringify([[...items].map(([key, tabs]) => [key, tabs.map((session) =>
       [session.id, state.byId[session.id]?.meta.title ?? session.title, attention(session), session.cwd])]), state.activeId]);
     if (signature === lastTabs) return;
     lastTabs = signature;
@@ -3109,32 +3109,50 @@ export function initChat(store, api, fake) {
     for (const select of form.querySelectorAll("select")) select.replaceChildren();
     resetTests("provider", "model");
     if (!inline) newDialog.showModal();
-    setNewBusy(true);
-    try {
-      const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders({refresh: true})]);
-      if (!inline && !newDialog.open) return;
+    const stillOpen = () => inline || newDialog.open;
+    const fill = (defaults, providers, keep) => {
       // From the start panel a new session starts on FreeModels while one of its tiers is available, else on Claude.
       // From the chats page the dialog starts on what the focused chat uses.
       const free = providers.find(({id}) => id === "freemodels");
       const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model));
       const current = inline ? undefined : active()?.meta;
       const reuse = current && selectableProviders(providers).some(({id}) => id === current.provider);
-      const start = reuse ? current.provider : freeUp ? "freemodels" : "claude";
+      const start = keep?.provider ?? (reuse ? current.provider : freeUp ? "freemodels" : "claude");
       fillProviders(fields.provider, providers, start);
-      syncNewModels(reuse ? current.model : start === defaults.default_provider ? defaults.default_model : undefined);
-      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), reuse && current.effort ? current.effort : defaults.default_effort);
-      fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), reuse && current.permission_mode ? current.permission_mode : defaults.default_permission_mode);
-      fields.cwd.value = defaults.default_cwd ?? "";
-      api.listHistory().then((list) => { if (!inline ? newDialog.open : true) renderCliHistory(list); }).catch(() => {});
+      syncNewModels(keep?.model ?? (reuse ? current.model : start === defaults.default_provider ? defaults.default_model : undefined));
+      fillSelect(fields.effort, effortOptions.map((value) => [value, titleCase(value), effortMark(value)]), keep?.effort ?? (reuse && current.effort ? current.effort : defaults.default_effort));
+      fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), keep?.permission_mode ?? (reuse && current.permission_mode ? current.permission_mode : defaults.default_permission_mode));
+      if (!keep) fields.cwd.value = defaults.default_cwd ?? "";
+    };
+    // Open on what was loaded before, so the form is never empty; the fresh lists replace it when they differ.
+    const cached = newDefaults && state.providers.length ? state.providers : null;
+    if (cached) {
+      fill(newDefaults, cached);
+      fields.cwd.readOnly = false;
+      setNewBusy(false);
+    } else setNewBusy(true);
+    try {
+      const [defaults, providers] = await Promise.all([api.getSettings(), actions.loadProviders({refresh: true})]);
+      if (!stillOpen()) return;
+      newDefaults = defaults;
+      if (!cached) fill(defaults, providers);
+      else if (JSON.stringify(providers) !== JSON.stringify(cached)) {
+        const keep = Object.fromEntries(["provider", "model", "effort", "permission_mode"].map((key) => [key, fields[key].value || undefined]));
+        fill(defaults, providers, keep);
+      }
+      api.listHistory().then((list) => { if (stillOpen()) renderCliHistory(list); }).catch(() => {});
     } catch (failure) {
-      error.textContent = failure.message;
-      error.hidden = false;
+      if (!cached) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
     } finally {
       fields.cwd.readOnly = false;
       setNewBusy(false);
     }
   }
 
+  let newDefaults = null;
   let dialogBusy = false;
   function setNewBusy(busy) {
     dialogBusy = busy;
@@ -4103,6 +4121,7 @@ export function initChat(store, api, fake) {
   render();
 
   const ready = (async () => {
+    api.getSettings().then((defaults) => { newDefaults ??= defaults; }).catch(() => {});
     const [list, catalog] = await Promise.allSettled([api.listSessions(), actions.loadProviders()]);
     sessionLoading = false;
     if (catalog.status === "rejected") alertFailure(catalog.reason);
