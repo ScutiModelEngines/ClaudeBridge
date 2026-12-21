@@ -3746,40 +3746,24 @@ export function initChat(store, api, fake) {
   bindBrowse(form.querySelector("[data-browse]"), fields.cwd, api);
 
   // Test buttons: the provider (is it reachable) or the chosen model (a one-word answer; costs a few tokens).
-  // A button shows idle, busy (disabled), then ok or bad; hover or focus on a result shows the test icon again.
+  // Press feedback comes from press.mjs: spinner while testing, then a check or cross with the server's message in a popover.
   const testButtons = {provider: form.querySelector('[data-test="provider"]'), model: form.querySelector('[data-test="model"]')};
   const testRuns = {provider: 0, model: 0};
-  const testLabels = {provider: "Test provider", model: "Test model (uses a few tokens)"};
-  function setTest(kind, state, text) {
-    const button = testButtons[kind];
-    button.dataset.state = state;
-    button.disabled = state === "busy";
-    button.setAttribute("aria-busy", String(state === "busy"));
-    button.title = state === "ok" || state === "bad" ? text + " Click to test again." : testLabels[kind];
-  }
-  function resetTests(...kinds) {
-    for (const kind of kinds) {
-      testRuns[kind]++;
-      setTest(kind, "idle");
-    }
-  }
+  const resetTests = (...kinds) => { for (const kind of kinds) testRuns[kind]++; };
   fields.provider.addEventListener("change", () => resetTests("provider", "model"));
   fields.model.addEventListener("change", () => resetTests("model"));
   for (const [kind, button] of Object.entries(testButtons)) {
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", () => {
       const model = kind === "model";
-      if (button.disabled || !fields.provider.value || (model && !fields.model.value)) return;
+      if (!fields.provider.value || (model && !fields.model.value)) return;
       const run = ++testRuns[kind];
-      setTest(kind, "busy");
-      let ok = false;
-      let message;
-      try {
-        ({ok, message} = await api.testRoute(fields.provider.value, model ? fields.model.value : undefined));
-      } catch (failure) {
-        message = failure.message;
-      }
-      if (run !== testRuns[kind]) return; // the choice changed while testing
-      setTest(kind, ok ? "ok" : "bad", message);
+      const stale = "The choice changed. Test again.";
+      press(button, async () => {
+        const {ok, message} = await api.testRoute(fields.provider.value, model ? fields.model.value : undefined);
+        if (run !== testRuns[kind]) throw new Error(stale);
+        if (!ok) throw new Error(message);
+        return message;
+      }, {lazy: true, tip: (message) => message || "Works"});
     });
   }
 
