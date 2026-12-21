@@ -99,7 +99,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   let currentRunState = "idle";
 
   const card = el("div", "connections-card freemodels-card");
-  card.dataset.info = "Configure OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode and OpenLLM as sources, qualify routes with benchmarks, and review what Smart routing uses.";
+  card.dataset.info = "Configure OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode, OpenLLM and 9Router as sources, qualify routes with benchmarks, and review what Smart routing uses.";
   const badge = el("span", "connections-badge small", "Loading…");
   card.badge = badge;
 
@@ -577,7 +577,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     updateRouteCount(rows.length);
     if (!rows.length) {
       routeList.replaceChildren(
-        el("p", "small muted", "No routes discovered yet. Open a FreeModels source (OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode or OpenLLM) under Connections, then refresh status."));
+        el("p", "small muted", "No routes discovered yet. Open a FreeModels source (OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode, OpenLLM or 9Router) under Connections, then refresh status."));
       return;
     }
     if (!visible.length) {

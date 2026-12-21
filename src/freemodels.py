@@ -79,7 +79,7 @@ RETRY_SOON = 30  # a limit that lifts within this many seconds is worth a client
 FAILOVER_ROUTES = 16  # routes tried per request before the error reaches the client; limits fail fast, timeouts take 10-30 s
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode",
-                 "freeclaudecode": "FreeClaudeCode", "openllm": "OpenLLM"}
+                 "freeclaudecode": "FreeClaudeCode", "openllm": "OpenLLM", "ninerouter": "9Router"}
 MAX_ROUTE_SESSIONS = 256  # sessions whose current route is remembered in memory
 MAX_ANSWERED = 200  # answered requests remembered per session, for the list at the end of a turn
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")

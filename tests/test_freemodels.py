@@ -1002,7 +1002,7 @@ def test_openllm_and_freeclaudecode_sources():
     from src import freemodels_registry as reg
     from src.mcp_servers import router_settings
 
-    assert {"freeclaudecode", "openllm"} <= set(router_settings.SOURCES)
+    assert {"freeclaudecode", "openllm", "ninerouter"} <= set(router_settings.SOURCES)
     rows = [{"id": "openllm/deepseek/deepseek-v4.1-flash", "owned_by": "deepseek"},
             {"id": "openllm/qwen/qwen3.7-plus"},
             {"id": "openllm/claude/paid", "pricing": {"prompt": "0.1", "completion": "0.2"}},
@@ -1015,6 +1015,8 @@ def test_openllm_and_freeclaudecode_sources():
     fcc = reg._parse_catalog("freeclaudecode", {"data": [{"id": "groq/llama-3.3-70b-versatile"}]}, set())
     route = fcc["groq/llama-3.3-70b-versatile"]
     assert (route.upstream_id, route.exact, route.free_state) == ("groq", True, None)
+    nine = reg._parse_catalog("ninerouter", {"data": [{"id": "oc/big-pickle"}]}, set())["oc/big-pickle"]
+    assert (nine.upstream_id, nine.exact, nine.free_state) == ("oc", True, None)
 
 
 def test_routing_strategies_order_routes():

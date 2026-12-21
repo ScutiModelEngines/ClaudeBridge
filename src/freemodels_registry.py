@@ -418,7 +418,7 @@ def _derived_upstream(router: str, row: dict, model_id: str) -> str | None:
         owned = source.get("owned_by") or source.get("ownedBy")
         if isinstance(owned, str) and owned.strip():
             return owned.strip()
-    if router in ("omniroute", "freeclaudecode"):
+    if router in ("omniroute", "freeclaudecode", "ninerouter"):
         prefix = model_id.split("/", 1)[0] if "/" in model_id else ""
         if prefix and not _COMBO_ID.match(prefix):
             return prefix
@@ -814,7 +814,7 @@ class Registry:
                 elif router.name == "freellmapi":
                     payload = await self._get_json(
                         client, f"{base}/v1/models", router.key, params={"available": "true"})
-                elif router.name in ("opencode", "freeclaudecode", "openllm"):
+                elif router.name in ("opencode", "freeclaudecode", "openllm", "ninerouter"):
                     payload = await self._get_json(client, f"{base}/v1/models", router.key)
                 else:
                     return None
@@ -967,7 +967,7 @@ class Registry:
         if (route is not None and route.upstream_id == key.upstream_id
                 and route.available and route.quota_pool):
             scope = f"pool:{key.router}:{route.quota_pool}"
-        elif key.router in ("freellmapi", "opencode", "omniroute", "freeclaudecode"):
+        elif key.router in ("freellmapi", "opencode", "omniroute", "freeclaudecode", "ninerouter"):
             scope = f"route:{key.router}:{key.upstream_id.casefold()}:{key.model_id.casefold()}"
         # One model's limit (often a 24 h reset hint) may be its own: its upstream's other routes rest at most an hour.
         windows = {scope: float(until_value),

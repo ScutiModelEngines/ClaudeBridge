@@ -239,7 +239,7 @@ if ($Edit) {
         if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
         $id = $ids[$number - 1]
         if ($id -eq 'freemodels') {
-            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, K = FreeClaudeCode, L = OpenLLM, Enter = back)') {
+            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, K = FreeClaudeCode, L = OpenLLM, N = 9Router, Enter = back)') {
                 'o' { $id = 'omniroute' }
                 'f' { $id = 'freellmapi' }
                 'c' {
@@ -252,6 +252,11 @@ if ($Edit) {
                     $id = 'freeclaudecode'
                     $routerNames[$id] = 'FreeClaudeCode'
                     $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29657'; auth = 'token' }
+                }
+                'n' {
+                    $id = 'ninerouter'
+                    $routerNames[$id] = '9Router'
+                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29658'; auth = 'token' }
                 }
                 'l' {
                     # Hosted openllm.sh gateway: the key is the sk-llm-... key from its dashboard.
@@ -288,7 +293,7 @@ if ($Edit) {
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
         # Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
-        if ($defaults.auth -ceq 'api_key' -or $id -cin 'opencode', 'freeclaudecode', 'openllm') {
+        if ($defaults.auth -ceq 'api_key' -or $id -cin 'opencode', 'freeclaudecode', 'openllm', 'ninerouter') {
             Save-Router $id $settings
             Write-Host "$name settings saved."
             return
