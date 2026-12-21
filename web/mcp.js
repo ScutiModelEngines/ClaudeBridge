@@ -1,6 +1,20 @@
 import {element as el, pageHead} from "./dom.mjs";
 
 const PROVIDER_NAMES = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"};
+const CACHE_KEY = "ccb.mcp.servers";
+
+// Last server list seen, kept across visits so the modal opens at once and the fresh list fills in behind it.
+function readCache() {
+  try {
+    const servers = JSON.parse(localStorage.getItem(CACHE_KEY));
+    return Array.isArray(servers) ? servers : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(servers) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(servers)); } catch { /* storage full or blocked: the cache is optional */ }
+}
 
 export function initMcp({api, root}) {
   const head = pageHead("mcp-head", "MCP servers");
@@ -10,6 +24,10 @@ export function initMcp({api, root}) {
   status.role = "status";
   const list = el("ul", "mcp-list");
   root.replaceChildren(head, el("p", "mcp-note small muted", "Changes apply to new sessions."), error, status, list);
+
+  let cached = readCache();
+  let rendered = "";
+  let saves = 0;
 
   const fail = (message) => {
     error.textContent = message;
@@ -58,11 +76,15 @@ export function initMcp({api, root}) {
         return;
       }
       saving = true;
+      saves++;
       input.ariaBusy = "true";
       spinner.hidden = false;
       fail("");
       try {
         const {servers} = await api.setMcp(server.id, enabled);
+        cached = servers;
+        writeCache(servers);
+        rendered = JSON.stringify(servers);
         const saved = servers.find((each) => each.id === server.id);
         input.checked = saved.enabled;
         showProblem(saved.problem);
@@ -71,6 +93,7 @@ export function initMcp({api, root}) {
         fail(failure.message);
       } finally {
         saving = false;
+        saves--;
         input.ariaBusy = "false";
         spinner.hidden = true;
       }
@@ -80,17 +103,41 @@ export function initMcp({api, root}) {
     return row;
   }
 
+  // Replace the rows only when the list changed, and keep the opened accordions open.
+  function paint(servers) {
+    const json = JSON.stringify(servers);
+    if (json === rendered) return;
+    rendered = json;
+    const open = new Set([...list.querySelectorAll("li[data-id] details[open]")].map((node) => node.closest("li").dataset.id));
+    list.replaceChildren(...servers.map((server) => {
+      const row = buildRow(server);
+      row.dataset.id = server.id;
+      if (open.has(server.id)) row.querySelector("details")?.setAttribute("open", "");
+      return row;
+    }));
+  }
+
   let opening = 0;
   async function show() {
     const version = ++opening;
     fail("");
-    status.textContent = "Loading…";
-    list.replaceChildren();
+    if (cached) paint(cached);
+    else {
+      status.textContent = "Loading…";
+      list.replaceChildren();
+      rendered = "";
+    }
     try {
       const {servers} = await api.listMcp();
-      if (version === opening) list.replaceChildren(...servers.map(buildRow));
+      cached = servers;
+      writeCache(servers);
+      // A switch being saved owns its row: its own answer repaints it.
+      if (version === opening && !saves) paint(servers);
     } catch (failure) {
-      if (version === opening) fail(failure.message);
+      if (version === opening) {
+        if (cached) { status.textContent = "Could not refresh; showing the last saved list."; return; }
+        fail(failure.message);
+      }
     }
     if (version === opening) status.textContent = "";
   }
