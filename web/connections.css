@@ -147,6 +147,11 @@
 .freemodels-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .freemodels-filter input { flex: 1 1 220px; min-width: 0; width: 100%; padding: 8px 12px; }
 .freemodels-route-count { white-space: nowrap; }
+.freemodels-source-line { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.freemodels-providers { display: flex; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.freemodels-provider-toggle { padding: 6px 14px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.freemodels-provider-toggle:hover { border-color: var(--muted); }
+.freemodels-provider-toggle[aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: #263934; }
 .freemodels-route-list { display: grid; gap: 6px; min-width: 0; max-height: min(52vh, 480px); overflow-y: auto; padding: 2px; }
 .freemodels-route { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .freemodels-route:hover { border-color: var(--muted); }

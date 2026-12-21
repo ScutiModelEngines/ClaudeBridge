@@ -330,6 +330,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
     $timeout = 60
     $assumed = $false
     $smart = $false
+    $only = @()
     if ((Read-Host 'Press Enter to preview all picker choices, or type options to customize') -ieq 'options') {
         if ((Read-Host 'Set a request cap? Type yes, or press Enter to test all eligible routes') -ieq 'yes') {
             $maxRequests = Read-FreeModelsNumber 'Maximum generation requests' 2 200 10
@@ -337,6 +338,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
         $timeout = Read-FreeModelsNumber 'Per-request timeout in seconds' 1 600 $timeout
         $assumed = (Read-Host 'Benchmark assumed-free routes? May incur charges. Type yes to include') -ieq 'yes'
         $smart = $assumed -and ((Read-Host 'Allow passing assumed-free routes in Smart? May incur charges. Type yes to allow') -ieq 'yes')
+        $only = @("$(Read-Host 'Providers to test (e.g. omniroute,openllm; Enter = all)')".Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
         if ((Read-Host 'Choose specific routes? Type yes, or press Enter to use live catalogs') -ieq 'yes') {
             try { $state = Get-FreeModelsState $BaseUrl }
             catch { Write-Host "FreeModels: the bridge state could not be read. $($_.Exception.Message)"; return }
@@ -344,10 +346,12 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
             if (-not $routes.Count) { return }
         }
     }
+    $body = @{ routes = $routes; max_requests = $maxRequests; timeout_seconds = $timeout
+        include_assumed = $assumed; allow_assumed_smart = $smart }
+    if ($only.Count -and -not $routes.Count) { $body.routers = $only }
     try {
         $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/benchmark/preview' `
-            @{ routes = $routes; max_requests = $maxRequests; timeout_seconds = $timeout
-                include_assumed = $assumed; allow_assumed_smart = $smart } -Mutation
+            $body -Mutation
     }
     catch { Write-Host "Preview failed: $($_.Exception.Message)"; return }
     $eligible = @($preview.eligible)

@@ -1295,12 +1295,13 @@ class FreeModels:
 
     async def _validate_benchmark_routes(self, routes: list[dict] | None, *, include_assumed: bool,
                                          automatic_catalog: bool = False, include_ready: bool = False,
-                                         include_unavailable: bool = False) -> tuple[
+                                         include_unavailable: bool = False, only_routers: set[str] | None = None) -> tuple[
             list[dict], list[dict], dict[registry_module.RouteKey, registry_module.RouteEvidence], list[dict]]:
         rows, probe_map = await self.registry.benchmark_candidates(
             include_assumed=include_assumed, include_unavailable=include_unavailable)
         if routes is None:
-            routes = sorted((row for row in rows if include_ready or not row["smart_eligible"]),
+            routes = sorted((row for row in rows if (include_ready or not row["smart_eligible"])
+                             and (only_routers is None or row["router"] in only_routers)),
                             key=lambda row: (not row["free_verified"], row["last_probe"]))
         by_model = {(row["router"], row["model_id"]): row for row in rows}
         eligible: list[dict] = []
@@ -1424,8 +1425,8 @@ class FreeModels:
 
     async def ui_benchmark_preview(self, request: Request) -> Response:
         _require_ui(request)
-        body = await _body(request, {"routes", "max_requests", "timeout_seconds", "include_assumed", "allow_assumed_smart"},
-                           {"timeout_seconds"})
+        body = await _body(request, {"routes", "routers", "max_requests", "timeout_seconds", "include_assumed",
+                                     "allow_assumed_smart"}, {"timeout_seconds"})
         include_assumed = body.get("include_assumed", False)
         allow_assumed_smart = body.get("allow_assumed_smart", False)
         if (type(include_assumed) is not bool or type(allow_assumed_smart) is not bool
@@ -1449,10 +1450,16 @@ class FreeModels:
             raise BridgeError(400, f"max_requests must be null or an integer from 2 to {MAX_MAX_REQUESTS}.")
         if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= MAX_TIMEOUT:
             raise BridgeError(400, f"timeout_seconds must be an integer from 1 to {MAX_TIMEOUT}.")
+        only_routers = body.get("routers")
+        if only_routers is not None:  # the providers to sweep when no routes are picked by hand
+            if (not isinstance(only_routers, list) or not only_routers
+                    or not all(isinstance(name, str) and name in router_settings.SOURCES for name in only_routers)):
+                raise BridgeError(400, "routers must be a non-empty list of known sources.")
+            only_routers = set(only_routers)
         automatic = not parsed_routes
         eligible, excluded, selected, rows = await self._validate_benchmark_routes(
             parsed_routes or None, include_assumed=include_assumed, automatic_catalog=automatic,
-            include_ready=full_sweep, include_unavailable=True)
+            include_ready=full_sweep, include_unavailable=True, only_routers=only_routers)
         eligible_count = len(eligible)
         limit = eligible_count if full_sweep else max_requests // 2
         eligible, coverage = self._routing_plan(rows, eligible, excluded, limit=limit,

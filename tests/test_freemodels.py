@@ -998,6 +998,25 @@ def test_opencode_source_is_free():
     assert routes["opencode/big-pickle"].free_state == "yes"
 
 
+def test_benchmark_preview_limits_providers(bridge):
+    app, _, _ = bridge
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            async def preview(**extra):
+                return await client.post(f"{API}/benchmark/preview", headers=UI,
+                                         json={"timeout_seconds": 5, "include_assumed": True, **extra})
+
+            everything = (await preview()).json()["eligible"]
+            assert everything
+            assert (await preview(routers=["omniroute"])).json()["eligible"] == everything
+            assert (await preview(routers=["openllm"])).json()["eligible"] == []
+            assert (await preview(routers=[])).status_code == 400
+            assert (await preview(routers=["nope"])).status_code == 400
+
+    asyncio.run(check())
+
+
 def test_openllm_and_freeclaudecode_sources():
     from src import freemodels_registry as reg
     from src.mcp_servers import router_settings

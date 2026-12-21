@@ -528,6 +528,11 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   routeFilter.placeholder = "Search model, router or provider";
   routeFilter.setAttribute("aria-label", "Filter routes");
   const routeCount = el("span", "freemodels-route-count small muted");
+  // Providers switched off here are skipped when no routes are picked by hand.
+  const benchOff = new Set();
+  const providerRow = el("div", "freemodels-providers");
+  providerRow.setAttribute("role", "group");
+  providerRow.setAttribute("aria-label", "Providers to benchmark");
   const routeFilterRow = el("div", "freemodels-filter");
   routeFilterRow.append(routeFilter, routeCount);
   const fetchCatalog = actionButton("Fetch catalog", "secondary");
@@ -551,10 +556,10 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   let adminLogin = false;
   adminDetails.append(el("summary", "", "FreeLLMAPI dashboard login (to enable disabled routes)"),
     adminEmail, adminPassword, adminSave, adminStatus);
-  const sourceLine = el("p", "freemodels-route-count small muted");
+  const sourceLine = el("p", "freemodels-source-line small muted");
   sourceLine.setAttribute("role", "status");
   routeFieldset.tabIndex = -1;
-  routeFieldset.append(routeLegend, catalogRow, adminDetails, sourceLine, routeFilterRow, routeList);
+  routeFieldset.append(routeLegend, catalogRow, adminDetails, sourceLine, providerRow, routeFilterRow, routeList);
   let visibleRoutes = 0;
 
   function renderSources(sources) {
@@ -562,6 +567,27 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     sourceLine.textContent = list.map((source) => `${source.router}: ${source.available} available`
       + (source.disabled ? `, ${source.disabled} disabled` : "")
       + (source.available || source.disabled ? "" : " — no routes returned, check the service")).join(" · ");
+  }
+
+  function benchProviders() {
+    return ROUTER_OPTIONS.filter(([router]) => [...candidatesByKey.values()].some((row) => row.router === router));
+  }
+
+  function renderProviderToggles() {
+    const buttons = benchProviders().map(([router, label]) => {
+      const count = [...candidatesByKey.values()].filter((row) => row.router === router).length;
+      const button = el("button", "freemodels-provider-toggle", `${label} (${count})`);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(!benchOff.has(router)));
+      button.addEventListener("click", () => {
+        if (benchOff.has(router)) benchOff.delete(router); else benchOff.add(router);
+        button.setAttribute("aria-pressed", String(!benchOff.has(router)));
+        invalidateBenchmarkPreview("");
+      });
+      return button;
+    });
+    providerRow.replaceChildren(...buttons);
+    providerRow.hidden = buttons.length < 2;
   }
 
   function updateRouteCount(total) {
@@ -572,6 +598,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     const active = document.activeElement;
     const activeKey = active?.dataset?.routeKey;
     const rows = [...candidatesByKey.values()];
+    renderProviderToggles();
     const visible = rows.filter((candidate) => routeMatches(candidate, routeFilter.value));
     visibleRoutes = visible.length;
     updateRouteCount(rows.length);
@@ -823,6 +850,13 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       timeoutInput.focus();
       return;
     }
+    const providers = benchProviders().map(([router]) => router);
+    const sweep = providers.filter((router) => !benchOff.has(router));
+    if (!routes.length && providers.length && !sweep.length) {
+      say(benchmarkError, "Turn on at least one provider, or pick routes by hand.");
+      return;
+    }
+    const limited = !routes.length && sweep.length < providers.length;
     benchmarkPreviewId = null;
     startBenchmark.disabled = true;
     previewList.replaceChildren();
@@ -832,7 +866,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     say(previewSummary, "Checking routes…");
     try {
       const answer = await api.previewFreeModelsBenchmark(routes, cap.value, timeout.value, {
-        include_assumed: assume.box.checked, allow_assumed_smart: assumeSmart.box.checked
+        include_assumed: assume.box.checked, allow_assumed_smart: assumeSmart.box.checked,
+        ...(limited ? {routers: sweep} : {})
       });
       if (version !== benchmarkVersion) return;
       benchmarkPreviewId = answer.preview_id;
@@ -843,7 +878,9 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       const blockedCount = excluded.filter((item) => item.reason.startsWith("Blocked by router settings")).length;
       const coverage = answer.coverage ?? [];
       const assumedCount = eligible.filter((item) => item.pricing === "assumed").length;
-      say(previewSummary, (routes.length ? `Scope: ${routes.length} selected routes. ` : "Scope: all providers (routes not yet Smart-ready). ")
+      say(previewSummary, (routes.length ? `Scope: ${routes.length} selected routes. `
+        : limited ? `Scope: ${sweep.map((router) => ROUTER_LABELS[router] ?? router).join(", ")} (routes not yet Smart-ready). `
+          : "Scope: all providers (routes not yet Smart-ready). ")
         + `${eligible.length} routes scheduled · up to ${answer.max_generation_requests ?? eligible.length * 2} generation requests.`
         + ` Up to ${answer.parallel ?? 4} routes run in parallel; rate-limited or timed-out routes move to the end and retry once.`
         + (answer.deferred ? ` ${answer.deferred} routes deferred by request budget.` : "")
