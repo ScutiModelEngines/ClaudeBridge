@@ -18,7 +18,7 @@
   --four: #989da0;
   --five: #656a6d;
   --free: #383c3e;
-  --radius: 10px;
+  --radius: 8px;
   --gutter: clamp(16px, 3.2vw, 48px);
   --side: max(var(--gutter), calc((100% - 880px) / 2)); /* chat column: at most 880px, centred */
   --view-height: 100vh;
@@ -135,7 +135,7 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .tab-badge .dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--panel); box-sizing: content-box; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab[data-active] .tab-title { font-weight: 700; }
-.tab-close { width: 24px; height: 24px; margin-inline-end: 3px; opacity: 0; border-radius: 6px; }
+.tab-close { width: 24px; height: 24px; margin-inline-end: 3px; opacity: 0; border-radius: var(--radius); }
 .tab:hover .tab-close, .tab:focus-within .tab-close, .tab[data-active] .tab-close { opacity: 1; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-title, .tab-list[data-compact] .tab:not([data-active]) .tab-close { display: none; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-select { padding-inline: 6px; }
@@ -203,7 +203,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
 }
 .workspace { min-height: 0; display: grid; grid-template-columns: clamp(304px, 27vw, 352px) minmax(0, 1fr); }
 .workspace[data-panel=false] { grid-template-columns: minmax(0, 1fr); }
-.conversation { --chat-head: 42px; position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; margin: 8px; border-radius: 8px; overflow: hidden; background: var(--panel); }
+.conversation { --chat-head: 42px; position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; margin: 8px; border-radius: var(--radius); overflow: hidden; background: var(--panel); }
 .chat-name-bar { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--chat-head); padding: 4px var(--side); background: var(--surface); overflow: hidden; }
 .chat-name { margin: 0; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
 .chat-name-input { flex: 0 1 auto; width: min(320px, 45vw); min-width: 80px; margin: 0; padding: 3px 7px; font-size: 13px; font-weight: 650; }
@@ -513,7 +513,7 @@ dialog h2 { margin-bottom: 8px; }
 #slash-menu { width: min(440px, calc(100vw - 16px)); background: var(--surface); border-color: var(--accent); }
 #slash-menu .menu-label { background: var(--surface); }
 #slash-menu .menu-group { display: grid; gap: 2px; }
-#slash-menu button { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 10px; border: 0; border-radius: calc(var(--radius) - 2px); }
+#slash-menu button { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 10px; border: 0; border-radius: var(--radius); }
 #slash-menu button:focus-visible { outline: none; }
 #slash-menu button:is([data-active], :hover):not(:disabled) { background: var(--hover); }
 #slash-menu button[data-active] { box-shadow: inset 2px 0 0 var(--accent); }

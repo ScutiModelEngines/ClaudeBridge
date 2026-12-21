@@ -101,7 +101,7 @@
   display: flex;
   height: 8px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--free);
   margin-block: 8px 12px;
 }
@@ -135,7 +135,7 @@
   overflow-wrap: anywhere;
 }
 .side-panel .context-category > :nth-last-child(-n+2) { text-align: right; white-space: nowrap; }
-.side-panel .category-key { width: 8px; height: 8px; border-radius: 2px; background: var(--segment); }
+.side-panel .category-key { width: 8px; height: 8px; border-radius: var(--radius); background: var(--segment); }
 .side-panel .category-group summary { padding: 6px 0; }
 .side-panel .category-group ul { font-size: 12px; padding-inline-start: 18px; margin-block: 0 8px; overflow-wrap: anywhere; }
 .side-panel .compacted { padding-top: 8px; }
