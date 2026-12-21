@@ -650,6 +650,8 @@ class Registry:
         self._lock = asyncio.Lock()
         self._transport = transport
         self._discovery_lock = asyncio.Lock()
+        self._discovery_renewing: dict[bool, bool] = {}
+        self._tasks: set[asyncio.Task] = set()
         self._discovery_cache: dict[bool, tuple[float, _Discovery]] = {}
         self._pricing_lock = asyncio.Lock()
         self._public_prices: dict[str, str] = {}
@@ -743,19 +745,39 @@ class Registry:
             return await self._discover_fresh(include_unavailable=include_unavailable)
         now = time.monotonic()
         hit = self._discovery_cache.get(include_unavailable)
-        if hit is not None and hit[0] > now:
+        if hit is not None:
+            if hit[0] <= now:  # stale: answer now, renew behind the caller so no request waits on the routers
+                self._renew_discovery(include_unavailable)
             return hit[1]
         async with self._discovery_lock:
-            now = time.monotonic()
-            cache = self._discovery_cache
-            hit = cache.get(include_unavailable)
-            if hit is not None and hit[0] > now:
+            hit = self._discovery_cache.get(include_unavailable)
+            if hit is not None:
                 return hit[1]
-            discovery = await self._discover_fresh(include_unavailable=include_unavailable)
-            # Do not cache an empty answer: a briefly down router should be retried on the next call.
-            if discovery.routes or not discovery.routers:
-                cache[include_unavailable] = (now + _DISCOVERY_TTL, discovery)
-            return discovery
+            return await self._store_discovery(include_unavailable)
+
+    async def _store_discovery(self, include_unavailable: bool) -> _Discovery:
+        cache = self._discovery_cache
+        discovery = await self._discover_fresh(include_unavailable=include_unavailable)
+        # Do not cache an empty answer: a briefly down router should be retried on the next call.
+        if discovery.routes or not discovery.routers:
+            cache[include_unavailable] = (time.monotonic() + _DISCOVERY_TTL, discovery)
+        return discovery
+
+    def _renew_discovery(self, include_unavailable: bool) -> None:
+        if self._discovery_renewing.get(include_unavailable):
+            return
+
+        async def renew() -> None:
+            try:
+                await self._store_discovery(include_unavailable)
+            except Exception:
+                pass  # the stale answer stays until the next try
+            finally:
+                self._discovery_renewing[include_unavailable] = False
+
+        self._discovery_renewing[include_unavailable] = True
+        self._tasks.add(task := asyncio.create_task(renew()))
+        task.add_done_callback(self._tasks.discard)
 
     async def _discover_fresh(self, *, include_unavailable: bool = False) -> _Discovery:
         routers = await asyncio.to_thread(_load_routers)
@@ -1133,7 +1155,11 @@ class Registry:
     async def benchmark_candidates(self, *, include_assumed: bool = False,
                                    include_unavailable: bool = False, cached: bool = False) -> tuple[list[dict], dict[RouteKey, RouteEvidence]]:
         discovery = await self._discover(include_unavailable=include_unavailable, cached=cached)
-        await self._refresh_pricing(discovery)
+        if cached:  # the price lookup may take seconds; the next answer has it
+            self._tasks.add(task := asyncio.create_task(self._refresh_pricing(discovery)))
+            task.add_done_callback(self._tasks.discard)
+        else:
+            await self._refresh_pricing(discovery)
         state = await self._snapshot()
         now = time.time()
         view = self._with_fingerprints(state, discovery)
