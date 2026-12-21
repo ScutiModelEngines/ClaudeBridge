@@ -36,15 +36,15 @@ function icon(name, extra = "") {
 
 // Shared copy feedback: check icon + pop animation + "Copied" popover; the button ignores clicks for 1s, then shows its icon again.
 let copyTip;
-function showCopyTip(button) {
+function showCopyTip(button, text = "Copied") {
   if (!copyTip) {
     copyTip = element("div", "copy-tip");
     copyTip.setAttribute("popover", "manual");
     copyTip.setAttribute("role", "status");
-    copyTip.textContent = "Copied";
     document.body.append(copyTip);
   }
   copyTip.hidePopover?.();
+  copyTip.textContent = text;
   delete copyTip.dataset.placed;
   copyTip.showPopover();
   const anchor = button.getBoundingClientRect(), tip = copyTip.getBoundingClientRect();
@@ -53,15 +53,23 @@ function showCopyTip(button) {
   copyTip.style.top = (above >= 4 ? above : anchor.bottom + 6) + "px";
   copyTip.dataset.placed = "";
 }
+// Follows the action-feedback skill: the button is ignored while busy, shows a result icon and popover, restores after 1s.
 async function copyWithFeedback(button, getText) {
-  if ("copied" in button.dataset) return null;
-  try { await navigator.clipboard.writeText(getText()); } catch { return false; }
-  const use = button.querySelector("use"), original = use?.getAttribute("href");
-  button.dataset.copied = "";
-  use?.setAttribute("href", "#i-check");
-  showCopyTip(button);
-  setTimeout(() => { delete button.dataset.copied; use?.setAttribute("href", original); copyTip?.hidePopover?.(); }, 1000);
-  return true;
+  if ("copied" in button.dataset || "failed" in button.dataset) return null;
+  let copied = true;
+  try { await navigator.clipboard.writeText(getText()); } catch { copied = false; }
+  const use = button.querySelector("use"), original = use?.getAttribute("href"), flag = copied ? "copied" : "failed";
+  button.dataset[flag] = "";
+  button.setAttribute("aria-disabled", "true");
+  use?.setAttribute("href", copied ? "#i-check" : "#i-close");
+  showCopyTip(button, copied ? "Copied" : "Copy failed");
+  setTimeout(() => {
+    delete button.dataset[flag];
+    button.removeAttribute("aria-disabled");
+    use?.setAttribute("href", original);
+    copyTip?.hidePopover?.();
+  }, 1000);
+  return copied;
 }
 
 // Copy icon button for a text block: put it in the block's upper right corner. Returns the button and its live status node.

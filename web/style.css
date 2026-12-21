@@ -577,7 +577,8 @@ dialog h2 { margin-bottom: 8px; }
 #info-link { flex: 1; min-width: 0; }
 #info-link-copy[data-copied] { color: var(--accent); }
 .icon-button[data-copied] { color: var(--accent); pointer-events: none; }
-.icon-button[data-copied] .icon { animation: copy-pop 360ms cubic-bezier(.2, .8, .3, 1.4); }
+.icon-button[data-failed] { color: var(--error); pointer-events: none; }
+.icon-button:is([data-copied], [data-failed]) .icon { animation: copy-pop 360ms cubic-bezier(.2, .8, .3, 1.4); }
 @keyframes copy-pop { 0% { transform: scale(.5) rotate(-12deg); opacity: .4; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
 .copy-tip { position: fixed; inset: auto; margin: 0; padding: 4px 9px; font-size: 12px; font-weight: 600; color: var(--accent); pointer-events: none; overflow: visible; }
 .copy-tip:popover-open { animation: menu-in 120ms ease-out backwards; }
