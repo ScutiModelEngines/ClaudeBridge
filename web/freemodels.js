@@ -249,6 +249,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       await loadStatus();
       await notifyEligibility();
     } catch (failure) {
+      delete statusError.dataset.hint;
       say(statusError, failure.message);
       button.disabled = false;
     }
@@ -1025,6 +1026,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       renderStatus(data);
     } catch (failure) {
       if (version !== statusRequest) return;
+      delete statusError.dataset.hint;
       say(statusError, failure.message);
       if (lastStatus) renderStatus(lastStatus); // keep what was shown before the refresh failed
       else for (const list of [tiersList, modelsList, otherModelsList]) list.replaceChildren();
@@ -1049,6 +1051,14 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     const ready = tiers.filter((tier) => tier && tier.available).length;
     badge.toggleAttribute("data-ready", ready > 0);
     badge.textContent = tiers.length ? `${ready} of ${tiers.length} tiers ready` : "No tier status";
+    const expired = Number(data?.expired_assignments) || 0;
+    // The hint never replaces a real error; it updates or clears itself on each render.
+    if (!statusError.textContent || statusError.dataset.hint) {
+      say(statusError, expired > 0 ? `${expired} tier assignment${expired === 1 ? "" : "s"} from the benchmark import expired. `
+        + "Import the benchmark CSV again under Benchmarks to use them." : "");
+      if (expired > 0) statusError.dataset.hint = "expired";
+      else delete statusError.dataset.hint;
+    }
     const models = Array.isArray(data?.named_models) ? data.named_models : [];
     renderChoices(modelsList, models.filter((item) => item.pinned), "No pinned named model. Pin one from the list below.", "named");
     renderChoices(otherModelsList, models.filter((item) => !item.pinned), "Every named model is pinned.", "named");

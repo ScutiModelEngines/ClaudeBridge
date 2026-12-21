@@ -1003,3 +1003,40 @@ def test_attempt_limit_follows_first_token_time(tmp_path):
     assert models._attempt_limit(slow) == freemodels.ATTEMPT_TIMEOUT
     assert models._attempt_limit(unknown) == freemodels.ATTEMPT_TIMEOUT
     assert models._attempt_limit(RouteKey("opencode", "x", "p")) == freemodels.TEXT_ONLY_ATTEMPT_TIMEOUT
+
+
+def test_verified_import_renews_and_expired_assumed_is_reported(tmp_path, monkeypatch):
+    from src import freemodels_registry as registry_module
+
+    model = "provider/org/plain-model:free"
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
+        router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
+    catalog = {"id": model, "owned_by": "provider", "free": True}
+
+    def upstream(request):
+        if request.url.path == "/api/combos":
+            return httpx.Response(200, json={"combos": [], "total": 0})
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [catalog]})
+        return httpx.Response(404)
+
+    app = build_app(tmp_path, transport=httpx.MockTransport(upstream))
+    real = time.time
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            csv = f"id,status,tools,free,seconds,combo\n{model},ok,yes,yes,1.5,light\n"
+            preview = await client.post(f"{API}/import/preview", json={"router": "omniroute", "csv": csv}, headers=UI)
+            assert (await client.post(f"{API}/import", headers=UI,
+                                      json={"preview_id": preview.json()["preview_id"]})).is_success
+            assert (await client.get(API)).json()["tiers"][0]["available"]
+            # Two days later the catalog still says free: the imported light assignment renews itself.
+            monkeypatch.setattr(registry_module.time, "time", lambda: real() + 2 * 24 * 3600)
+            state = (await client.get(API)).json()
+            assert state["tiers"][0]["available"] and state["expired_assignments"] == 0
+            # Once the price is no longer verified the assignment stays expired, and the status says so.
+            catalog.pop("free")
+            state = (await client.get(API)).json()
+            assert not state["tiers"][0]["available"] and state["expired_assignments"] == 1
+
+    asyncio.run(check())

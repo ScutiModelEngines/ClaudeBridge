@@ -1078,9 +1078,15 @@ class Registry:
         public_price = self._public_prices.get(public_id) if public_current else None
         price = route.free_state or public_price
         lookup_pending = bool(public_id and route.free_state is None and not public_current)
-        manual = bool(evidence is not None and fingerprint_ok and not expired and not contradicted)
+        # An imported free-verified tier assignment renews while the price lookup still says free; an assumed-free one
+        # keeps its 24-hour limit, because that is how long the user's opt-in lasts.
+        renewed = bool(expired and evidence is not None and evidence.get("imported") and not evidence["assumed"]
+                       and price == "yes")
+        manual = bool(evidence is not None and fingerprint_ok and (not expired or renewed) and not contradicted)
         if price == "no" or not route.available or not fingerprint or key is None:
             manual = False
+        assignment_expired = bool(evidence is not None and expired and not renewed and fingerprint_ok
+                                  and not contradicted and route.available and price != "no")
         tier = preferred_tier or service_tier or (evidence["tier"] if manual else None)
         verified = price != "no" and (manual and not evidence["assumed"] or route.exact and price == "yes")
         assumed_allowed = bool(route.exact and not lookup_pending and price is None and tier)
@@ -1090,8 +1096,8 @@ class Registry:
         if route.available and fingerprint and key and tier:
             imported = bool(evidence and evidence.get("imported"))
             if manual and not evidence["assumed"]:
-                approval = RouteEvidence(key, tier, fingerprint, evidence["free_verified_until"],
-                                         imported=imported)
+                until = now + PRICING_TTL if renewed else evidence["free_verified_until"]
+                approval = RouteEvidence(key, tier, fingerprint, until, imported=imported)
             if route.exact and price == "yes":
                 until = now + PRICING_TTL if route.free_state == "yes" else self._pricing_checked_at + PRICING_TTL
                 approval = RouteEvidence(key, tier, fingerprint, until)
@@ -1112,6 +1118,7 @@ class Registry:
             "pricing_source": OPENROUTER_PRICING_URL if public_current and public_id and route.free_state is None else None,
             "pricing_checked_at": self._pricing_checked_at if public_current and public_id and route.free_state is None else None,
             "lookup_pending": lookup_pending, "assumed_allowed": assumed_allowed,
+            "assignment_expired": assignment_expired,
         }
 
     def _with_fingerprints(self, state: dict, discovery: _Discovery) -> dict:
@@ -1162,6 +1169,7 @@ class Registry:
                 "pricing": evaluated["pricing"],
                 "pricing_source": evaluated["pricing_source"], "pricing_checked_at": evaluated["pricing_checked_at"],
                 "pricing_lookup_pending": evaluated["lookup_pending"], "cooled": evaluated["cooled"],
+                "assignment_expired": evaluated["assignment_expired"],
                 "cooldown_until": evaluated["cooldown_until"], "assumed": bool(approval and approval.assumed),
                 "recent_success_rate": success_rate,
                 "median_latency_ms": median_latency if math.isfinite(median_latency) else None,

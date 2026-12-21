@@ -68,6 +68,9 @@ SMART_NAMED_STRATEGY = [
 
 TRANSIENT_COOLDOWN = 60.0  # seconds a route rests after a dropped connection
 ATTEMPT_TIMEOUT = 30.0  # seconds a route may take to start its answer while other routes are left
+# Verified-free imports renew themselves; assumed-free ones (and ones whose price is no longer verified) do not.
+EXPIRED_HINT = (" Tier assignments from the benchmark import have expired;"
+                " import the benchmark CSV again in Connections > FreeModels > Benchmarks.")
 MIN_ATTEMPT_TIMEOUT = 10.0  # floor of the timeout learned from a route's own first-token time
 TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
 FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the client
@@ -699,8 +702,10 @@ class FreeModels:
             eligible.sort(key=lambda item: not (item.key == pinned_to[0]
                                                 and item.connection_fingerprint == pinned_to[1]))
         if not eligible:
-            raise BridgeError(503, f"The {choice_label(tier)} FreeModels tier is unavailable; no eligible route was found.",
-                              final=True)
+            message = f"The {choice_label(tier)} FreeModels tier is unavailable; no eligible route was found."
+            if any(row["assignment_expired"] for row in await self.registry.list_candidates(cached=True)):
+                message += EXPIRED_HINT
+            raise BridgeError(503, message, final=True)
         evidence = eligible[0]
         alternates = eligible[1:FAILOVER_ROUTES]
         spill = tiers
@@ -1066,6 +1071,7 @@ class FreeModels:
                              "named_models": [named[choice_of_public(model["id"])] for model in models
                                               if choice_of_public(model["id"]) in named],
                              "strategy": SMART_ROUTING_STRATEGY, "named_strategy": SMART_NAMED_STRATEGY,
+                             "expired_assignments": sum(bool(row["assignment_expired"]) for row in rows),
                              "candidates": rows}, headers={"cache-control": "no-store"})
 
     async def ui_put_pinned(self, request: Request) -> Response:
