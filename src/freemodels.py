@@ -26,8 +26,9 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from src import freemodels_protocol as protocol
 from src import freemodels_registry as registry_module
 from src.errors import QUOTA_CODES, RATE_CODES, BridgeError
-from src.freemodels_choices import (DEFAULT_PINNED, LABELS, TIER_RANK, catalog_name_choice, choice_label, choice_of_public, matches,
-                                    order_models, public_id, row_choice)
+from src.freemodels_choices import (DEFAULT_PINNED, LABELS, STRATEGY_TEXT, TIER_RANK, catalog_name_choice, choice_label,
+                                    choice_of_public, matches, order_by_strategy, order_models, public_id, row_choice,
+                                    strategy_of)
 from src.freemodels_pinned import PinnedModels
 from src.mcp_servers import router_settings
 from src.upstream import Opening, with_idle_ticks
@@ -50,20 +51,24 @@ PROBE_TOOL = "freemodels_probe"
 SMART_ROUTING_STRATEGY = [
     "Only qualified routes assigned to this tier are used; no paid fallback or different model.",
     "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
-    "Within each pricing group, routes rank by recent reliability, then median latency.",
+    STRATEGY_TEXT["balanced"],
     "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
-    "A limit or connection failure before the answer starts moves the request to the next route.",
+    "A limit or connection failure before the answer starts moves the request to the next route; when this tier "
+    "has none left, the tiers above it follow.",
+    "A route with a known first-token time gets three times that (10 to 30 s) to start before the next one is tried.",
 ]
 SMART_NAMED_STRATEGY = [
     "Only exact routes for this named model are used across OmniRoute and FreeLLMAPI; no different release or tier is substituted.",
     "Verified-free routes rank ahead of assumed-free routes; assumed routes require the Smart opt-in.",
-    "Within each pricing group, routes rank by recent reliability, then median latency.",
+    "Within each pricing group, routes follow this model's own strategy (first line).",
     "Cooled or unavailable routes are skipped. Active tool turns stay pinned to their route.",
     "A limit or connection failure before the answer starts moves the request to the next route.",
+    "A route with a known first-token time gets three times that (10 to 30 s) to start before the next one is tried.",
 ]
 
 TRANSIENT_COOLDOWN = 60.0  # seconds a route rests after a dropped connection
 ATTEMPT_TIMEOUT = 30.0  # seconds a route may take to start its answer while other routes are left
+MIN_ATTEMPT_TIMEOUT = 10.0  # floor of the timeout learned from a route's own first-token time
 TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
 FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the client
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -863,8 +868,6 @@ class FreeModels:
             await self.registry.cooldown(route, until=until)
         except (OSError, ValueError):
             pass
-        finally:
-            self.registry.invalidate_discovery()
 
     async def _safe_record_chat(self, route: registry_module.RouteKey, passed: bool,
                                 first_ms: float | None, total_ms: float | None) -> None:
@@ -872,8 +875,6 @@ class FreeModels:
             await self.registry.record_chat(route, passed=passed, first_ms=first_ms, total_ms=total_ms)
         except Exception:
             pass
-        finally:
-            self.registry.invalidate_discovery()
 
     async def _note_window(self, route: registry_module.RouteKey, tokens: int, *, fits: bool) -> None:
         try:
@@ -908,11 +909,12 @@ class FreeModels:
         while remaining:
             evidence = remaining.pop(0)
             chosen[0] = evidence
+            self.registry.note_pick(evidence.key)
             try:
                 work = self._open_chat(evidence, first_payload if first else build(evidence))
                 if not remaining:  # the last route gets all the time it needs
                     return await self._learn_window(evidence, window, await work)
-                limit = TEXT_ONLY_ATTEMPT_TIMEOUT if evidence.key.router == "opencode" else ATTEMPT_TIMEOUT
+                limit = self._attempt_limit(evidence.key)
                 try:
                     return await self._learn_window(evidence, window, await asyncio.wait_for(work, limit))
                 except asyncio.TimeoutError:
@@ -933,6 +935,15 @@ class FreeModels:
                 first = False
         raise BridgeError(503, "No FreeModels route answered.")
 
+    def _attempt_limit(self, route: registry_module.RouteKey) -> float:
+        """Seconds a route may take to start while others wait: three times its usual first-token time."""
+        if route.router == "opencode":
+            return TEXT_ONLY_ATTEMPT_TIMEOUT
+        hint = self.registry.first_token_hint(route)
+        if hint is None:
+            return ATTEMPT_TIMEOUT
+        return min(ATTEMPT_TIMEOUT, max(MIN_ATTEMPT_TIMEOUT, 3 * hint / 1000))
+
     async def _open_chat(self, evidence: registry_module.RouteEvidence, payload: dict[str, Any],
                          timeout: float | None = None) -> httpx.Response:
         route = evidence.key
@@ -942,6 +953,7 @@ class FreeModels:
             raise BridgeError(503, f"The {label} connection is not saved.", final=True)
         if (registry_module.connection_fingerprint(router) != evidence.connection_fingerprint
                 or evidence.free_verified_until <= time.time()):
+            self.registry.invalidate_discovery()  # the cached catalog saw an older connection
             raise BridgeError(409, f"The {label} connection no longer has current free-route verification.", final=True)
         url = f"{_base_url(router.url)}/v1/chat/completions"
         headers = {"authorization": f"Bearer {router.key}", "accept": "text/event-stream",
@@ -996,18 +1008,24 @@ class FreeModels:
         named = {choice_of_public(model["id"]): {**model, "routes": [], "smart_routes": []}
                  for model in models if choice_of_public(model["id"]) not in TIERS}
         tier_routes = {tier: [] for tier in TIERS}
-        sort_routes = lambda routes: routes.sort(key=lambda route: (
-            route["cooled"], route["assumed"], -route["recent_success_rate"],
-            route["median_latency_ms"] if route["median_latency_ms"] is not None else math.inf,
-            route["router"], route["model_id"], route["upstream_id"] or "",
-        ))
+        def stats(route: dict) -> tuple:
+            latency = route["first_token_ms"] if route["first_token_ms"] is not None else route["median_latency_ms"]
+            return (route["recent_success_rate"], latency if latency is not None else math.inf,
+                    route["last_used_at"], route["last_success_at"])
+
+        def sort_routes(routes: list[dict], choice: str) -> None:
+            # The same order the router uses: the choice's strategy, verified ahead of assumed, cooled last.
+            routes.sort(key=lambda route: (route["router"], route["model_id"], route["upstream_id"] or ""))
+            routes[:] = sorted(order_by_strategy(strategy_of(choice), routes, stats),
+                               key=lambda route: (route["cooled"], route["assumed"]))
         for row in rows:
             if row["qualified"]:
                 smart_route = {
                     "router": row["router"], "model_id": row["model_id"],
                     "upstream_id": row["upstream_id"], "pricing": row["pricing"],
                     "assumed": row["assumed"], "recent_success_rate": row["recent_success_rate"],
-                    "median_latency_ms": row["median_latency_ms"],
+                    "median_latency_ms": row["median_latency_ms"], "first_token_ms": row["first_token_ms"],
+                    "last_used_at": row["last_used_at"], "last_success_at": row["last_success_at"],
                     "cooled": row["cooled"], "cooldown_until": row["cooldown_until"],
                 }
                 if row["tier"] in tier_routes:
@@ -1037,11 +1055,13 @@ class FreeModels:
             })
         tiers = self._tiers_from_rows(rows)
         for tier in tiers:
-            routes = tier_routes[choice_of_public(tier["id"])]
-            sort_routes(routes)
+            choice = choice_of_public(tier["id"])
+            routes = tier_routes[choice]
+            sort_routes(routes, choice)
             tier["routes"] = routes
-        for model in named.values():
-            sort_routes(model["smart_routes"])
+        for choice, model in named.items():
+            sort_routes(model["smart_routes"], choice)
+            model["strategy"] = [STRATEGY_TEXT[strategy_of(choice)]]
         return JSONResponse({"tiers": tiers, "models": models,
                              "named_models": [named[choice_of_public(model["id"])] for model in models
                                               if choice_of_public(model["id"]) in named],

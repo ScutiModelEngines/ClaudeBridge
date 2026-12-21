@@ -970,3 +970,36 @@ def test_opencode_source_is_free():
         {"id": t, "owned_by": "opencode"} for t in ("light", "heavy", "opencode/big-pickle")]}, set())
     assert list(routes) == ["opencode/big-pickle"]
     assert routes["opencode/big-pickle"].free_state == "yes"
+
+
+def test_routing_strategies_order_routes():
+    from src.freemodels_choices import NAMED, NAMED_STRATEGIES, STRATEGY_TEXT, order_by_strategy, strategy_of
+
+    inf = float("inf")
+    # name: (success rate, first-token ms, last used, last answered)
+    data = {"steady": (1.0, 900.0, 300.0, 300.0), "quick": (0.8, 200.0, 100.0, 100.0),
+            "twin": (0.95, 1000.0, 50.0, 40.0), "new": (1.0, inf, 0.0, 0.0), "slow": (1.0, 9000.0, 10.0, 10.0)}
+    order = lambda strategy: order_by_strategy(strategy, list(data), data.__getitem__)
+    assert order("reliable") == ["steady", "slow", "new", "twin", "quick"]
+    assert order("fastest") == ["quick", "steady", "twin", "slow", "new"]
+    assert order("sticky")[0] == "steady"
+    assert order("spread")[:2] == ["new", "slow"]
+    # Balanced: the near-best band (steady, twin) takes turns, least recently used first; the rest follow in order.
+    assert order("balanced")[:2] == ["twin", "steady"]
+    assert order("balanced")[2:] == ["slow", "new", "quick"]
+    assert order_by_strategy("balanced", [], data.__getitem__) == []
+    assert strategy_of("heavy") == "balanced" and strategy_of("some-new-model") == "reliable"
+    assert set(NAMED_STRATEGIES) == set(NAMED) and set(NAMED_STRATEGIES.values()) <= set(STRATEGY_TEXT)
+
+
+def test_attempt_limit_follows_first_token_time(tmp_path):
+    from src.freemodels_registry import RouteKey
+
+    app = build_app(auth_dir=tmp_path)
+    models = app.state.freemodels
+    fast, slow, unknown = (RouteKey("omniroute", m, "p") for m in ("a", "b", "c"))
+    models.registry._first_token_ms.update({fast: 500.0, slow: 20_000.0})
+    assert models._attempt_limit(fast) == freemodels.MIN_ATTEMPT_TIMEOUT
+    assert models._attempt_limit(slow) == freemodels.ATTEMPT_TIMEOUT
+    assert models._attempt_limit(unknown) == freemodels.ATTEMPT_TIMEOUT
+    assert models._attempt_limit(RouteKey("opencode", "x", "p")) == freemodels.TEXT_ONLY_ATTEMPT_TIMEOUT

@@ -191,7 +191,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
 
   function renderRoutingContent(choice, kind) {
     const label = tierLabel(choice);
-    const strategy = kind === "tier" ? statusStrategy : statusNamedStrategy;
+    const own = Array.isArray(choice?.strategy) ? choice.strategy.filter((line) => typeof line === "string" && line) : [];
+    const strategy = kind === "tier" ? statusStrategy : [...own, ...statusNamedStrategy];
     routingTitle.textContent = `${label} routing`;
     routingBody.replaceChildren();
     if (strategy.length) {

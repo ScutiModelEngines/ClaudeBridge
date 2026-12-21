@@ -28,7 +28,7 @@ from pathlib import Path
 
 import httpx
 
-from src.freemodels_choices import choice_of_public, matches, named_tier
+from src.freemodels_choices import choice_of_public, matches, named_tier, order_by_strategy, strategy_of
 from src.mcp_servers import router_settings
 
 TIERS: tuple[str, ...] = ("light", "standard", "heavy", "extreme")
@@ -655,6 +655,9 @@ class Registry:
         self._public_prices: dict[str, str] = {}
         self._pricing_checked_at = 0.0
         self._pricing_retry_at = 0.0
+        # In memory: when each route was last picked, so concurrent requests spread before their results are saved.
+        self._picked: dict[str, float] = {}
+        self._first_token_ms: dict[RouteKey, float] = {}
 
     async def _refresh_pricing(self, discovery: _Discovery) -> None:
         if not any(r.available and r.free_state is None and r.public_price_id for r in discovery.routes.values()):
@@ -921,7 +924,7 @@ class Registry:
         until_value = _number(until, non_negative=False)
         if until_value is None:
             raise ValueError("until must be a Unix timestamp.")
-        discovery = await self._discover()
+        discovery = await self._discover(cached=True)
         route = discovery.route(key.router, key.model_id)
         scope = f"router:{key.router}"
         if (route is not None and route.upstream_id == key.upstream_id
@@ -1011,6 +1014,33 @@ class Registry:
         last_passed, success_rate, latency = Registry._recent_stats(history, now)
         return (0 if last_passed else 1, -success_rate, latency,
                 key.router, key.model_id, key.upstream_id)
+
+    @staticmethod
+    def _first_token_median(history: list[dict], now: float) -> float:
+        values = [float(item["first_ms"]) for item in Registry._recent(history, now)
+                  if item["passed"] and item.get("first_ms") is not None]
+        return statistics.median(values) if values else math.inf
+
+    def _usage(self, key_id: str, history: list[dict], now: float) -> tuple[float, float]:
+        """(last used, last answered) Unix times from chat history and in-memory picks; 0 when never."""
+        chats = [item for item in self._recent(history, now) if item["kind"] == "chat"]
+        used = max((item["at"] for item in chats), default=0.0)
+        ok = max((item["at"] for item in chats if item["passed"]), default=0.0)
+        return max(used, self._picked.get(key_id, 0.0)), ok
+
+    def route_stats(self, key: RouteKey, history: list[dict], now: float) -> tuple[float, float, float, float]:
+        """(success rate, first-token median ms, last used, last answered) for order_by_strategy."""
+        _, rate, latency = self._recent_stats(history, now)
+        first = self._first_token_median(history, now)
+        return (rate, first if math.isfinite(first) else latency, *self._usage(_key_id(key), history, now))
+
+    def note_pick(self, key: RouteKey) -> None:
+        """Remember that a request just chose this route."""
+        self._picked[_key_id(key)] = time.time()
+
+    def first_token_hint(self, key: RouteKey) -> float | None:
+        """Median first-token time (ms) seen when this route was last ranked, if any."""
+        return self._first_token_ms.get(key)
 
     def _imported_tier(self, state: dict, key: RouteKey) -> str | None:
         item = state["imported"].get(_key_id(key))
@@ -1135,21 +1165,29 @@ class Registry:
                 "cooldown_until": evaluated["cooldown_until"], "assumed": bool(approval and approval.assumed),
                 "recent_success_rate": success_rate,
                 "median_latency_ms": median_latency if math.isfinite(median_latency) else None,
+                **self._row_usage(key, evaluated["history"], now),
                 "last_probe": max((item["at"] for item in evaluated["history"]
                                    if item["kind"] in ("probe", "learning", "import")), default=0),
             })
         rows.sort(key=lambda row: (row["router"], row["model_id"], row["upstream_id"] or ""))
         return rows, approvals
 
+    def _row_usage(self, key: RouteKey | None, history: list[dict], now: float) -> dict:
+        first = self._first_token_median(history, now)
+        used, ok = self._usage(_key_id(key), history, now) if key else (0.0, 0.0)
+        return {"first_token_ms": first if math.isfinite(first) else None, "last_used_at": used, "last_success_at": ok}
+
     async def eligible(self, tier: str, *, for_probe: bool = False) -> list[RouteEvidence]:
         if choice_of_public(f"freemodels-{tier}") is None or (for_probe and tier not in TIERS):
             return []
-        discovery = await self._discover()
+        # The catalog is cached for a few seconds: a request (and each failover) must not refetch every router.
+        discovery = await self._discover(cached=True)
         await self._refresh_pricing(discovery)
         state = await self._snapshot()
         now = time.time()
         view = self._with_fingerprints(state, discovery)
         found: list[tuple[tuple, RouteEvidence]] = []
+        stats: dict[RouteKey, tuple] = {}
         for route in discovery.routes.values():
             if not route.available or route.upstream_id is None:
                 continue
@@ -1164,8 +1202,13 @@ class Registry:
                 continue
             rank = self._rank_key(approval.key, evaluated["history"], now)
             found.append(((approval.assumed, rank), approval))
-        found.sort(key=lambda item: item[0])
-        return [value for _, value in found]
+            stats[approval.key] = self.route_stats(approval.key, evaluated["history"], now)
+            first = self._first_token_median(evaluated["history"], now)
+            if math.isfinite(first):
+                self._first_token_ms[approval.key] = first
+        found.sort(key=lambda item: item[0])  # a stable base order for ties
+        ordered = order_by_strategy(strategy_of(tier), [value for _, value in found], lambda item: stats[item.key])
+        return sorted(ordered, key=lambda item: item.assumed)  # verified-free routes stay ahead of assumed ones
 
     # ----- benchmark import -------------------------------------------
 

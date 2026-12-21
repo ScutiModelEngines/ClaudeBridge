@@ -24,6 +24,63 @@ NAMED_TIERS = {
     "gpt-6-2-astra": "heavy",
     "gpt-6-2-sol": "standard",
 }
+# How each choice orders its eligible routes. Tiers spread load over routes of equal quality, so one free route is
+# not driven into its rate limit while equal ones idle. Named models pick the rule that suits the model:
+# fastest for small/flash models, reliable for large reasoning models, sticky where the same upstream keeps the
+# prompt cache warm over a long session, spread for models whose routes each carry a small free quota.
+NAMED_STRATEGIES = {
+    "deepseek-v4-1-flash-1214": "fastest",
+    "minimax-m4": "spread",
+    "qwen4": "spread",
+    "qwen4-max": "reliable",
+    "qwen4-35b-a3b": "fastest",
+    "gemini-4-neon": "reliable",
+    "claude-fable-5-2": "sticky",
+    "claude-opus-5-5": "sticky",
+    "claude-sonnet-5-5": "sticky",
+    "claude-haiku-5-5": "fastest",
+    "gpt-6-3-astra": "reliable",
+    "gpt-6-2-astra": "sticky",
+    "gpt-6-2-sol": "fastest",
+}
+STRATEGY_TEXT = {
+    "balanced": "Balanced: routes within 10% success and 1.5x first-token time of the best take turns, "
+                "least recently used first; slower or less reliable routes follow as fallbacks.",
+    "fastest": "Fastest: the route with the shortest median time to first token goes first.",
+    "reliable": "Reliable: the route with the highest recent success rate goes first, then the faster one.",
+    "sticky": "Sticky: the route that last answered goes first, so the upstream prompt cache stays warm.",
+    "spread": "Spread: routes take turns, least recently used first, so no single free quota runs out.",
+}
+
+
+def strategy_of(choice: str) -> str:
+    """The routing strategy of a tier or named-model slug; unlisted named models use reliable."""
+    return "balanced" if choice in TIERS else NAMED_STRATEGIES.get(choice, "reliable")
+
+
+def order_by_strategy(strategy: str, items: list, stats) -> list:
+    """Order routes for one strategy. ``stats(item)`` returns
+    (success_rate, first_token_ms or inf, last_used_at, last_success_at); timestamps are 0 when never."""
+    def key(item):
+        rate, latency, used, ok = stats(item)
+        if strategy == "fastest":
+            return (latency, -rate)
+        if strategy == "sticky":
+            return (-ok, -rate, latency)
+        if strategy == "spread":
+            return (used, -rate, latency)
+        return (-rate, latency)
+
+    ordered = sorted(items, key=key)
+    if strategy != "balanced" or len(ordered) < 2:
+        return ordered
+    best_rate, best_latency = stats(ordered[0])[:2]
+    limit = max(best_latency * 1.5, best_latency + 2000)
+    band = [item for item in ordered if stats(item)[0] >= best_rate - 0.1 and stats(item)[1] <= limit]
+    band.sort(key=lambda item: stats(item)[2])  # stable: equal use keeps the reliability order
+    return band + [item for item in ordered if item not in band]
+
+
 ALIASES = {alias: choice for choice, (_, *aliases) in NAMED.items() for alias in (choice, *aliases)}
 LABELS = {**TIERS, **{choice: value[0] for choice, value in NAMED.items()}}
 PUBLIC_MODELS = {f"freemodels-{choice}": choice for choice in LABELS}
