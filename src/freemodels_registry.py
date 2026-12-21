@@ -35,6 +35,7 @@ TIERS: tuple[str, ...] = ("light", "standard", "heavy", "extreme")
 PUBLIC_MODEL_PREFIX = "freemodels-"
 
 OBSERVATION_TTL = 7 * 24 * 3600  # recent local tool round trip / ranking window
+SIBLING_COOLDOWN_CAP = 3600.0  # longest rest one route's limit gives the other routes of its upstream
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_IMPORT_ROWS = 10_000
 _MAX_HISTORY = 100
@@ -954,13 +955,15 @@ class Registry:
             scope = f"pool:{key.router}:{route.quota_pool}"
         elif key.router in ("freellmapi", "opencode", "omniroute"):
             scope = f"route:{key.router}:{key.upstream_id.casefold()}:{key.model_id.casefold()}"
-
-        upstream_scope = f"upstream:{key.router}:{key.upstream_id.casefold()}"
+        # One model's limit (often a 24 h reset hint) may be its own: its upstream's other routes rest at most an hour.
+        windows = {scope: float(until_value),
+                   f"upstream:{key.router}:{key.upstream_id.casefold()}": min(
+                       float(until_value), time.time() + SIBLING_COOLDOWN_CAP)}
 
         def change(state: dict) -> None:
             cooldowns = state["cooldowns"]
-            for name in (scope, upstream_scope):
-                cooldowns[name] = max(float(until_value), cooldowns.get(name, 0.0))
+            for name, value in windows.items():
+                cooldowns[name] = max(value, cooldowns.get(name, 0.0))
 
         await self._mutate(change)
 

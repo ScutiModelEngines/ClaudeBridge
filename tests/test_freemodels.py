@@ -871,6 +871,23 @@ def test_freellmapi_cooldown_only_blocks_the_limited_model(tmp_path, monkeypatch
     asyncio.run(check())
 
 
+def test_one_route_limit_rests_its_upstream_siblings_at_most_an_hour(tmp_path, monkeypatch):
+    from src.freemodels_registry import SIBLING_COOLDOWN_CAP, RouteKey
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
+        router_settings.Router("omniroute", "https://router.invalid", "mock-key")])
+    app = build_app(tmp_path, transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"data": []})))
+
+    async def check():
+        registry = app.state.freemodels.registry
+        now = time.time()
+        await registry.cooldown(RouteKey("omniroute", "xkiro/model-a", "xkiro"), until=now + 86400)
+        cooldowns = (await registry._snapshot())["cooldowns"]
+        assert cooldowns["route:omniroute:xkiro:xkiro/model-a"] == now + 86400
+        assert cooldowns["upstream:omniroute:xkiro"] <= time.time() + SIBLING_COOLDOWN_CAP
+
+    asyncio.run(check())
+
+
 def test_freemodels_choices_endpoint_reuses_discovery(tmp_path, monkeypatch):
     router = router_settings.Router("omniroute", "https://router.invalid", "mock-key")
     monkeypatch.setattr(router_settings, "load", lambda **_: [router])
