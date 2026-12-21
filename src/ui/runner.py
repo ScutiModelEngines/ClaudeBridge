@@ -284,7 +284,8 @@ class SessionManager(SessionEventsMixin):
         for active in self._sessions.values():
             if active.session.claude_session_id == claude_session_id and active.session.provider == "freemodels":
                 active.emit({"type": "route", "source": info.get("source"), "model": info.get("model"),
-                             "answered": bool(info.get("answered"))}, touch=False)
+                             "answered": bool(info.get("answered")),
+                             "tokens_per_s": info.get("tokens_per_s")}, touch=False)
 
     def asking(self, session_id: str) -> bool:
         """Whether a session waits on a question to the user, not on a permission."""

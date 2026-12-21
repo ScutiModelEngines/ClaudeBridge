@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { EffortLevel, ModelTier } from '../types'
 import { finishWorked, refreshContext, startWorked } from './limits'
 import { takeWaiting } from './provider'
+import { finishSpeed, measure, startSpeed } from './speed'
 
 const auto = atom({ plugin: 'provider-picker', key: 'auto' } as const, false)
 const picked = atom({ plugin: 'provider-picker', key: 'picked' } as const, null)
@@ -183,7 +184,10 @@ export const registerModel: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) await startWorked($)
+    if (e.agentId === undefined) {
+      await startWorked($)
+      await startSpeed($)
+    }
     // Subagents keep the model their definition gave them.
     if (e.agentId === undefined && (await read($, auto)) &&
         await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
@@ -199,7 +203,7 @@ export const registerModel: Register = on => {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined) {
-      return yield* next(e)
+      return yield* measure($, next(e))
     }
 
     // The request arrives with the session's own settings: the rows show what is really in force.
@@ -217,14 +221,17 @@ export const registerModel: Register = on => {
       sentModel = await requestModel($, choice ?? e.model)
     }
 
-    return yield* next(choice === undefined ? e : { ...e, model: choice })
+    return yield* measure($, next(choice === undefined ? e : { ...e, model: choice }))
   })
 
   on('turn.complete', async ($, e, next) => {
     routed.delete(e.turnId)
     const result = await next(e)
     // FreeModels lists what answered the turn before a waiting switch changes the provider.
-    if (e.agentId === undefined) await finishWorked($)
+    if (e.agentId === undefined) {
+      await finishWorked($)
+      await finishSpeed($)
+    }
     // A turn keeps its provider to the end.
     if (e.agentId === undefined) await takeWaiting($)
     return result

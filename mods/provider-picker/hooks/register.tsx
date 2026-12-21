@@ -6,6 +6,7 @@ import { registerBridge, startBridge } from './bridge'
 import { nameOf, registerLimits, shortTokens, span, startLimits } from './limits'
 import { LEVELS, pickEffort, pickModel, registerModel, SHOWN, startModel, TIER_NAMES } from './model'
 import { pickProvider, PROVIDER_NAMES, PROVIDERS, registerProvider, startProvider } from './provider'
+import { rateLabel, withRate } from './speed'
 
 const panel = atom({ plugin: 'provider-picker', key: 'panel' } as const, null)
 type FreeChoice = { id: `freemodels-${string}`; label: string; available: boolean }
@@ -61,10 +62,17 @@ export const register: Register = (on, options) => {
     const reading = await read($, { plugin: 'provider-picker', key: 'fill' })
     const quota = provider === 'codex' ? await read($, { plugin: 'provider-picker', key: 'plan' }) : null
     const route = provider === 'freemodels' ? await read($, { plugin: 'provider-picker', key: 'route' }) ?? null : null
-    const routeLabel = route ? `via ${route.source} · ${route.model}` : ''
+    const speed = isWorking ? await read($, { plugin: 'provider-picker', key: 'speed' }) ?? null : null
+    const rate = speed ? ` · ${rateLabel(speed.tokens_per_s)}` : ''
+    // FreeModels names its source and model; other providers the model of the last response.
+    const routeLabel = route ? `via ${route.source} · ${route.model}${rate}` : speed ? `${speed.model}${rate}` : ''
     const worked = provider === 'freemodels' && !isWorking
       ? await read($, { plugin: 'provider-picker', key: 'worked' }) ?? [] : []
-    const workedLabel = worked.length ? `Answered by ${worked.map(each => `${each.source} · ${each.model}`).join(', ')}` : ''
+    const speeds = provider !== 'freemodels' && !isWorking
+      ? await read($, { plugin: 'provider-picker', key: 'speeds' }) ?? [] : []
+    const answers = worked.length ? worked.map(each => withRate(`${each.source} · ${each.model}`, each.tokens_per_s))
+      : speeds.map(each => withRate(each.model, each.tokens_per_s))
+    const workedLabel = answers.length ? `Answered by ${answers.join(', ')}` : ''
     const isBroken = provider === 'broken'
     const providerLabel = isBroken ? 'Switch stopped' : PROVIDER_NAMES[provider]
     const modelTier = isAuto ? lastPick : ownTier
@@ -100,7 +108,7 @@ export const register: Register = (on, options) => {
     const metrics = [
       `Ctx ${brief(contextPercent)}`,
       ...(provider === 'codex' ? [`5h ${planBrief(300)}`, `7d ${planBrief(10_080)}`] : []),
-      // While a turn runs, which FreeModels source and model answer it.
+      // While a turn runs, which model answers it and how fast.
       ...(isWorking && routeLabel ? [routeLabel] : []),
     ]
     if (maxRows === 1) {

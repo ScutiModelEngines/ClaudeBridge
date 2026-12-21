@@ -1095,7 +1095,15 @@ def test_manager_shows_freemodels_route_only_on_its_session(tmp_path):
 
     mine, other = active("freemodels", "c-1"), active("freemodels", "c-2")
     manager._sessions = {"a": mine, "b": other}
-    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True})
-    assert [(e["type"], e["source"], e["model"], e["answered"]) for e in mine.ring] == [
-        ("route", "FreeLLMAPI", "m/x", True)]
+    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True, "tokens_per_s": 42.0})
+    assert [(e["type"], e["source"], e["model"], e["answered"], e["tokens_per_s"]) for e in mine.ring] == [
+        ("route", "FreeLLMAPI", "m/x", True, 42.0)]
     assert not other.ring
+
+
+def test_tokens_per_second_needs_usage_and_a_long_enough_stream():
+    usage = {"usage": {"output_tokens": 300}}
+    assert freemodels.tokens_per_second(usage, 1000, 4000) == 100.0
+    assert freemodels.tokens_per_second({"usage": {"output_tokens": 0}}, 1000, 4000) is None  # router sent no usage
+    assert freemodels.tokens_per_second(usage, 1000, 1200) is None  # whole-part stream
+    assert freemodels.tokens_per_second(usage, None, 4000) is None

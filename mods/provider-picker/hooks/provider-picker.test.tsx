@@ -342,15 +342,42 @@ test('when a FreeModels turn ends, the band lists every source and model that an
   on('turn.complete', () => ({ text: '' }))
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ route: null, answered: [
     { source: 'OmniRoute', model: 'old/model', at: -5 }, // answered an earlier turn
-    { source: 'OmniRoute', model: 'a/one', at: 1 },
-    { source: 'FreeLLMAPI', model: 'b/two', at: 2 },
-    { source: 'OmniRoute', model: 'a/one', at: 3 },
+    { source: 'OmniRoute', model: 'a/one', at: 1, tokens_per_s: 40 },
+    { source: 'FreeLLMAPI', model: 'b/two', at: 2, tokens_per_s: null }, // the bridge could not time it
+    { source: 'OmniRoute', model: 'a/one', at: 3, tokens_per_s: 60 },
   ] }) } }))
   await $.session.start(START)
   await $.turn.start({ turnId: 't1', text: 'hi' } as never)
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one, FreeLLMAPI · b/two' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one 50 tok/s, FreeLLMAPI · b/two' })).toBeDefined()
   await ui.unmount()
+})
+
+test('every provider shows the answering model and its tokens per second, live and when the turn ends', async ($, on) => {
+  const { clock } = engine(on, CLAUDE)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'text', index: 0, text: 'hello' } as never
+    await clock.advance(2_000) // 100 tokens in 2 s
+    const usage = { input_tokens: 1, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
+      model: 'claude-sonnet-5-5' }
+    yield { kind: 'stop', stopReason: 'end_turn', usage } as never
+    return { turnId: e.turnId, index: e.index, answer: 'hello', toolUses: [], stopReason: 'end_turn', usage }
+  })
+  await $.session.start(START)
+  await $.turn.start({ turnId: 't1', text: 'hi' } as never)
+  for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'sonnet', messageCount: 1 })) {
+    // drained
+  }
+
+  const working = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true }, surface: 'terminal' })
+  expect(await working.find({ type: 'Text', text: 'claude-sonnet-5-5 · 50 tok/s' })).toBeDefined()
+  await working.unmount()
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'hello', durationMs: 1, isAborted: false })
+  const idle = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await idle.find({ type: 'Text', text: 'Answered by claude-sonnet-5-5 50 tok/s' })).toBeDefined()
+  await idle.unmount()
 })

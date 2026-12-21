@@ -124,13 +124,18 @@ export async function finishWorked($: EngineInterface): Promise<void> {
 async function readWorked($: EngineInterface, since: number): Promise<void> {
   const reply = await askRoutes($)
   const answered = reply && Array.isArray(reply.answered) ? reply.answered : []
-  const list: Route[] = []
-  for (const item of answered as { at?: unknown }[]) {
+  const list: (Route & { samples: number })[] = []
+  for (const item of answered as { at?: unknown; tokens_per_s?: unknown }[]) {
     const each = asRoute(item)
-    if (each && typeof item.at === 'number' && item.at * 1000 >= since &&
-        !list.some(seen => seen.source === each.source && seen.model === each.model)) list.push(each)
+    if (!each || typeof item.at !== 'number' || item.at * 1000 < since) continue
+    let seen = list.find(old => old.source === each.source && old.model === each.model)
+    if (!seen) list.push(seen = { ...each, tokens_per_s: null, samples: 0 })
+    // A route that answered several times shows the average of the answers the bridge could time.
+    if (typeof item.tokens_per_s === 'number' && item.tokens_per_s > 0) {
+      seen.tokens_per_s = Math.round(10 * ((seen.tokens_per_s ?? 0) * seen.samples + item.tokens_per_s) / ++seen.samples) / 10
+    }
   }
-  await update($, worked, () => list)
+  await update($, worked, () => list.map(({ samples, ...each }) => each))
 }
 
 export async function refreshContext($: EngineInterface): Promise<void> {

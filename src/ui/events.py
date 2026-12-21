@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from src.ui.speed import SpeedMeter
+
 
 # Some models put a placeholder such as <value#851b90a7> in front of a task title; it means nothing to the reader.
 _PLACEHOLDER = re.compile(r"<value#[0-9a-f]{4,}>\s*")
@@ -93,6 +95,7 @@ class MapState:
     todo_shown: bool = False  # the reader currently sees a non-empty checklist
     background_tasks: int = 0
     model: str = ""  # the model that answered the turn, from its assistant messages
+    speed: SpeedMeter = field(default_factory=SpeedMeter)
 
     def reset_tasks(self) -> dict | None:
         """Start a new request with an empty checklist; returns the event that clears a shown one."""
@@ -160,6 +163,12 @@ def _stream_event(event: dict, state: MapState) -> list[dict]:
     if kind == "message_start":
         state.message_id = event["message"]["id"]
         state.blocks.clear()
+        state.speed.start(event["message"].get("model"))
+    elif kind == "message_delta":
+        state.speed.usage(event.get("usage"))
+    elif kind == "message_stop":
+        speed = state.speed.stop(state.now)
+        return [speed] if speed else []
     elif kind == "content_block_start":
         index, block = event["index"], event["content_block"]
         if block["type"] == "tool_use":
@@ -167,6 +176,7 @@ def _stream_event(event: dict, state: MapState) -> list[dict]:
     elif kind == "content_block_delta":
         index, delta = event["index"], event["delta"]
         delta_type = delta.get("type")
+        state.speed.delta(state.now)
         if delta_type in ("text_delta", "thinking_delta"):
             key = "text" if delta_type == "text_delta" else "thinking"
             return [{"type": delta_type, "message_id": state.message_id,
@@ -241,7 +251,8 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
                    "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
                    "cached_tokens": usage.get("cache_read_input_tokens", 0),
-                   "started_at": state.turn_started_at, "finished_at": state.now, "model": state.model},
+                   "started_at": state.turn_started_at, "finished_at": state.now, "model": state.model,
+                   "speeds": state.speed.finish()},
                   {"type": "status", "state": "idle"}]
         state.last_total_cost = total
         state.turn_started_at = None

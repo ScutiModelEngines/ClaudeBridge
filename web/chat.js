@@ -453,6 +453,7 @@ const elapsed = (value) => {
 };
 
 // 266 s reads "4m 26s"; the clock time is the browser's own.
+const rateLabel = (rate) => `${Math.round(rate)} tok/s`;
 const spoken = (value) => {
   const seconds = Math.max(0, Math.round(value ?? 0));
   const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
@@ -1175,7 +1176,10 @@ export function initChat(store, api, fake) {
     const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete
       && entry.started >= (session.startedAt ?? 0));
     const finished = tasks.filter(taskDone).length;
-    const route = working && session?.route ? ` · ${session.route.source} · ${session.route.model}` : "";
+    const rate = session?.speed ? ` · ${rateLabel(session.speed.tokens_per_s)}` : "";
+    // FreeModels names its source and model; other providers the model of the last response.
+    const route = !working ? "" : session?.route ? ` · ${session.route.source} · ${session.route.model}${rate}`
+      : session?.speed ? ` · ${session.speed.model}${rate}` : "";
     const label = (waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
       : background ? "Background work in progress" : `Tasks · ${finished} of ${tasks.length} done`) + route;
     if (byId("live-label").textContent !== label) setText("live-label", label);
@@ -1519,10 +1523,14 @@ export function initChat(store, api, fake) {
         }
         if (attachmentRow.children.length) parts.push(attachmentRow);
         if (message.done && !caret) {
-          const {duration_s: duration, finished_at: finished, provider, model, worked} = message.done;
+          const {duration_s: duration, finished_at: finished, provider, model, worked, speeds} = message.done;
+          const withRate = (name, rate) => rate ? `${name} ${rateLabel(rate)}` : name;
           // FreeModels: every source and model that answered during the turn, in the order they first answered.
           const via = Array.isArray(worked) && worked.length
-            ? "via " + worked.map((each) => `${each.source} · ${each.model}`).join(", ") : "";
+            ? "via " + worked.map((each) => withRate(`${each.source} · ${each.model}`, each.tokens_per_s)).join(", ")
+            : !Array.isArray(speeds) || !speeds.length ? ""
+            : speeds.length === 1 ? rateLabel(speeds[0].tokens_per_s)
+            : speeds.map((each) => withRate(each.model, each.tokens_per_s)).join(", ");
           const summary = ["Replied in " + spoken(duration), clock(finished),
             [labelProvider(provider), modelLabel(state.providers, provider, model), via].filter(Boolean).join(" · ")];
           parts.push(element("p", "turn-done small muted", summary.filter(Boolean).join(" · ")));

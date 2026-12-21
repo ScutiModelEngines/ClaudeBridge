@@ -9,11 +9,21 @@ const metaFields = ["title", "cwd", "provider", "model", "effort", "permission_m
 export const canSend = (status) => ["idle", "stopped", "error"].includes(status);
 const eventStart = (seconds) => Number.isFinite(seconds) ? seconds * 1000 : undefined;
 const attachmentPayload = (files) => files.map(({name, type, data, text: body}) => data ? {name, type, data} : {name, text: body});
+// One entry per source and model; its rate is the average of the answers that had one.
+export const addAnswer = (worked, route, rate) => {
+  const at = worked.findIndex((each) => each.source === route.source && each.model === route.model);
+  const old = at >= 0 ? worked[at] : {...route, tokens_per_s: null, samples: 0};
+  const entry = Number.isFinite(rate) && rate > 0
+    ? {...old, samples: old.samples + 1, tokens_per_s: Math.round(10 * ((old.tokens_per_s ?? 0) * old.samples + rate) / (old.samples + 1)) / 10}
+    : old;
+  return at >= 0 ? worked.map((each, index) => index === at ? entry : each) : [...worked, entry];
+};
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
   status: "idle", messages: [], waiting: [], todos: [], backgroundTasks: 0, historyRevision: 0,
   route: null, // FreeModels: the source and model answering the running turn
   worked: [], // FreeModels: every source and model that answered in this turn, in first-answer order
+  speed: null, // the model of the last finished response and its output tokens per second
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
@@ -156,6 +166,7 @@ export function createStore() {
         if (canSend(target.status) && !canSend(data.state)) {
           target.route = null; // a new turn starts its own list
           target.worked = [];
+          target.speed = null;
         }
         syncStatus(target, data.state, data.started_at);
         if (!["requesting", "streaming", "waiting_permission"].includes(data.state)) {
@@ -242,11 +253,12 @@ export function createStore() {
       case "route": {
         const route = data.source && data.model ? {source: data.source, model: data.model} : null;
         if (!data.answered) target.route = route;
-        else if (route && !target.worked.some((each) => each.source === route.source && each.model === route.model)) {
-          target.worked = [...target.worked, route];
-        }
+        else if (route) target.worked = addAnswer(target.worked, route, data.tokens_per_s);
         break;
       }
+      case "speed":
+        target.speed = {model: data.model, tokens_per_s: data.tokens_per_s};
+        break;
       case "background":
         target.backgroundTasks = data.count;
         syncRow({id, background_tasks: data.count});
@@ -261,9 +273,10 @@ export function createStore() {
             && message.blocks?.some((block) => block?.type === "text"));
           if (answered >= 0) target.messages[answered] = {...target.messages[answered], done: {
             duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model,
-            worked: target.worked}};
+            worked: target.worked, speeds: data.speeds || []}};
           target.route = null; // the next turn shows its own routes
           target.worked = [];
+          target.speed = null;
         }
         break;
       case "context":

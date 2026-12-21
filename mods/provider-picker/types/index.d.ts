@@ -10,7 +10,9 @@ export type Fill = { window: number; tokens?: number }
 export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
 export type Plan = { at: number; limits: Limit[] }
 /** The FreeModels source and model answering this session, as the bridge last reported. */
-export type Route = { source: string; model: string }
+export type Route = { source: string; model: string; tokens_per_s?: number | null }
+/** A model's output tokens per second: of one response, or averaged over a turn. */
+export type Speed = { model: string; tokens_per_s: number }
 
 declare module 'claude-code' {
   interface PluginState {
@@ -26,6 +28,10 @@ declare module 'claude-code' {
       route: Route | null
       /** Every FreeModels source and model that answered the last finished turn. */
       worked: Route[]
+      /** The model of the last finished response and its rate. */
+      speed: Speed | null
+      /** Each model's average rate over the last finished turn. */
+      speeds: Speed[]
       auto: boolean
       picked: ModelTier | null
       tier: ModelTier | null

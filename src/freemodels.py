@@ -137,6 +137,17 @@ def _elapsed_ms(started: float) -> float:
     return max(0.0, (time.monotonic() - started) * 1000.0)
 
 
+MIN_SPEED_SPAN_MS = 500  # shorter streams (whole-part routes such as OpenCode) give no honest rate
+
+
+def tokens_per_second(message: dict, first_ms: float | None, total_ms: float) -> float | None:
+    """Output tokens over the time from first to last chunk; None without usage or a long enough stream."""
+    tokens = (message.get("usage") or {}).get("output_tokens") or 0
+    if first_ms is None or tokens <= 0 or total_ms - first_ms < MIN_SPEED_SPAN_MS:
+        return None
+    return round(tokens * 1000 / (total_ms - first_ms), 1)
+
+
 def _frame(event: tuple[str, dict]) -> bytes:
     name, data = event
     return f"event: {name}\ndata: {json.dumps(data)}\n\n".encode()
@@ -815,8 +826,9 @@ class FreeModels:
             _log_failure(failure)
             yield _error_frame(failure)
             return
-        await self._safe_record_chat(route, True, first_ms, _elapsed_ms(started))
-        self._note_route(scope, route, answered=True)
+        total_ms = _elapsed_ms(started)
+        await self._safe_record_chat(route, True, first_ms, total_ms)
+        self._note_route(scope, route, answered=True, speed=tokens_per_second(translator.message, first_ms, total_ms))
         _log_success(translator.message)
 
     async def _collect(self, candidates: list[registry_module.RouteEvidence], build: Any, payload: dict,
@@ -861,8 +873,9 @@ class FreeModels:
             await self.pins.put(scope, evidence, pending, time.time() + PIN_TTL)
         except Exception:
             raise BridgeError(503, "The tool call binding could not be saved.", final=True) from None
-        await self._safe_record_chat(route, True, first_ms, _elapsed_ms(started))
-        self._note_route(scope, route, answered=True)
+        total_ms = _elapsed_ms(started)
+        await self._safe_record_chat(route, True, first_ms, total_ms)
+        self._note_route(scope, route, answered=True, speed=tokens_per_second(result, first_ms, total_ms))
         _log_success(result)
         return JSONResponse(result)
 
@@ -950,12 +963,13 @@ class FreeModels:
                 first = False
         raise BridgeError(503, "No FreeModels route answered.")
 
-    def _note_route(self, scope: str, route: registry_module.RouteKey, *, answered: bool = False) -> None:
+    def _note_route(self, scope: str, route: registry_module.RouteKey, *, answered: bool = False,
+                    speed: float | None = None) -> None:
         """Remember and announce the route a session's request is trying now, or that just answered it."""
         if not scope:
             return
         info = {"source": SOURCE_LABELS.get(route.router, route.router), "router": route.router,
-                "model": route.model_id, "at": time.time(), "answered": answered}
+                "model": route.model_id, "at": time.time(), "answered": answered, "tokens_per_s": speed}
         if answered:
             # Re-inserted so the most recently active session is the last one evicted.
             history = self._answered.pop(scope, None) or deque(maxlen=MAX_ANSWERED)
