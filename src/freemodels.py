@@ -1623,7 +1623,8 @@ class FreeModels:
 
     async def _probe_status(self, evidence: registry_module.RouteEvidence) -> tuple[bool, float]:
         try:
-            rows, approvals = await self.registry.benchmark_candidates(include_assumed=evidence.assumed)
+            # cached: a fresh catalog fetch of every router (~3 s) before each of the run's thousands of probes made it crawl
+            rows, approvals = await self.registry.benchmark_candidates(include_assumed=evidence.assumed, cached=True)
         except Exception:
             return False, 0.0
         item = approvals.get(evidence.key)
