@@ -99,7 +99,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   let currentRunState = "idle";
 
   const card = el("div", "connections-card freemodels-card");
-  card.dataset.info = "Configure OmniRoute, FreeLLMAPI and OpenCode as sources, qualify routes with benchmarks, and review what Smart routing uses.";
+  card.dataset.info = "Configure OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode and OpenLLM as sources, qualify routes with benchmarks, and review what Smart routing uses.";
   const badge = el("span", "connections-badge small", "Loading…");
   card.badge = badge;
 
@@ -537,9 +537,32 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   disabledLabel.append(includeDisabled, el("span", "freemodels-route-text", "Include disabled routes (listed only; enable them in their service to test)"));
   const catalogRow = el("div", "connections-actions row");
   catalogRow.append(fetchCatalog, disabledLabel);
+  // The FreeLLMAPI dashboard login lets the bridge switch a disabled model on; the password is never read back.
+  const adminDetails = el("details", "freemodels-admin");
+  const adminEmail = textInput("admin_email", "email");
+  adminEmail.placeholder = "Dashboard email";
+  adminEmail.autocomplete = "off";
+  const adminPassword = textInput("admin_password", "password");
+  adminPassword.placeholder = "Dashboard password";
+  adminPassword.autocomplete = "new-password";
+  const adminSave = actionButton("Save login", "secondary");
+  const adminStatus = el("p", "small muted");
+  adminStatus.hidden = true;
+  let adminLogin = false;
+  adminDetails.append(el("summary", "", "FreeLLMAPI dashboard login (to enable disabled routes)"),
+    adminEmail, adminPassword, adminSave, adminStatus);
+  const sourceLine = el("p", "freemodels-route-count small muted");
+  sourceLine.setAttribute("role", "status");
   routeFieldset.tabIndex = -1;
-  routeFieldset.append(routeLegend, catalogRow, routeFilterRow, routeList);
+  routeFieldset.append(routeLegend, catalogRow, adminDetails, sourceLine, routeFilterRow, routeList);
   let visibleRoutes = 0;
+
+  function renderSources(sources) {
+    const list = Array.isArray(sources) ? sources : [];
+    sourceLine.textContent = list.map((source) => `${source.router}: ${source.available} available`
+      + (source.disabled ? `, ${source.disabled} disabled` : "")
+      + (source.available || source.disabled ? "" : " — no routes returned, check the service")).join(" · ");
+  }
 
   function updateRouteCount(total) {
     routeCount.textContent = total ? `${visibleRoutes} of ${total} routes · ${selectedRoutes.size} selected` : "";
@@ -554,7 +577,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     updateRouteCount(rows.length);
     if (!rows.length) {
       routeList.replaceChildren(
-        el("p", "small muted", "No routes discovered yet. Open OmniRoute, FreeLLMAPI or OpenCode under Connections, then refresh status."));
+        el("p", "small muted", "No routes discovered yet. Open a FreeModels source (OmniRoute, FreeLLMAPI, OpenCode, FreeClaudeCode or OpenLLM) under Connections, then refresh status."));
       return;
     }
     if (!visible.length) {
@@ -590,6 +613,27 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
           candidate.smart_eligible ? "smart eligible" : "not smart eligible"
         ].filter(Boolean).join(" · ")));
       label.append(box, text);
+      if (candidate.available === false && candidate.router === "freellmapi") {
+        const enable = actionButton("Enable", "secondary");
+        enable.disabled = !adminLogin;
+        enable.title = adminLogin ? "Switch this model on in FreeLLMAPI" : "Save the FreeLLMAPI dashboard login first";
+        enable.addEventListener("click", async (event) => {
+          event.preventDefault();
+          if (enable.disabled) return;
+          setBusy(enable, true);
+          try {
+            say(adminStatus, "");
+            await api.enableFreeModelsRoute(candidate.router, candidate.model_id);
+            await loadStatus();
+          } catch (error) {
+            adminDetails.open = true;
+            say(adminStatus, error.message || "Could not enable the route.");
+          } finally {
+            setBusy(enable, false);
+          }
+        });
+        label.append(enable);
+      }
       return label;
     });
     routeList.replaceChildren(...items);
@@ -1086,6 +1130,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     for (const key of [...selectedRoutes.keys()]) {
       if (!candidatesByKey.has(key)) selectedRoutes.delete(key);
     }
+    adminLogin = data?.admin_login === true;
+    renderSources(data?.sources);
     renderCandidates();
     invalidateBenchmarkPreview();
   }
@@ -1106,6 +1152,21 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     try { await loadStatus(); } finally { setBusy(fetchCatalog, false); }
   });
   includeDisabled.addEventListener("change", () => void loadStatus());
+  adminSave.addEventListener("click", async () => {
+    if (adminSave.disabled) return;
+    setBusy(adminSave, true);
+    say(adminStatus, "");
+    try {
+      await api.putFreeModelsAdmin(adminEmail.value, adminPassword.value);
+      adminPassword.value = "";
+      say(adminStatus, "Login saved.");
+      await loadStatus();
+    } catch (error) {
+      say(adminStatus, error.message || "Could not save the login.");
+    } finally {
+      setBusy(adminSave, false);
+    }
+  });
 
   const tabs = new Map();
   const tabPanels = new Map();

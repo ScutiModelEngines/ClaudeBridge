@@ -243,6 +243,8 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             Route("/web/api/freemodels/pinned", freemodels.ui_put_pinned, methods=["PUT"]),
         ])
         routes.extend(ui_routes(api, web_dir))
+            Route("/web/api/freemodels/admin", freemodels.ui_put_admin, methods=["PUT"]),
+            Route("/web/api/freemodels/enable", freemodels.ui_enable_route, methods=["POST"]),
 
     @asynccontextmanager
     async def lifespan(app: Starlette):

@@ -236,10 +236,27 @@ export async function listProviders() {
   ];
 }
 
-export async function getFreeModels() {
-  return {tiers: freeTiers.map((tier) => ({...tier, routes: (tier.routes ?? []).map((route) => ({...route}))})),
-    strategy: [...freeStrategy], named_strategy: [...freeStrategy], candidates: freeCandidates.map((row) => ({...row})),
+const freeDisabled = [{router: "omniroute", model_id: "openrouter/demo/disabled:free", upstream_id: "openrouter",
+  tier: "light", available: false, free_verified: false, smart_eligible: false}];
+
+export async function getFreeModels(includeDisabled = false) {
+  const candidates = [...freeCandidates, ...(includeDisabled ? freeDisabled : [])];
+  const sources = ["omniroute", "freellmapi"].map((router) => ({router,
+    available: freeCandidates.filter((row) => row.router === router).length,
+    disabled: includeDisabled ? freeDisabled.filter((row) => row.router === router).length : 0}));
+  return {sources, admin_login: freeAdminLogin, tiers: freeTiers.map((tier) => ({...tier, routes: (tier.routes ?? []).map((route) => ({...route}))})),
+    strategy: [...freeStrategy], named_strategy: [...freeStrategy], candidates: candidates.map((row) => ({...row})),
     named_models: freeModelList().filter((model) => model.group > 0).map((model) => ({...model, smart_routes: [], routes: model.routes.map((route) => ({...route}))}))};
+}
+
+let freeAdminLogin = false;
+export async function putFreeModelsAdmin() {
+  freeAdminLogin = true;
+  return {admin_login: true};
+}
+
+export async function enableFreeModelsRoute() {
+  return {result: "enabled"};
 }
 
 export async function putFreeModelsPinned(id, pinned) {

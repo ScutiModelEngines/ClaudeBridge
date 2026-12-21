@@ -25,6 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from src import freemodels_protocol as protocol
+from src import freemodels_admin as admin
 from src import freemodels_registry as registry_module
 from src.errors import QUOTA_CODES, RATE_CODES, BridgeError
 from src.freemodels_choices import (DEFAULT_PINNED, LABELS, STRATEGY_TEXT, TIER_RANK, catalog_name_choice, choice_label,
@@ -77,7 +78,8 @@ TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
 RETRY_SOON = 30  # a limit that lifts within this many seconds is worth a client retry
 FAILOVER_ROUTES = 16  # routes tried per request before the error reaches the client; limits fail fast, timeouts take 10-30 s
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
-SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode"}
+SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode",
+                 "freeclaudecode": "FreeClaudeCode", "openllm": "OpenLLM"}
 MAX_ROUTE_SESSIONS = 256  # sessions whose current route is remembered in memory
 MAX_ANSWERED = 200  # answered requests remembered per session, for the list at the end of a turn
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -1127,12 +1129,45 @@ class FreeModels:
         for choice, model in named.items():
             sort_routes(model["smart_routes"], choice)
             model["strategy"] = [STRATEGY_TEXT[strategy_of(choice)]]
-        return JSONResponse({"tiers": tiers, "models": models,
+        counts = {router.name: [0, 0] for router in await asyncio.to_thread(registry_module._load_routers)}
+        for row in rows:
+            count = counts.setdefault(row["router"], [0, 0])
+            count[0 if row["available"] else 1] += 1
+        sources = [{"router": name, "available": count[0], "disabled": count[1]}
+                   for name, count in sorted(counts.items())]
+        return JSONResponse({"tiers": tiers, "models": models, "sources": sources,
+                             "admin_login": await asyncio.to_thread(admin.has_login),
                              "named_models": [named[choice_of_public(model["id"])] for model in models
                                               if choice_of_public(model["id"]) in named],
                              "strategy": SMART_ROUTING_STRATEGY, "named_strategy": SMART_NAMED_STRATEGY,
                              "expired_assignments": sum(bool(row["assignment_expired"]) for row in rows),
                              "candidates": rows}, headers={"cache-control": "no-store"})
+
+    async def ui_put_admin(self, request: Request) -> Response:
+        _require_ui(request)
+        body = await _body(request, {"email", "password"}, {"email", "password"})
+        email, password = body["email"], body["password"]
+        if not all(isinstance(value, str) and value.strip() for value in (email, password)):
+            raise BridgeError(400, "Enter the email and password of the FreeLLMAPI dashboard.")
+        try:
+            await asyncio.to_thread(admin.save_login, email.strip(), password)
+        except OSError:
+            raise BridgeError(500, "The login could not be saved.") from None
+        return JSONResponse({"admin_login": True}, headers={"cache-control": "no-store"})
+
+    async def ui_enable_route(self, request: Request) -> Response:
+        _require_ui(request)
+        body = await _body(request, {"router", "model_id"}, {"router", "model_id"})
+        if body["router"] != "freellmapi" or not _valid_token(body["model_id"]):
+            raise BridgeError(400, "Only FreeLLMAPI routes can be enabled here.")
+        routers = await asyncio.to_thread(registry_module._load_routers)
+        router = next((item for item in routers if item.name == "freellmapi"), None)
+        if router is None:
+            raise BridgeError(409, "FreeLLMAPI is not set up.")
+        result = await admin.enable_model(registry_module._base_url(router.url), body["model_id"],
+                                          transport=self.registry._transport)
+        self.registry.invalidate_discovery()
+        return JSONResponse({"result": result}, headers={"cache-control": "no-store"})
 
     async def ui_put_pinned(self, request: Request) -> Response:
         _require_ui(request)

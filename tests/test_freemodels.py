@@ -7,6 +7,7 @@ import pytest
 
 from src.app import build_app
 from src import freemodels
+from src.errors import BridgeError
 from src.mcp_servers import router_settings
 
 
@@ -830,6 +831,12 @@ def test_import_maps_custom_csv_ids_to_live_named_routes_and_tiers(tmp_path, mon
                 "router": "freellmapi", "model_id": live, "status": "Ready",
             }]
             assert any(row["model_id"] == live for row in state["tiers"][3]["routes"])
+            assert state["sources"] == [{"router": "freellmapi", "available": 1, "disabled": 0}]
+            # The assumed-free opt-in has no 24-hour timer (the probe window is 7 days).
+            real = time.time
+            monkeypatch.setattr(time, "time", lambda: real() + 3 * 24 * 3600)
+            assert (await client.get(API)).json()["tiers"][3]["available"]
+            monkeypatch.setattr(time, "time", real)
             from src.freemodels_registry import RouteKey
             await app.state.freemodels.registry.cooldown(
                 RouteKey("freellmapi", live, "gateway"), until=time.time() + 600)
@@ -991,6 +998,25 @@ def test_opencode_source_is_free():
     assert routes["opencode/big-pickle"].free_state == "yes"
 
 
+def test_openllm_and_freeclaudecode_sources():
+    from src import freemodels_registry as reg
+    from src.mcp_servers import router_settings
+
+    assert {"freeclaudecode", "openllm"} <= set(router_settings.SOURCES)
+    rows = [{"id": "openllm/deepseek/deepseek-v4.1-flash", "owned_by": "deepseek"},
+            {"id": "openllm/qwen/qwen3.7-plus"},
+            {"id": "openllm/claude/paid", "pricing": {"prompt": "0.1", "completion": "0.2"}},
+            {"id": "openllm/other/unlisted"}]
+    llm = reg._parse_catalog("openllm", {"data": rows}, set())
+    assert {r.upstream_id for r in llm.values()} == {"openllm"}
+    assert [m for m, r in llm.items() if r.free_state == "yes"] == [
+        "openllm/deepseek/deepseek-v4.1-flash", "openllm/qwen/qwen3.7-plus"]
+    assert llm["openllm/claude/paid"].free_state == "no" and llm["openllm/other/unlisted"].free_state is None
+    fcc = reg._parse_catalog("freeclaudecode", {"data": [{"id": "groq/llama-3.3-70b-versatile"}]}, set())
+    route = fcc["groq/llama-3.3-70b-versatile"]
+    assert (route.upstream_id, route.exact, route.free_state) == ("groq", True, None)
+
+
 def test_routing_strategies_order_routes():
     from src.freemodels_choices import NAMED, NAMED_STRATEGIES, STRATEGY_TEXT, order_by_strategy, strategy_of
 
@@ -1126,3 +1152,38 @@ def test_tokens_per_second_needs_usage_and_a_long_enough_stream():
     assert freemodels.tokens_per_second({"usage": {"output_tokens": 0}}, 1000, 4000) is None  # router sent no usage
     assert freemodels.tokens_per_second(usage, 1000, 1200) is None  # whole-part stream
     assert freemodels.tokens_per_second(usage, None, 4000) is None
+
+
+def test_freellmapi_admin_login_enables_a_disabled_model(tmp_path, monkeypatch):
+    from src import freemodels_admin as admin
+
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    seen = []
+
+    def upstream(request):
+        seen.append((request.method, request.url.path))
+        if request.url.path == "/api/auth/login":
+            body = json.loads(request.content)
+            return httpx.Response(200 if body["password"] == "secret" else 401, json={"token": "t"})
+        if request.url.path == "/api/models" and request.method == "GET":
+            return httpx.Response(200, json=[{"id": 7, "modelId": "m1", "enabled": False},
+                                             {"id": 8, "modelId": "m2", "enabled": True}])
+        return httpx.Response(200, json={})
+
+    transport = httpx.MockTransport(upstream)
+
+    async def check():
+        with pytest.raises(BridgeError):  # no login saved yet
+            await admin.enable_model("https://f.invalid", "m1", transport=transport)
+        admin.save_login("me@example.invalid", "secret")
+        assert admin.has_login() and "secret" not in (tmp_path / "freellmapi-admin.json").read_text()
+        assert await admin.enable_model("https://f.invalid", "m1", transport=transport) == "enabled"
+        assert ("PATCH", "/api/models/7") in seen
+        assert await admin.enable_model("https://f.invalid", "m2", transport=transport) == "already enabled"
+        with pytest.raises(BridgeError):
+            await admin.enable_model("https://f.invalid", "missing", transport=transport)
+        admin.save_login("me@example.invalid", "wrong")
+        with pytest.raises(BridgeError):
+            await admin.enable_model("https://f.invalid", "m1", transport=transport)
+
+    asyncio.run(check())
