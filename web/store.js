@@ -12,6 +12,7 @@ const attachmentPayload = (files) => files.map(({name, type, data, text: body}) 
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
   status: "idle", messages: [], waiting: [], todos: [], backgroundTasks: 0, historyRevision: 0,
+  route: null, // FreeModels: the source and model answering the running turn
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},
   notice: null, pendingPermission: null, permissionQueue: [], permissionPage: 0
@@ -233,6 +234,9 @@ export function createStore() {
       case "todos":
         target.todos = data.items;
         break;
+      case "route":
+        target.route = data.source && data.model ? {source: data.source, model: data.model} : null;
+        break;
       case "background":
         target.backgroundTasks = data.count;
         syncRow({id, background_tasks: data.count});
@@ -246,7 +250,9 @@ export function createStore() {
           const answered = target.messages.findLastIndex((message, at) => at > lastUser && message.role === "assistant"
             && message.blocks?.some((block) => block?.type === "text"));
           if (answered >= 0) target.messages[answered] = {...target.messages[answered], done: {
-            duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model}};
+            duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model,
+            route: target.route}};
+          target.route = null; // the next turn shows its own route
         }
         break;
       case "context":

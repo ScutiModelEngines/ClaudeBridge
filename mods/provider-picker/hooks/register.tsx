@@ -60,6 +60,8 @@ export const register: Register = (on, options) => {
     const ids = await read($, { plugin: 'provider-picker', key: 'models' })
     const reading = await read($, { plugin: 'provider-picker', key: 'fill' })
     const quota = provider === 'codex' ? await read($, { plugin: 'provider-picker', key: 'plan' }) : null
+    const route = provider === 'freemodels' ? await read($, { plugin: 'provider-picker', key: 'route' }) ?? null : null
+    const routeLabel = route ? `via ${route.source} · ${route.model}` : ''
     const isBroken = provider === 'broken'
     const providerLabel = isBroken ? 'Switch stopped' : PROVIDER_NAMES[provider]
     const modelTier = isAuto ? lastPick : ownTier
@@ -95,6 +97,8 @@ export const register: Register = (on, options) => {
     const metrics = [
       `Ctx ${brief(contextPercent)}`,
       ...(provider === 'codex' ? [`5h ${planBrief(300)}`, `7d ${planBrief(10_080)}`] : []),
+      // While a turn runs, which FreeModels source and model answer it.
+      ...(isWorking && routeLabel ? [routeLabel] : []),
     ]
     if (maxRows === 1) {
       // The host reserves one row for “n more” when scrolling, so there is no body here.

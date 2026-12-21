@@ -215,6 +215,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                                Route("/freemodels/v1/messages", freemodels.messages, methods=["POST"]),
                                Route("/freemodels/v1/messages/count_tokens", freemodels.count_tokens,
                                      methods=["POST"]),
+                               Route("/freemodels/route", freemodels.route_of),
                                Route("/quota", quota)]
     manager = None
     api = None
@@ -225,6 +226,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
 
         store = Store(auth_dir / "ui")
         manager = SessionManager(store, history=saved_history)
+        freemodels.route_listeners.append(manager.freemodels_route)
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"

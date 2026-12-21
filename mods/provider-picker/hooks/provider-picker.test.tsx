@@ -306,3 +306,28 @@ test('/bridge says when no session could be opened', async ($, on) => {
 
   expect(text).toMatch(/Start cli\.bat by hand/)
 })
+
+test('while FreeModels works, the band names the source and model answering this session', async ($, on) => {
+  const { clock } = engine(on, {
+    CLAUDE_CODE_BRIDGE_PROVIDER: 'freemodels', CLAUDE_CODE_BRIDGE_HOME: 'C:\\bridge',
+    ANTHROPIC_BASE_URL: 'http://127.0.0.1:29654/freemodels',
+  })
+  const asked: string[] = []
+  on('session.info', () => ({ value: { transcriptPath: 'C:\\claude\\projects\\x\\abc-123.jsonl' } }))
+  on('http.fetch', (_, e) => {
+    asked.push(e.url)
+    const route = e.url.includes('/freemodels/route') ? { source: 'OmniRoute', model: 'prov/model-x:free' } : null
+
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ route }) } }
+  })
+  await $.session.start(START)
+  await clock.advance(2_000)
+
+  expect(asked).toContain('http://127.0.0.1:29654/freemodels/route?session=abc-123')
+  const idle = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await idle.find({ type: 'Text', text: 'via OmniRoute · prov/model-x:free' })).toBeUndefined()
+  await idle.unmount()
+  const working = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true }, surface: 'terminal' })
+  expect(await working.find({ type: 'Text', text: 'via OmniRoute · prov/model-x:free' })).toBeDefined()
+  await working.unmount()
+})

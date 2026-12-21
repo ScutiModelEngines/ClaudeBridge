@@ -279,6 +279,12 @@ class SessionManager(SessionEventsMixin):
     def list(self) -> list[Session]:
         return [active.session for active in self._sessions.values()]
 
+    def freemodels_route(self, claude_session_id: str, info: dict) -> None:
+        """FreeModels picked a source and model for this Claude conversation: show it on its web session."""
+        for active in self._sessions.values():
+            if active.session.claude_session_id == claude_session_id and active.session.provider == "freemodels":
+                active.emit({"type": "route", "source": info.get("source"), "model": info.get("model")}, touch=False)
+
     def asking(self, session_id: str) -> bool:
         """Whether a session waits on a question to the user, not on a permission."""
         active = self._sessions.get(session_id)

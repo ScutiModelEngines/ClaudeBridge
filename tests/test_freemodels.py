@@ -1040,3 +1040,57 @@ def test_verified_import_renews_and_expired_assumed_is_reported(tmp_path, monkey
             assert not state["tiers"][0]["available"] and state["expired_assignments"] == 1
 
     asyncio.run(check())
+
+
+def test_session_route_is_reported_and_announced(tmp_path, monkeypatch):
+    from src.freemodels_registry import RouteKey
+
+    model = "provider/google/gemini-4-neon:free"
+    monkeypatch.setattr(router_settings, "load", lambda **_: [
+        router_settings.Router("omniroute", "https://omni.invalid", "mock-key")])
+
+    def upstream(request):
+        if request.url.path == "/api/combos":
+            return httpx.Response(200, json={"combos": [], "total": 0})
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [
+                {"id": model, "upstream_id": "provider", "tier": "light", "free": True}]})
+        return sse({"index": 0, "delta": {"content": "ok"}, "finish_reason": "stop"})
+
+    app = build_app(tmp_path, transport=httpx.MockTransport(upstream))
+    heard = []
+    app.state.freemodels.route_listeners.append(lambda scope, info: heard.append((scope, info["source"], info["model"])))
+
+    async def check():
+        await app.state.freemodels.registry.record_probe(RouteKey("omniroute", model, "provider"), passed=True,
+                                                         first_ms=5, total_ms=5)
+        body = {"model": "freemodels-gemini-4-neon", "max_tokens": 64, "messages": [{"role": "user", "content": "Hi"}]}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            assert (await client.get("/freemodels/route?session=s-1")).json() == {"route": None}
+            sent = await client.post(CHAT, json=body, headers={"x-claude-code-session-id": "s-1"})
+            assert sent.status_code == 200, sent.text
+            route = (await client.get("/freemodels/route?session=s-1")).json()["route"]
+            assert (route["source"], route["model"]) == ("OmniRoute", model)
+            assert (await client.get("/freemodels/route?session=../x")).json() == {"route": None}
+        assert heard == [("s-1", "OmniRoute", model)]
+
+    asyncio.run(check())
+
+
+def test_manager_shows_freemodels_route_only_on_its_session(tmp_path):
+    app = build_app(tmp_path)
+    manager = app.state.freemodels.route_listeners[0].__self__
+    from src.ui.session_support import Session, _ActiveSession
+    from collections import deque
+
+    def active(provider, claude_id):
+        session = Session(id=claude_id + "-web", title="", cwd="", provider=provider, model="", effort="",
+                          permission_mode="", state="idle", created=0, last_activity=0, cost_usd=0,
+                          claude_session_id=claude_id)
+        return _ActiveSession(session=session, ring=deque(maxlen=10))
+
+    mine, other = active("freemodels", "c-1"), active("freemodels", "c-2")
+    manager._sessions = {"a": mine, "b": other}
+    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x"})
+    assert [(e["type"], e["source"], e["model"]) for e in mine.ring] == [("route", "FreeLLMAPI", "m/x")]
+    assert not other.ring

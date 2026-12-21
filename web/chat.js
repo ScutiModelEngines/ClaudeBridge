@@ -1175,8 +1175,9 @@ export function initChat(store, api, fake) {
     const tool = [...(session?.tools?.values() ?? [])].findLast((entry) => entry.name && !entry.complete
       && entry.started >= (session.startedAt ?? 0));
     const finished = tasks.filter(taskDone).length;
-    const label = waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
-      : background ? "Background work in progress" : `Tasks · ${finished} of ${tasks.length} done`;
+    const route = working && session?.route ? ` · ${session.route.source} · ${session.route.model}` : "";
+    const label = (waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
+      : background ? "Background work in progress" : `Tasks · ${finished} of ${tasks.length} done`) + route;
     if (byId("live-label").textContent !== label) setText("live-label", label);
     live.dataset.busy = String(working || background);
     liveSince = working ? (tool?.started ?? startedAt) : null;
@@ -1518,9 +1519,10 @@ export function initChat(store, api, fake) {
         }
         if (attachmentRow.children.length) parts.push(attachmentRow);
         if (message.done && !caret) {
-          const {duration_s: duration, finished_at: finished, provider, model} = message.done;
+          const {duration_s: duration, finished_at: finished, provider, model, route} = message.done;
           const summary = ["Replied in " + spoken(duration), clock(finished),
-            [labelProvider(provider), modelLabel(state.providers, provider, model)].filter(Boolean).join(" · ")];
+            [labelProvider(provider), modelLabel(state.providers, provider, model),
+              route ? `via ${route.source} · ${route.model}` : ""].filter(Boolean).join(" · ")];
           parts.push(element("p", "turn-done small muted", summary.filter(Boolean).join(" · ")));
         }
         if (!editingThis && final && !caret && !message.partial && !(role === "assistant" && busy() && message === streamingTail)) {

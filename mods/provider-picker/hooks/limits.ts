@@ -1,13 +1,16 @@
-import { atom, update } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage } from 'claude-code'
 
-import type { Fill, Limit } from '../types'
+import type { Fill, Limit, Route } from '../types'
 
 const fill = atom({ plugin: 'provider-picker', key: 'fill' } as const, null)
 const plan = atom({ plugin: 'provider-picker', key: 'plan' } as const, null)
+const route = atom({ plugin: 'provider-picker', key: 'route' } as const, null)
 
 /** How often the plan limits are read again: the countdown moves, and other sessions use the same plan. */
 const EVERY = 60_000
+/** How often FreeModels is asked which source and model answer this session; a failover can change it mid-turn. */
+const ROUTE_EVERY = 2_000
 
 export const shortTokens = (tokens: number): string =>
   tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`
@@ -71,6 +74,30 @@ async function readPlan($: EngineInterface): Promise<void> {
   }
 }
 
+/** Reads which FreeModels source and model answer this session. Other providers clear it. */
+async function readRoute($: EngineInterface): Promise<void> {
+  const base = await $.env.get('ANTHROPIC_BASE_URL')
+  const origin = /^(http:\/\/127\.0\.0\.1:\d+)\/freemodels$/.exec(base ?? '')?.[1]
+  if (!origin || await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
+    if (await read($, route) !== null) await update($, route, () => null)
+    return
+  }
+  try {
+    // The bridge knows a session by Claude Code's session id, which is the transcript's file name.
+    const { transcriptPath } = await $.session.info()
+    const session = /([A-Za-z0-9._-]+)\.jsonl$/.exec(transcriptPath ?? '')?.[1]
+    if (!session) return
+    const reply = await $.http.fetch(`${origin}/freemodels/route?session=${encodeURIComponent(session)}`)
+    const found: unknown = reply.ok ? JSON.parse(reply.text).route : undefined
+    const next = found && typeof found === 'object' && typeof (found as Route).source === 'string' &&
+      typeof (found as Route).model === 'string' ? { source: (found as Route).source, model: (found as Route).model } : null
+    const last = await read($, route)
+    if (last?.source !== next?.source || last?.model !== next?.model) await update($, route, () => next)
+  } catch {
+    // The bridge is closed or answered with something else: keep the last reading.
+  }
+}
+
 export async function refreshContext($: EngineInterface): Promise<void> {
   await keep($, (await $.session.usage()).context)
 }
@@ -79,6 +106,7 @@ export async function startLimits($: EngineInterface): Promise<void> {
   await refreshContext($)
   await readPlan($)
   $.clock.every(EVERY, () => void readPlan($))
+  $.clock.every(ROUTE_EVERY, () => void readRoute($))
 }
 
 export const registerLimits: Register = on => {

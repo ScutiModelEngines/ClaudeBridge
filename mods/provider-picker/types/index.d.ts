@@ -9,6 +9,8 @@ export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type Fill = { window: number; tokens?: number }
 export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
 export type Plan = { at: number; limits: Limit[] }
+/** The FreeModels source and model answering this session, as the bridge last reported. */
+export type Route = { source: string; model: string }
 
 declare module 'claude-code' {
   interface PluginState {
@@ -21,6 +23,7 @@ declare module 'claude-code' {
       freeChoices: { id: `freemodels-${string}`; label: string; available: boolean }[]
       fill: Fill | null
       plan: Plan | null
+      route: Route | null
       auto: boolean
       picked: ModelTier | null
       tier: ModelTier | null

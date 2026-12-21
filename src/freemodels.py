@@ -75,6 +75,8 @@ MIN_ATTEMPT_TIMEOUT = 10.0  # floor of the timeout learned from a route's own fi
 TEXT_ONLY_ATTEMPT_TIMEOUT = 120.0  # OpenCode sends the whole answer at once
 FAILOVER_ROUTES = 8  # routes tried per request before the error reaches the client
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
+SOURCE_LABELS = {"omniroute": "OmniRoute", "freellmapi": "FreeLLMAPI", "opencode": "OpenCode"}
+MAX_ROUTE_SESSIONS = 256  # sessions whose current route is remembered in memory
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _COMBO = re.compile(r"^(?:combo/|auto$|auto/|auto:|default$)", re.I)
 _DURATION_TOKEN = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?")
@@ -589,6 +591,9 @@ class FreeModels:
         self._ping_interval = max(float(ping_interval), 0.01)
         self._previews: dict[str, dict] = {}
         self._runs: dict[str, _BenchmarkRun] = {}
+        # Which source and model answers each Claude Code session right now; the web UI and the CLI band show it.
+        self._routes: dict[str, dict] = {}
+        self.route_listeners: list[Any] = []
 
     # ----- tiers -------------------------------------------------------
 
@@ -736,7 +741,7 @@ class FreeModels:
                 return public_id
 
             translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-            opening = Opening(self._open_message(candidates, build, started, chosen, payload, spill, window))
+            opening = Opening(self._open_message(candidates, build, started, chosen, payload, spill, window, scope))
             try:
                 if await opening.wait(self._ping_interval):
                     opening.response()  # raises a failure that arrived before streaming started
@@ -822,7 +827,7 @@ class FreeModels:
             return public_id
 
         translator = protocol.ChatStream(public_model, new_tool_id=new_tool_id)
-        response = await self._open_message(candidates, build, started, chosen, payload, tiers, window)
+        response = await self._open_message(candidates, build, started, chosen, payload, tiers, window, scope)
         evidence = chosen[0]
         route = evidence.key
         first_ms: float | None = None
@@ -907,7 +912,7 @@ class FreeModels:
 
     async def _open_message(self, candidates: list[registry_module.RouteEvidence], build: Any, started: float,
                             chosen: list[registry_module.RouteEvidence], first_payload: dict,
-                            tiers: tuple[str, ...] = (), window: int = 0) -> httpx.Response:
+                            tiers: tuple[str, ...] = (), window: int = 0, scope: str = "") -> httpx.Response:
         """Open the first route that answers; a limit or connection failure moves on to the next live route."""
         remaining = list(candidates)
         first = True
@@ -915,6 +920,7 @@ class FreeModels:
             evidence = remaining.pop(0)
             chosen[0] = evidence
             self.registry.note_pick(evidence.key)
+            self._note_route(scope, evidence.key)
             try:
                 work = self._open_chat(evidence, first_payload if first else build(evidence))
                 if not remaining:  # the last route gets all the time it needs
@@ -939,6 +945,28 @@ class FreeModels:
                 _log_failure(error)
                 first = False
         raise BridgeError(503, "No FreeModels route answered.")
+
+    def _note_route(self, scope: str, route: registry_module.RouteKey) -> None:
+        """Remember and announce the route a session's request is trying now."""
+        if not scope:
+            return
+        info = {"source": SOURCE_LABELS.get(route.router, route.router), "router": route.router,
+                "model": route.model_id, "at": time.time()}
+        self._routes.pop(scope, None)
+        self._routes[scope] = info
+        while len(self._routes) > MAX_ROUTE_SESSIONS:
+            self._routes.pop(next(iter(self._routes)))
+        for listener in list(self.route_listeners):
+            try:
+                listener(scope, info)
+            except Exception:
+                log.debug("FreeModels route listener failed", exc_info=True)
+
+    async def route_of(self, request: Request) -> Response:
+        """The source and model last used by one Claude Code session (`?session=`), for the CLI band."""
+        session = request.query_params.get("session", "")
+        info = self._routes.get(session) if SESSION_ID.fullmatch(session) else None
+        return JSONResponse({"route": info}, headers={"cache-control": "no-store"})
 
     def _attempt_limit(self, route: registry_module.RouteKey) -> float:
         """Seconds a route may take to start while others wait: three times its usual first-token time."""
