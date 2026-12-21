@@ -1,4 +1,5 @@
 import {highlighter} from "./dom.mjs";
+import {press} from "./press.mjs";
 const panelMarkup = `
   <section class="session-section" aria-label="Session actions">
     <details class="session-tools panel-accordion" data-section="tools">
@@ -287,7 +288,6 @@ export function initPanel(root, store) {
   const compactHelp = get("#compact-help");
   const compactNow = get("#compact-now");
   const document = root.ownerDocument;
-  let compacting = false;
   let previousSession;
   let previousCategories;
   let previousInstructions;
@@ -347,7 +347,7 @@ export function initPanel(root, store) {
     const threshold = meta?.auto_compact === "" ? 85 : meta?.auto_compact ?? 85;
     compact.value = String(threshold);
     compact.disabled = !session;
-    compactNow.disabled = !session || compacting;
+    compactNow.disabled = !session;
     compactHelp.textContent = threshold === 0
       ? "Bridge-triggered compaction off; Claude Code may still compact automatically."
       : `Summarizes older messages at ${threshold}% usage.`;
@@ -394,17 +394,9 @@ export function initPanel(root, store) {
     catch (error) { render(); compactHelp.textContent = error.message || "Unable to save threshold."; }
   });
   compactNow.addEventListener("click", async () => {
-    compacting = true;
-    compactNow.disabled = true;
-    try {
-      await store.actions.add("/compact", [], true);
-      compactHelp.textContent = "Compaction requested.";
-    } catch (error) {
-      compactHelp.textContent = error.message || "Unable to compact.";
-    } finally {
-      compacting = false;
-      compactNow.disabled = !store.state.byId[store.state.activeId];
-    }
+    const result = await press(compactNow, () => store.actions.add("/compact", [], true),
+      {lazy: true, loading: "Compacting", done: "Requested", fail: "Failed"});
+    if (result) compactHelp.textContent = result.ok ? "Compaction requested." : result.error.message || "Unable to compact.";
   });
   const unsubscribe = store.subscribe(render);
   render();

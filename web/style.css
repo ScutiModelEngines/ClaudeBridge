@@ -67,7 +67,7 @@ button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(
 @keyframes skeleton-shine { to { background-position: -200% 0, 0 0, 0 40px, 0 80px; } }
 button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 /* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */
-:is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send) { opacity: .5; cursor: not-allowed; }
+:is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send, [data-pressing]) { opacity: .5; cursor: not-allowed; }
 .menu button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
@@ -289,7 +289,6 @@ button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled
 .markdown-table th { background: var(--surface); }
 .markdown-code { position: relative; border-radius: var(--radius); background: #141516; }
 .copy-corner { position: absolute; top: 4px; right: 4px; }
-.copy-corner[data-copied] { color: var(--accent); }
 .message .markdown-code pre { margin: 0; padding: 12px 48px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
   background: #141516; border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
@@ -575,10 +574,21 @@ dialog h2 { margin-bottom: 8px; }
 .info-embed pre { height: min(320px, 50vh); padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
 #info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
 #info-link { flex: 1; min-width: 0; }
-#info-link-copy[data-copied] { color: var(--accent); }
-.icon-button[data-copied] { color: var(--accent); pointer-events: none; }
-.icon-button[data-failed] { color: var(--error); pointer-events: none; }
-.icon-button:is([data-copied], [data-failed]) .icon { animation: copy-pop 360ms cubic-bezier(.2, .8, .3, 1.4); }
+/* press feedback (press.mjs, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
+[data-pressing] { pointer-events: none; }
+.icon-button[data-done] { color: var(--accent); }
+.icon-button[data-failed] { color: var(--error); }
+.icon-button[data-loading] .icon { visibility: hidden; }
+.icon-button[data-loading] > * { grid-area: 1 / 1; place-self: center; }
+.press-spinner { margin: 0; } /* same grid cell as the hidden icon: no position change, so absolutely placed buttons stay put */
+button[data-pressing]:not(.icon-button) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button[data-done]:not(.icon-button) { color: var(--accent); }
+button[data-failed]:not(.icon-button) { color: var(--error); }
+[data-dots]::after { content: ""; animation: dots 1.2s steps(1) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+[data-pressed] { animation: press-pop 180ms ease-out; }
+@keyframes press-pop { 50% { transform: scale(.9); } }
+.icon-button:is([data-done], [data-failed]) .icon { animation: copy-pop 360ms cubic-bezier(.2, .8, .3, 1.4); }
 @keyframes copy-pop { 0% { transform: scale(.5) rotate(-12deg); opacity: .4; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
 .copy-tip { position: fixed; inset: auto; margin: 0; padding: 4px 9px; font-size: 12px; font-weight: 600; color: var(--accent); pointer-events: none; overflow: visible; }
 .copy-tip:popover-open { animation: menu-in 120ms ease-out backwards; }

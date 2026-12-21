@@ -10,6 +10,7 @@ import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelGroup, groupModels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
 import {element, highlighter, underliner} from "./dom.mjs";
+import {press, pressOnly} from "./press.mjs";
 import {nextTab} from "./freemodels-ui.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -34,42 +35,10 @@ function icon(name, extra = "") {
   return node;
 }
 
-// Shared copy feedback: check icon + pop animation + "Copied" popover; the button ignores clicks for 1s, then shows its icon again.
-let copyTip;
-function showCopyTip(button, text = "Copied") {
-  if (!copyTip) {
-    copyTip = element("div", "copy-tip");
-    copyTip.setAttribute("popover", "manual");
-    copyTip.setAttribute("role", "status");
-    document.body.append(copyTip);
-  }
-  copyTip.hidePopover?.();
-  copyTip.textContent = text;
-  delete copyTip.dataset.placed;
-  copyTip.showPopover();
-  const anchor = button.getBoundingClientRect(), tip = copyTip.getBoundingClientRect();
-  const above = anchor.top - tip.height - 6;
-  copyTip.style.left = Math.max(4, Math.min(anchor.left + anchor.width / 2 - tip.width / 2, innerWidth - tip.width - 4)) + "px";
-  copyTip.style.top = (above >= 4 ? above : anchor.bottom + 6) + "px";
-  copyTip.dataset.placed = "";
-}
-// Follows the action-feedback skill: the button is ignored while busy, shows a result icon and popover, restores after 1s.
+// Follows the action-feedback skill (press.mjs). Returns null when ignored, else whether the copy worked.
 async function copyWithFeedback(button, getText) {
-  if ("copied" in button.dataset || "failed" in button.dataset) return null;
-  let copied = true;
-  try { await navigator.clipboard.writeText(getText()); } catch { copied = false; }
-  const use = button.querySelector("use"), original = use?.getAttribute("href"), flag = copied ? "copied" : "failed";
-  button.dataset[flag] = "";
-  button.setAttribute("aria-disabled", "true");
-  use?.setAttribute("href", copied ? "#i-check" : "#i-close");
-  showCopyTip(button, copied ? "Copied" : "Copy failed");
-  setTimeout(() => {
-    delete button.dataset[flag];
-    button.removeAttribute("aria-disabled");
-    use?.setAttribute("href", original);
-    copyTip?.hidePopover?.();
-  }, 1000);
-  return copied;
+  const result = await press(button, () => navigator.clipboard.writeText(getText()), {tip: "Copied", failTip: "Copy failed"});
+  return result && result.ok;
 }
 
 // Copy icon button for a text block: put it in the block's upper right corner. Returns the button and its live status node.
@@ -655,8 +624,9 @@ export function initChat(store, api, fake) {
   copyLink.addEventListener("click", async () => {
     if (await copyWithFeedback(copyLink, () => byId("info-link").value) === false) byId("info-link").select();
   });
-  byId("attachment-preview-download").addEventListener("click", () => {
+  byId("attachment-preview-download").addEventListener("click", (event) => {
     if (!previewAttachment) return;
+    press(event.currentTarget, () => {
     const file = previewAttachment;
     let href;
     let created = false;
@@ -673,7 +643,13 @@ export function initChat(store, api, fake) {
     link.click();
     link.remove();
     if (created) setTimeout(() => URL.revokeObjectURL(href), 1000);
+    }, {done: "Saved", fail: "Failed"});
   });
+  // Buttons that hide or remove themselves on press get the press animation only.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("#chat-save, #sessions-delete, #sessions-clear, #dismiss-banner, [data-permission], #cli-delete, #confirm-yes");
+    if (button) pressOnly(button);
+  }, true);
   function attachmentTile(file, tag = "div", removable = false) {
     const tile = element(tag, (file.data ? "tile picture" : "tile") + (removable ? "" : " no-remove"));
     const preview = element("button", "tile-preview");
@@ -1252,22 +1228,18 @@ export function initChat(store, api, fake) {
     if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
     button.disabled = Boolean(disabled);
     button.append(icon(name));
-    button.addEventListener("click", () => onClick(button));
+    button.addEventListener("click", () => { if (["retry", "edit", "steer", "close"].includes(name)) pressOnly(button); onClick(button); });
     return button;
   }
   function messageActions(message, role, text = textOf(message)) {
     const bar = element("div", "msg-actions row");
     const copy = actionButton("copy", "Copy", (button) => copyWithFeedback(button, () => text));
-    const fork = actionButton("fork", "Fork conversation", async () => {
+    const fork = actionButton("fork", "Fork conversation", (button) => press(button, async () => {
       const meta = active()?.meta;
-      if (!meta?.claude_session_id) { taskNote("Send a message first: there is nothing to fork yet.", false); return; }
-      taskNote("Forking…", true);
-      try {
-        await actions.createSession({resume: meta.claude_session_id, fork: true, cwd: meta.cwd, provider: meta.provider,
-          model: meta.model, effort: meta.effort, permission_mode: meta.permission_mode});
-        taskNote("", false);
-      } catch (failure) { taskNote(failure.message, false); }
-    });
+      if (!meta?.claude_session_id) throw new Error("Send a message first");
+      await actions.createSession({resume: meta.claude_session_id, fork: true, cwd: meta.cwd, provider: meta.provider,
+        model: meta.model, effort: meta.effort, permission_mode: meta.permission_mode});
+    }, {lazy: true, tip: "Forked"}));
     const time = element("span", "small muted msg-time", ago(message.sent_at ?? message.done?.finished_at));
     if (role === "user") {
       const rework = canRework();
@@ -3573,16 +3545,11 @@ export function initChat(store, api, fake) {
   }
   for (const update of document.querySelectorAll(".update-bridge")) {
     update.addEventListener("click", async () => {
-      update.disabled = true;
       let status;
-      try {
-        status = await api.updateStatus();
-      } catch (failure) {
-        notice("Could not check for an update", failure.message);
-        return;
-      } finally {
-        update.disabled = false;
-      }
+      const result = await press(update, async () => { status = await api.updateStatus(); },
+        {lazy: true, tip: () => status.available ? "Update available" : "Up to date", failTip: "Check failed"});
+      if (!result) return;
+      if (!result.ok) { notice("Could not check for an update", result.error.message); return; }
       if (!status.available) return notice("ClaudeBridge is up to date", status.message);
       askConfirm({
         title: "Update ClaudeBridge?",
