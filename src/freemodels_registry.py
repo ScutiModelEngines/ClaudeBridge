@@ -44,6 +44,7 @@ _CATALOG_TIMEOUT = 20.0
 _DISCOVERY_TTL = 10.0
 OPENROUTER_PRICING_URL = "https://openrouter.ai/api/v1/models"
 PRICING_TTL = 24 * 3600
+NO_EXPIRY = 4102444800.0  # 2100-01-01: the user's opt-in for assumed-free routes has no timer
 
 _IMPORT_STATUSES = {
     "ok", "not_found", "invalid", "auth", "no_credit", "bad_request",
@@ -1104,7 +1105,7 @@ class Registry:
         price = route.free_state or public_price
         lookup_pending = bool(public_id and route.free_state is None and not public_current)
         # An imported free-verified tier assignment renews while the price lookup still says free; an assumed-free one
-        # keeps its 24-hour limit, because that is how long the user's opt-in lasts.
+        # has no timer (the user's opt-in), and ends only when the route turns paid, disabled or changes connection.
         renewed = bool(expired and evidence is not None and evidence.get("imported") and not evidence["assumed"]
                        and price == "yes")
         manual = bool(evidence is not None and fingerprint_ok and (not expired or renewed) and not contradicted)
@@ -1151,8 +1152,8 @@ class Registry:
 
     # ----- public queries ---------------------------------------------
 
-    async def list_candidates(self, *, cached: bool = False) -> list[dict]:
-        rows, _ = await self.benchmark_candidates(cached=cached)
+    async def list_candidates(self, *, cached: bool = False, include_unavailable: bool = False) -> list[dict]:
+        rows, _ = await self.benchmark_candidates(cached=cached, include_unavailable=include_unavailable)
         return rows
 
     async def benchmark_candidates(self, *, include_assumed: bool = False,
@@ -1418,7 +1419,7 @@ class Registry:
                 tier = named_tier(row["model_id"], route.catalog_name) or route.tier or row["tier"]
                 if not fingerprint or tier not in TIERS:
                     return
-                until = now + PRICING_TTL
+                until = NO_EXPIRY if assumed else now + PRICING_TTL
                 previous = state["evidence"].get(key_id)
                 if (isinstance(previous, dict) and previous.get("upstream_id") == key.upstream_id
                         and previous.get("connection_fingerprint") == fingerprint

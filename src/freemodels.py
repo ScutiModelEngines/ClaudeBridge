@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import math
@@ -1066,7 +1067,8 @@ class FreeModels:
         return JSONResponse(await self.choices(), headers={"cache-control": "no-store"})
 
     async def ui_state(self, request: Request) -> Response:
-        rows = await self.registry.list_candidates()
+        rows = await self.registry.list_candidates(
+            include_unavailable=request.query_params.get("unavailable") == "1")
         models = self._models_from_rows(rows, await self.pinned.get())
         named = {choice_of_public(model["id"]): {**model, "routes": [], "smart_routes": []}
                  for model in models if choice_of_public(model["id"]) not in TIERS}
@@ -1537,7 +1539,7 @@ class FreeModels:
                             result["requeued"] = True
                         run.results.append(result)
                         if result["passed"] and evidence.assumed and run.allow_assumed_smart and not evidence.benchmark_only:
-                            await self.registry.put_evidence(evidence)
+                            await self.registry.put_evidence(dataclasses.replace(evidence, free_verified_until=registry_module.NO_EXPIRY))
                             self.registry.invalidate_discovery()
                         if requeue:
                             pending.append((evidence, executions + 1))

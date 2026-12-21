@@ -56,7 +56,7 @@ export const modelUpdates = (id, refresh = false) =>
   request("connections/" + encodeURIComponent(id) + "/updates" + (refresh ? "?refresh=1" : ""));
 export const codexLogin = () => request("connections/codex/login", "POST");
 export const claudeLogin = () => request("connections/claude/login", "POST");
-export const getFreeModels = () => request("freemodels");
+export const getFreeModels = (includeDisabled = false) => request("freemodels" + (includeDisabled ? "?unavailable=1" : ""));
 export const putFreeModelsPinned = (id, pinned) => request("freemodels/pinned", "PUT", {id, pinned});
 export const putFreeModelsEvidence = (evidence) => request("freemodels/evidence", "PUT", evidence);
 export const previewFreeModelsImport = (router, csv, options = {}) =>

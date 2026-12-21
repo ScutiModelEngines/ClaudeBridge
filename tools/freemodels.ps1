@@ -244,7 +244,7 @@ function Invoke-FreeModelsImport([string]$BaseUrl) {
         $csv = [IO.File]::ReadAllText($info.FullName, [Text.Encoding]::UTF8)
     }
     catch { Write-Host "The CSV file could not be read ($($_.Exception.GetBaseException().GetType().Name))."; return }
-    $allowAssumed = (Read-Host 'Allow assumed-free imported rows in Smart for up to 24 hours? May incur charges. Type yes to allow').Trim() -ieq 'yes'
+    $allowAssumed = (Read-Host 'Allow assumed-free imported rows in Smart? May incur charges. Type yes to allow').Trim() -ieq 'yes'
     try {
         $preview = Invoke-FreeModelsApi $BaseUrl 'Post' '/web/api/freemodels/import/preview' @{
             router = $router; csv = $csv; allow_assumed_smart = $allowAssumed } -Mutation
@@ -336,7 +336,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
         }
         $timeout = Read-FreeModelsNumber 'Per-request timeout in seconds' 1 600 $timeout
         $assumed = (Read-Host 'Benchmark assumed-free routes? May incur charges. Type yes to include') -ieq 'yes'
-        $smart = $assumed -and ((Read-Host 'Allow passing assumed-free routes in Smart for up to 24 hours? May incur charges. Type yes to allow') -ieq 'yes')
+        $smart = $assumed -and ((Read-Host 'Allow passing assumed-free routes in Smart? May incur charges. Type yes to allow') -ieq 'yes')
         if ((Read-Host 'Choose specific routes? Type yes, or press Enter to use live catalogs') -ieq 'yes') {
             try { $state = Get-FreeModelsState $BaseUrl }
             catch { Write-Host "FreeModels: the bridge state could not be read. $($_.Exception.Message)"; return }

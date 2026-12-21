@@ -331,7 +331,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   const importAssumedBox = el("input");
   importAssumedBox.type = "checkbox";
   importAssumed.append(importAssumedBox,
-    el("span", "freemodels-route-text", "Allow assumed-free imported rows in Smart for up to 24 hours — may incur charges"));
+    el("span", "freemodels-route-text", "Allow assumed-free imported rows in Smart — may incur charges"));
   const importPricing = el("div", "freemodels-pricing");
   importPricing.append(importAssumed);
   importAssumedBox.addEventListener("change", () => {
@@ -530,8 +530,15 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   const routeCount = el("span", "freemodels-route-count small muted");
   const routeFilterRow = el("div", "freemodels-filter");
   routeFilterRow.append(routeFilter, routeCount);
+  const fetchCatalog = actionButton("Fetch catalog", "secondary");
+  const disabledLabel = el("label", "freemodels-route");
+  const includeDisabled = el("input");
+  includeDisabled.type = "checkbox";
+  disabledLabel.append(includeDisabled, el("span", "freemodels-route-text", "Include disabled routes (listed only; enable them in their service to test)"));
+  const catalogRow = el("div", "connections-actions row");
+  catalogRow.append(fetchCatalog, disabledLabel);
   routeFieldset.tabIndex = -1;
-  routeFieldset.append(routeLegend, routeFilterRow, routeList);
+  routeFieldset.append(routeLegend, catalogRow, routeFilterRow, routeList);
   let visibleRoutes = 0;
 
   function updateRouteCount(total) {
@@ -560,7 +567,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       const box = el("input");
       box.type = "checkbox";
       box.dataset.routeKey = key;
-      box.disabled = !candidate.upstream_id;
+      box.disabled = !candidate.upstream_id || candidate.available === false;
       box.checked = selectedRoutes.has(key);
       box.addEventListener("change", () => {
         if (box.checked) {
@@ -575,12 +582,13 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       const routerLabel = ROUTER_LABELS[candidate.router] ?? candidate.router;
       text.append(el("strong", "", routerLabel + " · " + candidate.model_id),
         el("span", "small muted", [
+          candidate.available === false ? "disabled in router" : "",
           candidate.upstream_id ? "upstream " + candidate.upstream_id : "upstream unavailable",
           candidate.tier ? "tier " + candidate.tier : "no tier",
           ({paid: "paid", assumed: "assumed free — may incur charges"})[candidate.pricing]
             ?? (candidate.free_verified ? "free verified" : "pricing unverified"),
           candidate.smart_eligible ? "smart eligible" : "not smart eligible"
-        ].join(" · ")));
+        ].filter(Boolean).join(" · ")));
       label.append(box, text);
       return label;
     });
@@ -679,7 +687,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     return {label, box};
   }
   const assume = pricingOption("Benchmark assumed-free routes — may incur charges");
-  const assumeSmart = pricingOption("Allow passing assumed-free routes in Smart for up to 24 hours — may incur charges");
+  const assumeSmart = pricingOption("Allow passing assumed-free routes in Smart — may incur charges");
   assumeSmart.box.disabled = true;
   assume.box.addEventListener("change", () => {
     assumeSmart.box.disabled = !assume.box.checked;
@@ -791,7 +799,8 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       const blockedCount = excluded.filter((item) => item.reason.startsWith("Blocked by router settings")).length;
       const coverage = answer.coverage ?? [];
       const assumedCount = eligible.filter((item) => item.pricing === "assumed").length;
-      say(previewSummary, `${eligible.length} routes scheduled · up to ${answer.max_generation_requests ?? eligible.length * 2} generation requests.`
+      say(previewSummary, (routes.length ? `Scope: ${routes.length} selected routes. ` : "Scope: all providers (routes not yet Smart-ready). ")
+        + `${eligible.length} routes scheduled · up to ${answer.max_generation_requests ?? eligible.length * 2} generation requests.`
         + ` Up to ${answer.parallel ?? 4} routes run in parallel; rate-limited or timed-out routes move to the end and retry once.`
         + (answer.deferred ? ` ${answer.deferred} routes deferred by request budget.` : "")
         + (excluded.length ? ` ${excluded.length} routes excluded${blockedCount ? `, including ${blockedCount} blocked by router settings` : ""}.` : "")
@@ -1019,7 +1028,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     if (lastStatus) renderStatus(lastStatus);
     else showSkeletons();
     try {
-      const data = await api.getFreeModels();
+      const data = await api.getFreeModels(includeDisabled.checked);
       if (version !== statusRequest) return;
       lastStatus = data;
       try { localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch { /* storage full or blocked */ }
@@ -1090,6 +1099,13 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       setBusy(refreshButton, false);
     }
   });
+
+  fetchCatalog.addEventListener("click", async () => {
+    if (fetchCatalog.disabled) return;
+    setBusy(fetchCatalog, true);
+    try { await loadStatus(); } finally { setBusy(fetchCatalog, false); }
+  });
+  includeDisabled.addEventListener("change", () => void loadStatus());
 
   const tabs = new Map();
   const tabPanels = new Map();
