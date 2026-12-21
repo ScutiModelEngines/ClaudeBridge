@@ -239,7 +239,7 @@ if ($Edit) {
         if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
         $id = $ids[$number - 1]
         if ($id -eq 'freemodels') {
-            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, Enter = back)') {
+            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, K = FreeClaudeCode, L = OpenLLM, Enter = back)') {
                 'o' { $id = 'omniroute' }
                 'f' { $id = 'freellmapi' }
                 'c' {
@@ -247,6 +247,17 @@ if ($Edit) {
                     $id = 'opencode'
                     $routerNames[$id] = 'OpenCode'
                     $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29655'; auth = 'token' }
+                }
+                'k' {
+                    $id = 'freeclaudecode'
+                    $routerNames[$id] = 'FreeClaudeCode'
+                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29657'; auth = 'token' }
+                }
+                'l' {
+                    # Hosted openllm.sh gateway: the key is the sk-llm-... key from its dashboard.
+                    $id = 'openllm'
+                    $routerNames[$id] = 'OpenLLM'
+                    $routerDefaults[$id] = @{ url = 'https://www.openllm.sh'; auth = 'token' }
                 }
                 default { return }
             }
@@ -277,7 +288,7 @@ if ($Edit) {
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
         # Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
-        if ($defaults.auth -ceq 'api_key' -or $id -ceq 'opencode') {
+        if ($defaults.auth -ceq 'api_key' -or $id -cin 'opencode', 'freeclaudecode', 'openllm') {
             Save-Router $id $settings
             Write-Host "$name settings saved."
             return

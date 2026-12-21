@@ -40,6 +40,8 @@ ROUTERS = {
 }
 # OpenCode is a FreeModels source only: no tier models, and its API speaks no Claude protocol.
 ROUTERS["opencode"] = {"name": "OpenCode", "url": "http://scutiserver1.local:29655", "window": 128000}
+ROUTERS["freeclaudecode"] = {"name": "FreeClaudeCode", "url": "http://scutiserver1.local:29657", "window": 128000}
+ROUTERS["openllm"] = {"name": "OpenLLM", "url": "https://www.openllm.sh", "window": 128000}
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
 # Providers whose tier models are picked from their catalog.

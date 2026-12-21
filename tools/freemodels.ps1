@@ -10,7 +10,7 @@ $FreeModelsTierLabels = [ordered]@{
     'freemodels-light' = 'Light'; 'freemodels-standard' = 'Standard'
     'freemodels-heavy' = 'Heavy'; 'freemodels-extreme' = 'Extreme'
 }
-$FreeModelsRouterNames = [ordered]@{ omniroute = 'OmniRoute'; freellmapi = 'FreeLLMAPI'; opencode = 'OpenCode' }
+$FreeModelsRouterNames = [ordered]@{ omniroute = 'OmniRoute'; freellmapi = 'FreeLLMAPI'; opencode = 'OpenCode'; freeclaudecode = 'FreeClaudeCode'; openllm = 'OpenLLM' }
 
 function Get-FreeModelsModels {
     [pscustomobject]@{

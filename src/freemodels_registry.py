@@ -57,6 +57,8 @@ _ALIAS_TARGET_FIELDS = (
 )
 # OpenCodeService lists its four tier names beside the models; they are aliases, not routes.
 OPENCODE_TIERS = frozenset({"light", "standard", "heavy", "extreme"})
+# openllm.sh's free plan includes these two hosted models (docs, 2026-12). Every other OpenLLM model needs a price in its row.
+OPENLLM_FREE_MODELS = frozenset({"openllm/deepseek/deepseek-v4.1-flash", "openllm/qwen/qwen3.7-plus"})
 _EXPLICIT_UPSTREAM_FIELDS = (
     "upstream_id", "upstreamId", "upstream", "connection_id", "connectionId",
     "connection", "provider_id", "providerId", "provider", "keyId", "key_id",
@@ -416,7 +418,7 @@ def _derived_upstream(router: str, row: dict, model_id: str) -> str | None:
         owned = source.get("owned_by") or source.get("ownedBy")
         if isinstance(owned, str) and owned.strip():
             return owned.strip()
-    if router == "omniroute":
+    if router in ("omniroute", "freeclaudecode"):
         prefix = model_id.split("/", 1)[0] if "/" in model_id else ""
         if prefix and not _COMBO_ID.match(prefix):
             return prefix
@@ -453,6 +455,8 @@ def _metadata_upstream(row: dict) -> tuple[bool, str | None]:
 
 
 def _upstream_of(router: str, row: dict, model_id: str) -> tuple[bool, str | None]:
+    if router == "openllm":
+        return True, "openllm"  # its owned_by names the model's maker, not a separate quota
     consistent, explicit = _metadata_upstream(row)
     if not consistent:
         return False, None
@@ -519,6 +523,15 @@ def _reject_row_row(router: str, row: dict, combo_names: set[str]) -> bool:
     return False
 
 
+def _source_free_state(router: str, model_id: str, row: dict) -> str | None:
+    if router == "opencode":
+        return "yes"
+    state = _catalog_free_state(row)
+    if router == "openllm" and state is None and model_id in OPENLLM_FREE_MODELS:
+        return "yes"
+    return state
+
+
 def _parse_catalog(router: str, payload: object, combo_names: set[str]) -> dict[str, _CatalogRoute]:
     rows = _normalise_routes_payload(payload)
     if rows is None:
@@ -551,7 +564,7 @@ def _parse_catalog(router: str, payload: object, combo_names: set[str]) -> dict[
         available = _row_available(row)
         tier = _service_tier(row)
         # OpenCodeService serves free models only (its own rule), so its list carries no price.
-        free_state = "yes" if router == "opencode" else _catalog_free_state(row)
+        free_state = _source_free_state(router, model_id, row)
         pool = _pool_of(row)
         if is_alias:
             if target is None or target == model_id:
@@ -801,7 +814,7 @@ class Registry:
                 elif router.name == "freellmapi":
                     payload = await self._get_json(
                         client, f"{base}/v1/models", router.key, params={"available": "true"})
-                elif router.name == "opencode":
+                elif router.name in ("opencode", "freeclaudecode", "openllm"):
                     payload = await self._get_json(client, f"{base}/v1/models", router.key)
                 else:
                     return None
@@ -954,7 +967,7 @@ class Registry:
         if (route is not None and route.upstream_id == key.upstream_id
                 and route.available and route.quota_pool):
             scope = f"pool:{key.router}:{route.quota_pool}"
-        elif key.router in ("freellmapi", "opencode", "omniroute"):
+        elif key.router in ("freellmapi", "opencode", "omniroute", "freeclaudecode"):
             scope = f"route:{key.router}:{key.upstream_id.casefold()}:{key.model_id.casefold()}"
         # One model's limit (often a 24 h reset hint) may be its own: its upstream's other routes rest at most an hour.
         windows = {scope: float(until_value),
