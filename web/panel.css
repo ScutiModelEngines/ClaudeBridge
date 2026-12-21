@@ -204,11 +204,11 @@
 .workflow-bar { align-items: flex-start; }
 .workflow-bar > .icon-button { height: 36px; }
 #workflow-dialog [data-import] textarea { resize: none; }
-#workflow-dialog textarea { overflow: auto; scrollbar-width: thin; }
+#workflow-dialog textarea { overflow: auto; }
 /* Only the task list and the prerequisites scroll inside themselves; the modal body keeps its size. */
 #workflow-dialog [data-tasks] { flex: 1 1 0; min-height: 0; overflow: auto; align-content: start; padding: 5px; margin: -5px; }
 #workflow-dialog [data-tasks]:has(.workflow-empty) { align-content: center; }
-#workflow-dialog [data-dependencies] { max-height: 12rem; overflow: auto; scrollbar-width: thin; }
+#workflow-dialog [data-dependencies] { max-height: 12rem; overflow: auto; }
 .workflow-empty { display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--muted); max-width: 22rem; margin-inline: auto; }
 .workflow-empty svg { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; }
 .workflow-empty .rail { stroke-dasharray: 3 5; }
