@@ -769,10 +769,12 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
   const capInput = numberInput("max_requests", 2, 200, "");
   capInput.placeholder = "All eligible routes";
   const timeoutInput = numberInput("timeout_seconds", 1, 600, "60");
+  const parallelInput = numberInput("parallel", 1, 16, "4");
   const limitFields = el("div", "connections-fields");
   limitFields.append(
     field("Request cap (optional)", capInput, "Leave blank to test all eligible routes, or enter 2 to 200."),
-    field("Timeout (seconds)", timeoutInput, "Per request. 1 to 600."));
+    field("Timeout (seconds)", timeoutInput, "Per request. 1 to 600."),
+    field("Parallel routes", parallelInput, "Routes tested at once. 1 to 16. A provider with one account still runs one at a time."));
   const previewBenchmark = actionButton("Preview routing plan", "secondary");
   const startBenchmark = actionButton("Start benchmark", "primary");
   startBenchmark.disabled = true;
@@ -815,7 +817,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     previewList.hidden = true;
   }
 
-  for (const control of [capInput, timeoutInput]) {
+  for (const control of [capInput, timeoutInput, parallelInput]) {
     control.addEventListener("input", () => {
       control.removeAttribute("aria-invalid");
       invalidateBenchmarkPreview("Settings changed. Preview again before starting.");
@@ -850,6 +852,12 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
       timeoutInput.focus();
       return;
     }
+    const parallel = readInteger(parallelInput, 1, 16, "Parallel routes");
+    if (parallel.error) {
+      say(benchmarkError, parallel.error);
+      parallelInput.focus();
+      return;
+    }
     const providers = benchProviders().map(([router]) => router);
     const sweep = providers.filter((router) => !benchOff.has(router));
     if (!routes.length && providers.length && !sweep.length) {
@@ -866,7 +874,7 @@ export function initFreeModels({api, refreshProviders, sources, onTab}) {
     say(previewSummary, "Checking routes…");
     try {
       const answer = await api.previewFreeModelsBenchmark(routes, cap.value, timeout.value, {
-        include_assumed: assume.box.checked, allow_assumed_smart: assumeSmart.box.checked,
+        parallel: parallel.value, include_assumed: assume.box.checked, allow_assumed_smart: assumeSmart.box.checked,
         ...(limited ? {routers: sweep} : {})
       });
       if (version !== benchmarkVersion) return;

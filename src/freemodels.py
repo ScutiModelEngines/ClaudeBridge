@@ -48,6 +48,7 @@ MAX_ERROR_BYTES = 64 * 1024
 DEFAULT_COOLDOWN = 300.0
 MAX_COOLDOWN = 7 * 24 * 3600.0
 BENCHMARK_PARALLEL = 4
+MAX_PARALLEL = 16
 BENCHMARK_ROUTE_RETRIES = 1
 PROBE_TOOL = "freemodels_probe"
 SMART_ROUTING_STRATEGY = [
@@ -571,6 +572,7 @@ class _BenchmarkRun:
     routes: list[registry_module.RouteEvidence]
     max_requests: int
     timeout_seconds: int
+    parallel: int = BENCHMARK_PARALLEL
     allow_assumed_smart: bool = False
     full_sweep: bool = False
     resume_at: float | None = None
@@ -583,7 +585,7 @@ class _BenchmarkRun:
     def snapshot(self) -> dict:
         return {"id": self.id, "state": self.state, "attempted": self.attempted,
                 "max_requests": self.max_requests, "planned_routes": len(self.routes),
-                "parallel": BENCHMARK_PARALLEL,
+                "parallel": self.parallel,
                 "resume_at": self.resume_at, "results": [dict(item) for item in self.results]}
 
     def request_cancel(self) -> None:
@@ -1426,7 +1428,10 @@ class FreeModels:
     async def ui_benchmark_preview(self, request: Request) -> Response:
         _require_ui(request)
         body = await _body(request, {"routes", "routers", "max_requests", "timeout_seconds", "include_assumed",
-                                     "allow_assumed_smart"}, {"timeout_seconds"})
+                                     "allow_assumed_smart", "parallel"}, {"timeout_seconds"})
+        parallel = body.get("parallel", BENCHMARK_PARALLEL)
+        if type(parallel) is not int or not 1 <= parallel <= MAX_PARALLEL:
+            raise BridgeError(400, f"parallel must be an integer from 1 to {MAX_PARALLEL}.")
         include_assumed = body.get("include_assumed", False)
         allow_assumed_smart = body.get("allow_assumed_smart", False)
         if (type(include_assumed) is not bool or type(allow_assumed_smart) is not bool
@@ -1470,11 +1475,11 @@ class FreeModels:
         keys = [registry_module.RouteKey(**row) for row in identities]
         selected = {key: selected[key] for key in keys}
         preview_id = self._store_preview({"kind": "benchmark", "routes": identities, "evidence": selected,
-                                          "max_requests": request_ceiling, "timeout_seconds": timeout_seconds,
+                                          "max_requests": request_ceiling, "timeout_seconds": timeout_seconds, "parallel": parallel,
                                           "automatic": automatic, "include_assumed": include_assumed,
                                           "full_sweep": full_sweep, "allow_assumed_smart": allow_assumed_smart})
         return JSONResponse({"preview_id": preview_id, "eligible": eligible, "excluded": excluded, "deferred": deferred,
-                             "coverage": coverage, "full_sweep": full_sweep, "parallel": BENCHMARK_PARALLEL,
+                             "coverage": coverage, "full_sweep": full_sweep, "parallel": parallel,
                              "max_generation_requests": request_ceiling})
 
     async def ui_benchmark_start(self, request: Request) -> Response:
@@ -1498,7 +1503,7 @@ class FreeModels:
         run = _BenchmarkRun(
             id=run_id, routes=list(selected.values()), allow_assumed_smart=preview["allow_assumed_smart"],
             max_requests=preview["max_requests"], timeout_seconds=preview["timeout_seconds"],
-            full_sweep=preview["full_sweep"])
+            parallel=preview["parallel"], full_sweep=preview["full_sweep"])
         self._runs[run_id] = run
         self._prune_runs()
         run.task = asyncio.create_task(self._run_benchmark(run))
@@ -1537,7 +1542,7 @@ class FreeModels:
             cooling: list[tuple[registry_module.RouteEvidence, int, float]] = []
             busy: set[tuple[str, str]] = set()
             while not run.cancelled:
-                while len(active) < BENCHMARK_PARALLEL and pending and not run.cancelled:
+                while len(active) < run.parallel and pending and not run.cancelled:
                     # Reserve two requests for every active worker so a capped run never overshoots.
                     if run.max_requests - run.attempted - 2 * len(active) < 2:
                         break

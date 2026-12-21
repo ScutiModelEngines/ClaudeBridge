@@ -672,19 +672,22 @@ def test_benchmark_runs_different_connections_in_parallel(tmp_path, monkeypatch)
 
     async def check():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            bad = await client.post(f"{API}/benchmark/preview", headers=UI,
+                                    json={"max_requests": None, "timeout_seconds": 5, "parallel": 17})
+            assert bad.status_code == 400
             preview = await client.post(f"{API}/benchmark/preview", headers=UI,
-                                        json={"max_requests": None, "timeout_seconds": 5})
+                                        json={"max_requests": None, "timeout_seconds": 5, "parallel": 6})
             assert preview.is_success, preview.text
             plan = preview.json()
-            assert plan["parallel"] == 4 and len(plan["eligible"]) == len(models)
+            assert plan["parallel"] == 6 and len(plan["eligible"]) == len(models)
             started = await client.post(f"{API}/benchmark", headers=UI,
                                         json={"preview_id": plan["preview_id"]})
             assert started.is_success, started.text
             run = app.state.freemodels._runs[started.json()["id"]]
             await asyncio.wait_for(run.task, timeout=10)
             snapshot = (await client.get(f"{API}/benchmark/{run.id}")).json()
-            assert snapshot["state"] == "completed" and snapshot["parallel"] == 4, snapshot
-            assert max_active >= 3, max_active
+            assert snapshot["state"] == "completed" and snapshot["parallel"] == 6, snapshot
+            assert max_active >= 5, max_active
             assert len(snapshot["results"]) == len(models)
             assert all(row["passed"] for row in snapshot["results"])
 

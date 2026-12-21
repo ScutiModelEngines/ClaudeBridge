@@ -328,6 +328,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
     $routes = @()
     $maxRequests = $null
     $timeout = 60
+    $parallel = 4
     $assumed = $false
     $smart = $false
     $only = @()
@@ -336,6 +337,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
             $maxRequests = Read-FreeModelsNumber 'Maximum generation requests' 2 200 10
         }
         $timeout = Read-FreeModelsNumber 'Per-request timeout in seconds' 1 600 $timeout
+        $parallel = Read-FreeModelsNumber 'Routes tested in parallel' 1 16 $parallel
         $assumed = (Read-Host 'Benchmark assumed-free routes? May incur charges. Type yes to include') -ieq 'yes'
         $smart = $assumed -and ((Read-Host 'Allow passing assumed-free routes in Smart? May incur charges. Type yes to allow') -ieq 'yes')
         $only = @("$(Read-Host 'Providers to test (e.g. omniroute,openllm; Enter = all)')".Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
@@ -346,7 +348,7 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
             if (-not $routes.Count) { return }
         }
     }
-    $body = @{ routes = $routes; max_requests = $maxRequests; timeout_seconds = $timeout
+    $body = @{ routes = $routes; max_requests = $maxRequests; timeout_seconds = $timeout; parallel = $parallel
         include_assumed = $assumed; allow_assumed_smart = $smart }
     if ($only.Count -and -not $routes.Count) { $body.routers = $only }
     try {
@@ -358,8 +360,8 @@ function Invoke-FreeModelsBenchmark([string]$BaseUrl) {
     $excluded = @($preview.excluded)
     Write-Host "Routing plan: $($eligible.Count) routes scheduled, up to $($preview.max_generation_requests) generation requests, $($excluded.Count) routes excluded."
     Write-Host 'Preview sends no generation requests and does not verify remaining provider quota.'
-    $parallel = if ($preview.parallel) { $preview.parallel } else { 4 }
-    Write-Host "Up to $parallel routes run in parallel; rate-limited or timed-out routes move to the end and retry once."
+    $shown = if ($preview.parallel) { $preview.parallel } else { 4 }
+    Write-Host "Up to $shown routes run in parallel; rate-limited or timed-out routes move to the end and retry once."
     if ($preview.deferred) { Write-Host "Deferred by request budget: $($preview.deferred) routes." }
     foreach ($entry in $preview.coverage) {
         $why = if ($entry.status -eq 'No eligible route') { ' ' + ($entry.reasons -join ' ') } else { '' }
