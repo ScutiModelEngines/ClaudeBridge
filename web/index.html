@@ -30,12 +30,12 @@
   setTimeout(() => { document.getElementById('boot')?.remove(); document.documentElement.classList.remove('booting'); }, 15000); // never stay covered if the script fails
 </script>
 <style>
-  html { background: #191a1b; } /* the same colour as --bg in style.css and loading.html (a test checks it) */
+  html { background: #1a1a1a; } /* the same colour as --bg in style.css and loading.html (a test checks it) */
   html.hydrating .app { opacity: 0; pointer-events: none; }
   .app { transition: opacity .18s ease-out; }
   /* Until the session list is known the chat page must not show: it may turn out to be the start panel (a slow restart outlasts the 5 s guard). */
   html.sessions-loading .topbar, html.sessions-loading .workspace { visibility: hidden; }
-  #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #191a1b; }
+  #boot { display: none; position: fixed; inset: 0; z-index: 99999; background: #1a1a1a; }
   html.booting #boot { display: block; }
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); translate: -50% -50%;
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -183,7 +183,7 @@
         <button type="button" class="icon-button" id="chat-rename" aria-label="Rename chat" title="Rename chat" disabled><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
         <button type="button" class="icon-button" id="chat-save" aria-label="Save chat name" title="Save chat name" hidden><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
         <h2 class="chat-name" id="chat-name"></h2>
-        <input class="chat-name-input" id="chat-name-input" type="text" maxlength="80" aria-label="Chat name" autocomplete="off" spellcheck="false" hidden>
+        <input class="chat-name-input" id="chat-name-input" type="text" maxlength="100" aria-label="Chat name" autocomplete="off" spellcheck="false" hidden>
         <div class="chat-metrics" id="chat-metrics" role="group" aria-label="Context and plan usage">
           <button type="button" class="chat-metric" id="chat-context"><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-details" aria-hidden="true"></span></button>
           <span class="chat-metric" id="chat-limit-five" role="img" hidden><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-details" aria-hidden="true"></span></span>
@@ -215,6 +215,7 @@
             <ul></ul>
           </section>
         </details>
+        <div id="thread-loading" class="skeleton" role="status" hidden><span class="sr-only">Loading conversation…</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div id="new-history" class="message" hidden><p class="muted">Start by describing what to work on in this folder.</p></div>
         <section class="permission-card" id="permission" aria-labelledby="permission-heading" hidden>
           <div class="row spread permission-head">
@@ -305,7 +306,7 @@
   </select>
 </div>
 
-<dialog id="new-session" aria-labelledby="new-heading">
+<dialog id="new-session" data-size="small" aria-labelledby="new-heading">
   <h2 id="new-heading">New session</h2>
   <form id="new-form" data-mode="new">
     <div class="mode-switch" role="group" aria-label="Session type">
@@ -319,7 +320,7 @@
         <button type="button" id="cli-all">Select all</button>
         <button type="button" class="error" id="cli-delete" hidden>Delete selected</button>
       </div>
-      <div id="cli-list"></div>
+      <div id="cli-list"><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
       <p class="small muted" id="cli-empty" hidden>No earlier conversations found.</p>
     </section>
     <div class="fields">
@@ -333,10 +334,10 @@
     <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>
 </dialog>
-<dialog id="mcp-page" aria-label="MCP servers"></dialog>
-<dialog id="providers-page" aria-label="Connections"></dialog>
+<dialog id="mcp-page" data-size="medium" aria-label="MCP servers"></dialog>
+<dialog id="providers-page" data-size="large" aria-label="Connections"></dialog>
 <dialog id="environment-sheet" aria-label="Sessions and activity"></dialog>
-<dialog id="info-dialog" aria-labelledby="info-title">
+<dialog id="info-dialog" data-size="medium" aria-labelledby="info-title">
   <div class="row spread">
     <h2 id="info-title"></h2>
     <button type="button" class="icon-button modal-close" data-close="info-dialog" aria-label="Close" title="Close" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -345,7 +346,7 @@
   <div id="info-body" hidden></div>
   <div id="info-link-row" hidden><input id="info-link" aria-label="Session link" readonly><button type="button" id="info-link-copy" class="icon-button" aria-label="Copy link" title="Copy link"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
 </dialog>
-<dialog id="settings-dialog" aria-labelledby="settings-heading">
+<dialog id="settings-dialog" data-size="small" aria-labelledby="settings-heading">
   <h2 id="settings-heading">Settings</h2>
   <p class="small muted settings-note">Defaults for new sessions. Existing sessions keep their own choices.</p>
   <form aria-describedby="settings-error">
@@ -355,12 +356,11 @@
       <label>Default effort <select data-rich name="default_effort" required></select></label>
       <label>Default permission mode <select data-rich name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
     </div>
-    <p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p>
     <div class="fields settings-folder">
       <label>Default folder <span class="row"><input name="default_cwd"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
     </div>
     <p class="small error result-note" id="settings-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="settings-dialog">Cancel</button><button type="submit" class="primary" id="save-settings" aria-label="Save"><span>Save</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
+    <div class="dialog-actions"><p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p><button type="button" data-close="settings-dialog">Cancel</button><button type="submit" class="primary" id="save-settings" aria-label="Save"><span>Save</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
   </form>
 </dialog>
 <dialog id="end-session" aria-labelledby="end-heading" aria-describedby="end-copy">
@@ -376,10 +376,10 @@
   <p id="confirm-copy"></p>
   <form>
     <p class="small error result-note" id="confirm-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="confirm-action">Cancel</button><button type="submit" class="secondary error" id="confirm-yes" autofocus></button></div>
+    <div class="dialog-actions"><button type="button" data-close="confirm-action">Cancel</button><button type="submit" class="secondary error" id="confirm-yes"></button></div>
   </form>
 </dialog>
-<dialog id="attachment-preview" aria-labelledby="attachment-preview-name">
+<dialog id="attachment-preview" data-size="large" aria-labelledby="attachment-preview-name">
   <form method="dialog">
     <div class="row spread">
       <h2 id="attachment-preview-name"></h2>
@@ -426,10 +426,12 @@
   import { createStore, configureTransport } from "./store.js";
   import { initChat } from "./chat.js";
   import { initPanel } from "./panel.js";
+  import { trackPressFocus } from "./press-focus.mjs";
   import * as api from "./api.js";
 
   const fake = new URLSearchParams(location.search).get("fake") === "1";
   const transport = fake ? await import("./fake.js") : api;
+  trackPressFocus();
   configureTransport(transport);
   const store = createStore();
   initPanel(document.getElementById("activity"), store);

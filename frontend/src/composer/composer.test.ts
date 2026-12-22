@@ -1,0 +1,88 @@
+import {flushPromises, mount} from "@vue/test-utils"
+import {beforeAll, beforeEach, expect, test, vi} from "vitest"
+import type {SessionRow, Transport} from "../api/types"
+import {createStore} from "../store/store"
+import {FakeKey, StoreKey, TransportKey} from "../store/types"
+import {runAction} from "./actions"
+import Composer from "./Composer.vue"
+import PermissionCard from "./PermissionCard.vue"
+
+// jsdom has no popovers.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover = HTMLElement.prototype.hidePopover = () => {}
+  const matches = Element.prototype.matches
+  Element.prototype.matches = function (selector: string) { return !/:popover-open|:modal/.test(selector) && matches.call(this, selector) }
+  const query = Document.prototype.querySelector
+  Document.prototype.querySelector = function (selector: string) { return /:modal/.test(selector) ? null : query.call(this, selector) }
+})
+beforeEach(() => sessionStorage.clear())
+
+function setup(component: object, overrides: Partial<Transport>) {
+  const transport = {openEvents: () => () => {}, patchSession: async () => ({}), listSkills: async () => [], ...overrides} as unknown as Transport
+  const store = createStore(transport)
+  for (const id of ["b", "a"]) store.dispatch({type: "ui:session", session: {id, title: "Named", state: "idle"} as SessionRow})
+  store.actions.select("a")
+  const wrapper = mount(component, {attachTo: document.body, global: {provide: {
+    [StoreKey as symbol]: store, [TransportKey as symbol]: transport, [FakeKey as symbol]: false}}})
+  return {store, wrapper}
+}
+
+test("Each session keeps its own draft", async () => {
+  const {store, wrapper} = setup(Composer, {})
+  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
+  await box.setValue("for a")
+  store.actions.select("b")
+  await flushPromises()
+  expect(box.element.value).toBe("")
+  store.actions.select("a")
+  await flushPromises()
+  expect(box.element.value).toBe("for a")
+  wrapper.unmount()
+})
+
+test("A failed send puts the text back and shows the error", async () => {
+  const {store, wrapper} = setup(Composer, {sendMessage: async () => { throw new Error("offline") }})
+  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
+  await box.setValue("hello")
+  await box.trigger("keydown", {key: "Enter"})
+  await flushPromises()
+  expect(box.element.value).toBe("hello")
+  expect(store.state.byId.a.notice?.text).toBe("offline")
+  wrapper.unmount()
+})
+
+test("Nothing is sent while a retry is still rewinding", async () => {
+  const sendMessage = vi.fn(async () => {})
+  const {store, wrapper} = setup(Composer, {sendMessage})
+  let finish = () => {}
+  const retry = runAction(store, "retry", () => new Promise<void>((resolve) => { finish = resolve }))
+  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
+  await box.setValue("hello")
+  await box.trigger("keydown", {key: "Enter"})
+  await flushPromises()
+  expect(sendMessage).not.toHaveBeenCalled()
+  expect(box.element.value).toBe("hello")
+  finish()
+  await retry
+  await box.trigger("keydown", {key: "Enter"})
+  await flushPromises()
+  expect(sendMessage).toHaveBeenCalledOnce()
+  wrapper.unmount()
+})
+
+test("A permission request focuses Allow, and each button sends its own answer", async () => {
+  const answerPermission = vi.fn(async () => {})
+  const {store, wrapper} = setup(PermissionCard, {answerPermission})
+  const ask = (seq: number, id: string) => store.dispatch({type: "permission_request", session_id: "a", seq, request_id: id, name: "Bash",
+    input: {command: "ls"}, suggestions: [{} as never]})
+  for (const [index, [button, behavior, always]] of ([["allow", "allow", false], ["always", "allow", true], ["deny", "deny", false]] as const).entries()) {
+    ask(index + 1, "p" + index)
+    await flushPromises()
+    expect(document.activeElement?.id).toBe("allow")
+    await wrapper.find(`[data-permission=${button}]`).trigger("click")
+    await flushPromises()
+    expect(answerPermission).toHaveBeenLastCalledWith("a", "p" + index, behavior, always)
+  }
+  expect(wrapper.find<HTMLElement>("#permission").element.hidden).toBe(true)
+  wrapper.unmount()
+})

@@ -1,0 +1,181 @@
+export interface SessionRow {
+  id: string;
+  title: string;
+  cwd: string;
+  provider: string;
+  model: string;
+  effort: string;
+  permission_mode: string;
+  state: string;
+  branch?: string;
+  display_activity?: string;
+  display_date?: string;
+  cost_usd?: number;
+  last_activity?: number;
+  background_tasks?: number;
+  asking?: boolean;
+  created?: number;
+  claude_session_id?: string | null;
+  auto?: boolean;
+  auto_compact?: number;
+  project?: ProjectInfo;
+  metrics?: SessionMetrics;
+  checkpoint?: Checkpoint;
+}
+
+export interface Attachment {
+  name: string;
+  type?: string;
+  data?: string;
+  text?: string;
+}
+
+export type SessionFields = Partial<Pick<SessionRow, "cwd" | "provider" | "model" | "effort" | "permission_mode">> & {resume?: string; fork?: boolean};
+export type SessionPatch = Partial<Pick<SessionRow, "cwd" | "title" | "provider" | "model" | "effort" | "permission_mode" | "auto" | "auto_compact">>;
+export interface ProjectInfo { root?: string; git_root?: string | null; instructions?: string[]; markers?: string[] }
+export type SessionMetrics = Record<string, number>;
+export interface Checkpoint { outcome?: string; at?: number; turn_started_at?: number; last_activity_at?: number; claude_session_id?: string | null; confirmed_edits?: string[]; last_error_class?: string; task_counts?: Record<string, number>; [key: string]: unknown }
+export interface MessageBlock { type: string; text?: string; thinking?: string; id?: string; name?: string; input?: unknown; content?: unknown; tool_use_id?: string; is_error?: boolean; media_type?: string; data?: string }
+export interface Todo { content: string; status: string }
+export interface WaitingItem { id: string; text: string; mode: string; attachments?: Attachment[] }
+export interface ContextCategory { name: string; tokens: number; percent: number }
+
+export interface PermissionSuggestion { type: string; [key: string]: unknown }
+
+export interface Event extends Partial<SessionRow> {
+  type: string;
+  session_id?: string;
+  seq?: number;
+  message_id?: string;
+  role?: string;
+  blocks?: MessageBlock[];
+  block?: number;
+  text?: string;
+  state?: string;
+  tool_use_id?: string | null;
+  name?: string;
+  input?: unknown;
+  content?: unknown;
+  is_error?: boolean;
+  request_id?: string;
+  description?: string | null;
+  suggestions?: PermissionSuggestion[];
+  behavior?: string;
+  started_at?: number | null;
+  finished_at?: number | null;
+  display_time?: string;
+  source?: string;
+  answered?: boolean;
+  tokens_per_s?: number | null;
+  count?: number;
+  apply_suggestion?: boolean;
+  cached_tokens?: number;
+  speeds?: {model: string; tokens_per_s: number | null}[];
+  last_cost_usd?: number | null;
+  duration_s?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  used?: number;
+  window?: number;
+  percent?: number;
+  categories?: ContextCategory[];
+  instructions?: string[];
+  memory_files?: string[];
+  tools?: string[];
+  compacted_at?: number | null;
+  items?: Todo[] | WaitingItem[];
+  file?: string;
+  level?: string;
+  code?: string;
+  resets_at?: string | number | null;
+  [key: string]: unknown;
+}
+export interface Quota {
+  windows: {used_percent: number; window_minutes: number; resets_at: number | null}[];
+}
+
+export interface ProviderRow {
+  id: string;
+  label?: string;
+  selectable?: boolean;
+  usable?: boolean;
+  models?: string[];
+  model_labels?: Record<string, string>;
+  model_groups?: Record<string, number>;
+  unavailable_models?: string[];
+}
+
+export interface Skill { name: string; description: string }
+export interface Settings {
+  default_cwd: string;
+  default_provider: string;
+  default_model: string;
+  default_effort: string;
+  default_permission_mode: string;
+}
+export interface HistoryRow { id: string; cwd: string; title: string; modified: number; provider: string; model: string }
+export interface McpDescriptor { name: string; characters: number; estimated_tokens: number; large: boolean }
+export interface McpServer { id: string; name: string; description: string; enabled: boolean; providers: string[]; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
+export type TierModels = Partial<Record<"haiku" | "sonnet" | "opus" | "fable", string | null>>;
+export interface Connection extends TierModels {
+  id: string; name: string; kind: string; ready: boolean; tiers: boolean;
+  signing_in?: boolean; has_key?: boolean; url?: string; window?: number | null;
+  models?: string[]; old?: string[]; recommended?: TierModels;
+}
+export type ConnectionFields = TierModels & {key?: string; url?: string; window?: number | null};
+export interface ModelUpdates { checked: boolean; models: string[]; old: string[]; recommended: TierModels; updates: TierModels }
+export interface WorkflowTaskFields { title: string; prompt: string; model: string; provider?: string | null; effort?: string | null; files: string[]; depends_on?: string[] }
+export interface WorkflowResult { confirmed_edits: string[]; outside_ownership: string[]; scope: string; outcome: string }
+export interface WorkflowTask extends WorkflowTaskFields { depends_on: string[]; id: string; status: string; session_id: string | null; cwd: string; result?: WorkflowResult; review?: string; workspace_changes?: {available: boolean; files?: string[]; scope?: string; reason?: string} }
+export type WorkflowChange = ({action: "add"} & WorkflowTaskFields) | {action: "import"; plan: WorkflowTaskFields[]} | {action: "start" | "stop" | "complete" | "reset"; task_id: string; review?: string};
+export interface ModelUsage { messages: number; input_tokens: number; output_tokens: number; cache_read_input_tokens: number }
+export interface Insights { scope: string; sessions: {origin: string; models: Record<string, ModelUsage>; tool_calls: number; tool_errors: Record<string, number>}[] }
+export interface Diagnostics { claude_cli: boolean; python: boolean; session_guard: boolean; transcript_directory: boolean; mcp_catalog: boolean; router_model_capabilities: string; network_probes: string }
+
+export interface Transport {
+  listSessions: () => Promise<SessionRow[]>;
+  createSession: (fields: SessionFields) => Promise<SessionRow>;
+  sendMessage: (id: string, text: string, attachments?: Attachment[], queue?: boolean) => Promise<void>;
+  unqueue: (id: string, item: string) => Promise<void>;
+  steer: (id: string, item: string) => Promise<void>;
+  rewindMessage: (id: string, messageId: string) => Promise<{ text: string }>;
+  editMessage: (id: string, messageId: string, text: string, attachments?: Attachment[]) => Promise<void>;
+  stop: (id: string) => Promise<void>;
+  answerPermission: (id: string, requestId: string, behavior: string, applySuggestion?: boolean) => Promise<void>;
+  patchSession: (id: string, fields: SessionPatch) => Promise<SessionRow>;
+  deleteSession: (id: string) => Promise<void>;
+  listProviders: () => Promise<ProviderRow[]>;
+  listSkills: (cwd?: string) => Promise<Skill[]>;
+  getSettings: () => Promise<Settings>;
+  listHistory: () => Promise<HistoryRow[]>;
+  deleteHistory: (id: string) => Promise<void>;
+  stopBridge: () => Promise<{ start: string | null }>;
+  restartBridge: () => Promise<void>;
+  updateStatus: () => Promise<{ available: boolean; message: string }>;
+  applyUpdate: () => Promise<void>;
+  updateLog: () => Promise<{ log: string }>;
+  testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
+  pickFolder: (start: string) => Promise<{ path: string | null }>;
+  putSettings: (fields: Partial<Settings>) => Promise<Settings>;
+  listMcp: () => Promise<{servers: McpServer[]}>;
+  setMcp: (id: string, enabled: boolean) => Promise<{servers: McpServer[]}>;
+  listConnections: () => Promise<{providers: Connection[]}>;
+  saveConnection: (id: string, fields: ConnectionFields) => Promise<Connection>;
+  deleteConnection: (id: string) => Promise<void>;
+  listModels: (id: string) => Promise<{models: string[]}>;
+  modelUpdates: (id: string, refresh?: boolean) => Promise<ModelUpdates>;
+  codexLogin: () => Promise<{ signing_in: boolean }>;
+  claudeLogin: () => Promise<{ opened: boolean }>;
+  getQuota: () => Promise<Quota>;
+  getWorkflow: (id: string) => Promise<WorkflowTask[]>;
+  changeWorkflow: (id: string, fields: WorkflowChange) => Promise<WorkflowTask[]>;
+  getInsights: () => Promise<Insights>;
+  getDiagnostics: () => Promise<Diagnostics>;
+  openEvents: (id: string, lastSeq: number | null | undefined, onEvent: (event: Event) => void, onState?: (state: string) => void) => () => void;
+}
+
+export interface DemoChat {
+  ready: Promise<void>;
+  showPreview: (preview: string) => void;
+}
+

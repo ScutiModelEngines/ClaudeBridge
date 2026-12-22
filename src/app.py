@@ -139,7 +139,7 @@ async def _read_body(request: Request) -> object:
 
 
 def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15,
-              ui: bool = True, web_dir: Path | None = None, *, tray_port: int | None = None) -> Starlette:
+              ui: bool = True, web_dir: Path | None = None, next_dir: Path | None = None, *, tray_port: int | None = None) -> Starlette:
     """Create the application. `transport` replaces the network in tests."""
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
@@ -225,13 +225,15 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         from src.ui.store import Store
 
         store = Store(auth_dir / "ui")
-        manager = SessionManager(store, history=saved_history)
+        manager = SessionManager(store, history=saved_history, write_titles=True)
         freemodels.route_listeners.append(manager.freemodels_route)
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
+        if next_dir is None:
+            next_dir = Path(__file__).parents[1] / "web-next"
         routes.append(Route("/web/api/freemodels/choices", freemodels.ui_choices))
-        routes.extend(ui_routes(api, web_dir))
+        routes.extend(ui_routes(api, web_dir, next_dir))
 
     @asynccontextmanager
     async def lifespan(app: Starlette):

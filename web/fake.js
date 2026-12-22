@@ -309,8 +309,9 @@ export async function putSettings(fields) {
 
 export async function createSession(fields) {
   if (fields.provider === "freellmapi") throw new Error("FreeLLMAPI: not set up. Run setup.bat routers.");
+  if (fields.resume) await new Promise((resolve) => setTimeout(resolve, 1200));
   const id = "session-" + ++nextId;
-  const row = {...fields, id, title: "New session", state: "idle", last_activity: now()};
+  const row = {...fields, claude_session_id: fields.resume ?? null, id, title: "New session", state: "idle", last_activity: now()};
   rows.set(id, row);
   emit(id, {type: "session", ...row});
   return {...row};

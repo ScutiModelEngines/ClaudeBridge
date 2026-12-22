@@ -24,11 +24,12 @@ from src.ui.insights import predicted_percent
 from src.ui.project import project_context
 from src.ui.session_events import SessionEventsMixin
 from src.ui.session_policy import (COMPACT_THRESHOLDS, RUNTIME_DEFAULTS, begin_checkpoint,
-                                   conversation_path, conversation_state, mirror_conversation_state, move_conversation,
+                                   conversation_path, conversation_state, mirror_conversation_state, move_conversation, save_title,
                                    session_prompt)
 from src.ui.session_support import (FREEMODELS_MODELS, PROVIDERS, Launcher, Session, _API, _API_TABLE,
                                     _REPLAY_EVENTS, _ROUTERS, _ActiveSession, _kill, _launch, _restored_context,
                                     codex_window, mark_origin, record_answer)
+from src.ui.titles import TitleWriter, is_unnamed, short_title
 
 if TYPE_CHECKING:
     from src.ui.store import Store
@@ -89,12 +90,14 @@ async def _router_variables(provider: str, model: str | None = None) -> dict[str
 class SessionManager(SessionEventsMixin):
     def _now(self) -> float:
         return time()
-    def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000, history=None):
+    def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000, history=None,
+                 write_titles: bool = False):
         self._store = store
         self._history = history  # claude_session_id -> saved transcript rows (blocking), or None
         self._launcher = launcher if launcher is not None else _launch
         self._ring_size = ring_size
         self._sessions: dict[str, _ActiveSession] = {}
+        self._titles = TitleWriter(self._environment, self._launcher) if write_titles else None
         self._lifecycle = asyncio.Lock()
         self._shutting_down = False
 
@@ -235,14 +238,15 @@ class SessionManager(SessionEventsMixin):
 
 
     async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None,
-                     history: list[dict] | None = None, fork: bool = False) -> Session:
+                     history: list[dict] | None = None, fork: bool = False, title: str | None = None,
+                     auto_title: bool = False) -> Session:
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
         if provider == "freemodels" and model not in FREEMODELS_MODELS:
             raise ValueError("Unknown FreeRouter tier")
         cwd = str(Path(cwd).resolve())
         now = time()
-        session = Session(uuid4().hex, Path(cwd).name or cwd, cwd, provider, model, effort,
+        session = Session(uuid4().hex, title or Path(cwd).name or cwd, cwd, provider, model, effort,
                           permission_mode, "idle", now, now, 0.0, resume)
         transcript = None
         shared = {}
@@ -257,6 +261,7 @@ class SessionManager(SessionEventsMixin):
                     if session.checkpoint.get("outcome") == "in_progress":
                         session.checkpoint.update(at=time(), outcome="interrupted")
         active = _ActiveSession(session, deque(maxlen=self._ring_size), fork=fork and resume is not None,
+                                fork_of=resume if fork else None,
                                 shared_transcript=transcript, compacted_at=shared.get("compacted_at"))
         restored = _restored_context(session.checkpoint, active.compacted_at)
         if restored:
@@ -274,7 +279,42 @@ class SessionManager(SessionEventsMixin):
                 await self._terminate(active)
                 raise
             self._sessions[session.id] = active
+        if auto_title:
+            active.auto_title = True
+            active.title_source = next((event["blocks"][0].get("text") or "" for event in past
+                                        if event["type"] == "message" and event.get("role") == "user" and event.get("blocks")), "")
+            self._write_title(active)
         return session
+
+    def _name(self, active: _ActiveSession, request: str) -> None:
+        """Name a session that has no name of its own: from the request at once, then from the Light tier."""
+        session = active.session
+        if not active.auto_title:
+            if request.lstrip().startswith("/") or not is_unnamed(session.title, session.cwd):
+                return
+            active.auto_title = True
+            active.title_source = request
+            session.title = short_title(request) or session.title
+        elif not active.title_source and not request.lstrip().startswith("/"):
+            active.title_source = request
+        self._write_title(active)
+
+    def _write_title(self, active: _ActiveSession) -> None:
+        if self._titles is None or not active.title_source or active.naming is not None or active.title_tries >= 2:
+            return
+        active.title_tries += 1
+
+        async def write() -> None:
+            try:
+                title = await self._titles.write(active.session.provider, active.title_source)
+                if title and active.auto_title:  # still unnamed: the user may have typed a name meanwhile
+                    await self.update(active.session.id, title=title)
+            except (KeyError, OSError):
+                pass  # closed meanwhile, or not saved: the short name stays
+            finally:
+                active.naming = None
+
+        active.naming = asyncio.create_task(write())
 
     def list(self) -> list[Session]:
         return [active.session for active in self._sessions.values()]
@@ -382,6 +422,7 @@ class SessionManager(SessionEventsMixin):
             estimate = predicted_percent(active.session.checkpoint.get("context", {}), text)
             if active.session.auto_compact and estimate >= active.session.auto_compact:
                 active.emit({"type": "notice", "level": "info", "text": f"Estimated context after this prompt: {estimate}%; attachments and tool output are not included."})
+            self._name(active, text)
             active.metadata()
             await self._save(active)
             active.status("requesting")
@@ -610,6 +651,8 @@ class SessionManager(SessionEventsMixin):
                 await self._store.save_session(asdict(updated))
                 for name, value in fields.items():
                     setattr(session, name, value)
+                if "title" in fields:
+                    active.auto_title = False
             active.metadata()
             if restart:
                 try:
@@ -648,8 +691,11 @@ class SessionManager(SessionEventsMixin):
         async with active.operations:
             if active.closed:
                 return
+            if active.naming is not None:
+                active.naming.cancel()
             await self._terminate(active)
             active.status("stopped")
+            await self._keep_title(active)
             if remove:
                 async with active.persistence:
                     await self._store.remove_session(active.session.id)
@@ -659,6 +705,17 @@ class SessionManager(SessionEventsMixin):
                 subscriber.put_nowait(None)
             if not remove:
                 await self._save(active)
+
+    @staticmethod
+    async def _keep_title(active: _ActiveSession) -> None:
+        """Write the session's name into its conversation. Only after its process ended: both write to that file."""
+        session = active.session
+        if active.auto_title or is_unnamed(session.title, session.cwd) or session.claude_session_id == active.fork_of:
+            return
+        try:
+            await asyncio.to_thread(save_title, session.claude_session_id, session.title)
+        except OSError:
+            _LOG.warning("title_not_saved %s", session.id)
 
     def subscribe(self, session_id: str, last_seq: int | None) -> AsyncIterator[dict]:
         active = self._sessions[session_id]

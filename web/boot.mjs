@@ -120,7 +120,7 @@ export async function playBoot(target) {
         path.setAttribute("stroke-opacity", i < 4 ? 1 : 1 - p);
       });
       // the dark cover thins out while the lines are on their way, then the lines fade as the real border takes over
-      overlay.style.background = `rgba(25, 26, 27, ${1 - ease(clamp((t - 420) / 520))})`;
+      overlay.style.background = `rgba(26, 26, 26, ${1 - ease(clamp((t - 420) / 520))})`;
       live.style.opacity = 1 - clamp((t - TOTAL - WAVE) / 280);
       if (t < TOTAL + WAVE + 280) requestAnimationFrame(frame);
       else { done(); resolve(); }

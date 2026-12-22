@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
-  --bg: #191a1b;
-  --panel: #202122;
-  --surface: #242627;
-  --hover: #303233;
+  --bg: #1a1a1a;
+  --panel: #212121;
+  --surface: #262626;
+  --hover: #323232;
   --line: #3a3d3e;
   --edge: #737879;
   --text: #eeeef0;
@@ -20,6 +20,7 @@
   --free: #383c3e;
   --radius: 8px;
   --gutter: clamp(16px, 3.2vw, 48px);
+  --slide: 240ms cubic-bezier(.2, .8, .2, 1); /* sidebars opening and closing */
   --side: max(var(--gutter), calc((100% - 880px) / 2)); /* chat column: at most 880px, centred */
   --view-height: 100vh;
   font: 14px/1.55 system-ui, "Segoe UI", sans-serif;
@@ -33,7 +34,7 @@
 body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
 /* every scroller keeps its gutter, thumb only, no arrow buttons */
 :root { --sb: 10px; --sb-thumb: color-mix(in srgb, var(--muted) 45%, transparent); }
-:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .waiting-list, .side-panel > [role=tabpanel], #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
+:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .mcp-list, .waiting-list, .side-panel > [role=tabpanel], #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -44,14 +45,14 @@ h1, h2, h3, p { margin: 0; }
 h2 { font-size: 15px; }
 h3 { font-size: 14px; }
 a { color: var(--accent); text-underline-offset: 3px; }
-a:hover { color: var(--text); }
+a:is(:hover, [data-lit]) { color: var(--text); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
 /* Every focusable control starts rounded, so its focus ring is rounded too; a rule may change the radius, never drop it to 0. */
 button, select, input, textarea, summary, a, [tabindex], [role=button], [role=tab], [role=menuitem], [role=option] { border-radius: var(--radius); }
 button { background: transparent; border: 1px solid transparent; padding: 6px 10px; transition: background-color .12s, border-color .12s, color .12s, transform 80ms; }
-button:hover:not(:disabled), summary:hover { background: var(--hover); }
-button:active:not(:disabled) { background: #35393a; }
+button:is(:hover, [data-lit]):not(:disabled), summary:is(:hover, [data-lit]) { background: var(--hover); }
+button:active:not(:disabled) { background: #383838; }
 button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(.97); }
 /* Skeleton: placeholder bars with a moving shine while the session list loads. */
 #sessions-empty[data-loading] {
@@ -64,41 +65,62 @@ button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(
   background-repeat: repeat, no-repeat, no-repeat, no-repeat;
   animation: skeleton-shine 1.2s linear infinite;
 }
+/* Bars for content on its way: a conversation (#thread-loading) or the list of saved ones. */
+.skeleton:not([hidden]) { display: grid; gap: 10px; }
+.skeleton > i { height: 12px; width: 92%; border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .1) 50%, transparent 70%) 0 0 / 200% 100% var(--hover); animation: skeleton-shine 1.2s linear infinite; }
+.skeleton > i:nth-of-type(3n) { width: 78%; }
+#thread-loading > i:nth-of-type(4n + 1) { justify-self: end; width: min(45%, 360px); height: 40px; margin-block: 14px 8px; }
+#cli-list > .skeleton { padding: 8px; }
+#cli-list > .skeleton > i:nth-of-type(even) { width: 45%; margin-bottom: 14px; }
 @keyframes skeleton-shine { to { background-position: -200% 0, 0 0, 0 40px, 0 80px; } }
 button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 /* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */
 :is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send, [data-pressing]) { opacity: .5; cursor: not-allowed; }
 .menu button:disabled { cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A press never leaves a focus outline: press-focus sets data-press until the keyboard moves the focus. */
+:root { --focus: var(--accent); }
+:root[data-press] { --focus: transparent; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Confirmations always show which button Enter presses, also when a mouse press opened them. */
+:is(#confirm-action, #end-session) .dialog-actions button:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
+/* The focused text field is lighter; the message box lightens as a whole. */
+input, textarea, .composer { transition: background-color .12s; }
+::placeholder { color: var(--muted); }
+:is(input:not([type=checkbox]), .message-edit textarea, #workflow-dialog textarea):focus, .composer:has(textarea:focus) { background: #323232; }
+.composer:has(textarea:focus), .connections-secret:focus-within { --hover: #404040; } /* buttons inside still show their hover */
 input::-ms-reveal, input::-ms-clear { display: none; } /* the browser's own show-password and clear buttons draw an unthemed line and focus box inside the field */
 .icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
+a.icon-button { border: 1px solid transparent; transition: background-color .12s, border-color .12s; } /* a link that looks like the icon buttons beside it */
+a.icon-button:is(:hover, [data-lit]) { color: var(--muted); }
 .icon-button[aria-expanded=true], .icon-button[aria-pressed=true] { color: var(--accent); background: #263934; }
 .icon-button:disabled { background: transparent; }
 .modal-close { color: var(--error); }
-.modal-close:hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
-.icon-button:is(.error, .stop-bridge):hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
-.icon-button.update-bridge:hover:not(:disabled) { color: var(--accent); }
+.modal-close:is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
+.icon-button:is(.error, .stop-bridge):is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
+.icon-button.update-bridge:is(:hover, [data-lit]):not(:disabled) { color: var(--accent); }
 .primary { color: var(--accent-ink); background: var(--accent); border-color: transparent; font-weight: 650; }
-.primary:hover:not(:disabled) { color: var(--accent-ink); background: #b0e7d7; }
+.primary:is(:hover, [data-lit]):not(:disabled) { color: var(--accent-ink); background: #b0e7d7; }
 .primary:active:not(:disabled) { background: #79c4ae; }
 .primary:disabled { color: var(--muted); background: #343b39; }
-.secondary { border-color: var(--edge); background: var(--surface); }
-.secondary:hover:not(:disabled) { border-color: var(--muted); background: var(--hover); }
-.secondary:active:not(:disabled) { background: #3a3d3e; }
-.secondary:disabled { border-color: var(--line); background: transparent; color: var(--muted); }
-.secondary.error { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
-.secondary.error:hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
+.secondary { background: var(--hover); }
+.secondary:is(:hover, [data-lit]):not(:disabled) { background: #383838; }
+.secondary:active:not(:disabled) { background: #3d3d3d; }
+.secondary:disabled { color: var(--muted); }
+.secondary.error { color: var(--error); }
+.secondary.error:is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
 .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button) { padding: 8px 14px; min-height: 36px; }
-/* The dropdown's hover line on every outlined, error and icon button: the left edge turns into a curved accent line (red on error buttons). Padding gives the 1px back, so nothing shifts. */
-:is(.secondary, .icon-button, button.error):not(.primary):not([data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); }
-:is(.secondary, button.error):not(.primary, .icon-button):not([data-slide] > *):hover:not(:disabled) { padding-left: 13px; }
-:is(.error, .modal-close, .stop-bridge):is(.secondary, .icon-button, button):not([data-slide] > *):hover:not(:disabled) { border-left-color: var(--error); }
-button.error:not(.icon-button):not(.secondary) { border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
-button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var(--error); border-color: var(--error); background: rgba(240, 170, 167, .14); }
+/* A labelled primary button is a pill; every other button keeps --radius. */
+.primary:not(.icon-button) { border-radius: 999px; }
+/* The dropdown's hover line on every secondary, error and icon button: the left edge turns into a curved accent line (red on error buttons). Padding gives the 1px back, so nothing shifts. */
+:is(.secondary, .icon-button, button.error):not(.primary):not([data-slide] > *):is(:hover, [data-lit]):not(:disabled) { border-left: 2px solid var(--accent); }
+:is(.secondary, button.error):not(.primary, .icon-button):not([data-slide] > *):is(:hover, [data-lit]):not(:disabled) { padding-left: 13px; }
+:is(.error, .modal-close, .stop-bridge):is(.secondary, .icon-button, button):not([data-slide] > *):is(:hover, [data-lit]):not(:disabled) { border-left-color: var(--error); }
+button.error:not(.icon-button):not(.secondary) { background: var(--hover); }
+button.error:not(.icon-button):not(.secondary):is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); }
 .icon-button.primary { color: var(--accent-ink); background: var(--accent); }
-.icon-button.primary:hover:not(:disabled) { color: var(--accent-ink); background: #b0e7d7; }
+.icon-button.primary:is(:hover, [data-lit]):not(:disabled) { color: var(--accent-ink); background: #b0e7d7; }
 .icon-button.primary:active:not(:disabled) { background: #79c4ae; }
 .icon-button.primary:disabled { color: var(--muted); background: #343b39; }
 .muted { color: var(--muted); }
@@ -113,8 +135,6 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .app > .welcome, .app > .workspace { grid-row: 2; }
 .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: var(--visual-height, var(--view-height)); }
 /* MCP servers and Connections are modals over the chat view, opened by the #mcp and #providers hashes. */
-#mcp-page { width: min(56rem, 100%); }
-#providers-page { overflow: hidden; width: min(80rem, 100%); height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap)); }
 .mcp-head, .connections-head { margin-block-end: 16px; gap: 8px; }
 .mcp-head h2, .connections-head h2 { font-size: 18px; line-height: 1.3; }
 .connections-button, .mcp-switch { position: relative; }
@@ -137,14 +157,14 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
   transition: transform 120ms ease, width 120ms ease, height 120ms ease, opacity 90ms ease;
 }
 .tab { position: relative; z-index: 1; display: flex; align-items: center; flex: none; max-width: 220px; margin-block: 5px; border-radius: var(--radius); }
-.tab .tab-select:is(:hover, :active, :focus-visible) { background: transparent; }
+.tab .tab-select:is(:hover, [data-lit], :active, :focus-visible) { background: transparent; }
 .tab-select { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 8px; border-radius: var(--radius); }
 .tab-badge { position: relative; flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--accent); }
 .tab-badge .dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--panel); box-sizing: content-box; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab[data-active] .tab-title { font-weight: 700; }
 .tab-close { width: 24px; height: 24px; margin-inline-end: 3px; opacity: 0; border-radius: var(--radius); }
-.tab:hover .tab-close, .tab:focus-within .tab-close, .tab[data-active] .tab-close { opacity: 1; }
+.tab:is(:hover, [data-lit]) .tab-close, .tab:focus-within .tab-close, .tab[data-active] .tab-close { opacity: 1; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-title, .tab-list[data-compact] .tab:not([data-active]) .tab-close { display: none; }
 .tab-list[data-compact] .tab:not([data-active]) .tab-select { padding-inline: 6px; }
 .tab-list[data-compact] .tab:not([data-active]) + .tab:not([data-active])::before { content: ""; align-self: stretch; margin-block: 8px; border-inline-start: 1px solid var(--line); margin-inline-start: -1px; }
@@ -175,18 +195,19 @@ button.error:not(.icon-button):not(.secondary):hover:not(:disabled) { color: var
 .mode-switch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
 .mode-switch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 50%; border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
 .mode-switch:has(> button:last-child[aria-pressed=true]) { --tab-offset: 100%; }
-.mode-switch button, .mode-switch button:is(:hover, :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: var(--radius); border-color: transparent; background: transparent; color: var(--muted); }
-.mode-switch button[aria-pressed=true], .mode-switch button[aria-pressed=true]:is(:hover, :active):not(:disabled) { color: var(--text); font-weight: 700; }
+.mode-switch button, .mode-switch button:is(:hover, [data-lit], :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: var(--radius); border-color: transparent; background: transparent; color: var(--muted); }
+.mode-switch button[aria-pressed=true], .mode-switch button[aria-pressed=true]:is(:hover, [data-lit], :active):not(:disabled) { color: var(--text); font-weight: 700; }
 @media (hover: hover) {
-  .mode-switch:has(> button:first-child:hover) { --tab-offset: 0%; }
-  .mode-switch:has(> button:last-child:hover) { --tab-offset: 100%; }
-  .mode-switch button:hover:not(:disabled) { color: var(--text); }
+  .mode-switch:has(> button:first-child:is(:hover, [data-lit])) { --tab-offset: 0%; }
+  .mode-switch:has(> button:last-child:is(:hover, [data-lit])) { --tab-offset: 100%; }
+  .mode-switch button:is(:hover, [data-lit]):not(:disabled) { color: var(--text); }
 }
 form[data-mode=resume] #start-session { visibility: hidden; pointer-events: none; } /* still takes its space: on the start screen it is the only button of the row */
+dialog form[data-mode=resume] #start-session { display: none; }
 /* The other mode takes no space, so each tab is as tall as its own content (no gap under the last field). */
-form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
+form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; } /* both keep their space: switching never resizes the form */
 .history { margin-bottom: 12px; }
-#cli-list { max-height: min(300px, 40vh); overflow: auto; margin-top: 6px; }
+#cli-list { flex: 1; min-height: 0; contain: size; overflow: auto; margin-top: 6px; } /* size: the rows never make the form taller */
 /* The list scrolls and clips, so the focus ring sits inside the row instead of outside it. */
 #cli-list :focus-visible { outline-offset: -2px; }
 .history-item { display: flex; align-items: center; gap: 4px; }
@@ -197,7 +218,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
 .welcome .dialog-actions .primary { flex: 1; padding-block: 10px; }
 .stop-bridge { color: var(--error); }
 .update-bridge { color: var(--accent); }
-.stop-bridge:hover { background: rgba(240, 170, 167, .14); }
+.stop-bridge:is(:hover, [data-lit]) { background: rgba(240, 170, 167, .14); }
 .welcome { position: relative; }
 .welcome > .stop-bridge, .welcome > .restart-bridge, .welcome > .update-bridge, .welcome > .welcome-mcp, .welcome > .welcome-providers { position: absolute; left: 12px; bottom: 12px; }
 .welcome > .restart-bridge { left: 52px; }
@@ -209,8 +230,10 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
   display: flex; align-items: center; gap: 8px;
   min-height: 48px; padding-inline: 8px; background: var(--bg);
 }
-.workspace { min-height: 0; display: grid; grid-template-columns: clamp(304px, 27vw, 352px) minmax(0, 1fr); }
-.workspace[data-panel=false] { grid-template-columns: minmax(0, 1fr); }
+.workspace { min-height: 0; display: grid; --rail: clamp(304px, 27vw, 352px); grid-template-columns: var(--rail) minmax(0, 1fr); transition: grid-template-columns var(--slide); }
+.workspace[data-panel=false] { grid-template-columns: 0px minmax(0, 1fr); }
+.workspace > .side-panel { grid-area: 1 / 1; justify-self: end; width: var(--rail); } /* pinned to the moving edge, so it slides in from the left */
+.workspace > .conversation { grid-area: 1 / 2; }
 .conversation { --chat-head: 42px; position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; margin: 8px; border-radius: var(--radius); overflow: hidden; background: var(--panel); }
 .chat-name-bar { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--chat-head); padding: 4px var(--side); background: var(--surface); overflow: hidden; }
 .chat-name { margin: 0; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
@@ -220,7 +243,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { display: none; }
 .chat-metrics { position: relative; display: flex; align-items: center; gap: 4px; flex: none; margin-inline-start: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .chat-metric { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; background: transparent; color: inherit; font-variant-numeric: tabular-nums; }
 button.chat-metric { cursor: pointer; }
-button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled) { background: transparent; }
+button.chat-metric:is(:hover, [data-lit]):not(:disabled), button.chat-metric:active:not(:disabled) { background: transparent; }
 /* Hover or keyboard focus picks one metric (chat.js sets data-focus and --shift): it slides to the left edge of the group,
    the others fade, then its text types in letter by letter. Leaving runs the same steps backwards. */
 .chat-metric { position: relative; transition: translate 220ms cubic-bezier(.2, .8, .2, 1) 360ms, opacity 140ms ease 360ms; }
@@ -258,7 +281,7 @@ button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled
 .jump-latest {
   grid-area: 2 / 1; align-self: end; justify-self: end; z-index: 1;
   margin: 0 calc(var(--side) + 12px) 8px 0; min-height: 34px; padding-inline: 10px;
-  border: 1px solid var(--edge); background: var(--panel); color: var(--accent);
+  background: var(--hover); color: var(--accent);
 }
 .jump-latest .icon { width: 14px; height: 14px; }
 .thread-date { display: flex; align-items: center; color: var(--muted); }
@@ -283,15 +306,15 @@ button.chat-metric:hover:not(:disabled), button.chat-metric:active:not(:disabled
   color: var(--muted);
 }
 .message-markdown hr { border: 0; border-block-start: 1px solid var(--line); margin-block: 12px; }
-.markdown-table { max-inline-size: 100%; overflow-x: auto; }
+.markdown-table { max-inline-size: 100%; overflow-x: scroll; } /* scroll: a gutter only reserves space for vertical scrollbars */
 .markdown-table table { min-inline-size: 100%; border-collapse: collapse; overflow-wrap: normal; }
 .markdown-table :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: start; }
 .markdown-table th { background: var(--surface); }
-.markdown-code { position: relative; border-radius: var(--radius); background: #141516; }
+.markdown-code { position: relative; border-radius: var(--radius); background: #151515; }
 .copy-corner { position: absolute; top: 4px; right: 4px; }
 .message .markdown-code pre { margin: 0; padding: 12px 48px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
-  background: #141516; border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
+  background: #151515; border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
 }
 .activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-block: 12px 20px; }
 .message.tools-only { margin: 0; }
@@ -356,7 +379,7 @@ pre + p { margin-top: 8px; }
 .status-mode { color: var(--text); font-weight: 650; }
 .status-band [data-report] { min-height: 30px; padding: 3px 8px; color: var(--accent); }
 .composer { border-radius: var(--radius); padding: 8px; background: var(--surface); }
-.composer:has(textarea:focus-visible) { outline: 1px solid var(--accent); outline-offset: 0; }
+.composer:has(textarea:focus-visible) { outline: 1px solid var(--focus); outline-offset: 0; }
 .composer textarea:focus-visible { outline: none; }
 .composer label { display: flex; align-items: baseline; gap: 8px; padding-inline: 6px; color: var(--muted); font-size: 12px; }
 .prompt-history-count { margin-inline-start: auto; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -370,7 +393,7 @@ pre + p { margin-top: 8px; }
 .prompt-mirror .prompt-suggestion { color: var(--muted); }
 .prompt-mirror .chip { color: var(--accent); }
 .prompt-mirror .mention { color: #9ec7ff; }
-.prompt-mirror .tok-code { background: #141516; border-radius: var(--radius); box-shadow: 0 0 0 2px #141516; color: #f2c9a0; }
+.prompt-mirror .tok-code { background: #151515; border-radius: var(--radius); box-shadow: 0 0 0 2px #151515; color: #f2c9a0; }
 .prompt-mirror .tok-fence {
   display: block;
   position: relative;
@@ -383,15 +406,15 @@ pre + p { margin-top: 8px; }
   z-index: -1;
   inset: -5px -9px;
   border-radius: var(--radius);
-  background: #141516;
+  background: #151515;
 }
 .prompt-mirror .fence-mark { visibility: hidden; }
 .prompt-mirror .tok-bold { color: #fff; text-shadow: 0 0 .6px currentColor; }
 .prompt-mirror .tok-italic { color: #cfd6e4; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .tiles { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 4px 0 6px; padding: 0 6px; }
-.tile { position: relative; display: flex; align-items: center; height: 44px; max-width: 220px; border: 1px solid var(--edge); border-radius: var(--radius); background: #232628; font-size: 12px; }
+.tile { position: relative; display: flex; align-items: center; height: 44px; max-width: 220px; border: 1px solid var(--edge); border-radius: var(--radius); background: #262626; font-size: 12px; }
 .tile-preview { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 30px 0 10px; border: 0; border-radius: inherit; text-align: left; }
-.tile-preview:hover:not(:disabled), .tile-preview:active:not(:disabled) { background: transparent; }
+.tile-preview:is(:hover, [data-lit]):not(:disabled), .tile-preview:active:not(:disabled) { background: transparent; }
 .tile.no-remove:not(.picture) .tile-preview { padding-inline-end: 10px; }
 .tile.picture { width: 64px; height: 64px; padding: 0; border-radius: var(--radius); overflow: visible; }
 .tile.picture .tile-preview { padding: 0; border-radius: var(--radius); overflow: hidden; }
@@ -399,12 +422,12 @@ pre + p { margin-top: 8px; }
 .tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-remove { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 22px; height: 22px; min-height: 0; padding: 0; }
 .message-attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.tile.picture .tile-remove { top: -7px; right: -7px; transform: none; border-radius: 50%; background: #3a3f42; border: 1px solid var(--edge); }
-#attachment-preview { width: min(860px, 100%); }
-#attachment-preview form { display: grid; gap: 10px; min-width: 0; }
+.tile.picture .tile-remove { top: -7px; right: -7px; transform: none; border-radius: 50%; background: #3e3e3e; }
+#attachment-preview form { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-width: 0; }
 #attachment-preview h2 { margin-bottom: 0; min-width: 0; overflow-wrap: anywhere; }
-.attachment-preview-body { min-width: 0; max-height: calc(var(--visual-height, var(--view-height)) - 150px); overflow: auto; }
-.attachment-preview-body img { display: block; max-width: 100%; max-height: calc(var(--visual-height, var(--view-height)) - 160px); margin: 0 auto; object-fit: contain; border-radius: var(--radius); }
+.attachment-preview-body { min-width: 0; overflow: auto; }
+.attachment-preview-body:has(> img) { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; }
+.attachment-preview-body img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
 .attachment-preview-body pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, "Liberation Mono", monospace; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .composer[data-drop] { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .composer textarea::placeholder { color: var(--muted); opacity: 1; }
@@ -418,13 +441,13 @@ pre + p { margin-top: 8px; }
 #send { color: var(--accent-ink); }
 #send:disabled { color: var(--muted); }
 #send[data-stops] svg { display: none; }
-#send[data-stops]:is(:hover, :focus-visible) svg { display: block; }
-#send[data-stops]:is(:hover, :focus-visible) .spinner { display: none; }
+#send[data-stops]:is(:hover, [data-lit], :focus-visible) svg { display: block; }
+#send[data-stops]:is(:hover, [data-lit], :focus-visible) .spinner { display: none; }
 @media (hover: none) {
   #send[data-stops] svg { display: block; }
   #send[data-stops] .spinner { display: none; }
 }
-#send .spinner, .mcp-switch input:checked ~ .spinner { border-color: #58887a; border-top-color: var(--accent-ink); }
+#send .spinner, .connections-button.primary .spinner, .mcp-switch input:checked ~ .spinner { border-color: #58887a; border-top-color: var(--accent-ink); }
 .footer-line { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12px; color: var(--muted); }
 .footer-line button { display: inline-flex; gap: 5px; align-items: center; min-height: 29px; color: var(--muted); padding-inline: 6px; }
 .footer-line .icon { width: 13px; height: 13px; }
@@ -438,11 +461,19 @@ pre + p { margin-top: 8px; }
 dialog, [popover] { color: var(--text); background: var(--panel); border: 1px solid var(--edge); }
 dialog { border-radius: var(--radius); }
 [popover] { border-radius: var(--radius); }
-/* Every modal stays inside the window with a visible margin (--modal-gap on each side) and scrolls when it would be larger. */
-:root { --modal-gap: 28px; }
-@media (max-width: 699px) { :root { --modal-gap: 12px; } }
-dialog { width: min(440px, 100%); max-width: calc(100vw - 2 * var(--modal-gap)); max-height: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap)); padding: 16px; }
-dialog::backdrop { background: #0e1112b8; }
+/* Every modal leaves a margin outside it that is wide enough to press (44px or more) on at least two sides. */
+:root { --modal-gap-x: 48px; --modal-gap-y: 48px; }
+@media (max-width: 699px) { :root { --modal-gap-x: 16px; --modal-gap-y: 56px; } }
+@media (max-height: 499px) { :root { --modal-gap-x: 56px; --modal-gap-y: 12px; } }
+/* Preset sizes, picked with data-size on the dialog. Small fits its content and is for one short page. The others have
+   a fixed height, so changing a page or section never resizes them. */
+dialog { --modal-width: 480px; --modal-room: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap-y)); width: min(var(--modal-width), 100%); max-width: calc(100vw - 2 * var(--modal-gap-x)); max-height: var(--modal-room); padding: 16px; scrollbar-gutter: stable; }
+dialog[data-size=medium] { --modal-width: 640px; height: min(600px, var(--modal-room)); }
+dialog[data-size=large] { --modal-width: 900px; height: min(720px, var(--modal-room)); }
+dialog:is([data-size=large], #mcp-page) { overflow: hidden; scrollbar-gutter: auto; padding-right: 16px; } /* the boxes inside scroll and reserve their own space */
+dialog[open]:is([data-size=medium], [data-size=large]) { display: flex; flex-direction: column; }
+@media (pointer: fine) { dialog { padding-right: calc(16px - var(--sb)); } } /* the reserved scrollbar space is part of the 16px */
+dialog::backdrop { background: #111111b8; }
 /* every modal switches on and off like the welcome card (CRT). dialog-motion.mjs keeps a closing dialog open and sets
    data-closing while modal-off plays, then really closes it */
 dialog { transform-origin: 50% 50%; }
@@ -478,9 +509,7 @@ dialog[open][data-closing]::backdrop { animation: modal-backdrop-off 300ms ease-
 .dropdown-button > .icon:last-child { margin-inline-start: auto; width: 13px; height: 13px; }
 .dropdown-button .icon:not(:last-child) { width: 14px; height: 14px; }
 .fields .row .dropdown-button { flex: 1; }
-/* on hover the left edge turns into a curved accent line that follows the rounded corners */
-.dropdown-button { transition: border-color .18s ease-out, background-color .12s; }
-.dropdown-button:hover:not(:disabled) { border-left: 2px solid var(--accent); padding-left: 11px; }
+.dropdown-button { transition: background-color .12s; }
 .mark { display: inline-block; min-width: 14px; text-align: center; font-size: 12px; font-weight: 600; }
 .menu button .mark { margin-inline-end: 8px; }
 .menu hr { height: 8px; margin: 0; border: 0; }
@@ -490,7 +519,7 @@ dialog h2 { margin-bottom: 8px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .dialog-actions button:not(.icon-button) { min-height: 36px; padding: 8px 14px; }
 .fields { display: grid; gap: 8px; }
-.fields label { display: grid; gap: 3px; }
+.fields :is(label, .field) { display: grid; gap: 3px; }
 .fields input, .fields select { width: 100%; }
 .fields .row input, .fields .row select { flex: 1; min-width: 0; }.fields input, .fields select, #info-link { padding: 8px 12px; }
 .session-list { padding: 12px; }
@@ -499,7 +528,7 @@ dialog h2 { margin-bottom: 8px; }
 .session-list-heading { gap: 4px; justify-content: flex-end; }
 #session-rows { display: grid; gap: 4px; margin-top: 8px; }
 .session-row { width: 100%; display: grid; gap: 3px; text-align: left; border: 0; border-radius: var(--radius); padding: 10px 12px; overflow-wrap: anywhere; }
-.session-row:hover { background: #20262a; }
+.session-row:is(:hover, [data-lit]) { background: #20262a; }
 .session-row[aria-current=true] { background: #263934; }
 .session-row[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--accent); }
 .session-picked { color: var(--accent); }
@@ -511,7 +540,7 @@ dialog h2 { margin-bottom: 8px; }
 .menu button[aria-pressed=true] { color: var(--accent); }
 .menu-body { position: relative; }
 .menu button { position: relative; z-index: 1; }
-.menu:not(#slash-menu) button:is(:hover, :active):not(:disabled) { background: transparent; }
+.menu:not(#slash-menu) button:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; }
 .menu-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
 .menu > .menu-indicator { inset-inline: 4px; }
 .menu-indicator.visible { opacity: 1; }
@@ -522,7 +551,8 @@ dialog h2 { margin-bottom: 8px; }
 #slash-menu .menu-group { display: grid; gap: 2px; }
 #slash-menu button { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 10px; border: 0; border-radius: var(--radius); }
 #slash-menu button:focus-visible { outline: none; }
-#slash-menu button:is([data-active], :hover):not(:disabled) { background: var(--hover); }
+#slash-menu button:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; } /* the pointer moves data-active, so only one command is lit */
+#slash-menu button[data-active]:not(:disabled) { background: var(--hover); }
 #slash-menu button[data-active] { box-shadow: inset 2px 0 0 var(--accent); }
 .slash-name { flex: none; font-weight: 650; }
 .slash-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -536,6 +566,7 @@ dialog h2 { margin-bottom: 8px; }
   .app { padding-block-start: env(safe-area-inset-top); }
   .topbar { min-height: 52px; padding-inline: 10px; gap: 4px; }
   .workspace, .workspace[data-panel=false] { grid-template-columns: minmax(0, 1fr); }
+  .workspace > .conversation { grid-area: 1 / 1; }
   .thread { padding-block-start: 16px; }
   .jump-latest { min-height: 44px; }
   .dock { gap: 5px; padding-block-end: max(8px, env(safe-area-inset-bottom)); }
@@ -568,10 +599,10 @@ dialog h2 { margin-bottom: 8px; }
 .footer-line button span { overflow-wrap: anywhere; }
 .topbar > .row:first-child, .footer-line > .row { min-width: 0; }
 #info-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
-#info-dialog { width: min(640px, 100%); }
 .info-embed { position: relative; }
 .info-embed .copy-corner { right: calc(var(--sb) + 5px); }
-.info-embed pre { height: min(320px, 50vh); padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
+#info-body:not([hidden]), #info-body > .freemodels-segments, .info-embed:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.info-embed pre { flex: 1; min-height: 160px; padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
 #info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
 #info-link { flex: 1; min-width: 0; }
 /* press feedback (press.mjs, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
@@ -608,12 +639,16 @@ button[data-failed]:not(.icon-button) { color: var(--error); }
 .row-group { width: 100%; margin: 8px 0 0; }
 .session-actions button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; }
 /* In "Continue a conversation" the choices come first and the list of conversations after them. */
-#new-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#new-form { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 #new-form .mode-switch { grid-row: 1; }
-#new-form .fields, #new-form .history { grid-row: 2; grid-column: 1; align-self: start; }
-#new-form .history { margin-block: 12px 0; }
+#new-form > * { grid-column: 1; }
+#new-form .fields, #new-form .history { grid-row: 2; }
+#new-form .fields { gap: 12px; align-content: start; padding-bottom: 12px; } /* the fields set the height; the conversation list takes the same */
+#new-form .history { display: flex; flex-direction: column; margin-block: 12px 0; }
 #new-form #new-error { grid-row: 3; }
 #new-form .dialog-actions { grid-row: 4; }
+/* The start screen has no Cancel, so the list also takes the row of the hidden Start button; an error needs its own row back. */
+.welcome #new-form:not(:has(#new-error:not([hidden]))) .history { grid-row: 2 / 5; }
 [data-browse]:disabled, .connections-button[aria-busy=true] { cursor: progress; }
 [data-browse][data-busy] > :not(.spinner) { display: none; }
 /* view transition, both ways: only the welcome card plays the CRT effect (it switches off to a bright line and a dot,
@@ -669,7 +704,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 .history-bar .small { flex: 1; min-width: 0; }
 /* While picking, the per-row delete button goes and the row (and its selection frame) takes the whole item. */
 #cli-list[data-selecting] .history-delete { display: none; }
-.history-item[data-selected] .history-row { background: var(--accent-soft, #2b3a36); box-shadow: inset 0 0 0 1px var(--accent); }
+.history-item:is([data-selected], [data-opening]) .history-row { background: var(--accent-soft, #2b3a36); box-shadow: inset 0 0 0 1px var(--accent); }
 .history-row { user-select: none; }
 .task-toast { bottom: 58px; }
 .composer textarea:disabled { color: transparent; }
@@ -696,7 +731,7 @@ html.vt .thread { view-transition-name: vt-thread; }
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text);
   font-size: 15px; line-height: 1.5; resize: none;
 }
-.message-edit textarea:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.message-edit textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .message-edit-actions { justify-content: flex-end; gap: 6px; }
 #history .message-markdown > :is(h1, h2, h3) { margin-block-start: 16px; }
 #history .message-markdown :is(ul, ol) { padding-inline-start: 1.6em; }
@@ -711,7 +746,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 #history .msg-action { width: 30px; height: 30px; }
 @media (hover: hover) and (pointer: fine) {
   #history .message > :is(.msg-actions, .turn-done) { opacity: 0; transition: opacity .12s; }
-  #history .message:is(:hover, :focus-within) > :is(.msg-actions, .turn-done),
+  #history .message:is(:hover, [data-lit], :focus-within) > :is(.msg-actions, .turn-done),
   #history > .message.assistant:last-child > :is(.msg-actions, .turn-done) { opacity: 1; }
 }
 
@@ -727,7 +762,7 @@ html.vt .thread { view-transition-name: vt-thread; }
   border-block-start: 1.5px solid currentColor; border-inline-end: 1.5px solid currentColor; transform: rotate(45deg);
 }
 #history :is(.activity-group, .thinking-block)[open] > summary::after { transform: rotate(135deg); }
-#history :is(.activity-group, .thinking-block) > summary:hover { color: var(--text); }
+#history :is(.activity-group, .thinking-block) > summary:is(:hover, [data-lit]) { color: var(--text); }
 #history :is(.activity-group, .thinking-block) > :is(.activity, p) {
   margin: 4px 0 0 4px; padding: 0 0 0 12px; border-inline-start: 1px solid var(--line); gap: 2px;
 }
@@ -771,7 +806,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 }
 .live[data-tasks=true] > summary { padding: 8px 13px; border-radius: var(--radius); }
 .live[data-tasks=true][open] > summary { border-end-start-radius: 0; border-end-end-radius: 0; }
-.live[data-tasks=false] > summary:hover { background: none; }
+.live[data-tasks=false] > summary:is(:hover, [data-lit]) { background: none; }
 .live-bridge { flex: none; width: 20px; height: 20px; color: var(--accent); }
 .live:not([data-busy=true]) .live-bridge { display: none; }
 .live-bridge-trace {
@@ -837,7 +872,6 @@ html.vt .thread { view-transition-name: vt-thread; }
 }
 
 /* Connections modal: the header and the provider list stay put; only the selected provider's content scrolls. */
-#providers-page[open] { display: flex; flex-direction: column; }
 #providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr) auto; }
 @media (max-width: 699px) { #providers-page .connections-layout { grid-template-rows: auto minmax(0, 1fr) auto; } }
 #providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
@@ -845,40 +879,43 @@ html.vt .thread { view-transition-name: vt-thread; }
 
 /* Bridge control icons (welcome corner, side-panel footer): the hover mark is a sliding line along the bottom, not the left edge. */
 .side-panel-footer { position: relative; }
-:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:hover:not(:disabled) { border-left: 1px solid transparent; } /* doubled class: the generic edge-line rule is more specific through button.error */
+:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:is(:hover, [data-lit]):not(:disabled) { border-left: 1px solid transparent; } /* doubled class: the generic edge-line rule is more specific through button.error */
 .bar-indicator { position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-bottom: 2px solid var(--accent); background: var(--hover); opacity: 0; pointer-events: none; z-index: 0;
-  transition: transform .16s ease-out, width .16s ease-out, height .16s ease-out, opacity .12s ease-out; }
+  transition: transform .16s ease-out, width .16s ease-out, height .16s ease-out, opacity .12s ease-out, background-color .16s ease-out, border-color .16s ease-out; }
 .bar-indicator.visible { opacity: 1; }
 .bar-indicator[data-tone=error] { border-bottom-color: var(--error); background: rgba(240, 170, 167, .14); }
 /* The sliding node draws the whole hover (fill and line), so it can stay on the last icon through a gap; the buttons draw none of their own. */
 :is(.welcome > .icon-button, .side-panel-footer .icon-button) { z-index: 1; }
 .side-panel-footer .icon-button { position: relative; }
-:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:hover:not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
+:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:is(:hover, [data-lit]):not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
 
 /* An icon button at the end of a field row (folder browse, test): its hover line is on the right edge, the side away from the field. */
 /* The tab close button carries its hover line on the bottom edge, curving with the corners. */
-.tab .tab-close.tab-close.icon-button:hover:not(:disabled) { border-left: 1px solid transparent; border-bottom: 2px solid var(--accent); }
-.row > :is(input, select, .dropdown-button) ~ .icon-button:not(.primary):hover:not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
-.row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):hover:not(:disabled) { border-right-color: var(--error); }
+.tab .tab-close.tab-close.icon-button:is(:hover, [data-lit]):not(:disabled) { border-left: 1px solid transparent; border-bottom: 2px solid var(--accent); }
+.row > :is(input, select, .dropdown-button) ~ .icon-button:not(.primary):is(:hover, [data-lit]):not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
+.row > :is(input, select, .dropdown-button) ~ .icon-button:is(.error, .modal-close):is(:hover, [data-lit]):not(:disabled) { border-right-color: var(--error); }
 
 /* Every other text button gets the same curved left line on hover (margin-left: -1px keeps its box and text where they were). */
-:is(dialog, .welcome) button:not(.primary, .icon-button, .secondary, .error, .dropdown-button, .menu button, .mode-switch button, [role=tab], .connections-item, .connections-toggle, .connections-update, .tab-select, .history-row, .chat-metric, .tile-preview, [data-slide] > *):hover:not(:disabled) { border-left: 2px solid var(--accent); margin-left: -1px; }
+:is(dialog, .welcome) button:not(.primary, .icon-button, .secondary, .error, .dropdown-button, .menu button, .session-actions button, .mode-switch button, [role=tab], .connections-item, .connections-toggle, .connections-update, .tab-select, .history-row, .chat-metric, .tile-preview, [data-slide] > *):is(:hover, [data-lit]):not(:disabled) { border-left: 2px solid var(--accent); margin-left: -1px; }
 
 /* Buttons side by side share one sliding hover node (see underliner): it draws the fill and the line, so it can rest on the last button through a gap. */
 [data-slide] > :is(button:not(.primary, .icon-button)) { position: relative; z-index: 1; }
-[data-slide][data-slide] > button:not(.primary, .icon-button) { background: transparent; }
+[data-slide] > button:not(.primary, .icon-button) { background: transparent !important; } /* also over the red hover fill of .error */
 .bar-indicator[data-edge=left] { border-bottom: 0; border-left: 2px solid var(--accent); }
 .bar-indicator[data-edge=left][data-tone=error] { border-left-color: var(--error); }
 
 /* Saved conversations: three lines per row, and one sliding hover over the whole row (delete button included). */
 #cli-list { position: relative; }
+#cli-list[data-opening] .history-item { pointer-events: none; }
+#cli-list[data-opening] .history-item:not([data-opening]) { opacity: .5; }
+.history-item[data-opening] .history-delete > .icon { display: none; }
 .history-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
 .history-indicator.visible { opacity: 1; }
 .history-item { position: relative; z-index: 1; }
-#cli-list .history-row:hover:not(:disabled) { background: transparent; }
+#cli-list .history-row:is(:hover, [data-lit]):not(:disabled) { background: transparent; }
 .history-model { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .history-model .icon { width: 13px; height: 13px; }
 .history-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-model .history-provider { flex: none; }
 .history-model .history-tier { margin-inline-start: auto; text-align: right; }
-.history-item .history-delete:hover:not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); border-left: 2px solid var(--error); }
+.history-item .history-delete:is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: rgba(240, 170, 167, .14); border-left: 2px solid var(--error); }

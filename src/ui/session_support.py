@@ -131,7 +131,12 @@ class _ActiveSession:
     closed: bool = False
     reload_notice: bool = False
     fork: bool = False  # the first start copies the resumed conversation instead of continuing it
+    fork_of: str | None = None  # until the copy has its own id, the session still carries this one
     history_pending: bool = False
+    auto_title: bool = False  # the name is cut from a request; a model or the user may still give a better one
+    title_source: str = ""
+    title_tries: int = 0
+    naming: asyncio.Task[None] | None = None
     resume_at: str | None = None  # the next start drops the conversation after this answer
     records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
     queue: list[dict] = field(default_factory=list)  # messages to send one by one after the turn

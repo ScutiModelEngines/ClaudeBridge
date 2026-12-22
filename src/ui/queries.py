@@ -22,6 +22,7 @@ from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.events import active_rows
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.session_policy import claude_dir
+from src.ui.titles import TITLE_LIMIT, is_rough, short_title
 from src.ui.session_support import (OpenIds, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
 
 PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
@@ -95,8 +96,8 @@ def _text(field: str, value: object) -> str:
 
 def _title(value: object) -> str:
     title = _text("title", value).strip()
-    if not title or len(title) > 80:
-        raise BridgeError(400, "Enter a session title, up to 80 characters.")
+    if not title or len(title) > TITLE_LIMIT:
+        raise BridgeError(400, f"Enter a session title, up to {TITLE_LIMIT} characters.")
     return title
 
 
@@ -180,14 +181,14 @@ def _head(path: Path) -> tuple[str | None, str | None]:
             continue
         cwd = cwd or (row.get("cwd") if isinstance(row.get("cwd"), str) else None)
         message = row.get("message")
-        if not title and row.get("type") == "user" and isinstance(message, dict):
+        if not title and row.get("type") == "user" and not row.get("isMeta") and isinstance(message, dict):
             content = message.get("content")
             if isinstance(content, list):
                 content = next((part.get("text") for part in content
                                 if isinstance(part, dict) and part.get("type") == "text"), None)
             # Text that starts with "<" is a command notice, not what the user typed.
             if isinstance(content, str) and content.strip() and not content.lstrip().startswith("<"):
-                title = " ".join(content.split())[:80]
+                title = short_title(content) or None
     return cwd, title
 
 
@@ -208,18 +209,21 @@ def _tail_rows(path: Path) -> list[dict]:
     return rows
 
 
-# As cli.bat's list does: a name from /rename, else Claude Code's own title, else the last prompt.
-_TITLE_KEYS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("last-prompt", "lastPrompt"))
-
-
-def _tail_title(rows: list[dict]) -> str | None:
-    for kind, key in _TITLE_KEYS:
+def _own_title(rows: list[dict]) -> str | None:
+    """A name from /rename or the web UI, else the title a model wrote. A name cut from a prompt does not count."""
+    for kind, key in (("custom-title", "customTitle"), ("ai-title", "aiTitle")):
         for row in rows:
             if row.get("type") == kind and isinstance(row.get(key), str):
                 text = re.sub(r"[\x00-\x20\x7f-\x9f]+", " ", row[key]).strip()
-                if text:
-                    return text[:67] + "..." if len(text) > 70 else text
+                if text and not is_rough(text):
+                    return text[:TITLE_LIMIT].rstrip()
+                break  # the newest of each kind counts
     return None
+
+
+def _last_prompt(rows: list[dict]) -> str | None:
+    return next((short_title(row["lastPrompt"]) or None for row in rows
+                 if row.get("type") == "last-prompt" and isinstance(row.get("lastPrompt"), str)), None)
 
 
 _ORIGINS = {"FreeLLMAPI": "freellmapi", "OmniRoute": "omniroute", "FreeModels": "freemodels",
@@ -263,16 +267,19 @@ _SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 def _resume_info(session_id: str) -> dict | None:
     """What a saved conversation used last: folder, model, permission mode and router. Blocking."""
     for path in claude_dir("projects").glob(f"*/{session_id}.jsonl"):
-        cwd, _ = _head(path)
+        cwd, first = _head(path)
+        tail = _tail_rows(path)
+        own = _own_title(tail)
         model = mode = None
-        for row in _tail_rows(path):
+        for row in tail:
             message = row.get("message")
             if (model is None and row.get("type") == "assistant" and isinstance(message, dict)
                     and isinstance(message.get("model"), str) and message["model"] != "<synthetic>"):
                 model = message["model"]
             if mode is None and isinstance(row.get("permissionMode"), str):
                 mode = row["permissionMode"]
-        return {"cwd": cwd, "model": model, "permission_mode": mode, "origin": _origin(path)}
+        return {"cwd": cwd, "model": model, "permission_mode": mode, "origin": _origin(path),
+                "title": own or first or _last_prompt(tail), "auto_title": own is None}
     return None
 
 
@@ -438,7 +445,7 @@ def _history(known: set[str], limit: int = 30) -> list[dict]:
         try:
             cwd, title = _head(path)
             tail = _tail_rows(path)
-            title = _tail_title(tail) or title
+            title = _own_title(tail) or title or _last_prompt(tail)
             if cwd and title and Path(cwd).is_dir() and _bridge_started(path):
                 provider, tier = _infer_provider({"model": _last_model(tail), "origin": _origin(path)})
                 rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": _last_message_time(tail, modified),

@@ -9,9 +9,33 @@ $startedOn = 'the bridge'
 
 # Read the title in one pass. Without a recorded origin, the first answer tells it: a fork and a conversation from
 # before the routers have none.
+# As short_title in src/ui/titles.py: the first line with words in it, without markup, cut between words.
+$ellipsis = [string][char]0x2026
+function Get-ShortTitle([string]$text) {
+    foreach ($line in $text -split '\r?\n') {
+        if ($line -match '^\s*```\S*\s*$') { continue }
+        $line = ($line -replace '[\x00-\x20\x7f-\x9f]+', ' ') -replace '^[\s`>#*_\-+]+|[\s`*_]+$', ''
+        if ($line -notmatch '[\p{L}\p{N}]') { continue }
+        if ($line.Length -le 60) { return $line }
+        $cut = $line.Substring(0, 59)
+        if ($cut.Substring(20).Contains(' ')) { $cut = $cut.Substring(0, $cut.LastIndexOf(' ')) }
+        return $cut.TrimEnd(' ,.;:-'.ToCharArray()) + $ellipsis
+    }
+}
+
+# The text a person typed in a "user" line; nothing for tool results, notes and command notices.
+function Get-TypedText([string]$line) {
+    try { $row = $line | ConvertFrom-Json } catch { return }
+    if ($row.type -cne 'user' -or $row.isMeta) { return }
+    $content = $row.message.content
+    if ($content -isnot [string]) { $content = @($content | Where-Object { $_.type -ceq 'text' })[0].text }
+    if ($content -and -not $content.TrimStart().StartsWith('<')) { $content }
+}
+
 function Get-ConversationTitle([string]$path) {
     $started = [bool](Get-RecordedOrigin $path)
     $titles = @{}
+    $first = $null
     # "ReadWrite": a running session may be writing the file.
     $reader = New-Object IO.StreamReader([IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
     try {
@@ -26,18 +50,26 @@ function Get-ConversationTitle([string]$path) {
             }
             # The last entry of each kind counts. Quotes inside a message are escaped, so only entries match.
             elseif ($line -match '"type":"(custom-title|ai-title|last-prompt)"') { $titles[$Matches[1]] = $line }
+            elseif (-not $first -and $line.Contains('"type":"user"')) { $first = Get-ShortTitle (Get-TypedText $line) }
         }
     }
     finally { $reader.Dispose() }
     if (-not $started) { return }
-    # A name given with /rename, else Claude Code's own title, else the last prompt.
-    foreach ($kind in @(('custom-title', 'customTitle'), ('ai-title', 'aiTitle'), ('last-prompt', 'lastPrompt'))) {
+    # A name given with /rename or in the web UI, else the title a model wrote, else the first prompt, else the last one.
+    foreach ($kind in @(('custom-title', 'customTitle'), ('ai-title', 'aiTitle'))) {
         $entry = $titles[$kind[0]]
         if (-not $entry) { continue }
         try { $text = [string]($entry | ConvertFrom-Json).($kind[1]) } catch { continue }
         # No control characters: the text comes from a model or a pasted prompt and goes to the terminal.
         $text = ($text -replace '[\x00-\x20\x7f-\x9f]+', ' ').Trim()
-        if ($text.Length -gt 70) { $text = $text.Substring(0, 67) + '...' }
+        # A name cut from a prompt, as older versions saved it, does not count (is_rough in src/ui/titles.py).
+        if ($text.StartsWith('```') -or $text.EndsWith($ellipsis) -or ($text.Length -eq 80 -and $text.EndsWith('...'))) { continue }
+        if ($text.Length -gt 100) { $text = $text.Substring(0, 100).TrimEnd() }
+        if ($text) { return $text }
+    }
+    if ($first) { return $first }
+    if ($titles['last-prompt']) {
+        try { $text = Get-ShortTitle ([string]($titles['last-prompt'] | ConvertFrom-Json).lastPrompt) } catch { $text = $null }
         if ($text) { return $text }
     }
     '(no title)'

@@ -25,7 +25,7 @@ HTMLDialogElement.prototype.close = function close(value) {
     delete dialog.dataset.closing;
     nativeClose.call(dialog, value);
   };
-  const onEnd = (event) => { if (event.target === dialog && event.animationName === "modal-off") finish(); };
+  const onEnd = (event) => { if (event.target === dialog && ["modal-off", "vt-slide-out"].includes(event.animationName)) finish(); };
   timer = setTimeout(finish, 450); // the animation is 300 ms; never leave a dialog open if it does not run
   closing.set(this, finish);
   this.addEventListener("animationend", onEnd);

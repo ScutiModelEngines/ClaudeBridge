@@ -3,6 +3,7 @@ import {effortOptions, fillModels, fillProviders, fillSelect, titleCase} from ".
 export function initWorkflow({store, api}) {
   const dialog = document.createElement("dialog");
   dialog.id = "workflow-dialog";
+  dialog.dataset.size = "large";
   dialog.setAttribute("aria-labelledby", "workflow-heading");
   dialog.innerHTML = `
     <div class="row spread"><div class="row"><h2 id="workflow-heading">Task workflow</h2>

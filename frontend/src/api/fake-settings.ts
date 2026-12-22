@@ -1,0 +1,86 @@
+import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics } from "./types";
+import { settings } from "./fake-data";
+import { demoConnections } from "./fake-connection-data";
+
+let searchOn = true;
+export const currentSettings = { ...settings };
+
+export const demoSettings = {
+  async getInsights(): Promise<Insights> {
+    return {scope: "Demo data", sessions: [{origin: "codex", tool_calls: 4, tool_errors: {}, models: {"gpt-6.1-terra": {messages: 2, input_tokens: 2100, output_tokens: 180, cache_read_input_tokens: 0}}}]};
+  },
+  async getDiagnostics(): Promise<Diagnostics> {
+    return {claude_cli: true, python: true, session_guard: true, transcript_directory: true, mcp_catalog: true, router_model_capabilities: "Demo data", network_probes: "not run"};
+  },
+  async listHistory() {
+    return [
+      { id: "demo-1", cwd: "D:\\Work\\ClaudeBridge", title: "Fix the context window clamp for routers", modified: Date.now() / 1000 - 3600, provider: "codex", model: "sonnet" },
+      { id: "demo-2", cwd: "D:\\Work\\ServiceHub", title: "Add a health check to the hub", modified: Date.now() / 1000 - 86400, provider: "freemodels", model: "freemodels-standard" },
+    ];
+  },
+  async deleteHistory() {},
+  async listMcp() {
+    return { servers: [{ id: "search", name: "Web search", description: "Search the web through FreeLLMAPI or OmniRoute.", enabled: searchOn, providers: ["freellmapi", "omniroute"], ready: true, problem: null }] };
+  },
+  async setMcp(id: string, enabled: boolean) {
+    searchOn = enabled;
+    return demoSettings.listMcp();
+  },
+  async listConnections() {
+    return { providers: demoConnections.map((row) => ({ ...row })) };
+  },
+  async saveConnection(id: string, {key, ...fields}: ConnectionFields) {
+    const row = demoConnections.find((entry) => entry.id === id);
+    if (!row) throw new Error("Connection not found.");
+    Object.assign(row, fields, key ? {has_key: true, ready: true} : {});
+    return { ...row };
+  },
+  async deleteConnection(id: string) {
+    const row = demoConnections.find((entry) => entry.id === id);
+    if (row) Object.assign(row, { has_key: false, ready: false });
+  },
+  async listModels() {
+    return { models: ["auto/smart", "auto/coding", "auto/fast"] };
+  },
+  async modelUpdates(id: string): Promise<ModelUpdates> {
+    if (id === "deepseek") return { checked: true, models: ["deepseek-flash", "deepseek-pro"], old: ["deepseek-chat"], recommended: {}, updates: {} };
+    if (id === "minimax") return { checked: false, models: ["MiniMax-M4", "MiniMax-M3.1-Flash"], old: [], recommended: {}, updates: {} };
+    return {
+      checked: true,
+      models: id === "claude" || id === "anthropic" ? ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-2"] : ["gpt-6.1-terra", "gpt-6.2-terra", "gpt-6.2-sol"],
+      old: id === "claude" || id === "anthropic" ? ["claude-opus-4-1"] : ["gpt-5.6-terra"],
+      recommended: {},
+      updates: id === "claude" || id === "anthropic" ? { sonnet: "claude-sonnet-5-6" } : { haiku: "gpt-6.2-terra" },
+    };
+  },
+  async codexLogin() {
+    return { signing_in: true };
+  },
+  async claudeLogin() {
+    return { opened: true };
+  },
+  async stopBridge() {
+    return { start: "claudebridge://start" };
+  },
+  async restartBridge() {},
+  async updateStatus() {
+    return { available: false, message: "Up to date (version demo)." };
+  },
+  async applyUpdate() {},
+  async updateLog() {
+    return { log: "" };
+  },
+  async testRoute() {
+    return { ok: true, message: "Demo data." };
+  },
+  async pickFolder() {
+    return { path: "D:\\Work\\ClaudeBridge" };
+  },
+  async getSettings() {
+    return { ...currentSettings };
+  },
+  async putSettings(fields: Partial<Settings>) {
+    Object.assign(currentSettings, fields);
+    return demoSettings.getSettings();
+  },
+};

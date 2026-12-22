@@ -202,18 +202,22 @@ class UIApi:
         resume = body.get("resume")
         if resume is not None and not _SESSION_ID.fullmatch(_text("resume", resume)):
             raise BridgeError(400, "Invalid resume session ID.")
-        notice = None
+        notice = title = None
+        auto_title = False
         # The saved conversation is read while the provider checks run.
         reading = asyncio.create_task(asyncio.to_thread(saved_history, resume)) if resume is not None else None
         if resume is not None:
             derived, notice = await self._resume_fields(resume, settings)
+            title, auto_title = derived.pop("title", None), derived.pop("auto_title", False)
+            if body.get("fork") is True:
+                title, auto_title = None, False
             body = {**derived, **body}
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await _cwd(fields.pop("cwd"))
         fields = {name: _text(name, value) for name, value in fields.items()}
         await self._check_model(request, fields["provider"], fields["model"])
         past = await reading if reading is not None else []
-        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True), show_message=True)
+        session = await _manager_call(self.manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True, title=title, auto_title=auto_title), show_message=True)
         if notice:
             self.manager.notify(session.id, notice)
         return JSONResponse(asdict(session), status_code=201)
@@ -229,7 +233,7 @@ class UIApi:
             # A saved FreeRouter session keeps its provider and tier; it never falls back to another one.
             if tier not in FREEMODELS_MODELS:
                 raise BridgeError(409, "The saved FreeRouter tier could not be recovered.")
-            fields = {"provider": "freemodels", "model": tier}
+            fields = {"provider": "freemodels", "model": tier, "title": info.get("title"), "auto_title": info.get("auto_title") is True}
             if info["cwd"]:
                 fields["cwd"] = info["cwd"]
             if info["permission_mode"] in CHOICES["permission_mode"]:
@@ -243,7 +247,7 @@ class UIApi:
         if _api_is_plain(candidate):
             if tier not in PLAIN_MODELS:
                 tier = "opus"  # tierless API providers have no Extreme tier
-        fields = {"provider": candidate, "model": tier}
+        fields = {"provider": candidate, "model": tier, "title": info.get("title"), "auto_title": info.get("auto_title") is True}
         if info["cwd"]:
             fields["cwd"] = info["cwd"]
         if info["permission_mode"] in CHOICES["permission_mode"]:
@@ -786,14 +790,14 @@ class UIApi:
         return JSONResponse({"servers": await states_with_descriptors()})
 
 
-def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
+def ui_routes(api: UIApi, web_dir: Path, next_dir: Path | None = None) -> list[BaseRoute]:
     static = UIStaticFiles(directory=web_dir, html=True, check_dir=False)
 
     async def index(request: Request) -> Response:
         # The page loads api/ and ./*.js relative to /web/, so /web itself must redirect.
         return RedirectResponse("/web/", status_code=307, headers=NO_STORE)
 
-    return [
+    routes: list[BaseRoute] = [
         Mount("/web/api", routes=[
             Route("/sessions", api.sessions),
             Route("/sessions", api.create, methods=["POST"]),
@@ -833,5 +837,20 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
             Route("/history/{id}", api.delete_history, methods=["DELETE"]),
         ], middleware=[Middleware(RequireUIHeader)]),
         Route("/web", index),
-        Mount("/web", app=static),
     ]
+
+    if next_dir is not None:
+        next_static = UIStaticFiles(directory=next_dir, html=True, check_dir=False)
+
+        async def next_index(request: Request) -> Response:
+            return RedirectResponse("/web/next/", status_code=307, headers=NO_STORE)
+
+        routes.extend([
+            Route("/web/next", next_index),
+            Mount("/web/next", app=next_static),
+        ])
+
+    routes.append(Mount("/web", app=static))
+
+    return routes
+

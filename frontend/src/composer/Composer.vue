@@ -1,0 +1,265 @@
+<script setup lang="ts">
+import {computed, inject, nextTick, onMounted, onUnmounted, ref, watch} from "vue"
+import type {Attachment} from "../api/types"
+import {toMarkdown, toPromptText} from "../lib/prompt-fences"
+import {FakeKey} from "../store/types"
+import Icon from "../ui/Icon.vue"
+import MenuPopover from "../ui/MenuPopover.vue"
+import {actionPending, runAction} from "./actions"
+import AttachmentTiles from "./AttachmentTiles.vue"
+import {useDraftStore} from "./drafts"
+import PromptEditor from "./PromptEditor.vue"
+import SlashMenu from "./SlashMenu.vue"
+import {useActiveSession} from "./useActiveSession"
+import {useAttachments} from "./useAttachments"
+import {usePromptHistory} from "./usePromptHistory"
+import {useSlash} from "./useSlash"
+import WaitingQueue from "./WaitingQueue.vue"
+
+const HINT = "Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach."
+const {store, activeId, session, busy, waiting, ready} = useActiveSession()
+const {drafts, sending, read: readDraft, persist, drop} = useDraftStore(inject(FakeKey, false))
+const text = ref("")
+const editor = ref<InstanceType<typeof PromptEditor>>()
+const form = ref<HTMLFormElement>()
+const addButton = ref<HTMLButtonElement>()
+const addMenu = ref<InstanceType<typeof MenuPopover>>()
+const fileInput = ref<HTMLInputElement>()
+const caret = ref<number | null>(null)
+let accepting = false
+
+const history = usePromptHistory(computed(() => session.value?.messages))
+const slash = useSlash(() => session.value?.meta.cwd ?? "")
+const {menu: slashMenu, visible: slashCommands, opened: slashOpened, active: slashActive} = slash
+const input = () => editor.value?.el
+const markdown = () => toMarkdown(text.value)
+const suggestion = computed(() => session.value ? slash.suggest(text.value, caret.value) : null)
+const {attachments, files, note, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop} =
+  useAttachments(activeId, () => input()?.focus())
+
+const locked = computed(() => !session.value)
+const empty = computed(() => !markdown().trim())
+// While a turn runs the button stops it, until something is typed to send.
+const stops = computed(() => busy.value && empty.value)
+const spinner = computed(() => Boolean(session.value?.starting)
+  || actionPending(activeId.value, "send") || actionPending(activeId.value, "stop"))
+const sendDisabled = computed(() => locked.value || (!spinner.value && !busy.value && empty.value))
+// The spinner only blocks the button while it acts as the stop button (nothing typed).
+const sendBlocked = computed(() => sendDisabled.value || (spinner.value && empty.value))
+// Present without a value: "true" would also dim the button.
+const busyAttr = computed(() => (spinner.value ? {"aria-busy": ""} : {}) as Record<string, string>)
+const sendName = computed(() => stops.value ? "Stop response" : "Send message")
+const placeholder = computed(() => waiting.value ? "Answer the permission request, or type to add to the turn"
+  : busy.value ? "Enter to send now, Ctrl+Enter to queue" : HINT)
+
+// A suggestion shows only while the caret sits in the box, or the focus is in the slash menu.
+function refreshCaret() {
+  const box = input()
+  const focus = document.activeElement
+  if (box && focus === box) caret.value = box.selectionStart === box.selectionEnd ? box.selectionStart : null
+  else caret.value = focus?.closest("#slash-menu") ? text.value.length : null
+}
+function setText(value: string) {
+  text.value = toPromptText(value.replace(/\r\n?/g, "\n"))
+}
+function toEnd(value: string) {
+  setText(value)
+  input()?.setSelectionRange(text.value.length, text.value.length)
+  refreshCaret()
+}
+function focus() {
+  if (!input()?.disabled && !document.querySelector("dialog:modal")) input()?.focus({preventScroll: true})
+}
+async function sendText(value: string, queue = false) {
+  const copy = value.trim()
+  const id = activeId.value
+  const target = session.value
+  if (!copy || id === null || !target) return
+  // A retry or an edit is still rewinding the conversation: keep the text in the box until it has finished.
+  if (actionPending(id, "retry") || actionPending(id, "edit")) return
+  // Not ready for a new turn yet: join the running turn.
+  const running = !ready.value || Boolean(target.starting) || actionPending(id, "send")
+  if (target.notice?.text === "Resumed session.") store.dispatch({type: "ui:dismiss", session_id: id})
+  slash.close()
+  const previous = markdown()
+  sending.set(id, previous || value)
+  const sentFiles = attachments.get(id) ?? []
+  attachments.delete(id)
+  setText("")
+  history.reset()
+  const success = await runAction(store, actionPending(id, "send") ? "add" : "send", async () => {
+    if (running) return store.actions.add(copy, sentFiles, queue)
+    if (await store.actions.send(copy, sentFiles) === false) throw new Error("The message could not be sent yet. Try again.")
+  })
+  sending.delete(id)
+  if (!success) {
+    const draft = activeId.value === id ? markdown() : drafts.get(id)
+    const next = [previous || value, draft].filter(Boolean).join("\n")
+    if (activeId.value === id) setText(next)
+    else drafts.set(id, next)
+    setFiles(id, [...sentFiles, ...(attachments.get(id) ?? [])])
+  }
+  if (store.state.byId[id]) persist(id, activeId.value === id ? markdown() : drafts.get(id))
+}
+
+function submit() {
+  if (sendBlocked.value) return
+  if (!stops.value) return void sendText(markdown())
+  const held = (session.value?.waiting ?? []).map((item) => item.text)
+  if (held.length) setText(held.join("\n"))
+  void runAction(store, "stop", () => store.actions.stop())
+}
+
+function filterSlash() {
+  if (accepting) return
+  const value = markdown().trimStart()
+  if (/^\/\S*$/.test(value)) void slash.show(value, input(), false)
+  else slash.close()
+}
+function onEdit(composing: boolean) {
+  history.reset()
+  if (!composing) filterSlash()
+}
+function accept(): boolean {
+  const found = suggestion.value
+  const box = input()
+  if (!found || !box) return false
+  accepting = true
+  box.focus()
+  box.setRangeText(found.text, found.start, found.end, "end")
+  editor.value!.changed()
+  accepting = false
+  slash.close()
+  return true
+}
+const plain = (event: KeyboardEvent) => !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+const accepts = (event: KeyboardEvent) => ["Tab", "ArrowRight", "Enter"].includes(event.key) && plain(event)
+
+function onSlashKey(event: KeyboardEvent) {
+  if (accepts(event) && accept()) event.preventDefault()
+  else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault()
+    slash.move(event.key === "ArrowDown" ? 1 : -1)
+  }
+}
+function onKeydown(event: KeyboardEvent) {
+  if (event.target !== input() || event.isComposing || event.keyCode === 229) return
+  if (suggestion.value && accepts(event)) {
+    event.preventDefault()
+    accept()
+    return
+  }
+  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (slashOpened.value) {
+      event.preventDefault()
+      slash.move(event.key === "ArrowDown" ? 1 : -1)
+      return
+    }
+    const step = history.walk(event.key, markdown())
+    if (!step) return
+    event.preventDefault()
+    if (step.text !== null) toEnd(step.text)
+  } else if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault()
+    if (busy.value) void sendText(markdown(), event.ctrlKey || event.metaKey)
+    else if (!sendDisabled.value) form.value?.requestSubmit()
+  }
+}
+
+function onSlashToggle(open: boolean) {
+  slashOpened.value = open
+  if (!open) slashActive.value = undefined
+}
+function pickCommand(command: string) {
+  void sendText(command)
+  focus()
+}
+function showSlash() {
+  addMenu.value?.close()
+  if (!locked.value) void slash.show("/", input(), true)
+}
+function attach() {
+  addMenu.value?.close()
+  fileInput.value?.click()
+}
+function onAddKey(event: KeyboardEvent) {
+  if (event.key !== "ArrowDown") return
+  event.preventDefault()
+  addMenu.value?.open(addButton.value)
+  addMenu.value?.focusFirst()
+}
+function takeQueued(value: string) {
+  setText([value, markdown()].filter(Boolean).join("\n"))
+  input()?.focus()
+}
+// The thread's "Retry from here" reads the box, fills it, and may put the old content back.
+function read(id: string) {
+  return {text: id === activeId.value ? markdown() : readDraft(id), files: attachments.get(id) ?? []}
+}
+function fill(id: string, draft: {text: string; files: Attachment[]}) {
+  if (id === activeId.value) {
+    setText(draft.text)
+    history.reset()
+  } else drafts.set(id, draft.text)
+  setFiles(id, draft.files)
+  persist(id, draft.text)
+}
+
+watch(activeId, (id, previous) => {
+  if (previous != null && store.state.byId[previous]) {
+    drafts.set(previous, markdown())
+    persist(previous, markdown())
+  }
+  setText(readDraft(id))
+  history.reset()
+  slash.close()
+}, {immediate: true})
+watch(() => Object.keys(store.state.byId), (ids, before) => {
+  for (const id of before.filter((each) => !ids.includes(each))) {
+    drop(id)
+    attachments.delete(id)
+  }
+})
+watch(locked, (value) => { if (value) slash.close() })
+watch(text, () => nextTick(refreshCaret))
+
+const save = () => persist(activeId.value, markdown())
+onMounted(() => window.addEventListener("pagehide", save))
+onUnmounted(() => {
+  window.removeEventListener("pagehide", save)
+})
+
+defineExpose({read, fill, focus, showSlash, focusAdd: () => addButton.value?.focus()})
+</script>
+
+<template>
+  <WaitingQueue @edit="takeQueued" />
+  <form id="composer" ref="form" class="composer" aria-label="Message composer" :aria-disabled="locked"
+    :data-drop="dropping ? '' : undefined" @submit.prevent="submit" @keydown="onKeydown" @paste="onPaste"
+    @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
+    <label for="prompt"><span class="sr-only">Message</span> <span id="prompt-history-count" class="prompt-history-count"
+      :hidden="!history.indicator.value" :title="history.indicator.value?.title"
+      :aria-label="history.indicator.value?.label">{{ history.indicator.value?.text }}</span></label>
+    <AttachmentTiles :files="files" @remove="removeFile" />
+    <PromptEditor ref="editor" v-model="text" :disabled="locked" :placeholder="placeholder" :suffix="suggestion?.suffix"
+      @edit="onEdit" @caret="refreshCaret" />
+    <input id="file-input" ref="fileInput" type="file" multiple hidden @change="onFiles">
+    <div class="row composer-actions">
+      <button id="add-button" ref="addButton" type="button" class="icon-button" aria-label="Add to message" title="Add to message"
+        popovertarget="add-menu" :disabled="locked" @keydown="onAddKey"><Icon name="plus" /></button>
+      <button id="mic" type="button" class="icon-button" aria-label="Microphone" title="Microphone" :disabled="locked"><Icon name="mic" /></button>
+      <button id="send" class="icon-button primary" type="submit" :aria-label="sendName" :title="sendName" :disabled="sendDisabled"
+        :aria-disabled="sendBlocked" v-bind="busyAttr" :data-stops="stops && !spinner ? '' : undefined">
+        <svg class="icon" aria-hidden="true" :hidden="spinner ? '' : undefined"><use :href="stops ? '#i-stop' : '#i-send'" /></svg>
+        <span id="send-spinner" class="spinner" aria-hidden="true" :hidden="!(spinner || stops)" />
+      </button>
+    </div>
+  </form>
+  <MenuPopover id="add-menu" ref="addMenu" :anchor="addButton" aria-label="Add to message">
+    <button id="attach-example" type="button" @click="attach">Attach files</button>
+    <button id="show-slash" type="button" @click="showSlash">Slash commands</button>
+  </MenuPopover>
+  <SlashMenu ref="slashMenu" :anchor="form" :commands="slashCommands" :active="slashActive" @pick="pickCommand"
+    @activate="slashActive = $event; refreshCaret()" @key="onSlashKey" @toggle="onSlashToggle" />
+  <div class="slow-toast row task-toast" role="status" :hidden="!note"><span>{{ note }}</span></div>
+</template>

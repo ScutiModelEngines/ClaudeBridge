@@ -1,5 +1,6 @@
 // The Connections modal (#providers, #providers/<id>): one place to set up each provider.
 import {element as el, highlighter, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
+import {HOLD_MS, press, pressOnly} from "./press.mjs";
 import {providerGroup, providerRank} from "./settings.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
@@ -46,6 +47,33 @@ function report(result, _button, text, error = false) {
   result.classList.toggle("error", error);
   say(result, text);
 }
+
+// Runs a button's work with press feedback; the result also stays in the footer, where a long text can be read.
+// `work` answers the result text, or throws.
+async function reported(result, button, start, work) {
+  report(result, button, start);
+  try {
+    const text = await work();
+    report(result, button, text);
+    return text;
+  } catch (failure) {
+    report(result, button, failure.message, true);
+    throw failure;
+  }
+}
+async function act(result, button, start, work) {
+  if (button.disabled) return null;
+  const answer = await press(button, () => reported(result, button, start, work), {lazy: true, tip: (text) => text});
+  if (answer) setTimeout(() => { button.hidden = Boolean(button.leaving); }, HOLD_MS);
+  return answer;
+}
+// A button that its own success hides stays until the result was seen.
+function setHidden(button, hidden) {
+  button.leaving = hidden;
+  if (!hidden || button.dataset.pressing === undefined) button.hidden = hidden;
+}
+// The press hides the button: only the press animation, then the work.
+const actAndLeave = (button, work) => { pressOnly(button); setTimeout(work, 180); };
 
 const DISMISSED = "connections-dismissed-updates";
 const dismissed = () => { try { return JSON.parse(localStorage.getItem(DISMISSED)) ?? []; } catch { return []; } };
@@ -130,7 +158,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const nav = el("nav", "connections-list");
   nav.setAttribute("aria-label", "Connection sections");
   // The same sliding highlight as the side panel: it follows the pointer and rests on the open section.
-  const {move: moveIndicator, node: indicator} = highlighter(nav, "connections-indicator");
+  const {move: moveIndicator} = highlighter(nav, "connections-indicator");
   const restIndicator = () => moveIndicator(nav.querySelector("[aria-current]"));
   nav.addEventListener("pointerover", (event) => {
     const button = event.target.closest("button");
@@ -143,21 +171,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   const side = el("div", "connections-side");
   const toggle = el("button", "connections-toggle");
   toggle.type = "button";
+  // The chevron points right; CSS turns it left while expanded.
+  const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  chevron.setAttribute("class", "icon");
+  chevron.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-chevron");
+  chevron.append(use);
+  toggle.append(chevron);
   const setCollapsed = (collapsed) => {
     layout.toggleAttribute("data-collapsed", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    // The chevron points right; CSS turns it left while expanded.
-    const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    chevron.setAttribute("class", "icon");
-    chevron.setAttribute("aria-hidden", "true");
-    use.setAttribute("href", "#i-chevron");
-    chevron.append(use);
-    toggle.replaceChildren(chevron, ...(collapsed ? [] : [el("span", "", "Collapse")]));
     toggle.title = toggle.ariaLabel = collapsed ? "Expand sections" : "Collapse sections";
-    // Row sizes change: drop the cached highlight so it re-measures instead of keeping the old box.
-    indicator.remove();
-    restIndicator();
   };
   toggle.addEventListener("click", () => {
     const collapsed = !layout.hasAttribute("data-collapsed");
@@ -254,24 +279,19 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const listOnly = isRouter(provider); // reads the model list; the others answer one request
     if (listOnly) test.title = "Checks the saved model list without sending a generation request.";
     else if (!isFreeRouter(provider)) test.title = "Sends one short request; it costs a few tokens.";
+    const work = async () => {
+      if (listOnly) return `Connected. ${(await api.listModels(provider.id)).models.length} model IDs listed.`;
+      const answer = await api.testRoute(provider.id, isFreeRouter(provider) ? undefined : "sonnet");
+      if (!answer.ok) throw new Error(answer.message);
+      return answer.message;
+    };
+    test.addEventListener("click", () => act(result, test, "Testing…", work));
+    // A test nobody pressed for: the button spins, the result goes to the footer only.
     const run = async () => {
       setBusy(test, true);
-      report(result, test, "Testing…");
-      try {
-        if (listOnly) {
-          const {models} = await api.listModels(provider.id);
-          report(result, test, `Connected. ${models.length} model IDs listed.`);
-        } else {
-          const answer = await api.testRoute(provider.id, isFreeRouter(provider) ? undefined : "sonnet");
-          report(result, test, answer.message, !answer.ok);
-        }
-      } catch (failure) {
-        report(result, test, failure.message, true);
-      } finally {
-        setBusy(test, false);
-      }
+      await reported(result, test, "Testing…", work).catch(() => {});
+      setBusy(test, false);
     };
-    test.addEventListener("click", run);
     actions.append(test);
     return run;
   }
@@ -390,20 +410,12 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   // Asks the catalog again (the server drops its cached list) and hands the answer to `apply`.
   function refreshButton(provider, result, apply) {
     const button = actionButton("Refresh models: check the model catalog again", "secondary", "button", "retry");
-    button.addEventListener("click", async () => {
-      setBusy(button, true);
-      report(result, button, "Checking the model catalog…");
-      try {
-        const data = await api.modelUpdates(provider.id, true);
-        apply(data);
-        if (data.checked === false) report(result, button, NO_CATALOG[provider.id] ?? "Could not read the model catalog.", true);
-        else report(result, button, "Model catalog checked.");
-      } catch (failure) {
-        report(result, button, failure.message, true);
-      } finally {
-        setBusy(button, false);
-      }
-    });
+    button.addEventListener("click", () => act(result, button, "Checking the model catalog…", async () => {
+      const data = await api.modelUpdates(provider.id, true);
+      apply(data);
+      if (data.checked === false) throw new Error(NO_CATALOG[provider.id] ?? "Could not read the model catalog.");
+      return "Model catalog checked.";
+    }));
     return button;
   }
 
@@ -416,10 +428,10 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const save = actionButton("Save models", provider.ready ? "primary" : "secondary", "submit", "check");
     const actions = el("div", "connections-toolbar");
     const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
-    undo.addEventListener("click", tiers.revert);
+    undo.addEventListener("click", () => actAndLeave(undo, tiers.revert));
     const account = group(signIn);
     actions.append(group(save, undo), account);
-    const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
+    const syncSave = () => { setHidden(save, !tiers.dirty()); setHidden(undo, !tiers.dirty()); };
     tiers.watch(syncSave);
     syncSave();
     testControls(provider, account, result);
@@ -432,7 +444,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
     // The sign-in happens in the browser tab Codex opens: ask until the bridge has the login, or Codex has ended.
     async function waitForLogin() {
-      setBusy(signIn, true);
       report(result, signIn, "Finish the sign-in in the browser tab that opened.");
       let row = null;
       while (card.isConnected || !row) {
@@ -440,46 +451,32 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
         row = (await api.listConnections()).providers.find(({id}) => id === "codex");
         if (!row.signing_in) break;
       }
-      setBusy(signIn, false);
-      report(result, signIn, row?.ready ? "Signed in." : "Sign-in did not finish.", !row?.ready);
       if (row) await update(row);
+      if (!row?.ready) throw new Error("Sign-in did not finish.");
+      return "Signed in.";
     }
-
-    const fail = (failure) => {
-      setBusy(signIn, false);
-      report(result, signIn, failure.message, true);
-    };
-    signIn.addEventListener("click", async () => {
-      setBusy(signIn, true);
-      try {
-        await api.codexLogin();
-        await waitForLogin();
-      } catch (failure) {
-        fail(failure);
-      }
-    });
+    signIn.addEventListener("click", () => act(result, signIn, "", async () => {
+      await api.codexLogin();
+      return waitForLogin();
+    }));
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled || save.hidden) return;
-      setBusy(save, true);
-      (async () => {
-        try {
-          const row = await api.saveConnection("codex", tiers.values());
-          tiers.fill(row);
-          report(result, save, "Saved. New sessions use these models.");
-          await update(row);
-        } catch (failure) {
-          report(result, save, failure.message, true);
-        } finally {
-          setBusy(save, false);
-        }
-      })();
+      if (save.hidden) return;
+      act(result, save, "", async () => {
+        const row = await api.saveConnection("codex", tiers.values());
+        tiers.fill(row);
+        await update(row);
+        return "Saved. New sessions use these models.";
+      });
     });
     const tierSection = section("Tier models",
       el("p", "connections-hint small muted", "The model each tier uses in bridge sessions."), tiers.grid);
     tierSection.append(actions);
     card.append(tierSection);
-    if (provider.signing_in) waitForLogin().catch(fail);
+    if (provider.signing_in) {
+      setBusy(signIn, true);
+      reported(result, signIn, "", waitForLogin).catch(() => {}).finally(() => setBusy(signIn, false));
+    }
   }
 
   function claudePanel(provider, card, result) {
@@ -492,10 +489,10 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const save = actionButton("Save models", "primary", "submit", "check");
     const actions = el("div", "connections-toolbar");
     const undo = actionButton("Revert the tier models", "secondary", "button", "undo");
-    undo.addEventListener("click", tiers.revert);
+    undo.addEventListener("click", () => actAndLeave(undo, tiers.revert));
     const account = group(signIn);
     actions.append(group(save, undo), account);
-    const syncSave = () => { save.hidden = undo.hidden = !tiers.dirty(); };
+    const syncSave = () => { setHidden(save, !tiers.dirty()); setHidden(undo, !tiers.dirty()); };
     tiers.watch(syncSave);
     syncSave();
     testControls(provider, account, result);
@@ -505,33 +502,19 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : "");
     };
     actions.append(group(refreshButton(provider, result, apply)));
-    signIn.addEventListener("click", async () => {
-      setBusy(signIn, true);
-      try {
-        await api.claudeLogin();
-        report(result, signIn, "Finish the sign-in in the terminal tab that opened.");
-      } catch (failure) {
-        report(result, signIn, failure.message, true);
-      } finally {
-        setBusy(signIn, false);
-      }
-    });
+    signIn.addEventListener("click", () => act(result, signIn, "", async () => {
+      await api.claudeLogin();
+      return "Finish the sign-in in the terminal tab that opened.";
+    }));
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled || save.hidden) return;
-      setBusy(save, true);
-      (async () => {
-        try {
-          const row = await api.saveConnection("claude", tiers.values());
-          tiers.fill(row);
-          report(result, save, "Saved. New sessions use these models.");
-          await update(row);
-        } catch (failure) {
-          report(result, save, failure.message, true);
-        } finally {
-          setBusy(save, false);
-        }
-      })();
+      if (save.hidden) return;
+      act(result, save, "", async () => {
+        const row = await api.saveConnection("claude", tiers.values());
+        tiers.fill(row);
+        await update(row);
+        return "Saved. New sessions use these models.";
+      });
     });
     const tierSection = section("Tier models",
       el("p", "connections-hint small muted", "The model each tier uses in Claude sessions."), tiers.grid);
@@ -555,7 +538,7 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const check = group();
     actions.append(group(save), check);
     const test = testControls(provider, check, result);
-    const open = freeRouter ? el("a", "icon-button connections-button") : null;
+    const open = freeRouter ? el("a", "secondary icon-button connections-button") : null;
     if (open) {
       open.target = "_blank";
       open.rel = "noopener";
@@ -569,19 +552,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     }
     check.append(remove);
 
-    // Catalog pickers reveal Save after changes.
+    // Save shows only after a change.
     let saved = {url: "", window: ""};
     const syncSave = () => {
-      if (!(tiers && PICKERS.includes(provider.id))) return;
       const dirty = Boolean(tiers?.dirty() || key.value !== "" || url.value !== saved.url || windowInput.value !== saved.window);
-      save.hidden = !dirty;
+      setHidden(save, !dirty);
     };
     for (const input of [url, key, windowInput]) input.addEventListener("input", syncSave);
     tiers?.watch(syncSave);
     const sync = (row) => {
       if (open) open.href = row.url ?? "";
       key.placeholder = row.has_key ? "Saved — type to replace" : "";
-      remove.hidden = !row.has_key;
+      setHidden(remove, !row.has_key);
       url.value = row.url ?? "";
       windowInput.value = row.window ?? "";
       saved = {url: url.value, window: windowInput.value};
@@ -615,27 +597,23 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       }
     };
     const run = async (button, action, done) => {
-      setBusy(button, true);
-      say(result, "");
-      try {
-        const row = await action();
+      let row;
+      const answer = await act(result, button, "", async () => {
+        row = await action();
         key.value = "";
         secret.hide();
         sync(row);
-        report(result, button, done);
         await update(row);
-        await loadModels(row);
-        if (freeRouter && row.ready) await test();
-      } catch (failure) {
-        report(result, button, failure.message, true);
-      } finally {
-        setBusy(button, false);
-      }
+        return done;
+      });
+      if (!answer?.ok) return;
+      await loadModels(row);
+      if (freeRouter && row.ready) await test();
     };
 
     card.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (save.disabled || save.hidden) return;
+      if (save.hidden) return;
       if (!url.checkValidity()) {
         report(result, save, "Enter a URL, for example https://api.example.com/endpoint.", true);
         url.focus();
@@ -647,13 +625,12 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       run(save, () => api.saveConnection(provider.id, body), "Saved. New sessions use it.");
     });
     remove.addEventListener("click", () => {
-      if (remove.disabled) return;
       askConfirm({
         title: `Remove the ${provider.name} key?`,
         text: (freeRouter ? "FreeRouter sessions stop working until a key is saved again. " : "") +
           (provider.tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
         label: "Remove key",
-        run: () => run(remove, async () => {
+        run: () => void run(remove, async () => {
           await api.deleteConnection(provider.id);
           return (await api.listConnections()).providers.find(({id}) => id === provider.id);
         }, "Key removed."),

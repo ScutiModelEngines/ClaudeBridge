@@ -1,0 +1,48 @@
+import {expect, test} from "vitest"
+import type {SessionMessage, SessionState, ToolRecord} from "../store/types"
+import {buildHistory, type HistoryFlags} from "./history-model"
+import {markdownHtml} from "./markdown-html"
+import {reuse} from "./stable"
+
+const say = (message_id: string, role: string, text: string): SessionMessage => ({message_id, role, blocks: [{type: "text", text}]})
+const call = (message_id: string, id: string, name: string, input: unknown): SessionMessage =>
+  ({message_id, role: "assistant", blocks: [{type: "tool_use", id, name, input} as never]})
+function history(messages: SessionMessage[], flags: Partial<HistoryFlags> = {}, tools: [string, ToolRecord][] = []) {
+  return buildHistory({messages, tools: new Map(tools)} as unknown as SessionState, {busy: false, done: true, editingId: undefined, ...flags}).items
+}
+const turn = [say("u", "user", "Fix it"), call("a", "t1", "Bash", {command: "ls"}), call("b", "t2", "Read", {file_path: "x"}),
+  say("c", "assistant", "Fixed.")]
+
+test("A finished turn folds its tool calls and keeps the closing reply visible", () => {
+  const items = history(turn)
+  expect(items.map(({kind}) => kind)).toEqual(["message", "fold", "message"])
+  expect(items[1]).toMatchObject({label: "Ran a command, read a file"})
+  expect(items[2]).toMatchObject({key: "c", closing: true})
+})
+
+test("Identical calls of one message share one card with a count", () => {
+  const blocks = ["t1", "t2"].map((id) => ({type: "tool_use", id, name: "Bash", input: {command: "ls"}}) as never)
+  const [, fold] = history([turn[0], {message_id: "a", role: "assistant", blocks}])
+  expect(fold).toMatchObject({kind: "fold", children: [{kind: "card", repeat: 2}]})
+})
+
+test("A generated file stays outside the closed fold", () => {
+  const items = history(turn, {}, [["t1", {name: "Bash", complete: true, media: {file: "a.png"}}]])
+  expect(items.map(({kind}) => kind)).toEqual(["message", "fold", "media", "message"])
+})
+
+test("A new delta keeps every unchanged node, so only the changed message is drawn again", () => {
+  const messages = [say("u", "user", "Hi"), say("a", "assistant", "One"), say("u2", "user", "More"), say("b", "assistant", "Tw")]
+  const before = history(messages, {busy: true, done: false})
+  const after = reuse(before, history([...messages.slice(0, 3), say("b", "assistant", "Two")], {busy: true, done: false}))
+  expect(after.map((item, index) => item === before[index])).toEqual([true, true, true, false])
+})
+
+test("Model text cannot add HTML, and local links go to the session file API", () => {
+  const html = markdownHtml('<img src=x onerror=alert(1)>\n\n[a](javascript:alert(1)) [b](out/r%20"x.txt) [c](https://example.com)', "s 1", false)
+  const body = document.createElement("div")
+  body.innerHTML = html
+  expect(body.querySelector("img")).toBe(null)
+  expect([...body.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
+    expect.stringMatching(/sessions\/s%201\/file\?path=out%2Fr%20%22x\.txt$/), "https://example.com"])
+})

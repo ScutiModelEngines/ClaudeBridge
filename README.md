@@ -112,4 +112,13 @@ uv sync
 uv run pytest -q
 ```
 
+The next web UI (Vue 3 and TypeScript, source in `frontend/`) is served at `http://127.0.0.1:29654/web/next/`, beside the current one. Its build in `web-next/` is committed, so users need no Node. After a change in `frontend/`, or in the CSS files of `web/` that it shares, test and build it, and commit both folders:
+
+```powershell
+cd frontend
+pnpm install
+pnpm test
+pnpm build
+```
+
 Releases: bump `version` in `pyproject.toml`, push, then push a tag `vX.Y.Z` that matches it. GitHub Actions runs the tests and publishes the zip. Protocol: [docs/protocol.md](docs/protocol.md). Features: [docs/features.md](docs/features.md). Rules for agents: [AGENTS.md](AGENTS.md).

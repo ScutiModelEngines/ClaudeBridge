@@ -178,6 +178,26 @@ def test_ui_origin_and_header_rules(tmp_path):
     assert page.status_code == 307 and page.headers["location"] == "/web/"
 
 
+def test_new_ui_is_served_beside_the_old_one(tmp_path):
+    old, new = tmp_path / "web", tmp_path / "web-next"
+    old.mkdir()
+    new.mkdir()
+    (old / "index.html").write_text("old page", encoding="utf-8")
+    (new / "index.html").write_text("new page", encoding="utf-8")
+    app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)), web_dir=old, next_dir=new)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
+            return [await client.get(path) for path in ("/web/", "/web/next", "/web/next/", "/web/next/missing.js")], \
+                await client.get("/web/next/", headers={"origin": "http://evil.example"})
+
+    (old_page, redirect, new_page, missing), foreign = asyncio.run(run())
+    assert old_page.text == "old page" and new_page.text == "new page"
+    assert redirect.status_code == 307 and redirect.headers["location"] == "/web/next/"
+    assert missing.status_code == 404 and new_page.headers["cache-control"] == old_page.headers["cache-control"]
+    assert foreign.status_code == 403
+
+
 def test_session_file_download(tmp_path):
     from types import SimpleNamespace
     from starlette.applications import Starlette
@@ -407,7 +427,7 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
     (tmp_path / "auth" / "routers.json").write_text(json.dumps(
         {"omniroute": {"key": "k", "url": "http://router.invalid", "opus": "combo/heavy"}}))
     assert api._resume_info("abc-1") == {"cwd": str(folder), "model": "combo/heavy", "permission_mode": "plan",
-                                         "origin": None}
+                                         "origin": None, "title": "hello", "auto_title": True}
     origin = project / "abc-1" / "ccb-providers"
     origin.mkdir(parents=True)
     (origin / "origin").write_text("OmniRoute")
@@ -431,6 +451,52 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
     down = asyncio.run(fields({"codex", "claude"}))
     assert (down["provider"], down["model"], down["cwd"], down["permission_mode"]) == ("codex", "opus", str(folder), "plan")
     assert asyncio.run(fields({"claude"}))["provider"] == "claude"
+
+
+def test_a_closed_session_reopens_with_its_name(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.ui import api
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    folder = tmp_path / "work"
+    folder.mkdir()
+    project = tmp_path / ".claude" / "projects" / "slug"
+    project.mkdir(parents=True)
+    chat = project / "abc-1.jsonl"
+    chat.write_text(json.dumps({"type": "user", "cwd": str(folder), "message": {"content": "hello"}}) + "\n"
+                    + json.dumps({"type": "ai-title", "aiTitle": "AI name"}))
+    os.utime(chat, (1000, 1000))
+
+    async def usable(provider):
+        return True
+
+    async def launcher(argv, env, cwd):
+        return FakeProcess()
+
+    monkeypatch.setattr(api, "_usable", usable)
+
+    async def run():
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        settings = {"default_provider": "claude", "default_model": "sonnet"}
+
+        async def reopen(fork=False):
+            title = (await api.UIApi(None, None)._resume_fields("abc-1", settings))[0]["title"]
+            return await manager.create(str(folder), "claude", "sonnet", "low", "default", resume="abc-1",
+                                        fork=fork, title=None if fork else title)
+
+        session = await reopen()
+        assert session.title == "AI name"
+        await manager.update(session.id, title="My \u00e9 name")
+        await manager.close(session.id)
+        assert (await reopen()).title == "My \u00e9 name"
+        assert chat.stat().st_mtime == 1000
+        # A copy without its own id yet must not rename the original.
+        copy = await reopen(fork=True)
+        await manager.update(copy.id, title="Copy")
+        await manager.close(copy.id)
+        assert api._resume_info("abc-1")["title"] == "My \u00e9 name"
+        await manager.shutdown()
+
+    asyncio.run(run())
 
 
 def test_delete_history_guards_and_recycles(tmp_path, monkeypatch):
@@ -691,8 +757,8 @@ def test_web_ui_skill_discovery(tmp_path, monkeypatch):
 def test_session_title_rename_limit():
     from src.ui.api import _title
     assert _title("  A chat title  ") == "A chat title"
-    assert _title("x" * 80) == "x" * 80
-    for bad in ("", "   ", "x" * 81, 5):
+    assert _title("x" * 100) == "x" * 100
+    for bad in ("", "   ", "x" * 101, 5):
         try:
             _title(bad)
         except BridgeError as error:
@@ -712,6 +778,17 @@ def test_web_ui_has_its_flicker_guards():
     colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
                re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
     assert len(colours) == 1
+
+
+def test_new_web_ui_has_its_flicker_guards():
+    front = Path(__file__).resolve().parent.parent / "frontend"
+    index, view, menu = ((front / name).read_text(encoding="utf-8")
+                         for name in ("index.html", "src/app/first-view.ts", "src/ui/useMenuPosition.ts"))
+    assert "classList.add('hydrating', 'sessions-loading')" in index and "html.hydrating .app" in index
+    assert 'classList.remove("hydrating", "sessions-loading")' in view
+    assert "dataset.placed" in menu
+    # The app draws every dialog and menu itself: a static copy would double its id.
+    assert "<dialog" not in index and 'class="menu"' not in index
 
 
 def test_sessions_and_activity_share_one_tabbed_panel():

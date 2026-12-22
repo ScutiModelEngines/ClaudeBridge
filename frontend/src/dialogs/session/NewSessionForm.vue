@@ -1,0 +1,185 @@
+<script setup lang="ts">
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue"
+import type {ProviderRow, SessionFields, SessionRow, Settings, Transport} from "../../api/types"
+import type {Store} from "../../store/types"
+import {StoreKey, TransportKey} from "../../store/types"
+import {availableModels, choose, providerChoices, type Choice} from "../../lib/choices"
+import {effortMark, effortOptions, modeLabels, titleCase} from "../../lib/labels"
+import {useDialogs} from "../../ui/dialogs"
+import SelectMenu from "../../ui/SelectMenu.vue"
+import Icon from "../../ui/Icon.vue"
+import HistoryList from "./HistoryList.vue"
+import TestButton from "./TestButton.vue"
+import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
+
+// One form, two hosts: the dialog, and the welcome screen (`inline`) while no session exists.
+// The form loads its lists when it mounts, so a host mounts it afresh each time it is shown.
+const props = defineProps<{inline?: boolean}>()
+// `start` comes before the session exists: an inline host must stay mounted until `created` or `failed`.
+const emit = defineEmits<{start: []; created: [session: SessionRow]; failed: []}>()
+
+const store = inject(StoreKey) as Store
+const api = inject(TransportKey) as Transport
+const dialogs = useDialogs()
+
+const mode = ref<"new" | "resume">("new")
+const providers = ref<readonly ProviderRow[]>([])
+const chosen = reactive<SessionChoice>({provider: "", model: "", effort: "", permission_mode: ""})
+const providerOptions = ref<Choice[]>([])
+const modelOptions = ref<Choice[]>([])
+const effortList = ref<Choice[]>([])
+const modeList = ref<Choice[]>([])
+const cwd = ref("")
+const cwdReadOnly = ref(true)
+const cwdInvalid = ref(false)
+const error = ref("")
+const busy = ref(true)
+const creating = ref(false)
+const opening = ref<string>()
+const slow = ref(false)
+const browseBusy = ref(false)
+const cwdInput = ref<HTMLInputElement>()
+const startButton = ref<HTMLButtonElement>()
+let alive = true
+
+const hasModel = computed(() => modelOptions.value.some((option) => option.value === chosen.model && !option.disabled))
+const noFreeModel = computed(() => chosen.provider === "freemodels" && modelOptions.value.length > 0
+  && modelOptions.value.every((option) => option.disabled))
+const shownError = computed(() => error.value || (noFreeModel.value ? NO_FREE_MODEL : ""))
+const messageOf = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
+
+function syncModels(selected?: string) {
+  const next = availableModels(providers.value, chosen.provider, selected)
+  modelOptions.value = next.options
+  chosen.model = next.value
+}
+function onProvider(value: string) {
+  chosen.provider = value
+  syncModels()
+}
+
+function fill(defaults: Settings, list: readonly ProviderRow[], keep?: Partial<SessionChoice>) {
+  const current = props.inline || store.state.activeId === null ? undefined : store.state.byId[store.state.activeId]?.meta
+  const start = startChoice(defaults, list, current as Partial<SessionChoice> | undefined, keep)
+  providers.value = list
+  providerOptions.value = providerChoices(list, start.provider)
+  chosen.provider = choose(providerOptions.value, start.provider)
+  syncModels(start.model || undefined)
+  effortList.value = effortOptions.map((value) => ({value, label: titleCase(value), mark: effortMark(value)}))
+  modeList.value = Object.entries(modeLabels).map(([value, label]) => ({value, label, mark: "m-" + value}))
+  chosen.effort = choose(effortList.value, start.effort)
+  chosen.permission_mode = choose(modeList.value, start.permission_mode)
+  if (!keep) cwd.value = defaults.default_cwd ?? ""
+}
+
+async function load() {
+  dialogs.close("environment")
+  const cached = cache.defaults && store.state.providers.length ? store.state.providers : null
+  if (cached) {
+    fill(cache.defaults as Settings, cached)
+    cwdReadOnly.value = false
+    busy.value = false
+  }
+  try {
+    const [defaults, list] = await Promise.all([api.getSettings(), store.actions.loadProviders({refresh: true})])
+    if (!alive) return
+    cache.defaults = defaults
+    if (!cached) fill(defaults, list)
+    else if (JSON.stringify(list) !== JSON.stringify(providers.value)) fill(defaults, list, {...chosen})
+  } catch (failure) {
+    if (!cached && alive) error.value = messageOf(failure)
+  } finally {
+    cwdReadOnly.value = false
+    if (!creating.value) busy.value = false
+  }
+}
+onMounted(load)
+onBeforeUnmount(() => { alive = false })
+
+// The browser cannot read a folder path, so the bridge opens the Windows folder dialog.
+async function browse() {
+  if (browseBusy.value) return
+  browseBusy.value = true
+  try {
+    const {path} = await api.pickFolder(cwd.value)
+    if (path && alive) {
+      cwd.value = path
+      cwdInvalid.value = false
+    }
+  } catch (failure) {
+    const input = cwdInput.value
+    if (alive && input) {
+      input.setCustomValidity(messageOf(failure))
+      input.reportValidity()
+      input.setCustomValidity("")
+    }
+  } finally {
+    browseBusy.value = false
+  }
+}
+
+// A resumed conversation brings its own folder and settings: the server reads them from the conversation.
+async function submit(resume?: string) {
+  if (creating.value || (busy.value && !resume)) return // a saved conversation does not wait for the lists of the form
+  const values: SessionFields = resume ? {resume} : {cwd: cwd.value.trim(), ...chosen}
+  if (!resume && (!values.cwd || !hasModel.value)) {
+    if (!values.cwd) {
+      error.value = "Enter a folder path."
+      cwdInvalid.value = true
+      cwdInput.value?.focus()
+    }
+    return
+  }
+  const inline = props.inline
+  creating.value = true
+  opening.value = resume
+  busy.value = true
+  error.value = ""
+  emit("start")
+  const slowTimer = inline ? setTimeout(() => { slow.value = true }, 460) : undefined // as soon as the card is off
+  try {
+    const session = await store.actions.createSession(values)
+    if (inline) await sessionLoaded(store, session.id)
+    emit("created", session)
+  } catch (failure) {
+    error.value = messageOf(failure)
+    emit("failed")
+  } finally {
+    clearTimeout(slowTimer)
+    slow.value = false
+    creating.value = false
+    opening.value = undefined
+    busy.value = false
+    await nextTick()
+    if (alive && document.activeElement === document.body) startButton.value?.focus()
+  }
+}
+</script>
+
+<template>
+  <form id="new-form" :data-mode="mode" @submit.prevent="submit()">
+    <div class="mode-switch" role="group" aria-label="Session type">
+      <button type="button" data-mode="new" :aria-pressed="mode === 'new'" @click="mode = 'new'">New session</button>
+      <button type="button" data-mode="resume" :aria-pressed="mode === 'resume'" @click="mode = 'resume'">Continue a conversation</button>
+    </div>
+    <HistoryList :busy="creating" :opening="opening" @resume="submit($event)" />
+    <div class="fields">
+      <label class="folder-field">Folder <span class="row"><input ref="cwdInput" v-model="cwd" name="cwd" required autofocus
+        aria-describedby="new-error" :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
+        type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined"
+        aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
+      <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
+      <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model" /></span></div>
+      <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>
+      <div class="field">Permission mode <SelectMenu label="Permission mode" :options="modeList" :value="chosen.permission_mode" @update:value="chosen.permission_mode = $event" /></div>
+    </div>
+    <p class="small error result-note" id="new-error" role="alert" :hidden="!shownError">{{ shownError }}</p>
+    <div class="dialog-actions">
+      <button type="button" data-close="new-session" :disabled="creating" @click="dialogs.close('new-session')">Cancel</button>
+      <button ref="startButton" type="submit" class="primary" id="start-session" :disabled="busy || !hasModel" :aria-busy="busy"><span>Start session</span><span class="spinner" aria-hidden="true" :hidden="!busy"></span></button>
+    </div>
+  </form>
+  <Teleport to="body">
+    <div v-if="slow" class="slow-toast row" id="slow-toast" role="status"><span class="spinner" aria-hidden="true"></span><span>Loading your session. This might take a while.</span></div>
+  </Teleport>
+</template>

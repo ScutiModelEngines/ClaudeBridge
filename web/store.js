@@ -109,6 +109,11 @@ export function createStore() {
     syncRow(data);
   }
 
+  function endLoading(target) {
+    if (!target.loading) return;
+    target.loading = false;
+    notify();
+  }
   function select(id) {
     if (id === state.activeId && (id === null || session(id).connection !== "closed")) return;
     stopEvents?.();
@@ -117,9 +122,13 @@ export function createStore() {
     if (id !== null) {
       const target = session(id);
       target.connection = "connecting";
+      // A saved conversation that has sent nothing yet: the thread shows a skeleton until its history arrives.
+      target.loading = Boolean(target.meta.claude_session_id) && !cursors.has(id);
+      if (target.loading) setTimeout(() => endLoading(target), 15000); // never a skeleton for good
       stopEvents = api.openEvents(id, cursors.get(id), dispatch, (connection) => {
         if (state.activeId !== id || state.byId[id] !== target) return;
         target.connection = connection;
+        if (connection === "closed") target.loading = false;
         notify();
       });
     }
@@ -156,6 +165,10 @@ export function createStore() {
     }
     if (!Number.isInteger(seq) || seq <= (cursors.get(id) ?? -1)) return;
     cursors.set(id, seq);
+    if (target.loading === true) { // settings come first, the messages right behind them
+      target.loading = "arriving";
+      setTimeout(() => endLoading(target), 300);
+    }
     if (historyEvents.has(type) || (type === "session" && data.display_date !== undefined)) target.historyRevision++;
     switch (type) {
       case "session":
@@ -297,19 +310,6 @@ export function createStore() {
       const target = session(id);
       if (!canSend(target.status) || target.pendingPermission) return false;
       sending.add(id);
-      // The first request of a new conversation names the tab, unless the user already did.
-      const folder = (target.meta.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
-      if (!target.meta.claude_session_id && !target.messages.some((entry) => entry.role === "user")
-          && [folder, "New session", ""].includes(target.meta.title) && !text.trimStart().startsWith("/")) {
-        // The name comes from the first line with words in it: code fences, quote marks and list dashes do not count.
-        const line = (text.split(/\r?\n/).filter((row) => !/^\s*```/.test(row)).map((row) => row.replace(/^[\s`>#*_-]+|[\s`*_]+$/g, "").replace(/\s+/g, " ")).find((row) => /[\p{L}\p{N}]/u.test(row)) ?? "");
-        const title = line.length > 40 ? line.slice(0, 39).trimEnd() + "…" : line;
-        if (title) {
-          target.meta.title = title;
-          syncRow({id, title});
-          api.patchSession(id, {title}).catch(() => {});
-        }
-      }
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
       const message = {message_id: `local-${++localId}`, role: "user", local: true, sent_at: Date.now() / 1000,

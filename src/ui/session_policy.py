@@ -1,4 +1,5 @@
 """Session policy shared by native terminal and web stream adapters."""
+import json
 import os
 import re
 import shutil
@@ -121,6 +122,22 @@ def conversation_path(session_id: str | None, projects: Path | None = None) -> P
         return None
     root = projects or claude_dir("projects")
     return next((path for path in root.glob(f"*/{session_id}.jsonl") if path.is_file()), None)
+
+
+def save_title(session_id: str | None, title: str, projects: Path | None = None) -> None:
+    """Name a saved conversation as /rename does, so the history, cli.bat and a reopened session show the name."""
+    path = conversation_path(session_id, projects)
+    if path is None:
+        return
+    times = path.stat()
+    row = json.dumps({"type": "custom-title", "customTitle": title, "sessionId": session_id})
+    with path.open("ab+") as file:
+        if file.seek(0, 2):
+            file.seek(-1, 2)
+            if file.read(1) != b"\n":
+                row = "\n" + row  # a stopped process can leave half a line
+        file.write(row.encode("utf-8") + b"\n")
+    os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))  # naming is not activity: the newest-first order stays
 
 
 def move_conversation(session_id: str | None, cwd: str, projects: Path | None = None) -> None:

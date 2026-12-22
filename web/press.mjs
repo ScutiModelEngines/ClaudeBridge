@@ -6,6 +6,7 @@ export const HOLD_MS = 1000;
 let tip;
 
 export function showTip(button, text) {
+  if (button.checkVisibility?.() === false) return; // its panel was closed or switched while it worked
   if (!tip) {
     tip = element("div", "copy-tip");
     tip.setAttribute("popover", "manual");

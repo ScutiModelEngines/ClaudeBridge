@@ -564,7 +564,7 @@ export function initChat(store, api, fake) {
     new MutationObserver(() => { observeChildren(); update(); }).observe(element, {childList: true});
     update();
   }
-  document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #mcp-page, #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
+  document.querySelectorAll(".thread, .side-panel > [role=tabpanel], #welcome, #cli-list, .attachment-preview-body, .waiting-list, .menu-body, #workflow-dialog > .dialog-body").forEach(setupScrollFade);
 
   // MCP servers (#mcp) and Connections (#providers) are modals over the chat view, so the chat keeps its state.
   const app = document.querySelector(".app");
@@ -591,7 +591,10 @@ export function initChat(store, api, fake) {
     if ((mcpOpen || providersOpen) && sheet.open) showPanel(false);
     syncPanel();
     if (mcpOpen) {
-      mcp ??= initMcp({api, root: mcpPage});
+      if (!mcp) {
+        mcp = initMcp({api, root: mcpPage});
+        setupScrollFade(mcpPage.querySelector(".mcp-list"));
+      }
       mcpPage.showModal();
       mcp.show();
     } else {
@@ -1607,9 +1610,11 @@ export function initChat(store, api, fake) {
       const ids = new Set(entries.map((entry) => entry.message_id));
       for (const id of messages.keys()) if (!ids.has(id)) messages.delete(id);
     }
-    byId("new-history").hidden = Boolean(entries.length || working.length || waiting());
-    byId("new-history").firstElementChild.textContent = session ? "Start by describing what to work on in this folder."
-      : sessionLoading ? "Loading sessions…" : "Start a new session to begin.";
+    const filled = Boolean(entries.length || working.length || waiting());
+    const opening = !filled && Boolean(session ? session.loading : sessionLoading);
+    byId("thread-loading").hidden = !opening;
+    byId("new-history").hidden = filled || opening;
+    byId("new-history").firstElementChild.textContent = session ? "Start by describing what to work on in this folder." : "Start a new session to begin.";
   }
 
   function syncChoices() {
@@ -2354,7 +2359,7 @@ export function initChat(store, api, fake) {
   }
 
   function syncPanel() {
-    const open = (narrow.matches ? sheet.open : state.panelOpen) && !onMcp() && !onProviders();
+    const open = narrow.matches ? sheet.open : state.panelOpen;
     panel.hidden = !open;
     workspace.dataset.panel = String(open && !narrow.matches);
     panelButton.setAttribute("aria-expanded", String(open));
@@ -2939,6 +2944,21 @@ export function initChat(store, api, fake) {
     byId("cli-delete").hidden = !count;
     byId("cli-delete").textContent = "Delete " + count;
   }
+  // The pressed conversation shows a spinner in place of its delete icon until its session is open.
+  function setOpening(id) {
+    byId("cli-list").toggleAttribute("data-opening", Boolean(id));
+    for (const {entry, item} of historyRows) {
+      const on = entry.id === id;
+      item.toggleAttribute("data-opening", on);
+      const button = item.querySelector(".history-delete");
+      button.disabled = on;
+      button.setAttribute("aria-busy", String(on));
+      button.querySelector(".spinner")?.remove();
+      if (on) button.append(element("span", "spinner"));
+    }
+    if (id) byId("cli-hint").textContent = "Opening the conversation…";
+    else syncPicked();
+  }
   function removeFromList(ids) {
     for (const id of ids) picked.delete(id);
     historyRows = historyRows.filter(({entry, item}) => {
@@ -2995,6 +3015,7 @@ export function initChat(store, api, fake) {
   function renderCliHistory(list) {
     picked.clear();
     historySelectionAnchor = undefined;
+    byId("cli-empty").textContent = "No earlier conversations found.";
     byId("cli-empty").hidden = list.length > 0;
     historyRows = [...list].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((entry) => {
       const item = element("div", "history-item");
@@ -3002,7 +3023,7 @@ export function initChat(store, api, fake) {
       row.type = "button";
       row.append(element("span", "", entry.title), historyModel(entry), element("span", "small muted mono", entry.cwd));
       row.addEventListener("click", (event) => {
-        if (dialogBusy) return;
+        if (creating) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || picked.size) {
           const ids = historyRows.map(({entry}) => entry.id);
           historySelectionAnchor = pickListItem(picked, ids, entry.id, historySelectionAnchor, event);
@@ -3124,6 +3145,13 @@ export function initChat(store, api, fake) {
       fillSelect(fields.permission_mode, Object.entries(modeLabels).map(([value, label]) => [value, label, "m-" + value]), keep?.permission_mode ?? (reuse && current.permission_mode ? current.permission_mode : defaults.default_permission_mode));
       if (!keep) fields.cwd.value = defaults.default_cwd ?? "";
     };
+    api.listHistory().then((list) => { if (stillOpen() && !creating) renderCliHistory(list); }).catch(() => {
+      const skeleton = byId("cli-list").querySelector(".skeleton");
+      if (!skeleton) return; // the rows of the last open stay
+      skeleton.remove();
+      byId("cli-empty").textContent = "Could not load earlier conversations.";
+      byId("cli-empty").hidden = false;
+    });
     // Open on what was loaded before, so the form is never empty; the fresh lists replace it when they differ.
     const cached = newDefaults && state.providers.length ? state.providers : null;
     if (cached) {
@@ -3140,7 +3168,6 @@ export function initChat(store, api, fake) {
         const keep = Object.fromEntries(["provider", "model", "effort", "permission_mode"].map((key) => [key, fields[key].value || undefined]));
         fill(defaults, providers, keep);
       }
-      api.listHistory().then((list) => { if (stillOpen()) renderCliHistory(list); }).catch(() => {});
     } catch (failure) {
       if (!cached) {
         error.textContent = failure.message;
@@ -3148,7 +3175,7 @@ export function initChat(store, api, fake) {
       }
     } finally {
       fields.cwd.readOnly = false;
-      setNewBusy(false);
+      if (!creating) setNewBusy(false);
     }
   }
 
@@ -3272,6 +3299,7 @@ export function initChat(store, api, fake) {
     infoBody.replaceChildren(...(embeds.length ? [segmentTabs("Analytics", [["session", "Session", embeds[0].node],
       ["insights", "CLI and web", embeds[1].node], ["diagnostics", "Diagnostics", embeds[2].node]])] : []));
     const dialog = byId("info-dialog");
+    dialog.dataset.size = key === "analytics" ? "medium" : "small";
     if (!dialog.open) dialog.showModal();
     if (key !== "analytics") return;
     const fill = async (index, load, format) => {
@@ -3532,6 +3560,7 @@ export function initChat(store, api, fake) {
     byId("confirm-error").hidden = true;
     confirmRun = run;
     confirmDialog.showModal();
+    byId("confirm-yes").focus();
   }
   confirmDialog.addEventListener("cancel", (event) => {
     if (byId("confirm-yes").disabled) event.preventDefault();
@@ -3725,7 +3754,7 @@ export function initChat(store, api, fake) {
       const done = () => { clearTimeout(quiet); clearTimeout(limit); off(); resolve(); };
       const check = () => {
         const target = state.byId[id];
-        if (target?.connection !== "open") return;
+        if (target?.connection !== "open" || target.loading === true) return;
         const signature = target.messages.length + ":" + (target.tools?.size ?? 0) + ":" + target.status;
         if (signature === seen && quiet) return;
         seen = signature;
@@ -3740,7 +3769,7 @@ export function initChat(store, api, fake) {
   let creating = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (dialogBusy) return;
+    if (creating || (dialogBusy && !form.dataset.resume)) return; // a saved conversation does not wait for the lists of the form
     const resume = form.dataset.resume;
     delete form.dataset.resume;
     // A resumed conversation brings its own folder and settings: the server reads them from the conversation.
@@ -3762,12 +3791,13 @@ export function initChat(store, api, fake) {
       // The card switches off at once; the chat appears only when the session and its history are loaded.
       holdWelcome = true;
       card.style.animation = "vt-crt-off 460ms cubic-bezier(.55, 0, .35, 1) both";
-      slowTimer = setTimeout(() => { byId("slow-toast").hidden = false; }, 1500);
+      slowTimer = setTimeout(() => { byId("slow-toast").hidden = false; }, 460); // as soon as the card is off
     }
     const cancel = form.querySelector('[data-close="new-session"]');
     cancel.disabled = true;
     error.hidden = true;
     setNewBusy(true);
+    if (resume) setOpening(resume);
     try {
       const created = await actions.createSession(values);
       if (inline) await sessionLoaded(created.id);
@@ -3784,6 +3814,7 @@ export function initChat(store, api, fake) {
       clearTimeout(slowTimer);
       byId("slow-toast").hidden = true;
       creating = false;
+      if (resume) setOpening(null);
       cancel.disabled = false;
       setNewBusy(false);
       if (newDialog.open && document.activeElement === document.body) byId("start-session").focus();
@@ -3858,7 +3889,7 @@ export function initChat(store, api, fake) {
       submit.disabled = cancel.disabled = false;
       if (input) input.readOnly = false;
       if (success) dialog.close();
-      else (input ?? cancel).focus();
+      else (input ?? submit).focus();
     });
   }
 
