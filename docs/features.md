@@ -89,6 +89,7 @@ Everything here is built and working.
 - [x] Web UI: Restart bridge button; after a stop, a Start bridge button (`claudebridge://` link, registered at stop)
 - [x] Update from the web UI: check, confirm, the bridge restarts on the new version and the page reloads (`tools/apply-update.ps1`)
 - [x] Tabs: `Alt+Right` and `Alt+Left` open the next and the previous tab; the first request of a new conversation names the tab
+- [x] The message box has the focus after the page opens, after a tab switch and on return to the window; a character typed anywhere else on the chat page goes into it
 - [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open
 - [x] While a run goes on, one live line at the end of the conversation shows what runs now ("Running sleep 50s", else "Working") with its time; its chevron opens the task list
 - [x] A Tasks block at the end of the conversation shows the task list (Claude Code's `TaskCreate` and `TaskUpdate`, as in the quiet view of `cli.bat`); web sessions turn the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`) and ask the model to keep the list

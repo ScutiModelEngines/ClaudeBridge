@@ -94,7 +94,7 @@ const signature = computed(() => JSON.stringify([store.state.activeId, items.val
 let focused: string | undefined
 watch(signature, () => { focused = document.activeElement?.closest<HTMLElement>("#tab-list .tab")?.dataset.session }, {flush: "pre"})
 watch(signature, () => {
-  if (focused && !list.value?.contains(document.activeElement)) {
+  if (focused && document.activeElement === document.body) {
     list.value?.querySelector<HTMLElement>(`.tab[data-session="${CSS.escape(focused)}"] .tab-select`)?.focus({preventScroll: true})
   }
   fit()

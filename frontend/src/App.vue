@@ -8,6 +8,7 @@ import {useOverlayAddress} from "./app/overlays"
 import {useScrollFades} from "./app/scroll-fades"
 import {useStartup} from "./app/startup"
 import {useTabKeys} from "./app/tab-keys"
+import {useTypeFocus} from "./app/type-focus"
 import {useViewport} from "./app/viewport"
 import ChatMetrics from "./composer/ChatMetrics.vue"
 import Composer from "./composer/Composer.vue"
@@ -65,6 +66,7 @@ useTabKeys(store, fake)
 
 const docked = computed(() => panel.visible.value && !panel.narrow.value)
 const focusComposer = () => composer.value?.focus()
+const settleFocus = useTypeFocus(store, shown, focusComposer)
 const openMenu = (event: MouseEvent, items: MenuItem[]) => contextMenu.value?.open(event, items)
 
 // A session opened from the welcome card: the card switches off and stays until the session has loaded.
@@ -128,6 +130,7 @@ onMounted(async () => {
   await load()
   await nextTick()
   await revealFirstView(store, () => shown.value)
+  settleFocus()
   markReady()
 })
 
