@@ -57,4 +57,5 @@ test("The closing line names each routed model by its short name and gives one m
     {name: "qwen3-omni-flash:free", full: "OmniRoute · xkiro/qwen/qwen3-omni-flash:free", source: "OmniRoute", rate: "99 tok/s"},
     {name: "plain", source: "Groq", rate: ""}]})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41}]}, [])).toMatchObject({rate: "41 tok/s", answered: []})
+  expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41, estimated: true}]}, [])).toMatchObject({rate: "~41 tok/s"})
 })

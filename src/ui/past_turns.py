@@ -1,0 +1,136 @@
+"""Closing lines for saved turns that have none: rebuilt from the transcript and FreeRouter's own answer list."""
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable, Iterable
+from datetime import datetime
+from math import inf
+from pathlib import Path
+from time import time
+
+from src.ui.events import _prompt_texts
+from src.ui.queries import _ORIGINS, _infer_provider, _origin
+from src.ui.session_policy import claude_dir
+from src.ui.session_support import FREEMODELS_MODELS, add_answer, record_turn
+
+MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed
+MIN_SPAN_S = 0.5
+SETTLED_S = 300  # a turn this old has ended, also when no request follows it
+
+
+def _at(row: dict) -> float | None:
+    try:
+        return datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp()
+    except (KeyError, AttributeError, ValueError):
+        return None
+
+
+def _starts_turn(row: dict) -> bool:
+    if row.get("isCompactSummary"):
+        return False
+    if _prompt_texts(row):
+        return True
+    content = row["message"].get("content")
+    if isinstance(content, list) and content and isinstance(content[0], dict):
+        content = content[0].get("text")
+    return isinstance(content, str) and content.startswith(("<task-notification>", "<command-"))
+
+
+def _turns(rows: list[dict]) -> list[list[dict]]:
+    """The main conversation's user and assistant rows, one list per turn, each starting with its request."""
+    turns: list[list[dict]] = []
+    for row in rows:
+        if row.get("type") not in ("user", "assistant") or row.get("isSidechain") or not isinstance(row.get("message"), dict):
+            continue
+        if row["type"] == "user" and _starts_turn(row):
+            turns.append([])
+        if turns:
+            turns[-1].append(row)
+    return turns
+
+
+def _answers(turn: list[dict]) -> list[dict]:
+    return [row for row in turn if row.get("type") == "assistant" and not row.get("isSidechain")
+            and not row.get("isApiErrorMessage") and isinstance(row.get("message"), dict)
+            and isinstance(row["message"].get("content"), list) and isinstance(row["message"].get("model"), str)
+            and row["message"]["model"] != "<synthetic>"]
+
+
+def _has_text(row: dict) -> bool:
+    """Also true for the error text that ends a failed turn: the line goes under it, as in a running session."""
+    content = row["message"].get("content")
+    return row["type"] == "assistant" and isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "text" and str(block.get("text", "")).strip() for block in content)
+
+
+def _speeds(turn: list[dict], answers: list[dict]) -> list[dict]:
+    """Each model's rough speed. The saved times include the wait for the first token, so it reads a little low."""
+    spans: dict[str, list] = {}  # message id -> [model, start, end, tokens]; one row per content block
+    before = None
+    known = {id(row) for row in answers}
+    for row in turn:
+        at = _at(row)
+        if at is None:
+            continue
+        if id(row) in known:
+            message = row["message"]
+            span = spans.setdefault(str(message.get("id") or row.get("uuid")), [message["model"], before or at, at, 0])
+            tokens = (message.get("usage") or {}).get("output_tokens")
+            span[2], span[3] = at, max(span[3], tokens if isinstance(tokens, int) else 0)
+        before = at
+    totals: dict[str, list[float]] = {}
+    for model, start, end, tokens in spans.values():
+        total = totals.setdefault(model, [0.0, 0.0])
+        if tokens >= MIN_TOKENS and end - start >= MIN_SPAN_S:
+            total[0] += tokens
+            total[1] += end - start
+    return [{"model": model, "tokens_per_s": round(tokens / seconds, 1) if seconds else None, "estimated": True}
+            for model, (tokens, seconds) in totals.items()]
+
+
+def _provider(transcript: Path, uuid: object, model: str, origin: str | None) -> str | None:
+    """Who gave an answer: its own record first, then what the conversation and the model id say."""
+    try:
+        name = json.loads((transcript.with_suffix("") / "ccb-providers" / f"{uuid}.json").read_text(encoding="utf-8"))["provider"]
+    except (OSError, ValueError, KeyError, TypeError):
+        name = None
+    known = _ORIGINS.get(name) if isinstance(name, str) else None
+    return known or _infer_provider({"model": model, "origin": origin})[0]
+
+
+def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict] = ()) -> None:
+    """Puts `ccbTurn` on the last answer of every turn without one. `answered` is FreeRouter's list of this session:
+    it lives in FreeRouter's memory only, so what it adds to an ended turn is saved at once. Blocking."""
+    transcript = next(claude_dir("projects").glob(f"*/{session_id}.jsonl"), None)
+    if transcript is None:
+        return
+    origin = _origin(transcript)
+    routes = [each for each in answered if isinstance(each.get("at"), (int, float)) and each.get("source") and each.get("model")]
+    turns = [turn for turn in _turns(rows) if _answers(turn)]
+    for index, turn in enumerate(turns):
+        answers = _answers(turn)
+        last = next((row for row in reversed(turn) if _has_text(row)), None)
+        start, end = _at(turn[0]), _at(answers[-1])
+        if last is None or start is None or end is None or any("ccbTurn" in row for row in turn):
+            continue
+        following = _at(turns[index + 1][0]) if index + 1 < len(turns) else None
+        model = answers[-1]["message"]["model"]
+        provider = _provider(transcript, answers[-1].get("uuid"), model, origin)
+        worked: list[dict] = []
+        if provider == "freemodels":
+            for each in routes:
+                if start <= each["at"] < (following or inf):
+                    add_answer(worked, each["source"], each["model"], each.get("tokens_per_s"))
+        done = {"duration_s": max(0.0, round(end - start, 1)), "finished_at": end, "provider": provider or "",
+                "model": model, "worked": worked, "speeds": _speeds(turn, answers)}
+        last["ccbTurn"] = done
+        if worked and last.get("uuid") and (following or time() - end > SETTLED_S):
+            record_turn(session_id, last["uuid"], done)
+
+
+async def close_turns(answers_of: Callable[[str], Awaitable[list[dict]]], session_id: str, rows: list[dict]) -> None:
+    """`add_closing_lines` with FreeRouter's list, asked for only when FreeRouter answered in this conversation."""
+    routed = any(answer["message"]["model"] in FREEMODELS_MODELS for answer in _answers(rows))
+    answered = await answers_of(session_id) if routed else []
+    await asyncio.to_thread(add_closing_lines, session_id, rows, answered)

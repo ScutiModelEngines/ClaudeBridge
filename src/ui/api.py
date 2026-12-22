@@ -205,7 +205,7 @@ class UIApi:
         notice = title = None
         auto_title = False
         # The saved conversation is read while the provider checks run.
-        reading = asyncio.create_task(asyncio.to_thread(saved_history, resume)) if resume is not None else None
+        reading = asyncio.create_task(self.manager.past_rows(resume, saved_history)) if resume is not None else None
         if resume is not None:
             derived, notice = await self._resume_fields(resume, settings)
             title, auto_title = derived.pop("title", None), derived.pop("auto_title", False)

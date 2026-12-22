@@ -7,6 +7,7 @@ import logging
 import os
 import re
 from contextlib import aclosing, asynccontextmanager, nullcontext
+from functools import partial
 from pathlib import Path
 from typing import AsyncIterator, Callable
 
@@ -221,12 +222,14 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     api = None
     if ui:
         from src.ui.api import UIApi, saved_history, ui_routes
+        from src.ui.past_turns import close_turns
         from src.ui.runner import SessionManager
         from src.ui.store import Store
 
         store = Store(auth_dir / "ui")
         manager = SessionManager(store, history=saved_history, write_titles=True)
         freemodels.route_listeners.append(manager.freemodels_route)
+        manager.close_turns = partial(close_turns, freemodels.answers)
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"

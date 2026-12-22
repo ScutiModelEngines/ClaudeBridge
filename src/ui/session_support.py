@@ -81,6 +81,18 @@ def record_answer(folder: Path | None, claude_session_id: str, name: str, uuid: 
     return folder
 
 
+def add_answer(worked: list[dict], source: str, model: str, rate: object) -> None:
+    """One entry per source and model; its rate is the average of the answers that had one."""
+    entry = next((each for each in worked if (each["source"], each["model"]) == (source, model)), None)
+    if entry is None:
+        entry = {"source": source, "model": model, "tokens_per_s": None, "samples": 0}
+        worked.append(entry)
+    if isinstance(rate, (int, float)) and rate > 0:
+        total = (entry["tokens_per_s"] or 0) * entry["samples"] + rate
+        entry["samples"] += 1
+        entry["tokens_per_s"] = round(total / entry["samples"], 1)
+
+
 TURNS_FILE = "ccb-turns.jsonl"
 
 
@@ -163,15 +175,9 @@ class _ActiveSession:
     draining: asyncio.Task[None] | None = None
 
     def answered(self, source: str, model: str, rate: object) -> None:
-        """One entry per source and model; its rate is the average of the answers that had one."""
-        entry = next((each for each in self.worked if (each["source"], each["model"]) == (source, model)), None)
-        if entry is None:
-            entry = {"source": source, "model": model, "tokens_per_s": None, "samples": 0}
-            self.worked.append(entry)
+        add_answer(self.worked, source, model, rate)
         if isinstance(rate, (int, float)) and rate > 0:
-            total = (entry["tokens_per_s"] or 0) * entry["samples"] + rate
-            entry["samples"] += 1
-            entry["tokens_per_s"] = round(total / entry["samples"], 1)
+            self.emit({"type": "speed", "model": model, "tokens_per_s": rate}, touch=False)
 
     def waiting(self) -> None:
         """Tells the browser which messages have not reached Claude yet."""

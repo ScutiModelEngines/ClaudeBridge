@@ -23,7 +23,7 @@ class SessionEventsMixin:
             if not active.history_pending or active.closed:
                 return
             try:
-                rows = await asyncio.to_thread(self._history, active.session.claude_session_id)
+                rows = await self.past_rows(active.session.claude_session_id)
             except OSError:
                 active.emit({"type": "notice", "level": "info", "text": "Could not read the saved conversation."}, touch=False)
             else:
@@ -154,6 +154,8 @@ class SessionEventsMixin:
             if checkpoint_event(active.session.checkpoint, active.edit_candidates, active.session.cwd, event, active.mapping.now):
                 active.metadata()
                 await self._save(active)
+            if event_type == "speed" and active.session.provider == "freemodels":
+                continue  # FreeRouter measures its own answers and names the real model (`freemodels_route`)
             if event_type == "session":
                 session = active.session
                 session.claude_session_id = event["claude_session_id"]

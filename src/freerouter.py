@@ -247,6 +247,10 @@ class FreeRouter:
         return {"route": route if isinstance(route, dict) else None,
                 "answered": [each for each in view["answered"] if isinstance(each, dict)]}
 
+    async def answers(self, session: str) -> list[dict]:
+        """What FreeRouter still remembers of a conversation's answers, oldest first."""
+        return (await self._view(session))["answered"] if SESSION_ID.fullmatch(session) else []
+
     @staticmethod
     def _by_time(view: dict) -> list[tuple[float, dict]]:
         rows = [*view["answered"], *([view["route"]] if view["route"] else [])]

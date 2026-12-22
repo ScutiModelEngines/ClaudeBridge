@@ -69,7 +69,7 @@ export interface Event extends Partial<SessionRow> {
   count?: number;
   apply_suggestion?: boolean;
   cached_tokens?: number;
-  speeds?: {model: string; tokens_per_s: number | null}[];
+  speeds?: {model: string; tokens_per_s: number | null; estimated?: boolean}[];
   worked?: {source: string; model: string; tokens_per_s: number | null; samples: number}[];
   last_cost_usd?: number | null;
   duration_s?: number;

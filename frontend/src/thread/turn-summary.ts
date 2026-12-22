@@ -4,7 +4,8 @@ import type { SessionMessage, WorkedEntry } from "../store/types";
 
 export const rateLabel = (rate: number): string => `${Math.round(rate)} tok/s`;
 
-type Speed = {model: string; tokens_per_s: number | null};
+type Speed = {model: string; tokens_per_s: number | null; estimated?: boolean};
+const speedLabel = ({tokens_per_s: rate, estimated}: Speed): string => rate ? (estimated ? "~" : "") + rateLabel(rate) : "";
 export type AnsweredBy = {name: string; full: string; source: string; rate: string};
 export type TurnSummary = {time: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
 
@@ -12,19 +13,19 @@ export type TurnSummary = {time: string; at: string; providerId: string; provide
 export function turnSummary(done: NonNullable<SessionMessage["done"]>, providers: ProviderRow[]): TurnSummary {
   const worked = (Array.isArray(done.worked) ? done.worked : []) as WorkedEntry[];
   const speeds = (Array.isArray(done.speeds) ? done.speeds : []) as Speed[];
-  const answer = (model: string, rate: number | null, source = ""): AnsweredBy => ({
+  const answer = (model: string, rate: string, source = ""): AnsweredBy => ({
     // Routers prefix the vendor path ("xkiro/qwen/qwen3:free"): the last part names the model.
-    name: model.split("/").pop() || model, full: [source, model].filter(Boolean).join(" · "), source, rate: rate ? rateLabel(rate) : "",
+    name: model.split("/").pop() || model, full: [source, model].filter(Boolean).join(" · "), source, rate,
   });
   // FreeRouter: every source and model that answered during the turn, in the order they first answered.
-  const answered = worked.length ? worked.map((each) => answer(each.model, each.tokens_per_s, each.source))
-    : speeds.length > 1 ? speeds.map((each) => answer(each.model, each.tokens_per_s)) : [];
+  const answered = worked.length ? worked.map((each) => answer(each.model, speedLabel(each), each.source))
+    : speeds.length > 1 ? speeds.map((each) => answer(each.model, speedLabel(each))) : [];
   const providerId = String(done.provider ?? "");
   return {
     time: spoken(Number(done.duration_s ?? 0)),
     at: done.finished_at == null ? "" : clock(done.finished_at as number),
     providerId, provider: providerLabel(providerId, providers), model: modelLabel(providers, providerId, String(done.model ?? "")),
-    rate: !answered.length && speeds[0]?.tokens_per_s ? rateLabel(speeds[0].tokens_per_s) : "",
+    rate: !answered.length && speeds[0] ? speedLabel(speeds[0]) : "",
     answered,
   };
 }

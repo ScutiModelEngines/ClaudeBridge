@@ -7,6 +7,7 @@ import {turnSummary} from "./turn-summary"
 const props = defineProps<{done: NonNullable<SessionMessage["done"]>}>()
 const store = inject(StoreKey)!
 const view = computed(() => turnSummary(props.done, store.state.providers))
+const rateTitle = (rate: string) => rate.startsWith("~") ? "Estimated from the saved times, so a little low" : undefined
 const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.value.providerId)))
 </script>
 
@@ -17,13 +18,13 @@ const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.val
       <span v-if="view.at">{{ view.at }}</span>
       <span v-if="view.provider"><Icon v-if="hasIcon" :name="'p-' + view.providerId" />{{ view.provider }}</span>
       <span v-if="view.model">{{ view.model }}</span>
-      <span v-if="view.rate">{{ view.rate }}</span>
+      <span v-if="view.rate" :title="rateTitle(view.rate)">{{ view.rate }}</span>
     </p>
     <ul v-if="view.answered.length" class="turn-models" aria-label="Models that answered">
       <li v-for="(each, index) in view.answered" :key="index" :title="each.full">
         <span class="turn-model">{{ each.name }}</span>
         <span v-if="each.source">{{ each.source }}</span>
-        <span v-if="each.rate" class="turn-rate">{{ each.rate }}</span>
+        <span v-if="each.rate" class="turn-rate" :title="rateTitle(each.rate)">{{ each.rate }}</span>
       </li>
     </ul>
   </div>

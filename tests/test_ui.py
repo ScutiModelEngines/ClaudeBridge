@@ -820,6 +820,51 @@ def test_closing_line_with_its_models_survives_a_bridge_restart(tmp_path, monkey
     assert done[0]["provider"] == "freemodels" and done[0]["finished_at"]
 
 
+def test_turns_without_a_closing_line_get_one_from_the_transcript_and_freerouter(tmp_path, monkeypatch):
+    from src.ui.past_turns import close_turns
+    from src.ui.queries import saved_history
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    transcript = tmp_path / "config" / "projects" / "p" / "c1.jsonl"
+    transcript.parent.mkdir(parents=True)
+
+    def row(kind, uuid, parent, text, second, model=None, tokens=0):
+        made = {**_row(kind, uuid, parent, text), "timestamp": f"2026-12-01T00:00:{second:02}.000Z"}
+        if model:
+            made["message"].update(id=uuid, model=model, usage={"output_tokens": tokens})
+        return made
+
+    rows = [row("user", "u1", None, "one", 0), row("assistant", "a1", "u1", "r1", 10, "freemodels-standard", 200),
+            row("user", "u2", "a1", "two", 20), row("assistant", "a2", "u2", "r2", 30, "gpt-6.2-sol", 300),
+            row("user", "u3", "a2", "<command-name>/fix</command-name>", 40), row("assistant", "a3", "u3", "r3", 41, "gpt-6.2-sol", 5),
+            row("assistant", "e3", "a3", "error", 42, "<synthetic>"),
+            row("user", "u4", "e3", "four", 50), row("assistant", "a4", "u4", "failed", 51, "<synthetic>")]
+    transcript.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+    base = 1796083200  # 2026-12-01T00:00:00Z
+    asked = []
+
+    async def answers(session_id):
+        asked.append(session_id)
+        return [{"source": "S", "model": "v/m", "at": base + at, "tokens_per_s": rate}
+                for at, rate in ((9, 40.0), (10.9, 60.0), (25, 5.0))]
+
+    async def forgot(session_id):
+        return []
+
+    def lines(source):
+        past = saved_history("c1")
+        asyncio.run(close_turns(source, "c1", past))
+        return [event.get("done") for event in history_events(past) if event.get("role") == "assistant"]
+
+    routed, plain, before_error, short, unanswered = lines(answers)
+    assert asked == ["c1"] and before_error is None and unanswered is None
+    assert (routed["provider"], routed["duration_s"], routed["finished_at"]) == ("freemodels", 10.0, base + 10)
+    assert routed["worked"] == [{"source": "S", "model": "v/m", "tokens_per_s": 50.0, "samples": 2}]
+    assert plain["provider"] == "codex" and plain["worked"] == []
+    assert plain["speeds"] == [{"model": "gpt-6.2-sol", "tokens_per_s": 30.0, "estimated": True}]
+    assert short["speeds"][0]["tokens_per_s"] is None  # too short for an honest speed
+    assert lines(forgot)[0] == routed  # saved, because FreeRouter forgets it
+
+
 def test_session_title_rename_limit():
     from src.ui.api import _title
     assert _title("  A chat title  ") == "A chat title"

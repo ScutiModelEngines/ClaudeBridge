@@ -27,7 +27,7 @@ const view = computed(() => {
   const tool = [...session?.tools?.values() ?? []].reverse()
     .find((entry) => entry.name && !entry.complete && (entry.started ?? 0) >= (session?.startedAt ?? 0))
   const speed = session?.speed
-  const rate = speed?.tokens_per_s != null ? ` · ${rateLabel(speed.tokens_per_s)}` : ""
+  const rate = speed?.tokens_per_s != null && (!session?.route || session.route.model === speed.model) ? ` · ${rateLabel(speed.tokens_per_s)}` : ""
   // FreeRouter names its source and model; other providers the model of the last response.
   const route = !working ? "" : session?.route ? ` · ${session.route.source} · ${session.route.model}${rate}`
     : speed ? ` · ${speed.model}${rate}` : ""

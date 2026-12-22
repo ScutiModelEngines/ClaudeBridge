@@ -9,7 +9,7 @@ import os
 import re
 import sys
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, replace
 from itertools import chain
 from pathlib import Path
@@ -94,6 +94,7 @@ class SessionManager(SessionEventsMixin):
                  write_titles: bool = False):
         self._store = store
         self._history = history  # claude_session_id -> saved transcript rows (blocking), or None
+        self.close_turns: Callable[[str, list[dict]], Awaitable[None]] | None = None  # past_turns.close_turns
         self._launcher = launcher if launcher is not None else _launch
         self._ring_size = ring_size
         self._sessions: dict[str, _ActiveSession] = {}
@@ -318,6 +319,13 @@ class SessionManager(SessionEventsMixin):
 
     def list(self) -> list[Session]:
         return [active.session for active in self._sessions.values()]
+
+    async def past_rows(self, claude_session_id: str, history=None) -> list[dict]:
+        """The saved rows, each turn with its closing line."""
+        rows = await asyncio.to_thread(history or self._history, claude_session_id)
+        if self.close_turns is not None:
+            await self.close_turns(claude_session_id, rows)
+        return rows
 
     def freemodels_route(self, claude_session_id: str, info: dict) -> None:
         """FreeRouter picked a source and model for this Claude conversation: show it on its web session."""
