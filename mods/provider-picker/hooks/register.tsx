@@ -64,7 +64,7 @@ export const register: Register = (on, options) => {
     const route = provider === 'freemodels' ? await read($, { plugin: 'provider-picker', key: 'route' }) ?? null : null
     const speed = isWorking ? await read($, { plugin: 'provider-picker', key: 'speed' }) ?? null : null
     const rate = speed ? ` · ${rateLabel(speed.tokens_per_s)}` : ''
-    // FreeModels names its source and model; other providers the model of the last response.
+    // FreeRouter names its source and model; other providers the model of the last response.
     const routeLabel = route ? `via ${route.source} · ${route.model}${rate}` : speed ? `${speed.model}${rate}` : ''
     const worked = provider === 'freemodels' && !isWorking
       ? await read($, { plugin: 'provider-picker', key: 'worked' }) ?? [] : []
@@ -146,7 +146,7 @@ export const register: Register = (on, options) => {
         }
         if (Array.isArray(rows)) await update($, freeChoices, () => rows as FreeChoice[])
       } catch {
-        $.ui.toast('Could not load FreeModels choices. Close the picker and try again.')
+        $.ui.toast('Could not load the FreeRouter models. Close the picker and try again.')
       }
     }
     const freeRows = open === 'model' && provider === 'freemodels' ? await read($, freeChoices) ?? [] : []
@@ -217,7 +217,7 @@ export const register: Register = (on, options) => {
             </Box>
             {provider === 'freemodels' ? (
               <Box flexDirection="column">
-                {freeRows.length === 0 ? <Text dimColor>Waiting for FreeModels choices</Text> : null}
+                {freeRows.length === 0 ? <Text dimColor>Waiting for FreeRouter</Text> : null}
                 {tierChoices.length ? (
                   <Box columnGap={1} flexWrap="wrap">{tierChoices.map(freeChoice)}</Box>
                 ) : null}

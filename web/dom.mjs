@@ -85,6 +85,17 @@ export function underliner(container, buttons, edge = "bottom", className = "bar
   return node;
 }
 
+// The tab that an arrow, Home or End key moves to; null for any other key.
+export function nextTab(current, keys, key) {
+  const index = keys.indexOf(current);
+  if (index < 0) return null;
+  if (key === "ArrowRight") return keys[(index + 1) % keys.length];
+  if (key === "ArrowLeft") return keys[(index - 1 + keys.length) % keys.length];
+  if (key === "Home") return keys[0];
+  if (key === "End") return keys[keys.length - 1];
+  return null;
+}
+
 // The button keeps its size while it works: CSS hides the label, and the spinner takes its place.
 export function setButtonBusy(button, busy, disabled = busy) {
   button.disabled = disabled;

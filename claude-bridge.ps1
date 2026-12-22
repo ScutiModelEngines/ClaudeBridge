@@ -13,6 +13,7 @@ if ($claudeArgs.Count -gt 0 -and $claudeArgs[0] -clike '--*' -and -not $plain -a
     if (@($routerNames.Keys) -ccontains $flag) { $router = $flag }
 }
 if ($plain -or $router -or $freeModels) { $claudeArgs = @($claudeArgs | Select-Object -Skip 1) }
+# 'FreeModels' is the name in conversation records; people see 'FreeRouter'.
 $provider = if ($plain) { 'Claude' } elseif ($freeModels) { 'FreeModels' } else { 'Codex' }
 $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
 $url = "http://127.0.0.1:$port"
@@ -21,9 +22,9 @@ $url = "http://127.0.0.1:$port"
 $auth = if ($router) { $routerDefaults[$router].auth } elseif ($freeModels) { 'bridge' }
 if ($freeModels) {
     # Hidden start (no extra terminal window) and shared bridge state; no Codex login is needed.
-    if (-not (Wait-Bridge $url 60 -Hidden)) { Write-Host 'FreeModels: the bridge did not start. See the bridge log.'; exit 1 }
+    if (-not (Wait-Bridge $url 60 -Hidden)) { Write-Host 'FreeRouter: the bridge did not start. See the bridge log.'; exit 1 }
     try { $freeState = Get-FreeModelsChoices $url }
-    catch { Write-Host "FreeModels: the bridge state could not be read. $($_.Exception.Message)"; exit 1 }
+    catch { Write-Host "FreeRouter: $($_.Exception.Message)"; exit 1 }
     if ($claudeArgs -ccontains '--pick-freemodels') {
         $picked = Select-FreeModelsModel $freeState
         if (-not $picked) { exit 0 }
@@ -109,7 +110,7 @@ function Get-AnswerModels([string[]]$words) {
     if (-not $file) { return }
     Get-ConversationAnswers $file
 }
-# The last real answer when it is a FreeModels one. Its public ID also identifies it without a record.
+# The last real answer when it is a FreeRouter one. Its public ID also identifies it without a record.
 function Get-FreeModelsLastAnswer([string[]]$words) {
     $pattern = $null
     for ($i = 0; $i -lt $words.Count; $i++) {
@@ -150,7 +151,7 @@ $answers = @(Get-AnswerModels $claudeArgs)
 $freeLast = Get-FreeModelsLastAnswer $claudeArgs
 if ($freeLast) {
     if (-not $freeModels) {
-        Write-Host 'This conversation last used FreeModels. Resume it with --freemodels, or select FreeModels Smart in cli.bat.'
+        Write-Host 'This conversation last used FreeRouter. Resume it with --freemodels, or choose F (FreeRouter) in cli.bat.'
         exit 1
     }
     $answers = @($answers) + $freeLast
@@ -160,7 +161,8 @@ if ($freeLast) {
 if ($answers.Count) {
     $before = $answers[-1].provider
     if ($before -ne $provider) {
-        Write-Host "The last answer in this conversation came from $before. It continues on $provider."
+        $shown = @($before, $provider) -creplace '^FreeModels$', 'FreeRouter'
+        Write-Host "The last answer in this conversation came from $($shown[0]). It continues on $($shown[1])."
     }
 }
 # Whether the arguments already hold an option, as "--name value" or "--name=value".
@@ -177,7 +179,7 @@ if (-not $plain) {
         # Without a known one the session starts on sonnet.
         $resumed = ($answers | Where-Object { $_.provider -eq $provider } | Select-Object -Last 1).model
         if ($freeLast -and -not $resumed) {
-            Write-Host 'The saved FreeModels tier could not be recovered. Specify a tier with --model.'
+            Write-Host 'The saved FreeRouter tier could not be recovered. Specify a tier with --model.'
             exit 1
         }
         $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
@@ -192,7 +194,7 @@ if (-not $plain) {
         # Never switch tier silently: the requested tier must exist and be available in the shared state.
         $tier = ConvertTo-FreeModelsTierId $start $freeState
         if (-not $tier) {
-            Write-Host "FreeModels: unknown model '$start'. Use the FreeModels picker in cli.bat."
+            Write-Host "FreeRouter: unknown model '$start'. Use the FreeRouter picker in cli.bat."
             exit 1
         }
         if (-not (Test-FreeModelsTierAvailable $freeState $tier)) {

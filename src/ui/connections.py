@@ -38,11 +38,9 @@ ROUTERS = {
     "omniroute": {"name": "OmniRoute", "url": "http://scutiserver1.local:29651", "window": 128000,
                   "opus": "auto/smart", "sonnet": "auto/coding", "haiku": "auto/fast", "fable": "auto/smart"},
 }
-# OpenCode is a FreeModels source only: no tier models, and its API speaks no Claude protocol.
-ROUTERS["opencode"] = {"name": "OpenCode", "url": "http://scutiserver1.local:29655", "window": 128000}
-ROUTERS["freeclaudecode"] = {"name": "FreeClaudeCode", "url": "http://scutiserver1.local:29657", "window": 128000}
-ROUTERS["ninerouter"] = {"name": "9Router", "url": "http://scutiserver1.local:29658", "window": 128000}
-ROUTERS["openllm"] = {"name": "OpenLLM", "url": "https://www.openllm.sh", "window": 128000}
+# FreeRouter chooses the model and its window itself. Its id is older than its name.
+FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659"}}
+_ON_LAN = {*ROUTERS, *FREEROUTER}
 _TIER_ID = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _LOGIN_SECONDS = 300
 # Providers whose tier models are picked from their catalog.
@@ -51,8 +49,8 @@ _CATALOG_SECONDS = 6 * 3600  # how long a fetched Anthropic model list is reused
 
 
 def _table() -> dict[str, dict]:
-    """Every provider that is set up with a URL and a key: the routers, then providers.json. Blocking."""
-    return {**ROUTERS, **api_providers()}
+    """Every provider that is set up with a URL and a key: FreeRouter, the routers, then providers.json. Blocking."""
+    return {**FREEROUTER, **ROUTERS, **api_providers()}
 
 
 def clean_url(value: object, *, plain_http: bool = False) -> str:
@@ -77,7 +75,7 @@ def clean_url(value: object, *, plain_http: bool = False) -> str:
 def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
     """One router or API provider: the saved value where there is one, else the table's. No key."""
     has_key = bool(entry.get("key"))
-    row: dict = {"id": provider_id, "name": spec["name"], "kind": "router" if provider_id in ROUTERS else "key",
+    row: dict = {"id": provider_id, "name": spec["name"], "kind": "freerouter" if provider_id in FREEROUTER else "router" if provider_id in ROUTERS else "key",
                  "has_key": has_key, "ready": has_key and bool(entry.get("url")),
                  "tiers": any(tier in spec for tier in TIERS)}
     for field in ("url", *TIERS, "window"):
@@ -184,7 +182,7 @@ class Connections:
         allowed = {"url", "key", "window", *known}
         if set(body) - allowed or "url" not in body:
             raise BridgeError(400, "url is required, and only known fields are allowed.")
-        url = clean_url(body["url"], plain_http=provider_id in ROUTERS)
+        url = clean_url(body["url"], plain_http=provider_id in _ON_LAN)
         gpt_only = spec.get("auth") == "bridge"  # the bridge sends GPT ids only
         key = body.get("key")
         if key is not None and (not isinstance(key, str) or not _TIER_ID.match(key)):
@@ -214,13 +212,7 @@ class Connections:
             raise BridgeError(400, str(error)) from None
         except OSError:
             raise BridgeError(503, "Unable to save the connection.") from None
-        self._invalidate_source(request, provider_id)
         return JSONResponse(row)
-
-    @staticmethod
-    def _invalidate_source(request: Request, provider_id: str) -> None:
-        if provider_id in ROUTERS:
-            request.app.state.freemodels.registry.invalidate_discovery()
 
     async def _save_claude(self, body: dict) -> Response:
         if not body or set(body) - set(TIERS) or any(
@@ -272,7 +264,6 @@ class Connections:
                 delete(provider_id)
 
         await asyncio.to_thread(remove)
-        self._invalidate_source(request, provider_id)
         return Response(status_code=204)
 
     async def models(self, request: Request) -> Response:
@@ -355,7 +346,7 @@ async def _provider_models(provider_id: str, spec: dict) -> list[str]:
     entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
     listing = spec.get("models_url")
     auth = spec.get("auth")
-    if provider_id not in ROUTERS and not listing:
+    if provider_id not in _ON_LAN and not listing:
         return []
     if not key or not isinstance(entry.get("url"), str):
         raise BridgeError(409, "Save the URL and key first.")

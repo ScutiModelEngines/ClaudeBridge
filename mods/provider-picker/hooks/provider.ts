@@ -15,7 +15,7 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
   claude: 'Claude',
   freellmapi: 'FreeLLMAPI',
   omniroute: 'OmniRoute',
-  freemodels: 'FreeModels',
+  freemodels: 'FreeRouter',
   minimax: 'MiniMax API',
   deepseek: 'DeepSeek API',
   openai: 'OpenAI API',
@@ -79,9 +79,9 @@ async function variablesFor($: EngineInterface, to: Provider): Promise<{ variabl
   }
 }
 
-/** FreeModels routing is local and fixed, so switching does not wait for bridge state or catalog discovery. */
+/** The FreeRouter relay is local and fixed, so switching does not wait for bridge state or catalog discovery. */
 async function freeModelsVariables($: EngineInterface): Promise<Variables> {
-  // Mirrors the FreeModels branch of tools/provider-env.ps1.
+  // Mirrors the FreeRouter branch of tools/provider-env.ps1.
   const port = (await $.env.get('BRIDGE_PORT')) || '29654'
 
   return {
@@ -95,7 +95,7 @@ async function freeModelsVariables($: EngineInterface): Promise<Variables> {
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
     CLAUDE_CODE_AUTO_MODE_SERVER: '0',
     CLAUDE_CODE_DISABLE_1M_CONTEXT: '1',
-    CLAUDE_CODE_BRIDGE_ROUTER: 'FreeModels',
+    CLAUDE_CODE_BRIDGE_ROUTER: 'FreeModels', // FreeRouter's name in conversation records
     ANTHROPIC_API_KEY: null,
     CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
   }
@@ -231,7 +231,7 @@ export async function startProvider($: EngineInterface): Promise<void> {
   await update($, current, () => at)
   await $.command.register({
     name: 'provider',
-    description: 'Move this session to FreeModels, Codex, Claude or an API key provider',
+    description: 'Move this session to FreeRouter, Codex, Claude or an API key provider',
     argumentHint: `[${PROVIDERS.join('|')}]`,
   })
 }

@@ -52,7 +52,7 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (F = FreeModels Smart, Enter or 1 = Codex, 2 = Claude, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
+set /p "CHOICE=Models (F = FreeRouter, Enter or 1 = Codex, 2 = Claude, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="f" (set "PROVIDER=--freemodels" & set "HIDDENBRIDGE=1" & goto askchat)
@@ -88,7 +88,7 @@ set "TIER=--pick-freemodels"
 goto bridge
 
 :bridge
-rem Only Codex, the OpenAI API and FreeModels need the bridge.
+rem Only Codex, the OpenAI API and FreeRouter need the bridge.
 if "%PROVIDER%"=="--openai" goto needbridge
 if "%PROVIDER%"=="--freemodels" (set "HIDDENBRIDGE=1" & goto needbridge)
 if defined PROVIDER goto session
@@ -135,7 +135,7 @@ wt -w claude-bridge new-tab --title "Bridge" cmd /c call "%HERE%setup.bat" start
 start "ClaudeBridge" /min cmd /c call "%HERE%setup.bat" start
 goto wait
 :hiddenstart
-rem FreeModels starts the bridge without a visible terminal window; setup.bat skips its pauses when hidden.
+rem FreeRouter starts the bridge without a visible terminal window; setup.bat skips its pauses when hidden.
 set "BRIDGE_HIDDEN=1"
 powershell -NoProfile -Command Start-Process -WindowStyle Hidden cmd -ArgumentList '/c call \"%HERE%setup.bat\" start'
 :wait

@@ -1571,9 +1571,12 @@ def test_freemodels_picker_lists_tiers_and_pinned_models_only():
     from types import SimpleNamespace
     from src.ui.api import UIApi
 
-    models = [{"id": "freemodels-light", "group": 0}, {"id": "freemodels-pinned", "group": 1},
+    async def models():
+        return rows
+
+    rows = [{"id": "freemodels-light", "group": 0}, {"id": "freemodels-pinned", "group": 1},
               {"id": "freemodels-other", "label": "Other", "group": 2}]
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(freemodels=SimpleNamespace(models=lambda: models))))
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(freemodels=SimpleNamespace(models=models))))
     response = asyncio.run(UIApi.providers(SimpleNamespace(), request))
     row = next(row for row in json.loads(response.body) if row["id"] == "freemodels")
     assert row["models"] == ["freemodels-light", "freemodels-pinned"]

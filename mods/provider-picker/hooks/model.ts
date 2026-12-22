@@ -104,7 +104,7 @@ async function route($: EngineInterface, text: string): Promise<ModelTier> {
 export async function pickModel($: EngineInterface, choice: ModelTier | 'auto' | `freemodels-${string}`): Promise<void> {
   if (choice === 'auto') {
     if (await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') === 'freemodels') {
-      $.ui.toast('FreeModels keeps the selected tier. Choose Light, Standard, Heavy or Extreme.')
+      $.ui.toast('FreeRouter keeps the selected tier. Choose Light, Standard, Heavy or Extreme.')
       return
     }
     await update($, auto, value => !value)
@@ -227,7 +227,7 @@ export const registerModel: Register = on => {
   on('turn.complete', async ($, e, next) => {
     routed.delete(e.turnId)
     const result = await next(e)
-    // FreeModels lists what answered the turn before a waiting switch changes the provider.
+    // FreeRouter lists what answered the turn before a waiting switch changes the provider.
     if (e.agentId === undefined) {
       await finishWorked($)
       await finishSpeed($)

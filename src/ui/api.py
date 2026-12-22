@@ -43,18 +43,11 @@ NO_STORE = {"cache-control": "no-store"}
 
 
 async def _freemodels_tiers(request: Request) -> list[dict]:
-    """The current FreeModels tier availability, read from the running app."""
+    """FreeRouter's tiers and named models with their availability; empty when it is not set up or does not answer."""
     try:
-        service = request.app.state.freemodels
-    except AttributeError:
+        return await request.app.state.freemodels.models()
+    except BridgeError:
         return []
-    try:
-        tiers = service.models()
-        if hasattr(tiers, "__await__"):
-            tiers = await tiers
-    except Exception:
-        return []
-    return [row for row in tiers if isinstance(row, dict)] if isinstance(tiers, list) else []
 
 
 def _freemodels_tier_row(tiers: list[dict], model: str) -> dict | None:
@@ -181,17 +174,16 @@ class UIApi:
                     or next((tier for tier in PLAIN_MODELS if tier in session.model), "sonnet")
 
     async def _check_model(self, request: Request, provider: str, model: str) -> None:
-        """FreeModels has four public tier models and only serves the tiers that are available now."""
+        """FreeRouter has its own model ids and only serves the ones that are available now."""
         if provider == "freemodels":
             if model not in FREEMODELS_MODELS:
-                raise BridgeError(400, "Choose a supported FreeModels model.")
-            tiers = await _freemodels_tiers(request)
-            row = _freemodels_tier_row(tiers, model)
+                raise BridgeError(400, "Choose a supported FreeRouter model.")
+            row = _freemodels_tier_row(await request.app.state.freemodels.models(), model)
             if not row or not row.get("available"):
                 label = FREEMODELS_LABELS.get(model, model)
-                raise BridgeError(409, f"The {label} FreeModels tier is unavailable.")
+                raise BridgeError(409, f"FreeRouter has no route for {label} right now.")
         elif model in FREEMODELS_MODELS:
-            raise BridgeError(400, "That model belongs to FreeModels.")
+            raise BridgeError(400, "That model belongs to FreeRouter.")
 
     def _session(self, request: Request) -> Session:
         session = self.manager.get(request.path_params["id"])
@@ -234,9 +226,9 @@ class UIApi:
             return {}, None
         provider, tier = await asyncio.to_thread(_infer_provider, info)
         if provider == "freemodels":
-            # A saved FreeModels session keeps its provider and tier; it never falls back to another one.
+            # A saved FreeRouter session keeps its provider and tier; it never falls back to another one.
             if tier not in FREEMODELS_MODELS:
-                raise BridgeError(409, "The saved FreeModels tier could not be recovered.")
+                raise BridgeError(409, "The saved FreeRouter tier could not be recovered.")
             fields = {"provider": "freemodels", "model": tier}
             if info["cwd"]:
                 fields["cwd"] = info["cwd"]
@@ -291,7 +283,7 @@ class UIApi:
         target_auto = fields.get("auto", current.auto)
         if target_provider == "freemodels" and target_auto:
             if fields.get("auto") is True:
-                raise BridgeError(400, "FreeModels does not choose its tier automatically.")
+                raise BridgeError(400, "FreeRouter does not choose its tier automatically.")
             fields["auto"] = False
         if provider_changed or model_changed:
             model = fields.get("model", current.model)
@@ -710,17 +702,20 @@ class UIApi:
         body = await _body(request, {"provider", "model"})
         provider = _text("provider", body.get("provider"))
         if provider == "freemodels":
-            tiers = await _freemodels_tiers(request)
+            try:
+                tiers = await request.app.state.freemodels.models()
+            except BridgeError as error:
+                return JSONResponse({"ok": False, "message": error.message})
             if "model" not in body:
                 ok = any(item.get("available") for item in tiers)
-                return JSONResponse({"ok": ok, "message": "FreeModels is " + ("available." if ok else "not available.")})
+                return JSONResponse({"ok": ok, "message": "FreeRouter is available." if ok else "FreeRouter has no free route right now."})
             model = _text("model", body["model"])
             if model not in FREEMODELS_MODELS:
-                raise BridgeError(400, "Choose a supported FreeModels model.")
+                raise BridgeError(400, "Choose a supported FreeRouter model.")
             row = _freemodels_tier_row(tiers, model)
             if not row or not row.get("available"):
                 label = FREEMODELS_LABELS.get(model, model)
-                return JSONResponse({"ok": False, "message": f"The {label} FreeModels tier is unavailable."})
+                return JSONResponse({"ok": False, "message": f"FreeRouter has no route for {label} right now."})
             ok, message = await self.manager.probe(provider, model)
             return JSONResponse({"ok": ok, "message": message})
         if "model" not in body:
@@ -840,4 +835,3 @@ def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
         Route("/web", index),
         Mount("/web", app=static),
     ]
-

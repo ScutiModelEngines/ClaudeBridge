@@ -56,21 +56,6 @@ export const modelUpdates = (id, refresh = false) =>
   request("connections/" + encodeURIComponent(id) + "/updates" + (refresh ? "?refresh=1" : ""));
 export const codexLogin = () => request("connections/codex/login", "POST");
 export const claudeLogin = () => request("connections/claude/login", "POST");
-export const getFreeModels = (includeDisabled = false) => request("freemodels" + (includeDisabled ? "?unavailable=1" : ""));
-export const putFreeModelsAdmin = (email, password) => request("freemodels/admin", "PUT", {email, password});
-export const enableFreeModelsRoute = (router, modelId) => request("freemodels/enable", "POST", {router, model_id: modelId});
-export const putFreeModelsPinned = (id, pinned) => request("freemodels/pinned", "PUT", {id, pinned});
-export const putFreeModelsEvidence = (evidence) => request("freemodels/evidence", "PUT", evidence);
-export const previewFreeModelsImport = (router, csv, options = {}) =>
-  request("freemodels/import/preview", "POST", {router, csv, ...options});
-export const importFreeModels = (previewId) => request("freemodels/import", "POST", {preview_id: previewId});
-export const previewFreeModelsBenchmark = (routes, maxRequests, timeoutSeconds, options = {}) =>
-  request("freemodels/benchmark/preview", "POST", {
-    routes, max_requests: maxRequests, timeout_seconds: timeoutSeconds, ...options
-  });
-export const startFreeModelsBenchmark = (previewId) => request("freemodels/benchmark", "POST", {preview_id: previewId});
-export const getFreeModelsBenchmark = (id) => request("freemodels/benchmark/" + encodeURIComponent(id));
-export const cancelFreeModelsBenchmark = (id) => request("freemodels/benchmark/" + encodeURIComponent(id), "DELETE");
 
 export function openEvents(sessionId, lastSeq, onEvent, onState) {
   // A new EventSource cannot set headers. Subsequent reconnects send Last-Event-ID.

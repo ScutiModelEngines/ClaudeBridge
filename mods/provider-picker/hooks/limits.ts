@@ -11,7 +11,7 @@ let turnStarted = 0
 
 /** How often the plan limits are read again: the countdown moves, and other sessions use the same plan. */
 const EVERY = 60_000
-/** How often FreeModels is asked which source and model answer this session; a failover can change it mid-turn. */
+/** How often FreeRouter is asked which source and model answer this session; a failover can change it mid-turn. */
 const ROUTE_EVERY = 2_000
 
 export const shortTokens = (tokens: number): string =>
@@ -82,7 +82,7 @@ const asRoute = (value: unknown): Route | null => {
     ? { source: found.source, model: found.model } : null
 }
 
-/** Asks the bridge about this session's FreeModels routes; null on another provider or when it does not answer. */
+/** Asks the bridge about this session's FreeRouter routes; null on another provider or when it does not answer. */
 async function askRoutes($: EngineInterface): Promise<{ route: unknown; answered: unknown } | null | undefined> {
   const base = await $.env.get('ANTHROPIC_BASE_URL')
   const origin = /^(http:\/\/127\.0\.0\.1:\d+)\/freemodels$/.exec(base ?? '')?.[1]
@@ -99,7 +99,7 @@ async function askRoutes($: EngineInterface): Promise<{ route: unknown; answered
   }
 }
 
-/** Reads which FreeModels source and model answer this session. Other providers clear it. */
+/** Reads which FreeRouter source and model answer this session. Other providers clear it. */
 async function readRoute($: EngineInterface): Promise<void> {
   const reply = await askRoutes($)
   if (reply === undefined) return // keep the last reading

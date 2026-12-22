@@ -33,7 +33,7 @@
 body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
 /* every scroller keeps its gutter, thumb only, no arrow buttons */
 :root { --sb: 10px; --sb-thumb: color-mix(in srgb, var(--muted) 45%, transparent); }
-:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .waiting-list, .side-panel > [role=tabpanel], .freemodels-routing-dialog, .freemodels-route-list, .freemodels-excluded-list, #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
+:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .waiting-list, .side-panel > [role=tabpanel], #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -839,6 +839,7 @@ html.vt .thread { view-transition-name: vt-thread; }
 /* Connections modal: the header and the provider list stay put; only the selected provider's content scrolls. */
 #providers-page[open] { display: flex; flex-direction: column; }
 #providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr) auto; }
+@media (max-width: 699px) { #providers-page .connections-layout { grid-template-rows: auto minmax(0, 1fr) auto; } }
 #providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
 #providers-page .connections-detail { min-height: 0; overflow-y: auto; }
 

@@ -25,7 +25,7 @@ from src.ui.session_policy import claude_dir
 from src.ui.session_support import (OpenIds, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
 
 PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
-                   "freemodels": "FreeModels",
+                   "freemodels": "FreeRouter",
                    **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 MODELS = ("haiku", "sonnet", "opus", "fable")
 TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": "Extreme"}
@@ -159,7 +159,7 @@ def _provider_models(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
     if _api_is_plain(provider):
         return PLAIN_MODELS, {model: model.title() for model in PLAIN_MODELS}
     if provider == "freemodels":
-        return FREEMODELS_MODELS, {model: FREEMODELS_LABELS[model] for model in FREEMODELS_MODELS}
+        return FREEMODELS_MODELS, dict(FREEMODELS_LABELS)
     tiers = _tier_models(provider)
     labels = {model: TIER_NAMES[model] + (f" · {tiers[model]}" if model in tiers else "") for model in MODELS}
     return MODELS, labels

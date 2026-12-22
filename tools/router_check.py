@@ -228,9 +228,9 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert result.code and "not set up" in result.output
     assert not fake.paths
 
-    free = await setup(runner, ["1", f"{BASE}/free/v1/", "", "?", "sonnet", "1", "", "", ""])
+    free = await setup(runner, ["7", f"{BASE}/free/v1/", "", "?", "sonnet", "1", "", "", ""])
     assert "vendor/sonnet-family" in free and "settings saved" in free, free
-    await setup(runner, ["2", f"{BASE}/omni", "", "", "", "", ""])
+    await setup(runner, ["6", f"{BASE}/omni", "", "", "", "", ""])
     saved = sandbox / ".claude-bridge" / "routers.json"
     original = saved.read_text(encoding="utf-8")
     assert FAKE_KEY not in original
@@ -238,10 +238,10 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     assert fake.paths == ["/free/v1/models?available=true", "/omni/v1/models"], fake.paths
     print("Setup filters models, clamps context, and keeps DPAPI-encrypted keys.")
 
-    moved = await setup(runner, ["2", f"{BASE}/elsewhere"], key="")
+    moved = await setup(runner, ["6", f"{BASE}/elsewhere"], key="")
     assert "URL changed" in moved and "No key for this URL" in moved, moved
     assert saved.read_text(encoding="utf-8") == original and len(fake.paths) == 2, fake.paths
-    kept = await setup(runner, ["2", "", "", "", "", "", ""], key="")
+    kept = await setup(runner, ["6", "", "", "", "", "", ""], key="")
     assert "Enter = keep saved key" in kept and "settings saved" in kept, kept
     original = saved.read_text(encoding="utf-8")
     print("A changed URL never gets the saved key; the same URL keeps it.")
@@ -326,12 +326,12 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     # An API provider of providers.json: no model list, HTTPS or localhost only, and its own key.
     listed = len(fake.paths)
     try:
-        await setup(runner, ["3", "http://example.com/anthropic"])
+        await setup(runner, ["2", "http://example.com/anthropic"])
         raise RuntimeError("plain HTTP was accepted for an API provider")
     except AssertionError as error:
         assert "Provider setup failed" in str(error), error
     assert "minimax" not in json.loads(saved.read_text(encoding="utf-8"))
-    added = await setup(runner, ["3", f"{BASE}/omni", "", "", "", "", ""])
+    added = await setup(runner, ["2", f"{BASE}/omni", "", "", "", "", ""])
     assert "MiniMax API settings saved" in added and len(fake.paths) == listed, added
     assert json.loads(saved.read_text(encoding="utf-8"))["minimax"]["window"] == 1000000
     sent = len(fake.requests)
@@ -345,7 +345,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     print("An API provider is set up without a model list, runs with its own key and can be switched to.")
 
     # Anthropic API: the key is Claude Code's own ANTHROPIC_API_KEY, the models keep Claude's names.
-    added = await setup(runner, ["6", f"{BASE}/anthropic"])
+    added = await setup(runner, ["5", f"{BASE}/anthropic"])
     assert "Anthropic API settings saved" in added, added
     sent = len(fake.requests)
     run = await runner.run("--anthropic", "-p", "REPLY ONLY", "--output-format", "stream-json", "--verbose")
@@ -359,7 +359,7 @@ async def check(sandbox: Path, fake: FakeRouter, bridge: BridgeUnderTest) -> Non
     print("The Anthropic API runs with its key as ANTHROPIC_API_KEY and Claude's own models.")
 
     # OpenAI API: the bridge holds the key and reads what PowerShell saved; Claude Code gets "local".
-    added = await setup(runner, ["5", f"{BASE}/openai", "", "", "", "", ""])
+    added = await setup(runner, ["4", f"{BASE}/openai", "", "", "", "", ""])
     assert "OpenAI API settings saved" in added, added
     before = os.environ.get("BRIDGE_AUTH_DIR")
     os.environ["BRIDGE_AUTH_DIR"] = str(sandbox / ".claude-bridge")  # the test bridge runs in this process

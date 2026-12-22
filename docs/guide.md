@@ -21,9 +21,9 @@ claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/response
 
 Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version tested; `cli.bat` warns about an older one, and the prompt band and `/bridge` may be missing on it).
 
-1. For Codex, log in once with `setup.bat login`. For FreeModels, configure either or both sources in **Connections → FreeModels → Sources**, or choose **Connections** in `setup.bat` (option 6). Claude uses your existing Claude Code login.
+1. For Codex, log in once with `setup.bat login`. For FreeRouter, enter its URL and client key in **Connections → FreeRouter**, or choose **Connections** in `setup.bat` (option 6). Claude uses your existing Claude Code login.
 2. Start `cli.bat` (`web.bat` is the web UI, see below; double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts if needed, and the tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `cli.bat` window asks for the folder and the session opens in a new tab.
-3. `F` selects FreeModels Smart, Enter or `1` Codex, `2` Claude, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API and `8` Anthropic API. With arguments, put `--plain` or `--<provider>` (such as `--freemodels` or `--openai`) first to select a provider. FreeModels, Codex and OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
+3. `F` selects FreeRouter, Enter or `1` Codex, `2` Claude, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API and `8` Anthropic API. With arguments, put `--plain` or `--<provider>` (such as `--freemodels` or `--openai`) first to select a provider. FreeRouter, Codex and OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
 4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
 A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --omniroute --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
@@ -156,13 +156,13 @@ Type `/bridge` in any session that `cli.bat` started to open one more, as if you
 `mods/provider-picker` moves a running session to another provider and keeps the conversation:
 
 ```
-[ FreeModels ] [ * Codex ] [ Claude ] [ MiniMax API ] [ DeepSeek API ] [ OpenAI API ] [ Anthropic API ] [ Close ]
+[ FreeRouter ] [ * Codex ] [ Claude ] [ MiniMax API ] [ DeepSeek API ] [ OpenAI API ] [ Anthropic API ] [ Close ]
 ```
 
 Open the current provider, then pick one, or type `/provider freemodels`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end. Reopen Provider and pick the current provider to cancel a queued switch. After an incomplete switch the band shows **Switch stopped** and **model unknown**. Pick a provider again to recover.
 
-- Configure the routers as FreeModels sources in Connections or with `setup.bat` option 6. The routers are no longer picker choices, but direct sessions and explicit `/provider freellmapi` and `/provider omniroute` commands remain supported.
-- FreeModels switches first and warms its catalog in the background. The picker or the next request reports unavailable routes. Codex needs the bridge login; a bridge that is not running is started.
+- Configure FreeRouter, OmniRoute and FreeLLMAPI in Connections or with `setup.bat` option 6. OmniRoute and FreeLLMAPI are no longer picker choices, but direct sessions and explicit `/provider freellmapi` and `/provider omniroute` commands remain supported.
+- FreeRouter keeps its ID `freemodels`. The picker or the next request reports unavailable routes. Codex needs the bridge login; a bridge that is not running is started.
 - The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
 - Moving a session to the Anthropic API with `/provider` sets `ANTHROPIC_API_KEY` inside the running Claude Code. **Whether Claude Code then uses the key or keeps the subscription login was not checked live.** Start with `cli.bat --anthropic` to be sure.
 - After a switch to a router, a tool call that auto mode would let the model judge asks you instead.

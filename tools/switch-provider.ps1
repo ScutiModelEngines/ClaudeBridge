@@ -25,14 +25,14 @@ try {
         $port = if ($env:BRIDGE_PORT) { $env:BRIDGE_PORT } else { '29654' }
         $url = "http://127.0.0.1:$port"
         if (-not (Wait-Bridge $url $Wait -Hidden)) {
-            Write-Answer @{ error = 'FreeModels: the bridge did not start. See the bridge log.' }
+            Write-Answer @{ error = 'FreeRouter: the bridge did not start. See the bridge log.' }
             exit 0
         }
         try { $state = Get-FreeModelsChoices $url }
-        catch { Write-Answer @{ error = "FreeModels: the bridge state could not be read. $($_.Exception.Message)" }; exit 0 }
+        catch { Write-Answer @{ error = "FreeRouter: $($_.Exception.Message)" }; exit 0 }
         $tierId = if ($Tier) { ConvertTo-FreeModelsTierId $Tier $state } else { 'freemodels-standard' }
         if (-not $tierId) {
-            Write-Answer @{ error = "FreeModels: '$Tier' is not a FreeModels tier." }
+            Write-Answer @{ error = "FreeRouter: '$Tier' is not one of its models." }
             exit 0
         }
         if (-not (Test-FreeModelsTierAvailable $state $tierId)) {

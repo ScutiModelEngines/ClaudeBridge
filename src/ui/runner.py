@@ -239,7 +239,7 @@ class SessionManager(SessionEventsMixin):
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
         if provider == "freemodels" and model not in FREEMODELS_MODELS:
-            raise ValueError("Unknown FreeModels tier")
+            raise ValueError("Unknown FreeRouter tier")
         cwd = str(Path(cwd).resolve())
         now = time()
         session = Session(uuid4().hex, Path(cwd).name or cwd, cwd, provider, model, effort,
@@ -280,7 +280,7 @@ class SessionManager(SessionEventsMixin):
         return [active.session for active in self._sessions.values()]
 
     def freemodels_route(self, claude_session_id: str, info: dict) -> None:
-        """FreeModels picked a source and model for this Claude conversation: show it on its web session."""
+        """FreeRouter picked a source and model for this Claude conversation: show it on its web session."""
         for active in self._sessions.values():
             if active.session.claude_session_id == claude_session_id and active.session.provider == "freemodels":
                 active.emit({"type": "route", "source": info.get("source"), "model": info.get("model"),

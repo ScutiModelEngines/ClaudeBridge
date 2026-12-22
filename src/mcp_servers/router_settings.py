@@ -1,7 +1,7 @@
 """Router settings saved by tools/routers.ps1.
 
 routers.json lives at the default path below and is an
-object with keys ``omniroute`` and ``freellmapi`` (plus ``opencode``, ``freeclaudecode``, ``openllm`` and ``ninerouter`` for FreeModels), each with ``url`` and
+object with keys ``omniroute`` and ``freellmapi`` (plus ``freemodels`` for FreeRouter), each with ``url`` and
 ``key``. ``key`` is the output of PowerShell ``ConvertFrom-SecureString``: a
 hex string of a Windows DPAPI blob (current user) whose plaintext is UTF-16LE.
 
@@ -26,9 +26,6 @@ def bridge_dir() -> Path:
 
 
 ROUTERS: tuple[str, ...] = ("omniroute", "freellmapi")
-# FreeModels also reads these sources: the MCP servers never use them. OpenCode's API is text-only;
-# FreeClaudeCode is the ../FreeClaudeCodeService proxy; OpenLLM is the hosted openllm.sh gateway.
-SOURCES: tuple[str, ...] = (*ROUTERS, "opencode", "freeclaudecode", "openllm", "ninerouter")
 
 try:  # CryptUnprotectData is Windows-only; on other platforms decryption just fails.
     _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)

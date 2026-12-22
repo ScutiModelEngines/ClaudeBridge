@@ -176,7 +176,7 @@ test('a switch to FreeModels applies at once and loads bridge state in the backg
   await $.session.start(START)
   const { text } = await provider($, 'freemodels')
 
-  expect(text).toBe('The next message goes to FreeModels.')
+  expect(text).toBe('The next message goes to FreeRouter.')
   expect(env['ANTHROPIC_BASE_URL']).toBe('http://127.0.0.1:29654/freemodels')
   expect(env['ANTHROPIC_AUTH_TOKEN']).toBe('local')
   expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL']).toBe('freemodels-heavy')

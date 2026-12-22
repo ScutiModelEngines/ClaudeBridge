@@ -9,7 +9,7 @@ export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type Fill = { window: number; tokens?: number }
 export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
 export type Plan = { at: number; limits: Limit[] }
-/** The FreeModels source and model answering this session, as the bridge last reported. */
+/** The FreeRouter source and model answering this session, as the bridge last reported. */
 export type Route = { source: string; model: string; tokens_per_s?: number | null }
 /** A model's output tokens per second: of one response, or averaged over a turn. */
 export type Speed = { model: string; tokens_per_s: number }
@@ -26,7 +26,7 @@ declare module 'claude-code' {
       fill: Fill | null
       plan: Plan | null
       route: Route | null
-      /** Every FreeModels source and model that answered the last finished turn. */
+      /** Every FreeRouter source and model that answered the last finished turn. */
       worked: Route[]
       /** The model of the last finished response and its rate. */
       speed: Speed | null

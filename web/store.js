@@ -21,8 +21,8 @@ export const addAnswer = (worked, route, rate) => {
 const newSession = () => ({
   meta: Object.fromEntries(metaFields.map((key) => [key, key === "claude_session_id" ? null : ""])),
   status: "idle", messages: [], waiting: [], todos: [], backgroundTasks: 0, historyRevision: 0,
-  route: null, // FreeModels: the source and model answering the running turn
-  worked: [], // FreeModels: every source and model that answered in this turn, in first-answer order
+  route: null, // FreeRouter: the source and model answering the running turn
+  worked: [], // FreeRouter: every source and model that answered in this turn, in first-answer order
   speed: null, // the model of the last finished response and its output tokens per second
   usage: {cost_usd: 0, last_cost_usd: null, duration_s: 0},
   context: {used: 0, window: 0, percent: 0, categories: [], compacted_at: null},

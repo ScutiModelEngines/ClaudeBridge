@@ -1,7 +1,5 @@
 // The Connections modal (#providers, #providers/<id>): one place to set up each provider.
 import {element as el, highlighter, pageHead, setButtonBusy as setBusy} from "./dom.mjs";
-import {initFreeModels} from "./freemodels.js";
-import {buildSources} from "./freemodels-sources.js";
 import {providerGroup, providerRank} from "./settings.js";
 
 const TIER_FIELDS = [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]];
@@ -37,7 +35,6 @@ const NO_CATALOG = {
   deepseek: "No model list: save the API key first.",
   minimax: "MiniMax publishes no model list: only the shipped models are offered.",
 };
-const SOURCES_NOTE = "Save a separate server URL and API key for each source you use.";
 // A standing note of a panel (for example "no model list") shows in the footer while that panel is open.
 function standing(card, result, text) {
   card.standing = text || "";
@@ -68,6 +65,24 @@ function field(label, input, hint) {
     wrap.append(note);
   }
   return wrap;
+}
+
+// A key field with a Show/Hide button inside its right edge. `hide` covers the key again, for example after saving.
+function secretField(label, input, hint) {
+  const wrap = field(label, input, hint);
+  const box = el("div", "connections-secret");
+  input.replaceWith(box);
+  const button = el("button", "icon-button");
+  button.type = "button";
+  const set = (shown) => {
+    input.type = shown ? "text" : "password";
+    button.title = button.ariaLabel = `${shown ? "Hide" : "Show"} ${label}`;
+    button.replaceChildren(icon(shown ? "eye-off" : "eye"));
+  };
+  button.addEventListener("click", () => set(input.type === "password"));
+  set(false);
+  box.append(input, button);
+  return {wrap, hide: () => set(false)};
 }
 
 function section(title, ...children) {
@@ -163,13 +178,9 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   root.replaceChildren(head, error, loading, layout);
 
   let providers = [];
-  let freeModels = null;
   const panels = new Map(); // one built form per provider, so typing survives a look at another one
-  const sources = el("div", "freemodels-source-body freemodels-sources");
-  let sourceView;
-  const FREEMODELS = "freemodels";
-  const isSource = (provider) => provider.kind === "router";
-  const isFreeModels = (id) => id === FREEMODELS || id === "learning";
+  const isRouter = (provider) => provider.kind === "router";
+  const isFreeRouter = (provider) => provider.kind === "freerouter";
 
   // Shown instead of the status dot while the rail is collapsed.
   const railIcon = (id) => {
@@ -187,20 +198,11 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
   function renderList(current) {
     const focusedId = nav.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
-    const free = el("button", "connections-item connections-item-featured");
-    free.type = "button";
-    free.dataset.id = FREEMODELS;
-    // Online while at least one of its sources is set up.
-    free.toggleAttribute("data-ready", providers.some((provider) => isSource(provider) && provider.ready));
-    if (isFreeModels(current)) free.setAttribute("aria-current", "page");
-    free.title = "FreeModels";
-    free.append(railIcon("freemodels"), el("span", "connections-name", "FreeModels"));
-    free.addEventListener("click", () => { location.hash = "#providers/" + FREEMODELS; });
-    const buttons = [free];
-    const rows = providers.filter((provider) => !isSource(provider)).sort((a, b) => providerRank(a.id) - providerRank(b.id));
+    const buttons = [];
+    const rows = [...providers].sort((a, b) => providerRank(a.id) - providerRank(b.id));
     for (const [index, provider] of rows.entries()) {
       // A gap between the groups, the same as in the model picker.
-      if (providerGroup(provider.id) !== providerGroup(rows[index - 1]?.id ?? "freemodels")) buttons.push(el("span", "connections-gap"));
+      if (providerGroup(provider.id) !== providerGroup(rows[index - 1]?.id ?? provider.id)) buttons.push(el("span", "connections-gap"));
       const button = el("button", "connections-item");
       button.type = "button";
       button.dataset.id = provider.id;
@@ -224,25 +226,8 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   function render() {
     if (!providers.length) return;
     say(message, "");
-    const picked = providers.find(({id}) => id === selectedId());
-    const sourceLink = picked != null && isSource(picked);
-    if (!picked || isFreeModels(selectedId()) || sourceLink) {
-      renderList(FREEMODELS);
-      freeModels ??= initFreeModels({api, refreshProviders, sources, onTab(key) {
-        // The Sources hint is the standing footer message while that tab is open.
-        message.classList.remove("error");
-        say(message, key === "sources" ? SOURCES_NOTE : "");
-      }});
-      if (!sourceView) sourceView = buildSources(sources, providers.filter(isSource), panelFor);
-      if (sourceLink) sourceView.select(picked.id);
-      if (detail.firstElementChild !== freeModels.card) detail.replaceChildren(freeModels.card);
-      freeModels.show(sourceLink);
-      setTitle("FreeModels");
-      info.set(freeModels.card.dataset.info);
-      status.replaceChildren(...(freeModels.card.badge ? [freeModels.card.badge] : []));
-      return;
-    }
-    const current = picked;
+    const current = providers.find(({id}) => id === selectedId())
+      ?? providers.find(isFreeRouter) ?? providers[0];
     renderList(current.id);
     detail.replaceChildren(panelFor(current));
     message.classList.remove("error");
@@ -257,12 +242,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     providers = providers.map((provider) => provider.id === row.id ? {...provider, ...row} : provider);
     const updated = providers.find((provider) => provider.id === row.id);
     if (updated) panels.get(row.id)?.sync(updated);
-    if (isSource(row)) {
-      sourceView?.sync(providers);
-      freeModels?.sourceChanged(row.id);
-      renderList(nav.querySelector("[aria-current]")?.dataset.id);
-      return;
-    }
     renderList(nav.querySelector("[aria-current]")?.dataset.id);
     await refreshProviders?.();
   }
@@ -272,19 +251,18 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
 
   function testControls(provider, actions, result) {
     const test = actionButton("Test connection", "secondary", "button", "pulse");
-    const source = isSource(provider);
-    test.title = source ? "Checks the saved model list without sending a generation request."
-      : "Sends one short request; it costs a few tokens.";
-    test.addEventListener("click", async () => {
+    const listOnly = isRouter(provider); // reads the model list; the others answer one request
+    if (listOnly) test.title = "Checks the saved model list without sending a generation request.";
+    else if (!isFreeRouter(provider)) test.title = "Sends one short request; it costs a few tokens.";
+    const run = async () => {
       setBusy(test, true);
-      say(result, "");
       report(result, test, "Testing…");
       try {
-        if (source) {
+        if (listOnly) {
           const {models} = await api.listModels(provider.id);
           report(result, test, `Connected. ${models.length} model IDs listed.`);
         } else {
-          const answer = await api.testRoute(provider.id, "sonnet");
+          const answer = await api.testRoute(provider.id, isFreeRouter(provider) ? undefined : "sonnet");
           report(result, test, answer.message, !answer.ok);
         }
       } catch (failure) {
@@ -292,9 +270,10 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       } finally {
         setBusy(test, false);
       }
-    });
+    };
+    test.addEventListener("click", run);
     actions.append(test);
-    return test;
+    return run;
   }
 
   function tierGrid(provider) {
@@ -561,42 +540,46 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
   }
 
   function keyPanel(provider, card, result) {
-    const source = isSource(provider);
+    const freeRouter = isFreeRouter(provider);
     const url = textInput("url", provider.url ?? "", "url");
     url.placeholder = "https://";
     url.required = true;
     const key = textInput("key", "", "password");
     const windowInput = textInput("window", provider.window ?? "");
     windowInput.inputMode = "numeric";
-    const tiers = !source && provider.tiers ? tierGrid(provider) : null;
+    const tiers = provider.tiers ? tierGrid(provider) : null;
     const models = note("connections-hint small muted");
-    const save = actionButton(source ? "Save changes" : "Save", "primary", "submit", "check");
+    const save = actionButton("Save", "primary", "submit", "check");
     const remove = actionButton("Remove key", "secondary error", "button", "trash");
     const actions = el("div", "connections-toolbar");
     const check = group();
     actions.append(group(save), check);
     const test = testControls(provider, check, result);
+    const open = freeRouter ? el("a", "icon-button connections-button") : null;
+    if (open) {
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.title = open.ariaLabel = "Open FreeRouter in a new tab";
+      open.append(icon("external"));
+      check.append(open);
+    }
     let refresh = null;
     if (tiers && PICKERS.includes(provider.id)) {
       check.append(refresh = refreshButton(provider, result, (data) => { tiers.suggest(data); tiers.recommend(data.updates); standing(card, result, data.checked === false ? NO_CATALOG[provider.id] : ""); }));
     }
     check.append(remove);
 
-    const dirtyNote = el("p", "");
-    let saving = false;
-    // Sources keep Save visible; catalog pickers reveal it after changes.
+    // Catalog pickers reveal Save after changes.
     let saved = {url: "", window: ""};
     const syncSave = () => {
-      if (!source && !(tiers && PICKERS.includes(provider.id))) return;
+      if (!(tiers && PICKERS.includes(provider.id))) return;
       const dirty = Boolean(tiers?.dirty() || key.value !== "" || url.value !== saved.url || windowInput.value !== saved.window);
-      if (source) {
-        save.disabled = saving || !dirty;
-        dirtyNote.textContent = dirty ? "Unsaved changes" : "No unsaved changes";
-      } else save.hidden = !dirty;
+      save.hidden = !dirty;
     };
     for (const input of [url, key, windowInput]) input.addEventListener("input", syncSave);
     tiers?.watch(syncSave);
     const sync = (row) => {
+      if (open) open.href = row.url ?? "";
       key.placeholder = row.has_key ? "Saved — type to replace" : "";
       remove.hidden = !row.has_key;
       url.value = row.url ?? "";
@@ -632,29 +615,21 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       }
     };
     const run = async (button, action, done) => {
-      if (source) {
-        saving = true;
-        syncSave();
-        remove.disabled = url.disabled = key.disabled = windowInput.disabled = true;
-      }
       setBusy(button, true);
       say(result, "");
       try {
         const row = await action();
         key.value = "";
+        secret.hide();
         sync(row);
         report(result, button, done);
         await update(row);
         await loadModels(row);
+        if (freeRouter && row.ready) await test();
       } catch (failure) {
         report(result, button, failure.message, true);
       } finally {
         setBusy(button, false);
-        if (source) {
-          saving = false;
-          remove.disabled = url.disabled = key.disabled = windowInput.disabled = false;
-          syncSave();
-        }
       }
     };
 
@@ -668,14 +643,14 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       }
       const body = {url: url.value.trim(), ...(tiers?.values() ?? {})};
       if (key.value) body.key = key.value; // an empty field is never sent, so the saved key stays until replaced
-      if ((tiers || (source && provider.window != null)) && windowInput.value.trim()) body.window = Number(windowInput.value.trim());
-      run(save, () => api.saveConnection(provider.id, body), source ? "Source saved." : "Saved. New sessions use it.");
+      if (tiers && windowInput.value.trim()) body.window = Number(windowInput.value.trim());
+      run(save, () => api.saveConnection(provider.id, body), "Saved. New sessions use it.");
     });
     remove.addEventListener("click", () => {
       if (remove.disabled) return;
       askConfirm({
         title: `Remove the ${provider.name} key?`,
-        text: (source ? "FreeModels will no longer use this source. " : "") +
+        text: (freeRouter ? "FreeRouter sessions stop working until a key is saved again. " : "") +
           (provider.tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
         label: "Remove key",
         run: () => run(remove, async () => {
@@ -686,43 +661,34 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     });
 
     const connectionFields = el("div", "connections-fields");
-    const keyField = field("API key", key, source ? "Leave blank to keep the saved key at the same URL." : "Stored on this PC and never shown again.");
-    connectionFields.append(field("URL", url, source ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."));
-    if (source) {
-      if (provider.window != null) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
-      connectionFields.append(keyField);
-      const sourceActions = el("div", "source-actions");
-      for (const [button, label] of [[test, "Test connection"], [save, "Save changes"], [remove, "Remove key"]]) {
-        const content = el("span", "source-action-content");
-        content.append(button.firstElementChild, document.createTextNode(label));
-        button.prepend(content);
-        button.classList.remove("icon-button");
-        sourceActions.append(button);
-      }
-      const statusLine = el("div", "source-status");
-      statusLine.append(dirtyNote);
-      const info = el("div", "source-security");
-      info.append(el("strong", "", "Connection check"), el("p", "", "Tests read the saved model catalog without sending a generation request. Qualify discovered routes in Benchmarks."));
-      card.append(el("p", "source-help", "Manage this source's endpoint, context window and credentials."), connectionFields, statusLine, sourceActions, info);
-    } else {
-      // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-      const windowed = tiers && (provider.window != null || provider.id === "anthropic");
-      if (windowed) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
-      if (PICKERS.includes(provider.id)) { connectionFields.classList.add("pair"); keyField.classList.add("wide"); }
-      connectionFields.append(keyField);
-      const connection = section("Connection", connectionFields);
-      connection.append(actions);
-      card.append(connection);
-      card.dataset.info = "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again.";
-      if (tiers) {
-        const use = provider.id === "openai" ? "bridge" : "Claude";
-        const tierSection = section("Tier models", el("p", "connections-hint small muted", `The model each tier uses in ${use} sessions.`), models, tiers.grid);
-        tierSection.classList.add("no-rule");
-        card.append(tierSection);
-      }
+    const secret = secretField(freeRouter ? "Client key" : "API key", key, freeRouter
+      ? "Create one on FreeRouter's Keys page. Stored on this PC and never shown again."
+      : "Stored on this PC and never shown again.");
+    const keyField = secret.wrap;
+    connectionFields.append(field("URL", url, freeRouter
+      ? "The address of your FreeRouter. Plain HTTP sends the key unencrypted."
+      : isRouter(provider) ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to."));
+    // Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
+    const windowed = tiers && (provider.window != null || provider.id === "anthropic");
+    if (windowed) connectionFields.append(field("Context window", windowInput, "In tokens. Leave blank to keep the default."));
+    if (PICKERS.includes(provider.id)) { connectionFields.classList.add("pair"); keyField.classList.add("wide"); }
+    connectionFields.append(keyField);
+    const connection = section("Connection", connectionFields);
+    connection.append(actions);
+    card.append(connection);
+    card.dataset.info = freeRouter
+      ? "FreeRouter picks a free provider and model for each request. Providers, models, benchmarks and keys are managed on its own page. Requests go through this bridge."
+      : "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again."
+        + (isRouter(provider) ? " The web search server uses it too." : "");
+    if (tiers) {
+      const use = provider.id === "openai" ? "bridge" : "Claude";
+      const tierSection = section("Tier models", el("p", "connections-hint small muted", `The model each tier uses in ${use} sessions.`), models, tiers.grid);
+      tierSection.classList.add("no-rule");
+      card.append(tierSection);
     }
     sync(provider);
     loadModels(provider);
+    if (freeRouter && provider.ready) test();
   }
 
   // One icon button in the footer; its text shows only while pressed, and only for providers that have one.
@@ -755,7 +721,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     const card = el("form", "connections-card");
     card.noValidate = true;
     const badge = el("span", "connections-badge small");
-    // The modal title names the provider; only a FreeModels source needs its own heading.
     card.badge = badge;
     const sync = (row) => {
       badge.textContent = statusText(row);
@@ -764,11 +729,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
     sync(provider);
     const result = message;
     const build = {codex: codexPanel, claude: claudePanel}[provider.kind] ?? keyPanel;
-    if (isSource(provider)) {
-      const head = el("div", "connections-card-head");
-      head.append(el("h4", "", provider.name), badge);
-      card.append(head);
-    }
     build(provider, card, result);
     return {card, sync};
   }
@@ -783,8 +743,6 @@ export function initConnections({api, root, refreshProviders, askConfirm}) {
       if (version !== opening) return;
       providers = answer.providers;
       panels.clear();
-      sources.replaceChildren();
-      sourceView = undefined;
       render();
     } catch (failure) {
       if (version === opening) say(error, failure.message);

@@ -229,44 +229,17 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
 if ($Edit) {
     $ErrorActionPreference = 'Stop'
     try {
-        $ids = @('freemodels') + @($apiProviders.Keys)
+        # FreeRouter is reached through the bridge, so it is no choice of the scripts that use $routerNames.
+        $routerNames['freemodels'] = 'FreeRouter'
+        $routerDefaults['freemodels'] = @{ url = 'http://scutiserver1.local:29659'; auth = 'token' }
+        $ids = @('freemodels') + @($apiProviders.Keys) + @('omniroute', 'freellmapi')
         $list = for ($i = 0; $i -lt $ids.Count; $i++) {
-            $label = if ($ids[$i] -eq 'freemodels') { 'FreeModels sources' } else { $routerNames[$ids[$i]] }
-            "$($i + 1) = $label"
+            "$($i + 1) = $($routerNames[$ids[$i]])"
         }
         $choice = Read-Answer "Connection ($($list -join ', '), Enter = back)"
         $number = 0
         if (-not ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $ids.Count)) { return }
         $id = $ids[$number - 1]
-        if ($id -eq 'freemodels') {
-            switch (Read-Answer 'FreeModels source (O = OmniRoute, F = FreeLLMAPI, C = OpenCode, K = FreeClaudeCode, L = OpenLLM, N = 9Router, Enter = back)') {
-                'o' { $id = 'omniroute' }
-                'f' { $id = 'freellmapi' }
-                'c' {
-                    # A FreeModels source only: its API has no Claude endpoint, so it is not a direct Claude provider.
-                    $id = 'opencode'
-                    $routerNames[$id] = 'OpenCode'
-                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29655'; auth = 'token' }
-                }
-                'k' {
-                    $id = 'freeclaudecode'
-                    $routerNames[$id] = 'FreeClaudeCode'
-                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29657'; auth = 'token' }
-                }
-                'n' {
-                    $id = 'ninerouter'
-                    $routerNames[$id] = '9Router'
-                    $routerDefaults[$id] = @{ url = 'http://scutiserver1.local:29658'; auth = 'token' }
-                }
-                'l' {
-                    # Hosted openllm.sh gateway: the key is the sk-llm-... key from its dashboard.
-                    $id = 'openllm'
-                    $routerNames[$id] = 'OpenLLM'
-                    $routerDefaults[$id] = @{ url = 'https://www.openllm.sh'; auth = 'token' }
-                }
-                default { return }
-            }
-        }
         $saved = (Read-Routers)[$id]
         $defaults = $routerDefaults[$id]
         $name = $routerNames[$id]
@@ -292,14 +265,14 @@ if ($Edit) {
         $catalog = Get-ProviderCatalog $id $url $key -Available:($id -eq 'freellmapi')
         if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
         $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
-        # Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
-        if ($defaults.auth -ceq 'api_key' -or $id -cin 'opencode', 'freeclaudecode', 'openllm', 'ninerouter') {
+        # FreeRouter chooses models itself. Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
+        if ($defaults.auth -ceq 'api_key' -or $id -ceq 'freemodels') {
             Save-Router $id $settings
             Write-Host "$name settings saved."
             return
         }
         if (-not $defaults.api) {
-            Write-Host 'Tier models and context window apply only to legacy direct sessions, not FreeModels.'
+            Write-Host 'Tier models and context window apply to direct sessions, not to FreeRouter.'
         }
         # The bridge sends GPT ids only.
         $listed = @($catalog.models | Where-Object { $defaults.auth -cne 'bridge' -or $_.id -clike 'gpt-*' })

@@ -9,9 +9,8 @@ import {initWorkflow} from "./workflow.js";
 import {initMcp} from "./mcp.js";
 import {initConnections} from "./connections.js";
 import {bindBrowse, effortMark, effortOptions, fillModels, fillProviders, fillSelect, initSettings, modeLabels, modelGroup, groupModels, modelLabel, providerGroup, providerLabel, selectableProviders, tierMark, titleCase} from "./settings.js";
-import {element, highlighter, underliner} from "./dom.mjs";
+import {element, highlighter, underliner, nextTab} from "./dom.mjs";
 import {press, pressOnly} from "./press.mjs";
-import {nextTab} from "./freemodels-ui.mjs";
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -533,7 +532,7 @@ export function initChat(store, api, fake) {
   });
   document.addEventListener("toggle", (event) => {
     if (event.newState === "closed" && event.target.matches?.(".menu")) menuHighlights.get(event.target)?.move(null);
-    // Availability changes while the page is open (FreeModels warms its catalog after the bridge starts): ask again.
+    // Availability changes while the page is open (a FreeRouter route reaches or leaves its limit): ask again.
     if (event.newState === "open" && ["provider-menu", "model-menu"].includes(event.target.id)) {
       actions.loadProviders({refresh: true}).catch(() => {});
     }
@@ -1177,7 +1176,7 @@ export function initChat(store, api, fake) {
       && entry.started >= (session.startedAt ?? 0));
     const finished = tasks.filter(taskDone).length;
     const rate = session?.speed ? ` · ${rateLabel(session.speed.tokens_per_s)}` : "";
-    // FreeModels names its source and model; other providers the model of the last response.
+    // FreeRouter names its source and model; other providers the model of the last response.
     const route = !working ? "" : session?.route ? ` · ${session.route.source} · ${session.route.model}${rate}`
       : session?.speed ? ` · ${session.speed.model}${rate}` : "";
     const label = (waiting() ? "Waiting for permission" : working ? (tool ? toolLabel(tool) : "Working")
@@ -1525,7 +1524,7 @@ export function initChat(store, api, fake) {
         if (message.done && !caret) {
           const {duration_s: duration, finished_at: finished, provider, model, worked, speeds} = message.done;
           const withRate = (name, rate) => rate ? `${name} ${rateLabel(rate)}` : name;
-          // FreeModels: every source and model that answered during the turn, in the order they first answered.
+          // FreeRouter: every source and model that answered during the turn, in the order they first answered.
           const via = Array.isArray(worked) && worked.length
             ? "via " + worked.map((each) => withRate(`${each.source} · ${each.model}`, each.tokens_per_s)).join(", ")
             : !Array.isArray(speeds) || !speeds.length ? ""
@@ -3086,7 +3085,7 @@ export function initChat(store, api, fake) {
     if (errorNode) {
       const none = provider?.id === "freemodels" && fields.model.options.length > 0
         && ![...fields.model.options].some((option) => !option.disabled);
-      const message = "No FreeModels tier is available right now. Choose another provider or add verified routes under Connections.";
+      const message = "FreeRouter has no model available right now. Choose another provider, or check FreeRouter under Connections.";
       if (none) {
         errorNode.textContent = message;
         errorNode.hidden = false;
@@ -3112,7 +3111,7 @@ export function initChat(store, api, fake) {
     if (!inline) newDialog.showModal();
     const stillOpen = () => inline || newDialog.open;
     const fill = (defaults, providers, keep) => {
-      // From the start panel a new session starts on FreeModels while one of its tiers is available, else on Claude.
+      // From the start panel a new session starts on FreeRouter while one of its tiers is available, else on Claude.
       // From the chats page the dialog starts on what the focused chat uses.
       const free = providers.find(({id}) => id === "freemodels");
       const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model));
@@ -3175,7 +3174,7 @@ export function initChat(store, api, fake) {
     return {node, set: (value) => { pre.textContent = value; }};
   }
 
-  // Segmented tab bar (same look as the FreeModels tabs) that shows one body at a time.
+  // Segmented tab bar that shows one body at a time.
   function segmentTabs(label, items) {
     const bar = element("div", "freemodels-tabs");
     bar.setAttribute("role", "tablist");

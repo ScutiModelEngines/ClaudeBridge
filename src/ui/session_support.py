@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from time import time
 
-from src.freemodels_choices import LABELS, PUBLIC_MODELS, choice_of_public
+from src.freemodels_choices import PUBLIC_MODELS, is_public_model
 from src.mcp_servers.router_settings import bridge_dir
 from src.providers import api_providers
 from src.ui.events import MapState, with_attachment_note
@@ -26,14 +26,14 @@ _ROUTERS = (*_DIRECT_ROUTERS, "freemodels")
 
 
 class OpenIds(tuple):
-    """Ids a picker lists, plus every well-formed FreeModels id: named models come from the live catalog."""
+    """Ids a picker lists, plus every well-formed FreeRouter id: named models come from its live list."""
 
     def __contains__(self, item: object) -> bool:
-        return tuple.__contains__(self, item) or choice_of_public(item) is not None
+        return tuple.__contains__(self, item) or is_public_model(item)
 
 
 FREEMODELS_MODELS = OpenIds(PUBLIC_MODELS)
-FREEMODELS_LABELS = {model: LABELS[choice] for model, choice in PUBLIC_MODELS.items()}
+FREEMODELS_LABELS = dict(PUBLIC_MODELS)
 FREEMODELS_BY_TIER = {"haiku": "freemodels-light", "sonnet": "freemodels-standard",
                       "opus": "freemodels-heavy", "fable": "freemodels-extreme"}
 FREEMODELS_TIER = {model: tier for tier, model in FREEMODELS_BY_TIER.items()}
@@ -41,6 +41,7 @@ FREEMODELS_TIER = {model: tier for tier, model in FREEMODELS_BY_TIER.items()}
 _API_TABLE = api_providers()
 _API = tuple(_API_TABLE)
 PROVIDERS = ("freemodels", "codex", "claude", *_DIRECT_ROUTERS, *_API)
+# Written into conversation records. FreeRouter keeps its former name there, so older conversations still match.
 _ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute", "freemodels": "FreeModels",
                  **{provider_id: entry["name"] for provider_id, entry in _API_TABLE.items()}}
 

@@ -56,7 +56,7 @@ function Test-BridgeLogin([string]$url) {
 }
 
 # In a tab of the "claude-bridge" window as cli.bat does it, else a minimized window. With -Hidden, no visible window
-# (FreeModels starts the bridge this way).
+# (FreeRouter starts the bridge this way).
 function Start-Bridge([switch]$Hidden) {
     # The bridge needs none of this session's variables, a router's key least of all.
     foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY') {

@@ -12,7 +12,7 @@ export function providerLabel(id, providers) {
 }
 
 // Provider order with a gap between groups; a provider not listed goes last.
-const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"]];
+const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"], ["omniroute", "freellmapi"]];
 export const providerGroup = (id) => {
   const group = providerGroups.findIndex((ids) => ids.includes(id));
   return group < 0 ? providerGroups.length : group;
@@ -83,7 +83,7 @@ export function modelLabel(providers, provider, model) {
   return providers.find(({id}) => id === provider)?.model_labels?.[model] ?? model;
 }
 
-// FreeModels lists its tiers, then the pinned named models, then the unpinned ones, each with the available first (the bridge orders them); the number is the group (a gap goes between groups).
+// FreeRouter lists its tiers, then the pinned named models, then the unpinned ones, each with the available first (FreeRouter orders them); the number is the group (a gap goes between groups).
 export const modelGroup = (row, model) => row?.id === "freemodels" ? row.model_groups?.[model] ?? 0 : 0;
 export const groupModels = (row, models) => row?.id === "freemodels"
   ? [...models].sort((a, b) => modelGroup(row, a) - modelGroup(row, b)) : models;
