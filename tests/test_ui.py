@@ -78,13 +78,22 @@ class FakeStdin:
         pass
 
 
+class FakeStdout(asyncio.StreamReader):
+    fed = asked = 0
+
+    async def readline(self):
+        self.asked += 1
+        return await super().readline()
+
+
 class FakeProcess:
     def __init__(self):
-        self.stdin, self.stdout = FakeStdin(), asyncio.StreamReader()
+        self.stdin, self.stdout = FakeStdin(), FakeStdout()
         self.returncode, self.done = None, asyncio.Event()
 
     def feed(self, *objects):
         for obj in objects:
+            self.stdout.fed += 1
             self.stdout.feed_data(json.dumps(obj).encode() + b"\n")
 
     def kill(self):
@@ -95,6 +104,17 @@ class FakeProcess:
     async def wait(self):
         await self.done.wait()
         return self.returncode
+
+
+async def settle(manager, process):
+    """Wait until the runner has handled every fed line (it asks for the next one) and sent what was queued."""
+    def busy():
+        return process.stdout.asked <= process.stdout.fed or any(
+            active.draining and not active.draining.done() for active in manager._sessions.values())
+
+    async with asyncio.timeout(10):
+        while busy():
+            await asyncio.sleep(0.001)
 
 
 def test_session_flow_with_permission_and_context(tmp_path, monkeypatch):
@@ -125,7 +145,7 @@ def test_session_flow_with_permission_and_context(tmp_path, monkeypatch):
 
         process.feed({"type": "system", "subtype": "init", "session_id": "c1", "cwd": str(tmp_path), "model": "m"},
                      PERMISSION)
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert manager.get(session.id).state == "waiting_permission"
         await manager.answer(session.id, "r1", "allow", apply_suggestion=True)
         reply = process.stdin.lines[1]["response"]
@@ -134,11 +154,11 @@ def test_session_flow_with_permission_and_context(tmp_path, monkeypatch):
         assert reply["response"]["updatedPermissions"] == [{"type": "addRules"}]
 
         process.feed({"type": "result", "total_cost_usd": 0.1, "usage": {}})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert process.stdin.lines[2]["message"]["content"] == "/context"
         process.feed({"type": "assistant", "message": {"id": "x", "content": [{"type": "text", "text": CONTEXT}]}},
                      {"type": "result", "total_cost_usd": 0.1})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
 
         events = list(manager._sessions[session.id].ring)
         kinds = [event["type"] for event in events]
@@ -324,7 +344,7 @@ def test_bypass_permissions_auto_allows_tools_and_declines_questions(tmp_path):
         session = await manager.create(str(tmp_path), "claude", "sonnet", "medium", "bypassPermissions")
         await manager.send(session.id, "run it")
         process.feed(PERMISSION)
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert manager.get(session.id).state == "requesting"
         reply = process.stdin.lines[1]["response"]
         assert reply["request_id"] == "r1" and reply["response"] == {
@@ -332,7 +352,7 @@ def test_bypass_permissions_auto_allows_tools_and_declines_questions(tmp_path):
         question = {**PERMISSION, "request_id": "r2", "request": {
             **PERMISSION["request"], "tool_name": "AskUserQuestion", "input": {"questions": []}}}
         process.feed(question)
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert manager.get(session.id).state == "requesting"
         reply = process.stdin.lines[2]["response"]
         assert reply["request_id"] == "r2" and reply["response"]["behavior"] == "deny"
@@ -1261,9 +1281,9 @@ def test_retry_rewinds_the_conversation_and_hands_the_request_back(tmp_path):
             launched[-1][1].feed({"type": "system", "subtype": "init", "session_id": "c1"},
                                  {"type": "assistant", "message": {"id": "m-" + text, "content": [{"type": "text", "text": "r"}]}},
                                  {"type": "result"})
-            await asyncio.sleep(0.05)
+            await settle(manager, launched[-1][1])
             launched[-1][1].feed({"type": "result"})  # ends the context refresh
-            await asyncio.sleep(0.05)
+            await settle(manager, launched[-1][1])
 
         await turn("one")
         await turn("two")
@@ -1280,9 +1300,9 @@ def test_retry_rewinds_the_conversation_and_hands_the_request_back(tmp_path):
         await manager.send(session.id, "two edited")
         assert process.stdin.lines[0]["message"]["content"] == "two edited"
         process.feed({"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         process.feed({"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert await manager.rewind(session.id, asked[0]["message_id"]) == "one"  # nothing before it: a new conversation
         assert "--resume" not in launched[-1][0] and manager.get(session.id).claude_session_id is None
         await manager.shutdown()
@@ -1310,9 +1330,9 @@ def test_edit_rewinds_and_sends_the_edited_request_in_its_place(tmp_path):
             launched[-1][1].feed({"type": "system", "subtype": "init", "session_id": "c1"},
                                  {"type": "assistant", "message": {"id": "m-" + text, "content": [{"type": "text", "text": "r"}]}},
                                  {"type": "result"})
-            await asyncio.sleep(0.05)
+            await settle(manager, launched[-1][1])
             launched[-1][1].feed({"type": "result"})
-            await asyncio.sleep(0.05)
+            await settle(manager, launched[-1][1])
 
         await turn("one")
         await turn("two")
@@ -1370,7 +1390,7 @@ def test_messages_typed_during_a_turn_are_steered_or_queued(tmp_path):
 
         async def feed(*objects):
             process.feed(*objects)
-            await asyncio.sleep(0.05)
+            await settle(manager, process)
 
         def sent():
             return [line["message"]["content"] for line in process.stdin.lines if "message" in line]
@@ -1463,7 +1483,7 @@ def test_auto_compact_and_persistent_checkpoint(tmp_path):
         await manager.update(session.id, auto_compact=70)
         await manager.send(session.id, "task")
         process.feed({"type": "result", "usage": {"input_tokens": 8, "output_tokens": 2, "cache_read_input_tokens": 4}})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert process.stdin.lines[-1]["message"]["content"] == "/context"
         saved = (await store.sessions())[0]
         assert saved["auto_compact"] == 70
@@ -1472,17 +1492,17 @@ def test_auto_compact_and_persistent_checkpoint(tmp_path):
         process.feed({"type": "assistant", "message": {"id": "x", "content": [
             {"type": "text", "text": CONTEXT.replace("61.5k / 200k (31%)", "160k / 200k (80%)")}]}},
             {"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert process.stdin.lines[-1]["message"]["content"] == "/compact"
         await manager.send(session.id, "next")
         assert process.stdin.lines[-1]["message"]["content"] == "/compact"
         process.feed({"type": "system", "subtype": "compact_boundary"}, {"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert process.stdin.lines[-1]["message"]["content"] == "/context"
         process.feed({"type": "assistant", "message": {"id": "y", "content": [
             {"type": "text", "text": CONTEXT.replace("61.5k / 200k (31%)", "40k / 200k (20%)")}]}},
             {"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, process)
         assert process.stdin.lines[-1]["message"]["content"] == "next"
         saved = (await store.sessions())[0]
         assert saved["checkpoint"]["context"]["percent"] == 20.0
@@ -1500,7 +1520,7 @@ def test_context_process_exit_does_not_trap_next_prompt(tmp_path):
         session = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
         await manager.send(session.id, "first")
         launched[0].feed({"type": "result"})
-        await asyncio.sleep(0.05)
+        await settle(manager, launched[0])
         assert launched[0].stdin.lines[-1]["message"]["content"] == "/context"
         reader = manager._sessions[session.id].reader
         launched[0].kill()
