@@ -163,7 +163,8 @@ def _stream_event(event: dict, state: MapState) -> list[dict]:
     if kind == "message_start":
         state.message_id = event["message"]["id"]
         state.blocks.clear()
-        state.speed.start(event["message"].get("model"))
+        speed = state.speed.start(event["message"].get("model"), state.turn_started_at)
+        return [speed] if speed else []
     elif kind == "message_delta":
         state.speed.usage(event.get("usage"))
     elif kind == "message_stop":
@@ -171,18 +172,21 @@ def _stream_event(event: dict, state: MapState) -> list[dict]:
         return [speed] if speed else []
     elif kind == "content_block_start":
         index, block = event["index"], event["content_block"]
+        state.speed.begin(state.now)
         if block["type"] == "tool_use":
             state.blocks[index] = (block, [])
     elif kind == "content_block_delta":
         index, delta = event["index"], event["delta"]
         delta_type = delta.get("type")
-        state.speed.delta(state.now)
+        key = {"text_delta": "text", "thinking_delta": "thinking", "input_json_delta": "partial_json"}.get(delta_type)
+        speed = state.speed.delta(state.now, len(delta[key]) if key else 0)
+        speeds = [speed] if speed else []
         if delta_type in ("text_delta", "thinking_delta"):
-            key = "text" if delta_type == "text_delta" else "thinking"
             return [{"type": delta_type, "message_id": state.message_id,
-                     "block": index, "text": delta[key]}]
+                     "block": index, "text": delta[key]}, *speeds]
         if delta_type == "input_json_delta" and index in state.blocks:
             state.blocks[index][1].append(delta["partial_json"])
+        return speeds
     elif kind == "content_block_stop":
         pending = state.blocks.pop(event["index"], None)
         if pending is not None:
@@ -229,6 +233,8 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
                 events.extend(_tool_use(block, state))
         return events
     if kind == "user":
+        if not obj.get("parent_tool_use_id"):
+            state.speed.asked_at = state.now
         content = obj["message"].get("content")
         if isinstance(content, list):
             return _tool_results(content, state, obj.get("tool_use_result", obj.get("toolUseResult")))

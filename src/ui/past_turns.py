@@ -10,11 +10,12 @@ from pathlib import Path
 from time import time
 
 from src.ui.events import _prompt_texts
-from src.ui.queries import _ORIGINS, _infer_provider, _origin
+from src.ui.queries import _ORIGINS, _guess_provider, _infer_provider, _origin
 from src.ui.session_policy import claude_dir
+from src.ui.speed import MIN_WAITED_TOKENS
 from src.ui.session_support import FREEMODELS_MODELS, add_answer, record_turn
 
-MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed
+MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed; used only when there is no longer one
 MIN_SPAN_S = 0.5
 SETTLED_S = 300  # a turn this old has ended, also when no request follows it
 
@@ -79,24 +80,30 @@ def _speeds(turn: list[dict], answers: list[dict]) -> list[dict]:
             tokens = (message.get("usage") or {}).get("output_tokens")
             span[2], span[3] = at, max(span[3], tokens if isinstance(tokens, int) else 0)
         before = at
-    totals: dict[str, list[float]] = {}
-    for model, start, end, tokens in spans.values():
-        total = totals.setdefault(model, [0.0, 0.0])
-        if tokens >= MIN_TOKENS and end - start >= MIN_SPAN_S:
-            total[0] += tokens
-            total[1] += end - start
-    return [{"model": model, "tokens_per_s": round(tokens / seconds, 1) if seconds else None, "estimated": True}
-            for model, (tokens, seconds) in totals.items()]
+    speeds = []
+    for model in dict.fromkeys(span[0] for span in spans.values()):
+        timed = [(tokens, end - start) for name, start, end, tokens in spans.values()
+                 if name == model and tokens and end - start >= MIN_SPAN_S]
+        timed = [each for each in timed if each[0] >= MIN_TOKENS] or timed
+        tokens, seconds = sum(each[0] for each in timed), sum(each[1] for each in timed)
+        speeds.append({"model": model, "tokens_per_s": round(tokens / seconds, 1) if tokens >= MIN_WAITED_TOKENS else None,
+                       "estimated": True})
+    return speeds
 
 
 def _provider(transcript: Path, uuid: object, model: str, origin: str | None) -> str | None:
     """Who gave an answer: its own record first, then what the conversation and the model id say."""
+    folder = transcript.with_suffix("") / "ccb-providers"
     try:
-        name = json.loads((transcript.with_suffix("") / "ccb-providers" / f"{uuid}.json").read_text(encoding="utf-8"))["provider"]
+        name = json.loads((folder / f"{uuid}.json").read_text(encoding="utf-8"))["provider"]
     except (OSError, ValueError, KeyError, TypeError):
         name = None
     known = _ORIGINS.get(name) if isinstance(name, str) else None
-    return known or _infer_provider({"model": model, "origin": origin})[0]
+    if known:
+        return known
+    # Codex and Claude answers have no record: in a conversation with records, one without came from those two.
+    switched = _guess_provider(model)[0] if any(folder.glob("*.json")) else None
+    return switched or _infer_provider({"model": model, "origin": origin})[0]
 
 
 def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict] = ()) -> None:
@@ -112,7 +119,12 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
         answers = _answers(turn)
         last = next((row for row in reversed(turn) if _has_text(row)), None)
         start, end = _at(turn[0]), _at(answers[-1])
-        if last is None or start is None or end is None or any("ccbTurn" in row for row in turn):
+        if last is None or start is None or end is None:
+            continue
+        saved = [row["ccbTurn"] for row in turn if isinstance(row.get("ccbTurn"), dict)]
+        if saved:
+            if len(saved) == 1 and not saved[0].get("worked") and not saved[0].get("speeds"):
+                saved[0]["speeds"] = _speeds(turn, answers)
             continue
         following = _at(turns[index + 1][0]) if index + 1 < len(turns) else None
         model = answers[-1]["message"]["model"]

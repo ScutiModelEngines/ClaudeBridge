@@ -3,26 +3,54 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-MIN_SPAN_S = 0.5  # shorter streams arrive in whole parts and give no honest rate
+MIN_SPAN_S = 0.5  # a shorter stream is only good for an estimate
+MIN_BURST_S = 0.1  # below this the answer arrived in whole parts
+MIN_WAITED_TOKENS = 50  # with fewer, the wait for the answer says nothing about its speed
+LIVE_EVERY_S = 1.0
+CHARS_PER_TOKEN = 4
 
 
 @dataclass
 class SpeedMeter:
     model: str = ""
+    asked_at: float | None = None  # when the request behind the current response went out
     first_at: float | None = None
-    last_at: float | None = None
+    part_at: float | None = None  # the first streamed part: hidden thinking before it has no characters to count
+    shown_at: float = 0.0
     tokens: int = 0
-    totals: dict[str, list[float]] = field(default_factory=dict)  # model -> [tokens, seconds]
+    chars: int = 0  # streamed after the first part, so within the measured time
+    measured: dict[str, list[float]] = field(default_factory=dict)  # model -> [tokens, seconds]
+    estimated: dict[str, list[float]] = field(default_factory=dict)
 
-    def start(self, model: object) -> None:
+    def start(self, model: object, asked_at: float | None = None) -> dict | None:
+        """A response begins: its model as a `speed` event without a rate."""
         self.model = model if isinstance(model, str) and model != "<synthetic>" else ""
-        self.first_at = self.last_at = None
-        self.tokens = 0
+        self.first_at = self.part_at = None
+        self.tokens = self.chars = 0
+        if self.asked_at is None:
+            self.asked_at = asked_at
+        return self._event(None) if self.model else None
 
-    def delta(self, now: float) -> None:
+    def _event(self, rate: float | None, estimated: bool = False) -> dict:
+        return {"type": "speed", "model": self.model, "tokens_per_s": None if rate is None else round(rate, 1),
+                **({"estimated": True} if estimated else {})}
+
+    def begin(self, now: float) -> None:
+        """A block opens; hidden thinking has no parts of its own, but its tokens count."""
         if self.first_at is None:
             self.first_at = now
-        self.last_at = now
+
+    def delta(self, now: float, size: int) -> dict | None:
+        """One streamed part; about once a second an estimate of the running response."""
+        self.begin(now)
+        if self.part_at is None:
+            self.part_at = self.shown_at = now
+            return None
+        self.chars += size
+        if not self.model or not self.chars or now - self.shown_at < LIVE_EVERY_S:
+            return None
+        self.shown_at = now
+        return self._event(self.chars / CHARS_PER_TOKEN / (now - self.part_at), estimated=True)
 
     def usage(self, usage: object) -> None:
         tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
@@ -30,21 +58,37 @@ class SpeedMeter:
             self.tokens = tokens
 
     def stop(self, now: float) -> dict | None:
-        """The finished response's rate as a `speed` event; None when it cannot be measured."""
-        if not self.model or self.first_at is None or self.tokens <= 0:
+        """The finished response's rate as a `speed` event; None when nothing can be said about it."""
+        asked_at, self.asked_at = self.asked_at, now
+        if not self.model:
             return None
-        span = now - self.first_at
-        if span < MIN_SPAN_S:
+        totals = self.estimated
+        amount = 0.0
+        span = now - self.first_at if self.first_at is not None else 0.0
+        if self.tokens > 0 and span >= MIN_SPAN_S:
+            totals, amount = self.measured, float(self.tokens)
+        elif self.chars and self.part_at is not None and now - self.part_at >= MIN_BURST_S:
+            amount, span = self.chars / CHARS_PER_TOKEN, now - self.part_at
+        elif self.tokens >= MIN_WAITED_TOKENS and asked_at is not None and now - asked_at >= MIN_SPAN_S:
+            amount, span = float(self.tokens), now - asked_at
+        total = totals.setdefault(self.model, [0.0, 0.0])
+        if not amount:
             return None
-        total = self.totals.setdefault(self.model, [0.0, 0.0])
-        total[0] += self.tokens
+        total[0] += amount
         total[1] += span
-        return {"type": "speed", "model": self.model, "tokens_per_s": round(self.tokens / span, 1)}
+        return self._event(amount / span, estimated=totals is self.estimated)
 
     def finish(self) -> list[dict]:
-        """Each model's average rate over the turn, then a clean meter for the next one."""
-        speeds = [{"model": model, "tokens_per_s": round(tokens / seconds, 1)}
-                  for model, (tokens, seconds) in self.totals.items() if seconds > 0]
-        self.totals.clear()
+        """Each model of the turn with its average rate, then a clean meter for the next one."""
+        speeds = []
+        for model in dict.fromkeys((*self.measured, *self.estimated)):
+            self.model = model
+            estimated = model not in self.measured
+            tokens, seconds = (self.estimated if estimated else self.measured)[model]
+            event = self._event(tokens / seconds if seconds else None, estimated=estimated and seconds > 0)
+            speeds.append({key: value for key, value in event.items() if key != "type"})
+        self.measured.clear()
+        self.estimated.clear()
         self.start("")
+        self.asked_at = None
         return speeds

@@ -5,7 +5,7 @@ import type { SessionMessage, WorkedEntry } from "../store/types";
 export const rateLabel = (rate: number): string => `${Math.round(rate)} tok/s`;
 
 type Speed = {model: string; tokens_per_s: number | null; estimated?: boolean};
-const speedLabel = ({tokens_per_s: rate, estimated}: Speed): string => rate ? (estimated ? "~" : "") + rateLabel(rate) : "";
+export const speedLabel = ({tokens_per_s: rate, estimated}: Speed): string => rate ? (estimated ? "~" : "") + rateLabel(rate) : "";
 export type AnsweredBy = {name: string; full: string; source: string; rate: string};
 export type TurnSummary = {time: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
 
@@ -17,14 +17,16 @@ export function turnSummary(done: NonNullable<SessionMessage["done"]>, providers
     // Routers prefix the vendor path ("xkiro/qwen/qwen3:free"): the last part names the model.
     name: model.split("/").pop() || model, full: [source, model].filter(Boolean).join(" · "), source, rate,
   });
+  const providerId = String(done.provider ?? "");
   // FreeRouter: every source and model that answered during the turn, in the order they first answered.
   const answered = worked.length ? worked.map((each) => answer(each.model, speedLabel(each), each.source))
-    : speeds.length > 1 ? speeds.map((each) => answer(each.model, speedLabel(each))) : [];
-  const providerId = String(done.provider ?? "");
+    : providerId === "freemodels" ? [] : speeds.length ? speeds.map((each) => answer(each.model, speedLabel(each)))
+    : done.model ? [answer(modelLabel(providers, providerId, String(done.model)), "")] : [];
   return {
     time: spoken(Number(done.duration_s ?? 0)),
     at: done.finished_at == null ? "" : clock(done.finished_at as number),
-    providerId, provider: providerLabel(providerId, providers), model: modelLabel(providers, providerId, String(done.model ?? "")),
+    providerId, provider: providerLabel(providerId, providers),
+    model: providerId === "freemodels" || !answered.length ? modelLabel(providers, providerId, String(done.model ?? "")) : "", // else the tags name it
     rate: !answered.length && speeds[0] ? speedLabel(speeds[0]) : "",
     answered,
   };

@@ -36,7 +36,7 @@ export interface SessionState {
   backgroundTasks: number;
   historyRevision: number;
   route: {source: string; model: string} | null;
-  speed: {model: string; tokens_per_s: number | null} | null;
+  speed: {model: string; tokens_per_s: number | null; estimated?: boolean} | null;
   usage: {cost_usd: number; last_cost_usd: number | null; duration_s: number; [key: string]: unknown};
   context: {used: number; window: number; percent: number; categories: ContextCategory[]; compacted_at: number | null; [key: string]: unknown};
   notice: Notice | null;

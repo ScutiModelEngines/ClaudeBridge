@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import {computed, onUnmounted, ref, watch} from "vue"
+import {computed, inject, onUnmounted, ref, watch} from "vue"
 import {spoken} from "../lib/format"
-import type {SessionState} from "../store/types"
+import {modelLabel, providerLabel} from "../lib/labels"
+import {StoreKey, type SessionState} from "../store/types"
 import Icon from "../ui/Icon.vue"
-import {rateLabel} from "./turn-summary"
+import {speedLabel} from "./turn-summary"
 
 const props = defineProps<{session: SessionState | undefined}>()
 
+const store = inject(StoreKey)!
 const done = (status: string) => status === "completed" || status === "done"
 const shorten = (text: unknown, limit: number) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, limit)
 
@@ -27,10 +29,12 @@ const view = computed(() => {
   const tool = [...session?.tools?.values() ?? []].reverse()
     .find((entry) => entry.name && !entry.complete && (entry.started ?? 0) >= (session?.startedAt ?? 0))
   const speed = session?.speed
-  const rate = speed?.tokens_per_s != null && (!session?.route || session.route.model === speed.model) ? ` · ${rateLabel(speed.tokens_per_s)}` : ""
-  // FreeRouter names its source and model; other providers the model of the last response.
+  const rate = speed?.tokens_per_s != null && (!session?.route || session.route.model === speed.model) ? ` · ${speedLabel(speed)}` : ""
+  const {provider = "", model = ""} = session?.meta ?? {}
+  const providers = store.state.providers
+  // FreeRouter names its source and model; other providers the model that answers, or the chosen one until then.
   const route = !working ? "" : session?.route ? ` · ${session.route.source} · ${session.route.model}${rate}`
-    : speed ? ` · ${speed.model}${rate}` : ""
+    : provider ? ` · ${providerLabel(provider, providers)} · ${speed?.model || modelLabel(providers, provider, model)}${rate}` : ""
   const head = waiting ? "Waiting for permission"
     : working ? (tool?.name ? toolLabel(tool.name, tool.input) : "Working")
     : background ? "Background work in progress" : `Tasks · ${tasks.filter((task) => done(task.status)).length} of ${tasks.length} done`

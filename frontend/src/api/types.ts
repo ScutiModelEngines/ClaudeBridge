@@ -66,6 +66,7 @@ export interface Event extends Partial<SessionRow> {
   display_time?: string;
   source?: string;
   tokens_per_s?: number | null;
+  estimated?: boolean;
   count?: number;
   apply_suggestion?: boolean;
   cached_tokens?: number;

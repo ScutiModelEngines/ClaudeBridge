@@ -194,7 +194,10 @@ export function dispatchEvent(event: Event, ctx: StoreCtx): void {
       target.route = data.source && data.model ? {source: data.source, model: data.model} : null;
       break;
     case "speed":
-      target.speed = {model: data.model as string, tokens_per_s: data.tokens_per_s as number | null};
+      // A response that just began has no rate yet: the last one of the same model stays.
+      if (data.tokens_per_s != null || target.speed?.model !== data.model) {
+        target.speed = {model: data.model as string, tokens_per_s: data.tokens_per_s ?? null, estimated: data.estimated === true};
+      }
       break;
     case "background":
       target.backgroundTasks = data.count as number;
