@@ -793,7 +793,11 @@ def test_closing_line_with_its_models_survives_a_bridge_restart(tmp_path, monkey
             return process
 
         process = FakeProcess()
+        async def environment(*args):
+            return {}  # not the FreeRouter settings of this computer
+
         manager = SessionManager(Store(tmp_path / "ui"), launcher, history=saved_history)
+        monkeypatch.setattr(manager, "_environment", environment)
         session = await manager.create(str(tmp_path), "freemodels", "freemodels-standard", "medium", "default")
         for turn, model in enumerate(("v/first", "v/second"), 1):
             await manager.send(session.id, f"turn {turn}")
