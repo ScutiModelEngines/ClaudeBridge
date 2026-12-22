@@ -5,21 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>ClaudeBridge</title>
+<link rel="icon" href="/logo.ico" type="image/x-icon">
 <script>
-  if (location.pathname.endsWith('/web/next')) {
-    const base = document.createElement('base');
-    base.href = 'next/';
-    document.head.append(base);
-  }
-</script>
-<link rel="icon" href="../logo.ico" type="image/x-icon">
-<script>
-  // Nothing of the app is painted until its first real render (chat.js reveals it); see AGENTS.md "No flicker".
+  // Nothing of the app is painted until its first real render (first-view.ts reveals it); see AGENTS.md "No flicker".
   document.documentElement.classList.add('hydrating', 'sessions-loading');
   setTimeout(() => document.documentElement.classList.remove('hydrating'), 5000); // never stay blank if the script fails
 </script>
 <script>
-  // Every page load starts on the finished bridge icon (#boot), which boot.mjs turns into the first screen's outline.
+  // Every page load starts on the finished bridge icon (#boot), which boot.ts turns into the first screen's outline.
   // loading.html and a bridge restart add ?boot=1; it is only dropped from the address.
   document.documentElement.classList.add('booting');
   if (new URLSearchParams(location.search).has('boot')) {
@@ -40,7 +33,7 @@
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); translate: -50% -50%;
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
   /* The bridge builds itself line by line (towers rise, the deck and cable are drawn across, the hangers drop) and
-     glows once it is whole; then boot.mjs turns its lines into the first screen's outline. */
+     glows once it is whole; then boot.ts turns its lines into the first screen's outline. */
   #boot::before { content: ""; position: fixed; left: 50%; top: 50%; width: min(520px, 140vw); height: min(520px, 140vw); border-radius: 50%; translate: -50% -50%; scale: .6;
     background: radial-gradient(closest-side, rgba(145, 216, 196, .16), transparent); opacity: 0; animation: boot-halo 1500ms ease-out 250ms both, boot-halo-breathe 1800ms ease-in-out 1500ms infinite; }
   /* once built, the bridge breathes: it swells and glows brighter on the inhale, then settles */

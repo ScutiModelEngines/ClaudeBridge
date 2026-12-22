@@ -5,11 +5,11 @@ import {createStore} from './store/store'
 import {FakeKey, StoreKey, TransportKey} from './store/types'
 import {trackPressFocus} from './ui/press-focus'
 
-import '../../web/style.css'
-import '../../web/panel.css'
-import '../../web/settings.css'
-import '../../web/connections.css'
-import '../../web/mcp.css'
+import './styles/style.css'
+import './styles/panel.css'
+import './styles/settings.css'
+import './styles/connections.css'
+import './styles/mcp.css'
 
 // Not top-level await: the build targets browsers without it.
 async function start() {

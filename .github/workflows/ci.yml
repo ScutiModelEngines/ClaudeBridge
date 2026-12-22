@@ -29,10 +29,4 @@ jobs:
       - run: pnpm build
         working-directory: frontend
       - run: |
-          if (git status --porcelain --untracked-files=all -- web-next) { throw 'web-next differs from the build' }
-      - run: node --test tests/test_markdown.mjs tests/test_list_selection.mjs
-      - run: |
-          foreach ($file in Get-ChildItem web\* -Include *.js, *.mjs) {
-            node --check $file.FullName
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          if (git status --porcelain --untracked-files=all -- web) { throw 'web differs from the build' }

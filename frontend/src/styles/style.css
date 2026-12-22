@@ -244,7 +244,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidde
 .chat-metric { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; background: transparent; color: inherit; font-variant-numeric: tabular-nums; }
 button.chat-metric { cursor: pointer; }
 button.chat-metric:is(:hover, [data-lit]):not(:disabled), button.chat-metric:active:not(:disabled) { background: transparent; }
-/* Hover or keyboard focus picks one metric (chat.js sets data-focus and --shift): it slides to the left edge of the group,
+/* Hover or keyboard focus picks one metric (ChatMetrics.vue sets data-focus and --shift): it slides to the left edge of the group,
    the others fade, then its text types in letter by letter. Leaving runs the same steps backwards. */
 .chat-metric { position: relative; transition: translate 220ms cubic-bezier(.2, .8, .2, 1) 360ms, opacity 140ms ease 360ms; }
 .chat-metrics[data-focus] .chat-metric { transition-delay: 0ms; }
@@ -474,7 +474,7 @@ dialog:is([data-size=large], #mcp-page) { overflow: hidden; scrollbar-gutter: au
 dialog[open]:is([data-size=medium], [data-size=large]) { display: flex; flex-direction: column; }
 @media (pointer: fine) { dialog { padding-right: calc(16px - var(--sb)); } } /* the reserved scrollbar space is part of the 16px */
 dialog::backdrop { background: #111111b8; }
-/* every modal switches on and off like the welcome card (CRT). dialog-motion.mjs keeps a closing dialog open and sets
+/* every modal switches on and off like the welcome card (CRT). dialog-motion.ts keeps a closing dialog open and sets
    data-closing while modal-off plays, then really closes it */
 dialog { transform-origin: 50% 50%; }
 dialog[open] { animation: vt-crt-on 340ms cubic-bezier(.2, .6, .3, 1) backwards; }
@@ -605,7 +605,7 @@ dialog h2 { margin-bottom: 8px; }
 .info-embed pre { flex: 1; min-height: 160px; padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
 #info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
 #info-link { flex: 1; min-width: 0; }
-/* press feedback (press.mjs, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
+/* press feedback (press.ts, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
 [data-pressing] { pointer-events: none; }
 .icon-button[data-done] { color: var(--accent); }
 .icon-button[data-failed] { color: var(--error); }

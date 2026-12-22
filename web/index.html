@@ -5,21 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>ClaudeBridge</title>
+<link rel="icon" href="./logo.ico" type="image/x-icon">
 <script>
-  if (location.pathname.endsWith('/web')) {
-    const base = document.createElement('base');
-    base.href = 'web/';
-    document.head.append(base);
-  }
-</script>
-<link rel="icon" href="logo.ico" type="image/x-icon">
-<script>
-  // Nothing of the app is painted until its first real render (chat.js reveals it); see AGENTS.md "No flicker".
+  // Nothing of the app is painted until its first real render (first-view.ts reveals it); see AGENTS.md "No flicker".
   document.documentElement.classList.add('hydrating', 'sessions-loading');
   setTimeout(() => document.documentElement.classList.remove('hydrating'), 5000); // never stay blank if the script fails
 </script>
 <script>
-  // Every page load starts on the finished bridge icon (#boot), which boot.mjs turns into the first screen's outline.
+  // Every page load starts on the finished bridge icon (#boot), which boot.ts turns into the first screen's outline.
   // loading.html and a bridge restart add ?boot=1; it is only dropped from the address.
   document.documentElement.classList.add('booting');
   if (new URLSearchParams(location.search).has('boot')) {
@@ -40,7 +33,7 @@
   #boot svg:not([data-live]) { position: fixed; left: 50%; top: 50%; width: min(220px, 60vw); height: min(220px, 60vw); translate: -50% -50%;
     fill: none; stroke: #91d8c4; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
   /* The bridge builds itself line by line (towers rise, the deck and cable are drawn across, the hangers drop) and
-     glows once it is whole; then boot.mjs turns its lines into the first screen's outline. */
+     glows once it is whole; then boot.ts turns its lines into the first screen's outline. */
   #boot::before { content: ""; position: fixed; left: 50%; top: 50%; width: min(520px, 140vw); height: min(520px, 140vw); border-radius: 50%; translate: -50% -50%; scale: .6;
     background: radial-gradient(closest-side, rgba(145, 216, 196, .16), transparent); opacity: 0; animation: boot-halo 1500ms ease-out 250ms both, boot-halo-breathe 1800ms ease-in-out 1500ms infinite; }
   /* once built, the bridge breathes: it swells and glows brighter on the inhale, then settles */
@@ -60,16 +53,16 @@
   @keyframes boot-glow { 0%, 60% { filter: drop-shadow(0 0 0 rgba(145, 216, 196, 0)); } 85% { filter: drop-shadow(0 0 16px rgba(145, 216, 196, .95)); } to { filter: drop-shadow(0 0 7px rgba(145, 216, 196, .55)); } }
   @keyframes boot-halo { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; } to { opacity: .6; scale: 1; } }
 </style>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="panel.css">
-<link rel="stylesheet" href="settings.css">
-<link rel="stylesheet" href="mcp.css">
-<link rel="stylesheet" href="connections.css">
+  <script type="module" crossorigin src="./assets/index-D-ENn9sy.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-RYC5AGrX.css">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 20V6"/><path pathLength="1" d="M19 20V6"/><path pathLength="1" d="M3 16h18"/><path pathLength="1" d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path pathLength="1" d="M9 13v3"/><path pathLength="1" d="M15 13v3"/></svg></div>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 16h18M5 20V6m14 14V6M5 9c4 0 3 5 7 5s3-5 7-5M9 13v3m6-3v3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.6 3.6M6.6 6.6A18 18 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4m-9 4H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></symbol>
@@ -92,9 +85,6 @@
   <symbol id="i-select-all" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 3v7m4-7v7"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
-  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"/><circle cx="12" cy="12" r="3"/></symbol>
-  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.6 3.6M6.6 6.6A18 18 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></symbol>
-  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M8 4a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8a4 4 0 0 0-4-4zM8 13a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2z"/></symbol>
@@ -127,316 +117,10 @@
   <symbol id="i-steer" viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
-  <symbol id="i-circle"viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
 </svg>
 
-<div class="app">
-  <header class="topbar">
-    <button type="button" class="icon-button brand" aria-label="Sessions and activity" title="Sessions and activity" id="panel-button" aria-controls="side-panel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-bridge"/></svg></button>
-    <nav class="tabs" id="tabs" aria-label="Open sessions" hidden>
-      <div class="tab-list" id="tab-list"></div>
-      <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-    </nav>
-  </header>
+<div id="app"></div>
 
-  <section class="welcome" id="welcome" aria-labelledby="welcome-heading" hidden>
-    <div class="welcome-card">
-      <svg class="icon welcome-mark" aria-hidden="true"><use href="#i-bridge"/></svg>
-      <h2 id="welcome-heading">What are you working on?</h2>
-      <p class="muted">Choose a folder and a model. Each session opens in its own tab, so you can keep several going.</p>
-      <div id="welcome-form"></div>
-    </div>
-    <button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button><button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button><button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button><button type="button" class="icon-button welcome-mcp" id="welcome-mcp" aria-label="MCP servers" title="MCP servers"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></button><button type="button" class="icon-button welcome-providers" id="welcome-providers" aria-label="Connections" title="Connections"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></button>
-  </section>
-
-  <div class="workspace" data-panel="false">
-    <aside class="side-panel" id="side-panel" aria-label="Sessions and activity" hidden>
-      <div class="side-panel-header row">
-        <div id="side-panel-tabs" role="tablist" aria-label="Side panel view">
-          <button type="button" id="sessions-tab" role="tab" aria-controls="sessions" aria-selected="true">Sessions</button>
-          <button type="button" id="activity-tab" role="tab" aria-controls="activity" aria-selected="false" tabindex="-1">Activity</button>
-        </div>
-        <button type="button" class="icon-button modal-close sheet-close" id="close-sheet" aria-label="Close side panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-      </div>
-      <div class="session-list" id="sessions" role="tabpanel" aria-labelledby="sessions-tab">
-        <div class="row session-search-row">
-          <input type="search" id="session-search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off">
-          <button type="button" class="icon-button primary" id="new-button" aria-label="New session" title="New session"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-        </div>
-        <div id="session-rows"></div>
-        <p class="small muted result-note" id="sessions-empty" role="status" hidden></p>
-      </div>
-      <div id="activity" role="tabpanel" aria-labelledby="activity-tab" hidden></div>
-      <footer class="side-panel-footer row" role="group" aria-label="Bridge controls">
-        <button type="button" class="icon-button update-bridge" aria-label="Update ClaudeBridge" title="Update ClaudeBridge"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg></button>
-        <button type="button" class="icon-button restart-bridge" aria-label="Restart bridge" title="Restart bridge"><svg class="icon" aria-hidden="true"><use href="#i-retry"/></svg></button>
-        <button type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg></button>
-        <div class="row session-list-heading" id="session-selection" role="group" aria-label="Session selection">
-          <button type="button" class="icon-button" id="sessions-select-all" aria-label="Select all sessions" title="Select all sessions" disabled><svg class="icon" aria-hidden="true"><use href="#i-select-all"/></svg></button>
-          <button type="button" class="icon-button" id="sessions-clear" aria-label="Clear selection" title="Clear selection" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-          <button type="button" class="icon-button error" id="sessions-delete" aria-label="Delete selected sessions" title="Delete selected sessions" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
-        </div>
-      </footer>
-    </aside>
-    <main class="conversation" aria-label="Session conversation">
-      <header class="chat-name-bar">
-        <button type="button" class="icon-button" id="chat-rename" aria-label="Rename chat" title="Rename chat" disabled><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
-        <button type="button" class="icon-button" id="chat-save" aria-label="Save chat name" title="Save chat name" hidden><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <h2 class="chat-name" id="chat-name"></h2>
-        <input class="chat-name-input" id="chat-name-input" type="text" maxlength="100" aria-label="Chat name" autocomplete="off" spellcheck="false" hidden>
-        <div class="chat-metrics" id="chat-metrics" role="group" aria-label="Context and plan usage">
-          <button type="button" class="chat-metric" id="chat-context"><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-details" aria-hidden="true"></span></button>
-          <span class="chat-metric" id="chat-limit-five" role="img" hidden><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-details" aria-hidden="true"></span></span>
-          <span class="chat-metric" id="chat-limit-weekly" role="img" hidden><svg class="metric-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle class="ring-value" cx="12" cy="12" r="9" pathLength="100"/></svg><span class="metric-value"></span><span class="metric-details" aria-hidden="true"></span></span>
-        </div>
-      </header>
-      <form class="chat-search row wrap" id="chat-search" role="search" aria-label="Search this chat" hidden>
-        <input type="search" id="chat-query" aria-label="Find in this chat" autocomplete="off" placeholder="Find in this chat">
-        <span class="small muted" id="chat-match-count" role="status"></span>
-        <button type="button" class="icon-button" id="chat-match-previous" aria-label="Previous match" title="Previous match" disabled><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-        <button type="button" class="icon-button" id="chat-match-next" aria-label="Next match" title="Next match" disabled><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-        <button type="button" class="icon-button" id="chat-search-close" aria-label="Close search" title="Close search"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-      </form>
-      <section class="thread" id="thread" aria-label="Conversation history" tabindex="0">
-        <div id="history"></div>
-        <details class="live" id="live" hidden>
-          <summary>
-            <svg class="icon live-bridge" aria-hidden="true">
-              <use href="#i-bridge"/>
-              <use href="#i-bridge" class="live-bridge-trace"/>
-            </svg>
-            <span id="live-label"></span>
-            <span class="small muted mono" id="live-time"></span>
-            <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
-          </summary>
-          <section class="todo-block" id="todo" aria-labelledby="todo-heading" hidden>
-            <div class="row spread"><h2 id="todo-heading">Tasks</h2><span class="small muted" id="todo-count"></span></div>
-            <progress id="todo-progress" aria-label="Tasks completed" max="1" value="0"></progress>
-            <ul></ul>
-          </section>
-        </details>
-        <div id="thread-loading" class="skeleton" role="status" hidden><span class="sr-only">Loading conversation…</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div id="new-history" class="message" hidden><p class="muted">Start by describing what to work on in this folder.</p></div>
-        <section class="permission-card" id="permission" aria-labelledby="permission-heading" hidden>
-          <div class="row spread permission-head">
-            <h2 id="permission-heading" tabindex="-1"></h2>
-            <div class="row permission-pager" id="permission-pager" hidden>
-              <button type="button" class="icon-button" id="permission-prev" aria-label="Previous request" title="Previous request"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <span class="small muted number" id="permission-page" role="status"></span>
-              <button type="button" class="icon-button" id="permission-next" aria-label="Next request" title="Next request"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-            </div>
-          </div>
-          <p class="small muted" id="permission-description"></p>
-          <pre tabindex="0" aria-label="Command awaiting permission"></pre>
-          <div class="row wrap">
-            <button type="button" class="primary" id="allow" data-permission="allow">Allow</button>
-            <button type="button" class="secondary" data-permission="always" aria-describedby="permission-suggestion">Allow always</button>
-            <button type="button" class="secondary" data-permission="deny">Deny</button>
-            <span class="small muted" id="permission-suggestion">Suggested for this command</span>
-          </div>
-        </section>
-        <p class="result-note permission-result" id="permission-result" role="status" hidden></p>
-      </section>
-      <button type="button" class="jump-latest row" id="jump-latest" aria-controls="thread" hidden>Jump to latest <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-
-      <div class="dock">
-        <section class="banner row spread" id="banner" hidden data-kind="usage" aria-label="Session notice" aria-live="polite">
-          <div class="row"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><div class="row wrap banner-copy"><strong id="banner-title"></strong><span class="small muted" id="banner-copy"></span></div></div>
-          <button type="button" class="icon-button" aria-label="Dismiss banner" title="Dismiss banner" id="dismiss-banner"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-        </section>
-        <button type="button" class="session-status-toggle row" id="session-status-toggle" aria-expanded="false" aria-controls="session-status">
-          Session details <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
-        </button>
-        <section class="status-band" id="session-status" aria-label="Session status">
-          <div class="row wrap">
-            <span class="status-mode" id="band-mode">—</span>
-            <span>Cost <strong class="number" id="total-cost">—</strong></span>
-            <span>Last cost <strong class="number" id="last-cost">—</strong></span>
-            <span>Elapsed <strong class="number" id="elapsed">—</strong></span>
-          </div>
-          <nav class="row" aria-label="Session reports">
-            <button type="button" data-report="review">Review</button>
-            <button type="button" data-report="audit">Audit</button>
-            <button type="button" data-report="board">Board</button>
-            <button type="button" data-report="analytics">Analytics</button>
-          </nav>
-        </section>
-        <ul class="waiting-list" id="waiting-list" aria-label="Messages waiting to be sent" hidden></ul>
-        <form class="composer" id="composer" aria-label="Message composer">
-          <label for="prompt"><span class="sr-only">Message</span> <span class="prompt-history-count" id="prompt-history-count" hidden></span></label>
-          <ul class="tiles" id="tiles" aria-label="Attachments" hidden></ul>
-          <div class="prompt-wrap">
-            <div class="prompt-mirror" id="prompt-mirror" aria-hidden="true"></div>
-            <textarea id="prompt" rows="1" placeholder="Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach." aria-controls="slash-menu"></textarea>
-          </div>
-          <input type="file" id="file-input" multiple hidden>
-          <div class="row composer-actions">
-            <button type="button" class="icon-button" aria-label="Add to message" title="Add to message" id="add-button" popovertarget="add-menu"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-            <button type="button" class="icon-button" aria-label="Microphone" title="Microphone" id="mic"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></button>
-            <button class="icon-button primary" type="submit" id="send" aria-label="Send message" title="Send message" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg><span class="spinner" id="send-spinner" aria-hidden="true" hidden></span></button>
-          </div>
-        </form>
-        <footer class="footer-line" aria-label="Session settings">
-          <div class="row footer-choices">
-            <button type="button" id="provider-button" popovertarget="provider-menu"><span>Provider</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-            <button type="button" id="model-button" popovertarget="model-menu"><span>Model</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-            <button type="button" id="effort-button" popovertarget="effort-menu"><span>Effort</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-          </div>
-          <button type="button" id="mode-button" popovertarget="mode-menu"><span>Permission mode</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-          <div class="row footer-end">
-            <span class="run-state row" role="status"><span class="sr-only" id="run-label">Loading sessions</span></span>
-            <button type="button" id="folder-button" title="Change folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span id="folder-label">Folder</span></button>
-          </div>
-        </footer>
-      </div>
-    </main>
-  </div>
-</div>
-
-<div class="demo-switcher" hidden>
-  <label for="demo-state">Preview</label>
-  <select data-plain id="demo-state">
-    <option value="idle">Idle chat</option><option value="streaming">Streaming</option>
-    <option value="tools">Tool calls</option><option value="diffs">Edit and Write</option>
-    <option value="permission">Permission</option><option value="todo">Tasks</option>
-    <option value="usage">Usage banner</option><option value="provider">Provider error</option>
-    <option value="commands">Slash commands</option><option value="environment">Environment</option>
-    <option value="context">Context usage</option><option value="sessions">Sessions</option>
-    <option value="new">New session</option>
-  </select>
-</div>
-
-<dialog id="new-session" data-size="small" aria-labelledby="new-heading">
-  <h2 id="new-heading">New session</h2>
-  <form id="new-form" data-mode="new">
-    <div class="mode-switch" role="group" aria-label="Session type">
-      <button type="button" data-mode="new" aria-pressed="true">New session</button>
-      <button type="button" data-mode="resume" aria-pressed="false">Continue a conversation</button>
-    </div>
-    <section class="history" aria-label="Earlier conversations">
-      <p class="small muted">Pick a conversation saved by the terminal. It continues with the folder, provider and model it used; if that provider is down, Codex or Claude takes over. Close its terminal tab first: two sessions on one conversation overwrite each other.</p>
-      <div class="history-bar row" id="cli-bar" hidden>
-        <span class="small muted" id="cli-hint">Ctrl-click picks several, Ctrl+Shift-click a range.</span>
-        <button type="button" id="cli-all">Select all</button>
-        <button type="button" class="error" id="cli-delete" hidden>Delete selected</button>
-      </div>
-      <div id="cli-list"><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      <p class="small muted" id="cli-empty" hidden>No earlier conversations found.</p>
-    </section>
-    <div class="fields">
-      <label class="folder-field">Folder <span class="row"><input name="cwd" required autofocus aria-describedby="new-error"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
-      <label class="folder-field">Provider <span class="row"><select data-rich name="provider"></select><button type="button" class="icon-button test-button" data-test="provider" aria-label="Test provider" title="Test provider"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg></button></span></label>
-      <label class="folder-field">Model <span class="row"><select data-rich name="model" aria-describedby="new-error"></select><button type="button" class="icon-button test-button" data-test="model" aria-label="Test model" title="Test model (uses a few tokens)"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg></button></span></label>
-      <label>Effort <select data-rich name="effort"></select></label>
-      <label>Permission mode <select data-rich name="permission_mode"></select></label>
-    </div>
-    <p class="small error result-note" id="new-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="new-session">Cancel</button><button type="submit" class="primary" id="start-session"><span>Start session</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
-  </form>
-</dialog>
-<dialog id="mcp-page" data-size="medium" aria-label="MCP servers"></dialog>
-<dialog id="providers-page" data-size="large" aria-label="Connections"></dialog>
-<dialog id="environment-sheet" aria-label="Sessions and activity"></dialog>
-<dialog id="info-dialog" data-size="medium" aria-labelledby="info-title">
-  <div class="row spread">
-    <h2 id="info-title"></h2>
-    <button type="button" class="icon-button modal-close" data-close="info-dialog" aria-label="Close" title="Close" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-  </div>
-  <p id="info-copy"></p>
-  <div id="info-body" hidden></div>
-  <div id="info-link-row" hidden><input id="info-link" aria-label="Session link" readonly><button type="button" id="info-link-copy" class="icon-button" aria-label="Copy link" title="Copy link"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
-</dialog>
-<dialog id="settings-dialog" data-size="small" aria-labelledby="settings-heading">
-  <h2 id="settings-heading">Settings</h2>
-  <p class="small muted settings-note">Defaults for new sessions. Existing sessions keep their own choices.</p>
-  <form aria-describedby="settings-error">
-    <div class="fields settings-grid">
-      <label>Default provider <select data-rich name="default_provider" required autofocus></select></label>
-      <label>Default model <select data-rich name="default_model" required></select></label>
-      <label>Default effort <select data-rich name="default_effort" required></select></label>
-      <label>Default permission mode <select data-rich name="default_permission_mode" aria-describedby="settings-warning" required></select></label>
-    </div>
-    <div class="fields settings-folder">
-      <label>Default folder <span class="row"><input name="default_cwd"><button type="button" class="icon-button" data-browse aria-label="Browse for a folder" title="Browse for a folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button></span></label>
-    </div>
-    <p class="small error result-note" id="settings-error" role="alert" hidden></p>
-    <div class="dialog-actions"><p class="small error" id="settings-warning" role="status" hidden>Runs every tool without asking.</p><button type="button" data-close="settings-dialog">Cancel</button><button type="submit" class="primary" id="save-settings" aria-label="Save"><span>Save</span><span class="spinner" aria-hidden="true" hidden></span></button></div>
-  </form>
-</dialog>
-<dialog id="end-session" aria-labelledby="end-heading" aria-describedby="end-copy">
-  <h2 id="end-heading">Close session?</h2>
-  <p id="end-copy">The Claude conversation file stays on disk.</p>
-  <form>
-    <p class="small error result-note" id="end-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="end-session">Cancel</button><button type="submit" class="secondary error" autofocus>Close session</button></div>
-  </form>
-</dialog>
-<dialog id="confirm-action" aria-labelledby="confirm-heading" aria-describedby="confirm-copy">
-  <h2 id="confirm-heading"></h2>
-  <p id="confirm-copy"></p>
-  <form>
-    <p class="small error result-note" id="confirm-error" role="alert" hidden></p>
-    <div class="dialog-actions"><button type="button" data-close="confirm-action">Cancel</button><button type="submit" class="secondary error" id="confirm-yes"></button></div>
-  </form>
-</dialog>
-<dialog id="attachment-preview" data-size="large" aria-labelledby="attachment-preview-name">
-  <form method="dialog">
-    <div class="row spread">
-      <h2 id="attachment-preview-name"></h2>
-      <div class="row">
-        <button type="button" class="secondary" id="attachment-preview-download">Download</button>
-        <button type="submit" class="icon-button modal-close" aria-label="Close preview" title="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-      </div>
-    </div>
-    <div class="attachment-preview-body" id="attachment-preview-body"></div>
-  </form>
-</dialog>
-<div class="menu" popover id="add-menu" aria-label="Add to message">
-  <button type="button" id="attach-example">Attach file</button>
-  <button type="button" id="show-slash">Slash commands</button>
-</div>
-<div class="menu" popover id="slash-menu" aria-label="Slash commands">
-  <div class="menu-group" role="group" aria-labelledby="slash-commands-label">
-    <div class="menu-label" id="slash-commands-label">Commands</div>
-    <button type="button" data-command="/help"><span class="slash-name">/help</span><span class="slash-desc muted">Show commands</span></button>
-    <button type="button" data-command="/context"><span class="slash-name">/context</span><span class="slash-desc muted">Show context usage</span></button>
-    <button type="button" data-command="/compact"><span class="slash-name">/compact</span><span class="slash-desc muted">Summarize conversation</span></button>
-    <button type="button" data-command="/review"><span class="slash-name">/review</span><span class="slash-desc muted">Review session changes</span></button>
-  </div>
-  <div class="menu-group" id="slash-skills" role="group" aria-labelledby="slash-skills-label" hidden>
-    <div class="menu-label" id="slash-skills-label">Skills</div>
-  </div>
-</div>
-<div class="slow-toast row task-toast" id="task-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
-<div class="slow-toast row" id="slow-toast" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>Loading your session. This might take a while.</span></div>
-<div class="menu" popover id="provider-menu" aria-label="Provider options"></div>
-<div class="menu" popover id="model-menu" aria-label="Model options"></div>
-<div class="menu" popover id="effort-menu" aria-label="Effort options"></div>
-<div class="menu" popover id="mode-menu" aria-label="Permission mode options"></div>
-<div class="menu" popover id="context-menu" aria-label="Context actions"></div>
-<template id="session-row">
-  <button type="button" class="session-row">
-    <span class="row spread"><strong data-title></strong><span class="row"><span class="provider" data-provider></span><svg class="icon session-picked" aria-hidden="true" hidden><use href="#i-check"/></svg></span></span>
-    <span data-folder class="small muted mono"></span>
-    <span class="row small muted"><span class="dot" aria-hidden="true"></span><span data-state></span><span aria-hidden="true">·</span><span data-activity></span></span>
-  </button>
-</template>
-
-<script type="module">
-  import { createStore, configureTransport } from "./store.js";
-  import { initChat } from "./chat.js";
-  import { initPanel } from "./panel.js";
-  import { trackPressFocus } from "./press-focus.mjs";
-  import * as api from "./api.js";
-
-  const fake = new URLSearchParams(location.search).get("fake") === "1";
-  const transport = fake ? await import("./fake.js") : api;
-  trackPressFocus();
-  configureTransport(transport);
-  const store = createStore();
-  initPanel(document.getElementById("activity"), store);
-  const chat = initChat(store, transport, fake);
-  if (fake) transport.initDemo(store, chat);
-</script>
 </body>
 </html>

@@ -112,7 +112,7 @@ uv sync
 uv run pytest -q
 ```
 
-The next web UI (Vue 3 and TypeScript, source in `frontend/`) is served at `http://127.0.0.1:29654/web/next/`, beside the current one. Its build in `web-next/` is committed, so users need no Node. After a change in `frontend/`, or in the CSS files of `web/` that it shares, test and build it, and commit both folders:
+The web UI (Vue 3 and TypeScript) has its source in `frontend/`. Its build in `web/` is committed, so users need no Node; never edit `web/` by hand. After a change in `frontend/`, test and build it, and commit both folders:
 
 ```powershell
 cd frontend

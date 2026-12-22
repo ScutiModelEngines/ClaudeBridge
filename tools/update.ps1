@@ -94,6 +94,11 @@ try {
             Expand-Archive -LiteralPath $zip -DestinationPath $files
             if (-not (Test-Path (Join-Path $files 'pyproject.toml'))) { throw 'The zip is not a ClaudeBridge release.' }
             Copy-Item -Path (Join-Path $files '*') -Destination $root -Recurse -Force
+            # Built web files carry a hash in their name, so each release leaves the previous ones behind.
+            $web = Join-Path $root 'web'
+            Get-ChildItem -LiteralPath $web -Recurse -File |
+                Where-Object { -not (Test-Path -LiteralPath (Join-Path $files ('web' + $_.FullName.Substring($web.Length)))) } |
+                Remove-Item -Force
         }
         finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
     }

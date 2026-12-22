@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [vue()],
   base: './',
   build: {
-    outDir: '../web-next',
+    outDir: '../web',
     emptyOutDir: true,
   },
   server: {

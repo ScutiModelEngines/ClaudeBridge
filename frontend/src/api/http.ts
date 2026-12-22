@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.DEV ? "web/api/" : "../api/";
+export const API_BASE = import.meta.env.DEV ? "web/api/" : "api/";
 
 export async function request<T>(path: string, method: string = "GET", payload?: unknown): Promise<T> {
   const url = API_BASE + path;

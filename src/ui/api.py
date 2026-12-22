@@ -790,12 +790,13 @@ class UIApi:
         return JSONResponse({"servers": await states_with_descriptors()})
 
 
-def ui_routes(api: UIApi, web_dir: Path, next_dir: Path | None = None) -> list[BaseRoute]:
+def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:
     static = UIStaticFiles(directory=web_dir, html=True, check_dir=False)
 
     async def index(request: Request) -> Response:
-        # The page loads api/ and ./*.js relative to /web/, so /web itself must redirect.
-        return RedirectResponse("/web/", status_code=307, headers=NO_STORE)
+        # The page loads api/ and assets/ relative to /web/, so /web itself must redirect.
+        target = "/web/" + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(target, status_code=307, headers=NO_STORE)
 
     routes: list[BaseRoute] = [
         Mount("/web/api", routes=[
@@ -837,20 +838,11 @@ def ui_routes(api: UIApi, web_dir: Path, next_dir: Path | None = None) -> list[B
             Route("/history/{id}", api.delete_history, methods=["DELETE"]),
         ], middleware=[Middleware(RequireUIHeader)]),
         Route("/web", index),
+        # The address of this UI while it stood beside the old one.
+        Route("/web/next", index),
+        Route("/web/next/", index),
+        Mount("/web", app=static),
     ]
-
-    if next_dir is not None:
-        next_static = UIStaticFiles(directory=next_dir, html=True, check_dir=False)
-
-        async def next_index(request: Request) -> Response:
-            return RedirectResponse("/web/next/", status_code=307, headers=NO_STORE)
-
-        routes.extend([
-            Route("/web/next", next_index),
-            Mount("/web/next", app=next_static),
-        ])
-
-    routes.append(Mount("/web", app=static))
 
     return routes
 

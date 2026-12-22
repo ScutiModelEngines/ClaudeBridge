@@ -178,24 +178,29 @@ def test_ui_origin_and_header_rules(tmp_path):
     assert page.status_code == 307 and page.headers["location"] == "/web/"
 
 
-def test_new_ui_is_served_beside_the_old_one(tmp_path):
-    old, new = tmp_path / "web", tmp_path / "web-next"
-    old.mkdir()
-    new.mkdir()
-    (old / "index.html").write_text("old page", encoding="utf-8")
-    (new / "index.html").write_text("new page", encoding="utf-8")
-    app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)), web_dir=old, next_dir=new)
+def test_web_page_is_served_and_the_former_address_redirects(tmp_path):
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("page", encoding="utf-8")
+    app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)), web_dir=web)
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:29654") as client:
-            return [await client.get(path) for path in ("/web/", "/web/next", "/web/next/", "/web/next/missing.js")], \
-                await client.get("/web/next/", headers={"origin": "http://evil.example"})
+            return [await client.get(path) for path in ("/web/", "/web/next", "/web/next/?fake=1", "/web/missing.js")], \
+                await client.get("/web/", headers={"origin": "http://evil.example"})
 
-    (old_page, redirect, new_page, missing), foreign = asyncio.run(run())
-    assert old_page.text == "old page" and new_page.text == "new page"
-    assert redirect.status_code == 307 and redirect.headers["location"] == "/web/next/"
-    assert missing.status_code == 404 and new_page.headers["cache-control"] == old_page.headers["cache-control"]
-    assert foreign.status_code == 403
+    (page, bare, former, missing), foreign = asyncio.run(run())
+    assert page.text == "page" and missing.status_code == 404 and foreign.status_code == 403
+    assert (bare.status_code, bare.headers["location"]) == (307, "/web/")
+    assert (former.status_code, former.headers["location"]) == (307, "/web/?fake=1")
+
+
+def test_committed_web_build_is_complete():
+    web = Path(__file__).resolve().parent.parent / "web"
+    index = (web / "index.html").read_text(encoding="utf-8")
+    assets = re.findall(r'(?:src|href)="\./([^"]+)"', index)
+    assert any(name.endswith(".js") for name in assets) and any(name.endswith(".css") for name in assets)
+    assert all((web / name).is_file() for name in [*assets, "loading.html", "logo.ico"])
 
 
 def test_session_file_download(tmp_path):
@@ -768,49 +773,18 @@ def test_session_title_rename_limit():
 
 
 def test_web_ui_has_its_flicker_guards():
-    web = Path(__file__).resolve().parent.parent / "web"
-    index, chat, style = ((web / name).read_text(encoding="utf-8") for name in ("index.html", "chat.js", "style.css"))
+    front = Path(__file__).resolve().parent.parent / "frontend"
+    index, view, menu, style, loading = ((front / name).read_text(encoding="utf-8") for name in (
+        "index.html", "src/app/first-view.ts", "src/ui/useMenuPosition.ts", "src/styles/style.css", "public/loading.html"))
     assert "classList.add('hydrating', 'sessions-loading')" in index and "html.hydrating .app" in index
-    assert 'classList.remove("hydrating", "sessions-loading")' in chat
-    assert 'menu.dataset.placed = ""' in chat and ".menu:popover-open:not([data-placed])" in style
+    assert 'classList.remove("hydrating", "sessions-loading")' in view
+    assert "dataset.placed" in menu and ".menu:popover-open:not([data-placed])" in style
+    # The app draws every dialog and menu itself: a static copy would double its id.
+    assert "<dialog" not in index and 'class="menu"' not in index
     # the loading page (a file: page) and the web UI fade into each other, so their backgrounds must be the same colour
-    loading = (web / "loading.html").read_text(encoding="utf-8")
     colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
                re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
     assert len(colours) == 1
-
-
-def test_new_web_ui_has_its_flicker_guards():
-    front = Path(__file__).resolve().parent.parent / "frontend"
-    index, view, menu = ((front / name).read_text(encoding="utf-8")
-                         for name in ("index.html", "src/app/first-view.ts", "src/ui/useMenuPosition.ts"))
-    assert "classList.add('hydrating', 'sessions-loading')" in index and "html.hydrating .app" in index
-    assert 'classList.remove("hydrating", "sessions-loading")' in view
-    assert "dataset.placed" in menu
-    # The app draws every dialog and menu itself: a static copy would double its id.
-    assert "<dialog" not in index and 'class="menu"' not in index
-
-
-def test_sessions_and_activity_share_one_tabbed_panel():
-    index = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text(encoding="utf-8")
-    header = re.search(r'<header class="topbar">(.*?)</header>', index, re.S)
-    assert header
-    assert header.group(1).count('aria-controls="side-panel"') == 1
-    assert re.match(r'\s*<button\b[^>]*id="panel-button"[^>]*aria-controls="side-panel"[^>]*>.*?href="#i-bridge"',
-                    header.group(1), re.S)
-    side_panel = re.search(r'<aside\b[^>]*id="side-panel"[^>]*>(.*?)</aside>', index, re.S)
-    assert side_panel
-    assert side_panel.end() < index.index('<main class="conversation"')
-    panel = side_panel.group(1)
-    assert 'role="tablist"' in panel
-    for view in ("sessions", "activity"):
-        assert re.search(fr'<button\b[^>]*id="{view}-tab" role="tab" aria-controls="{view}"', panel)
-        assert re.search(fr'<div\b[^>]*id="{view}" role="tabpanel" aria-labelledby="{view}-tab"', panel)
-    footer = re.search(r'<footer\b[^>]*aria-label="Bridge controls"[^>]*>(.*?)</footer>', panel, re.S)
-    assert footer and footer.start() > panel.index('id="activity"')
-    assert re.findall(r'class="icon-button (\w+-bridge)"', footer.group(1)) == [
-        "update-bridge", "restart-bridge", "stop-bridge",
-    ]
 
 
 def test_task_titles_lose_a_model_placeholder():
