@@ -21,6 +21,7 @@ class SpeedMeter:
     chars: int = 0  # streamed after the first part, so within the measured time
     measured: dict[str, list[float]] = field(default_factory=dict)  # model -> [tokens, seconds]
     estimated: dict[str, list[float]] = field(default_factory=dict)
+    rates: dict[str, list[float]] = field(default_factory=dict)  # model -> [slowest, fastest, responses]
 
     def start(self, model: object, asked_at: float | None = None) -> dict | None:
         """A response begins: its model as a `speed` event without a rate."""
@@ -76,7 +77,11 @@ class SpeedMeter:
             return None
         total[0] += amount
         total[1] += span
-        return self._event(amount / span, estimated=totals is self.estimated)
+        rate = amount / span
+        if totals is self.measured and amount >= MIN_WAITED_TOKENS:  # a short answer's rate is noise
+            low, high, count = self.rates.get(self.model, (rate, rate, 0))
+            self.rates[self.model] = [min(low, rate), max(high, rate), count + 1]
+        return self._event(rate, estimated=totals is self.estimated)
 
     def finish(self) -> list[dict]:
         """Each model of the turn with its average rate, then a clean meter for the next one."""
@@ -86,7 +91,11 @@ class SpeedMeter:
             estimated = model not in self.measured
             tokens, seconds = (self.estimated if estimated else self.measured)[model]
             event = self._event(tokens / seconds if seconds else None, estimated=estimated and seconds > 0)
+            low, high, count = self.rates.get(model, (0, 0, 0))
+            if count > 1:
+                event.update(min=round(low, 1), max=round(high, 1))
             speeds.append({key: value for key, value in event.items() if key != "type"})
+        self.rates.clear()
         self.measured.clear()
         self.estimated.clear()
         self.start("")

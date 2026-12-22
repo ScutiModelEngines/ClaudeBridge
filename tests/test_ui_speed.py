@@ -21,7 +21,8 @@ def test_each_response_and_the_turn_report_tokens_per_second():
     assert _response(state, 30, "<synthetic>", 50, 2) == []
     state.now = 40
     usage = map_line({"type": "result", "total_cost_usd": 0, "usage": {}}, state)[0]
-    assert usage["speeds"] == [{"model": "gpt-a", "tokens_per_s": 100.0}, {"model": "gpt-b", "tokens_per_s": None}]
+    assert usage["speeds"] == [{"model": "gpt-a", "tokens_per_s": 100.0, "min": 50.0, "max": 150.0},
+                               {"model": "gpt-b", "tokens_per_s": None}]
     state.turn_started_at = 50.0
     state.now = 60
     assert map_line({"type": "result", "total_cost_usd": 0, "usage": {}}, state)[0]["speeds"] == []

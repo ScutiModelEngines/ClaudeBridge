@@ -10,9 +10,9 @@ export type Fill = { window: number; tokens?: number }
 export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
 export type Plan = { at: number; limits: Limit[] }
 /** The FreeRouter source and model answering this session, as the bridge last reported. */
-export type Route = { source: string; model: string; tokens_per_s?: number | null }
+export type Route = { source: string; model: string; tokens_per_s?: number | null; min?: number; max?: number }
 /** A model's output tokens per second: of one response, or averaged over a turn. */
-export type Speed = { model: string; tokens_per_s: number }
+export type Speed = { model: string; tokens_per_s: number; min?: number; max?: number }
 
 declare module 'claude-code' {
   interface PluginState {

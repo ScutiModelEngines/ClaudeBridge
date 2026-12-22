@@ -132,6 +132,10 @@ async function readWorked($: EngineInterface, since: number): Promise<void> {
     if (!seen) list.push(seen = { ...each, tokens_per_s: null, samples: 0 })
     // A route that answered several times shows the average of the answers the bridge could time.
     if (typeof item.tokens_per_s === 'number' && item.tokens_per_s > 0) {
+      if (seen.samples) {
+        seen.min = Math.min(seen.min ?? seen.tokens_per_s!, item.tokens_per_s)
+        seen.max = Math.max(seen.max ?? seen.tokens_per_s!, item.tokens_per_s)
+      }
       seen.tokens_per_s = Math.round(10 * ((seen.tokens_per_s ?? 0) * seen.samples + item.tokens_per_s) / ++seen.samples) / 10
     }
   }

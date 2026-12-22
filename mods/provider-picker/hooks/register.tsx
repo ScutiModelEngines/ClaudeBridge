@@ -70,8 +70,8 @@ export const register: Register = (on, options) => {
       ? await read($, { plugin: 'provider-picker', key: 'worked' }) ?? [] : []
     const speeds = provider !== 'freemodels' && !isWorking
       ? await read($, { plugin: 'provider-picker', key: 'speeds' }) ?? [] : []
-    const answers = worked.length ? worked.map(each => withRate(`${each.source} · ${each.model}`, each.tokens_per_s))
-      : speeds.map(each => withRate(each.model, each.tokens_per_s))
+    const answers = worked.length ? worked.map(each => withRate(`${each.source} · ${each.model}`, each.tokens_per_s, each.min, each.max))
+      : speeds.map(each => withRate(each.model, each.tokens_per_s, each.min, each.max))
     const workedLabel = answers.length ? `Answered by ${answers.join(', ')}` : ''
     const isBroken = provider === 'broken'
     const providerLabel = isBroken ? 'Switch stopped' : PROVIDER_NAMES[provider]

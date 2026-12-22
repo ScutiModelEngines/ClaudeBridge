@@ -88,6 +88,9 @@ def add_answer(worked: list[dict], source: str, model: str, rate: object) -> Non
         entry = {"source": source, "model": model, "tokens_per_s": None, "samples": 0}
         worked.append(entry)
     if isinstance(rate, (int, float)) and rate > 0:
+        if entry["samples"]:  # one answer has no range
+            entry["min"] = min(entry.get("min", entry["tokens_per_s"]), rate)
+            entry["max"] = max(entry.get("max", entry["tokens_per_s"]), rate)
         total = (entry["tokens_per_s"] or 0) * entry["samples"] + rate
         entry["samples"] += 1
         entry["tokens_per_s"] = round(total / entry["samples"], 1)

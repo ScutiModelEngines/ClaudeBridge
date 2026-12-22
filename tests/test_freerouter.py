@@ -245,5 +245,5 @@ def test_manager_shows_a_route_only_on_its_session(tmp_path):
         manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True, "tokens_per_s": rate})
     assert [(e["type"], e["model"], e.get("tokens_per_s")) for e in mine.ring] == [
         ("route", "m/x", None), ("speed", "m/x", 40.0), ("speed", "m/x", 50.0)]
-    assert mine.worked == [{"source": "FreeLLMAPI", "model": "m/x", "tokens_per_s": 45.0, "samples": 2}]
+    assert mine.worked == [{"source": "FreeLLMAPI", "model": "m/x", "tokens_per_s": 45.0, "samples": 2, "min": 40.0, "max": 50.0}]
     assert not other.ring and not other.worked

@@ -351,7 +351,7 @@ test('when a FreeModels turn ends, the band lists every source and model that an
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one 50 tok/s, FreeLLMAPI · b/two' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one 50 tok/s (min 40, max 60), FreeLLMAPI · b/two' })).toBeDefined()
   await ui.unmount()
 })
 

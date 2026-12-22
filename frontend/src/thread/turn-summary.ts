@@ -4,8 +4,10 @@ import type { SessionMessage, WorkedEntry } from "../store/types";
 
 export const rateLabel = (rate: number): string => `${Math.round(rate)} tok/s`;
 
-type Speed = {model: string; tokens_per_s: number | null; estimated?: boolean};
-export const speedLabel = ({tokens_per_s: rate, estimated}: Speed): string => rate ? (estimated ? "~" : "") + rateLabel(rate) : "";
+type Speed = {model: string; tokens_per_s: number | null; estimated?: boolean; min?: number; max?: number};
+const range = ({min, max}: Speed): string => min && max ? ` (min ${Math.round(min)}, max ${Math.round(max)})` : "";
+export const speedLabel = (speed: Speed): string =>
+  speed.tokens_per_s ? (speed.estimated ? "~" : "") + rateLabel(speed.tokens_per_s) + range(speed) : "";
 export type AnsweredBy = {name: string; full: string; source: string; rate: string};
 export type TurnSummary = {time: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
 

@@ -58,6 +58,8 @@ test("The closing line names each routed model by its short name and gives one m
     {name: "plain", source: "Groq", rate: ""}]})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41}]}, [])).toMatchObject({rate: "41 tok/s", answered: []})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41, estimated: true}]}, [])).toMatchObject({rate: "~41 tok/s"})
+  expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 80, min: 42.4, max: 190}]}, []))
+    .toMatchObject({rate: "80 tok/s (min 42, max 190)"})
   const direct = {...base, provider: "claude", model: "claude-a"} // the tag names the model, so the facts do not
   expect(turnSummary({...direct, speeds: [{model: "claude-a", tokens_per_s: 108}]}, []))
     .toMatchObject({model: "", rate: "", answered: [{name: "claude-a", rate: "108 tok/s"}]})
