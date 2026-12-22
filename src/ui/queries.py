@@ -23,7 +23,7 @@ from src.ui.events import active_rows
 from src.ui.runner import _API, _API_TABLE, _ROUTERS, PROVIDERS
 from src.ui.session_policy import claude_dir
 from src.ui.titles import TITLE_LIMIT, is_rough, short_title
-from src.ui.session_support import (OpenIds, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER)
+from src.ui.session_support import (OpenIds, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS, FREEMODELS_TIER, TURNS_FILE)
 
 PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
                    "freemodels": "FreeRouter",
@@ -283,10 +283,27 @@ def _resume_info(session_id: str) -> dict | None:
     return None
 
 
+def _saved_turns(path: Path) -> dict[str, dict]:
+    """Closing lines by the transcript row they belong to (`record_turn`). Blocking."""
+    turns = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                turns[row["uuid"]] = row["done"]
+            except (ValueError, KeyError, TypeError):
+                continue
+    except (OSError, UnicodeDecodeError):
+        pass
+    return turns
+
+
 def saved_history(session_id: str) -> list[dict]:
-    """The saved conversation rows in transcript order. Blocking."""
+    """The saved conversation rows in transcript order; the last answer of a turn carries its closing line as
+    `ccbTurn`. Blocking."""
     for path in claude_dir("projects").glob(f"*/{session_id}.jsonl"):
         rows = []
+        turns = _saved_turns(path.with_suffix("") / TURNS_FILE)
         with path.open("rb") as file:
             for line in file:
                 try:
@@ -294,6 +311,8 @@ def saved_history(session_id: str) -> list[dict]:
                 except ValueError:
                     continue
                 if isinstance(row, dict):
+                    if row.get("uuid") in turns:
+                        row["ccbTurn"] = turns[row["uuid"]]
                     rows.append(row)
         return active_rows(rows)
     return []

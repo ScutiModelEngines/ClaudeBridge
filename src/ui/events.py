@@ -402,6 +402,8 @@ def history_events(rows: list[dict], state: MapState | None = None) -> list[dict
                 known = {"type": "message", "message_id": message_id, "role": "assistant", "blocks": list(blocks)}
                 messages[message_id] = known
                 events.append(known)
+            if isinstance(row.get("ccbTurn"), dict):
+                known["done"] = row["ccbTurn"]
             last_assistant = known
             after_assistant = True
             for block in blocks:

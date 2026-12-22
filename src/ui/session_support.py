@@ -81,6 +81,22 @@ def record_answer(folder: Path | None, claude_session_id: str, name: str, uuid: 
     return folder
 
 
+TURNS_FILE = "ccb-turns.jsonl"
+
+
+def record_turn(claude_session_id: str, uuid: str, done: dict) -> None:
+    """Saves the closing line of one turn (times, provider, models, speeds; no text) under the transcript row of its
+    last answer, so `saved_history` can show it again. Blocking; never raises."""
+    try:
+        for transcript in claude_dir("projects").glob(f"*/{claude_session_id}.jsonl"):
+            folder = transcript.with_suffix("")
+            folder.mkdir(exist_ok=True)
+            with (folder / TURNS_FILE).open("a", encoding="utf-8") as file:
+                file.write(json.dumps({"uuid": uuid, "done": done}) + "\n")
+    except OSError:
+        pass
+
+
 @dataclass
 class Session:
     id: str
@@ -125,6 +141,8 @@ class _ActiveSession:
     compacting: bool = False
     loop_interrupt: bool = False
     turn_metrics: dict = field(default_factory=dict)
+    worked: list[dict] = field(default_factory=list)  # FreeRouter: sources and models that answered this turn, first answer first
+    answer_uuid: str | None = None  # transcript row of this turn's last text answer
     edit_candidates: dict = field(default_factory=dict)
     shared_transcript: Path | None = None
     seq: int = 0
@@ -143,6 +161,17 @@ class _ActiveSession:
     steering: dict[str, dict] = field(default_factory=dict)  # written into the turn, not yet read by Claude Code
     followup: bool = False  # the turn ended first: what is left in `steering` starts a turn of its own
     draining: asyncio.Task[None] | None = None
+
+    def answered(self, source: str, model: str, rate: object) -> None:
+        """One entry per source and model; its rate is the average of the answers that had one."""
+        entry = next((each for each in self.worked if (each["source"], each["model"]) == (source, model)), None)
+        if entry is None:
+            entry = {"source": source, "model": model, "tokens_per_s": None, "samples": 0}
+            self.worked.append(entry)
+        if isinstance(rate, (int, float)) and rate > 0:
+            total = (entry["tokens_per_s"] or 0) * entry["samples"] + rate
+            entry["samples"] += 1
+            entry["tokens_per_s"] = round(total / entry["samples"], 1)
 
     def waiting(self) -> None:
         """Tells the browser which messages have not reached Claude yet."""
@@ -190,6 +219,8 @@ class _ActiveSession:
     def status(self, state: str, *, force: bool = False) -> None:
         if self.session.state == state and not force:
             return
+        if self.session.state in ("idle", "stopped", "error"):
+            self.worked, self.answer_uuid = [], None  # a new turn starts its own list
         self.session.state = state
         if state in ("stopped", "error") and self.session.checkpoint.get("outcome") == "in_progress":
             self.session.checkpoint.update(at=time(), outcome="interrupted")

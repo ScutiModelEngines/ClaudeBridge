@@ -779,6 +779,43 @@ def test_web_ui_skill_discovery(tmp_path, monkeypatch):
     ]
 
 
+def test_closing_line_with_its_models_survives_a_bridge_restart(tmp_path, monkeypatch):
+    from src.ui.queries import saved_history
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    transcript = tmp_path / "config" / "projects" / "p" / "c1.jsonl"
+    transcript.parent.mkdir(parents=True)
+    rows = [_row("user", "u1", None, "one"), _row("assistant", "a1", "u1", "r1"),
+            _row("user", "u2", "a1", "two"), _row("assistant", "a2", "u2", "r2")]
+    transcript.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    async def run():
+        async def launcher(*args):
+            return process
+
+        process = FakeProcess()
+        manager = SessionManager(Store(tmp_path / "ui"), launcher, history=saved_history)
+        session = await manager.create(str(tmp_path), "freemodels", "freemodels-standard", "medium", "default")
+        for turn, model in enumerate(("v/first", "v/second"), 1):
+            await manager.send(session.id, f"turn {turn}")
+            process.feed({"type": "system", "subtype": "init", "session_id": "c1"})
+            await settle(manager, process)
+            manager.freemodels_route("c1", {"source": "S", "model": model, "answered": True, "tokens_per_s": 10.0 * turn})
+            process.feed({"type": "assistant", "uuid": f"a{turn}", "message": {"id": f"m{turn}", "content": [{"type": "text", "text": "r"}]}},
+                         {"type": "result", "duration_ms": 1000 * turn})
+            await settle(manager, process)
+            process.feed({"type": "result"})  # ends the context refresh
+            await settle(manager, process)
+        live = [event["worked"] for event in manager._sessions[session.id].ring if event["type"] == "usage"]
+        await manager.shutdown()
+        return live
+
+    live = asyncio.run(run())
+    assert [[each["model"] for each in worked] for worked in live] == [["v/first"], ["v/second"]]
+    done = [event["done"] for event in history_events(saved_history("c1")) if event.get("role") == "assistant"]
+    assert [each["worked"] for each in done] == live and [each["duration_s"] for each in done] == [1.0, 2.0]
+    assert done[0]["provider"] == "freemodels" and done[0]["finished_at"]
+
+
 def test_session_title_rename_limit():
     from src.ui.api import _title
     assert _title("  A chat title  ") == "A chat title"

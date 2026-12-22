@@ -323,9 +323,11 @@ class SessionManager(SessionEventsMixin):
         """FreeRouter picked a source and model for this Claude conversation: show it on its web session."""
         for active in self._sessions.values():
             if active.session.claude_session_id == claude_session_id and active.session.provider == "freemodels":
-                active.emit({"type": "route", "source": info.get("source"), "model": info.get("model"),
-                             "answered": bool(info.get("answered")),
-                             "tokens_per_s": info.get("tokens_per_s")}, touch=False)
+                source, model = info.get("source"), info.get("model")
+                if not info.get("answered"):
+                    active.emit({"type": "route", "source": source, "model": model}, touch=False)
+                elif source and model:
+                    active.answered(source, model, info.get("tokens_per_s"))  # goes out with the turn's usage event
 
     def asking(self, session_id: str) -> bool:
         """Whether a session waits on a question to the user, not on a permission."""

@@ -240,7 +240,9 @@ def test_manager_shows_a_route_only_on_its_session(tmp_path):
 
     mine, other = active("freemodels", "c-1"), active("freemodels", "c-2")
     manager._sessions = {"a": mine, "b": other}
-    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True, "tokens_per_s": 42.0})
-    assert [(e["type"], e["source"], e["model"], e["answered"], e["tokens_per_s"]) for e in mine.ring] == [
-        ("route", "FreeLLMAPI", "m/x", True, 42.0)]
-    assert not other.ring
+    manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": False})
+    for rate in (40.0, None, 50.0):
+        manager.freemodels_route("c-1", {"source": "FreeLLMAPI", "model": "m/x", "answered": True, "tokens_per_s": rate})
+    assert [(e["type"], e["source"], e["model"]) for e in mine.ring] == [("route", "FreeLLMAPI", "m/x")]
+    assert mine.worked == [{"source": "FreeLLMAPI", "model": "m/x", "tokens_per_s": 45.0, "samples": 2}]
+    assert not other.ring and not other.worked

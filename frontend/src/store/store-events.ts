@@ -34,20 +34,6 @@ export function mergeBlocks(have: MessageBlock[] = [], incoming: MessageBlock[] 
   return blocks;
 }
 
-// One entry per source and model; its rate is the average of the answers that had one.
-export function addAnswer(
-  worked: WorkedEntry[],
-  route: {source: string; model: string},
-  rate: number | null | undefined,
-): WorkedEntry[] {
-  const at = worked.findIndex((each) => each.source === route.source && each.model === route.model);
-  const old = at >= 0 ? worked[at] : {...route, tokens_per_s: null, samples: 0};
-  const entry = typeof rate === "number" && Number.isFinite(rate) && rate > 0
-    ? {...old, samples: old.samples + 1, tokens_per_s: Math.round(10 * ((old.tokens_per_s ?? 0) * old.samples + rate) / (old.samples + 1)) / 10}
-    : old;
-  return at >= 0 ? worked.map((each, index) => index === at ? entry : each) : [...worked, entry];
-}
-
 export interface StoreCtx {
   state: StoreState;
   session: (id: string) => SessionState;
@@ -117,8 +103,7 @@ export function dispatchEvent(event: Event, ctx: StoreCtx): void {
       break;
     case "status":
       if (canSend(target.status) && !canSend(data.state as string | null | undefined)) {
-        target.route = null; // a new turn starts its own list
-        target.worked = [];
+        target.route = null;
         target.speed = null;
       }
       syncStatus(target, data.state as string, data.started_at);
@@ -205,12 +190,9 @@ export function dispatchEvent(event: Event, ctx: StoreCtx): void {
     case "todos":
       target.todos = data.items as Todo[];
       break;
-    case "route": {
-      const route = data.source && data.model ? {source: data.source, model: data.model} : null;
-      if (!data.answered) target.route = route;
-      else if (route) target.worked = addAnswer(target.worked, route, data.tokens_per_s);
+    case "route":
+      target.route = data.source && data.model ? {source: data.source, model: data.model} : null;
       break;
-    }
     case "speed":
       target.speed = {model: data.model as string, tokens_per_s: data.tokens_per_s as number | null};
       break;
@@ -228,9 +210,8 @@ export function dispatchEvent(event: Event, ctx: StoreCtx): void {
           && !!message.blocks?.some((block) => block?.type === "text"));
         if (answered >= 0) target.messages[answered] = {...messages[answered], done: {
           duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model,
-          worked: target.worked, speeds: data.speeds || []}};
+          worked: data.worked || [], speeds: data.speeds || []}};
         target.route = null; // the next turn shows its own routes
-        target.worked = [];
         target.speed = null;
       }
       break;

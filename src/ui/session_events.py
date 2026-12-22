@@ -10,7 +10,7 @@ from src.ui.events import control_allow, control_deny, history_events, map_line,
 from src.ui.insights import context_summary, failure_class
 from src.ui.project import project_context
 from src.ui.session_policy import (checkpoint_event, compact_due, conversation_path, finish_checkpoint, task_counts)
-from src.ui.session_support import _ORIGIN_NAMES, _ActiveSession, _kill, mark_origin, record_answer
+from src.ui.session_support import _ORIGIN_NAMES, _ActiveSession, _kill, mark_origin, record_answer, record_turn
 
 _LOG = logging.getLogger("src.ui.runner")
 
@@ -141,6 +141,9 @@ class SessionEventsMixin:
             return
         if kind == "assistant":
             await self._record(active, obj)
+            if not obj.get("parent_tool_use_id") and isinstance(obj.get("uuid"), str) and any(
+                    block.get("type") == "text" for block in obj["message"]["content"]):
+                active.answer_uuid = obj["uuid"]
         active.mapping.now = self._now()
         task_notification = (obj.get("origin") or {}).get("kind") == "task-notification"
         if kind == "user" and task_notification and active.session.state == "idle":
@@ -218,6 +221,11 @@ class SessionEventsMixin:
                 for key, value in counts.items():
                     metrics[key] = metrics.get(key, 0) + value
                 active.turn_metrics = {}  # a steered or background follow-up has its own counts
+                event["worked"], active.worked = active.worked, []
+                if active.answer_uuid and active.session.claude_session_id:
+                    await asyncio.to_thread(record_turn, active.session.claude_session_id, active.answer_uuid, {
+                        key: event[key] for key in ("duration_s", "finished_at", "provider", "model", "worked", "speeds")})
+                active.answer_uuid = None
                 _LOG.info("turn_metrics %s", json.dumps({"session_id": active.session.id,
                     "provider": active.session.provider, "model": event["model"], **counts},
                     ensure_ascii=True))
