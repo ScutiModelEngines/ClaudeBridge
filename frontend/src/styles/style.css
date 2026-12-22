@@ -741,7 +741,16 @@ html.vt .thread { view-transition-name: vt-thread; }
 #history .message-markdown blockquote > * + * { margin-block-start: 8px; }
 #history .markdown-code { border: 1px solid var(--line); }
 #history .message .markdown-code pre { padding: 10px 48px 10px 14px; }
-#history .turn-done { margin-block-start: 6px; font-variant-numeric: tabular-nums; }
+#history .turn-done { display: grid; gap: 6px; margin-block-start: 10px; font-variant-numeric: tabular-nums; }
+#history :is(.turn-facts, .turn-models) { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.turn-facts { gap: 4px 8px; }
+.turn-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.turn-facts > span + span::before { content: "·"; margin-inline-end: 3px; }
+.turn-facts .icon { width: 13px; height: 13px; }
+.turn-models { gap: 6px; }
+.turn-models > li { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; padding: 3px 8px; border-radius: var(--radius); background: var(--surface); }
+.turn-model { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.turn-rate { color: var(--accent); white-space: nowrap; }
 #history .msg-actions { margin-block-start: 4px; gap: 2px; flex-wrap: wrap; align-items: center; color: var(--muted); }
 #history .msg-action { width: 30px; height: 30px; }
 @media (hover: hover) and (pointer: fine) {

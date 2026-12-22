@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import {computed, inject} from "vue"
 import {clock} from "../lib/format"
-import {StoreKey} from "../store/types"
 import ActivityBlock from "./ActivityBlock.vue"
 import AttachmentTile from "./AttachmentTile.vue"
 import MarkdownBlock from "./MarkdownBlock.vue"
 import MessageActions from "./MessageActions.vue"
 import MessageEditor from "./MessageEditor.vue"
 import ThinkingBlock from "./ThinkingBlock.vue"
-import {turnSummary} from "./turn-summary"
+import TurnSummary from "./TurnSummary.vue"
 import {ThreadKey, type MessageNode} from "./types"
 
 const props = defineProps<{node: MessageNode}>()
-const store = inject(StoreKey)!
 const thread = inject(ThreadKey)!
 
 const sent = computed(() => {
@@ -23,8 +21,6 @@ const sent = computed(() => {
 const attachments = computed(() => (props.node.message.blocks ?? []).filter((block) => block?.type === "attachment"))
 const caretInText = computed(() => props.node.caret && !attachments.value.length
   && props.node.parts[props.node.parts.length - 1]?.kind === "text")
-const summary = computed(() => props.node.message.done && !props.node.caret
-  ? turnSummary(props.node.message.done, store.state.providers) : "")
 </script>
 
 <template>
@@ -40,7 +36,7 @@ const summary = computed(() => props.node.message.done && !props.node.caret
     <div v-if="attachments.length" class="message-attachments row wrap">
       <AttachmentTile v-for="(block, index) in attachments" :key="index" :block="block" />
     </div>
-    <p v-if="summary" class="turn-done small muted">{{ summary }}</p>
+    <TurnSummary v-if="node.message.done && !node.caret" :done="node.message.done" />
     <MessageActions v-if="node.turn" :message="node.message" :turn="node.turn" :user="node.user" />
     <span v-if="node.caret && !caretInText" class="caret" aria-hidden="true"></span>
   </article>

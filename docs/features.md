@@ -93,7 +93,7 @@ Everything here is built and working.
 - [x] A tab dot shows only a permission (amber), a question (periwinkle) or a finished run not yet seen (green); the list of sessions is polled every 3 s for the tabs that are not open
 - [x] While a run goes on, one live line at the end of the conversation shows what runs now ("Running sleep 50s", else "Working") with its time; its chevron opens the task list
 - [x] A Tasks block at the end of the conversation shows the task list (Claude Code's `TaskCreate` and `TaskUpdate`, as in the quiet view of `cli.bat`); web sessions turn the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`) and ask the model to keep the list
-- [x] Each request shows when it was sent. Each answer shows its reply time and model ("Replied in 4m 26s · 9:45 AM · provider · model"). Background work stays visible after a reply, and checklist items advance through task tools.
+- [x] Each request shows when it was sent. Each answer shows its reply time and model ("Replied in 4m 26s · 9:45 AM · provider · model"), and below it a tag with the speed for each model FreeRouter used. Background work stays visible after a reply, and checklist items advance through task tools.
 - [x] The message box grows with its text, up to about 38% of the window height
 - [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
 - [x] The message box slash menu lists built-in commands and the Claude Code skills for the session folder, with an autocomplete placeholder that Tab, Enter or Right Arrow accepts

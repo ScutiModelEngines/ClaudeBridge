@@ -3,6 +3,7 @@ import type {SessionMessage, SessionState, ToolRecord} from "../store/types"
 import {buildHistory, type HistoryFlags} from "./history-model"
 import {markdownHtml} from "./markdown-html"
 import {reuse} from "./stable"
+import {turnSummary} from "./turn-summary"
 
 const say = (message_id: string, role: string, text: string): SessionMessage => ({message_id, role, blocks: [{type: "text", text}]})
 const call = (message_id: string, id: string, name: string, input: unknown): SessionMessage =>
@@ -45,4 +46,15 @@ test("Model text cannot add HTML, and local links go to the session file API", (
   expect(body.querySelector("img")).toBe(null)
   expect([...body.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
     expect.stringMatching(/sessions\/s%201\/file\?path=out%2Fr%20%22x\.txt$/), "https://example.com"])
+})
+
+test("The closing line names each routed model by its short name and gives one model's speed inline", () => {
+  const base = {duration_s: 56, provider: "freemodels", model: "sonnet"}
+  const routed = turnSummary({...base, speeds: [{model: "x", tokens_per_s: 9}], worked: [
+    {source: "OmniRoute", model: "xkiro/qwen/qwen3-omni-flash:free", tokens_per_s: 99.2, samples: 1},
+    {source: "Groq", model: "plain", tokens_per_s: null, samples: 0}]}, [])
+  expect(routed).toMatchObject({time: "56s", rate: "", answered: [
+    {name: "qwen3-omni-flash:free", full: "OmniRoute · xkiro/qwen/qwen3-omni-flash:free", source: "OmniRoute", rate: "99 tok/s"},
+    {name: "plain", source: "Groq", rate: ""}]})
+  expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41}]}, [])).toMatchObject({rate: "41 tok/s", answered: []})
 })
