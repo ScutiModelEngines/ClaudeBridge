@@ -1,19 +1,12 @@
-<script lang="ts">
-import {ref} from "vue"
-import type {HistoryRow} from "../api/types"
-
-// Kept between tabs, so the next empty chat shows its list at once.
-const saved = ref<HistoryRow[]>()
-</script>
-
 <script setup lang="ts">
 import {computed, inject, onMounted} from "vue"
-import {clock, dateOf} from "../lib/format"
+import type {HistoryRow} from "../api/types"
+import {shortDate} from "../lib/format"
 import {modelLabel, providerLabel} from "../lib/labels"
-import {StoreKey, TransportKey, type SessionState} from "../store/types"
+import {StoreKey, type SessionState} from "../store/types"
 import Icon from "../ui/Icon.vue"
-import {toastError} from "../ui/toasts"
 import {chatsInFolder} from "./recent-chats"
+import {useSavedChats} from "./saved-chats"
 import {ThreadKey} from "./types"
 
 const STARTERS = [
@@ -25,25 +18,15 @@ const STARTERS = [
 
 const props = defineProps<{session: SessionState}>()
 const store = inject(StoreKey)!
-const api = inject(TransportKey)!
 const thread = inject(ThreadKey)!
 
 const cwd = computed(() => props.session.meta.cwd ?? "")
-const failed = ref(false)
-const opening = ref<string>()
+const {rows: saved, failed, opening, load, resume} = useSavedChats()
 const chats = computed(() => {
   const open = new Set(store.state.sessions.flatMap(({claude_session_id: id}) => id ? [id] : []))
   return chatsInFolder(saved.value ?? [], cwd.value, open)
 })
 
-async function load() {
-  failed.value = false
-  try {
-    saved.value = await api.listHistory()
-  } catch {
-    failed.value = !saved.value
-  }
-}
 onMounted(load)
 
 function start(text: string) {
@@ -55,24 +38,6 @@ function start(text: string) {
   thread.composer.focus()
 }
 
-async function resume(id: string) {
-  if (opening.value) return
-  opening.value = id
-  try {
-    await store.actions.createSession({resume: id})
-  } catch (failure) {
-    toastError(failure)
-  } finally {
-    opening.value = undefined
-  }
-}
-
-const when = (seconds: number) => {
-  const date = dateOf(seconds)
-  const now = new Date()
-  if (date.toDateString() === now.toDateString()) return clock(seconds)
-  return date.toLocaleDateString(undefined, {month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric"})
-}
 const hint = ({title, provider, model}: HistoryRow) => [title,
   [providerLabel(provider, store.state.providers), model && modelLabel(store.state.providers, provider, model)].filter(Boolean).join(" · "),
   "Opens in a new tab. If it is still open in a terminal, close it there first."].join("\n")
@@ -90,7 +55,7 @@ const hint = ({title, provider, model}: HistoryRow) => [title,
         :disabled="!!opening && opening !== chat.id" @click="resume(chat.id)">
         <span v-if="opening === chat.id" class="spinner" aria-hidden="true"></span><Icon v-else name="clock" />
         <span class="empty-title">{{ chat.title }}</span>
-        <time class="small muted">{{ when(chat.modified) }}</time>
+        <time class="small muted">{{ shortDate(chat.modified) }}</time>
       </button>
       <p v-if="saved && !chats.length" class="muted empty-note">No earlier chats in this folder.</p>
       <p v-else-if="failed" class="muted empty-note">Could not load recent chats. <button type="button" class="empty-retry" @click="load">Try again</button></p>

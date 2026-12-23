@@ -22,13 +22,8 @@ export function useDemoPreview(panel: ReturnType<typeof useSidePanel>, showSlash
     if (name === "idle" && thread) thread.scrollTop = 0
     if (name === "todo" && thread) thread.scrollTop = thread.scrollHeight
     if (name === "commands") showSlash()
-    if (name === "sessions") panel.show(true, "sessions")
+    if (name === "sessions") panel.show(true)
     if (name === "new") dialogs.open("new-session")
-    if (name === "context") panel.revealSection("context")
-    if (name === "environment") {
-      panel.show(true, "activity")
-      await frame()
-      document.querySelector("#side-panel .env-section")?.scrollIntoView({block: "start"})
-    }
+    if (name === "context" || name === "environment") panel.revealChat()
   }
 }

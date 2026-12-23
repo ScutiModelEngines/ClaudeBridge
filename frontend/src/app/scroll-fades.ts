@@ -1,7 +1,7 @@
 import {onMounted, onUnmounted} from "vue"
 
 // Boxes that fade an edge while there is more to scroll to. The thread, menus and Connections wire their own.
-const BOXES = ".side-panel > [role=tabpanel], .mcp-list, #welcome, #cli-list, .attachment-preview-body, .waiting-list, #workflow-dialog > .dialog-body"
+const BOXES = ".chat-list, #this-chat-body > div, .mcp-list, #welcome, #cli-list, .attachment-preview-body, .waiting-list, #workflow-dialog > .dialog-body"
 
 // Only attributes are set, so nothing Vue owns is moved. Boxes come and go with dialogs, hence the page observer.
 export function useScrollFades() {

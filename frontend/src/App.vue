@@ -114,7 +114,7 @@ async function onSearchToggle(open: boolean, restoreFocus: boolean) {
   if (open || !restoreFocus) return
   await nextTick()
   const button = document.getElementById("chat-search-button")
-  const usable = button && !button.closest("[hidden], dialog:not([open])")
+  const usable = button && !button.closest("[hidden], [inert], dialog:not([open])")
   ;(usable ? button : document.getElementById("panel-button"))?.focus()
 }
 
@@ -149,7 +149,7 @@ defineExpose({chat: {ready, showPreview}})
       <SidePanel :loading="loading" :error="error" :search-open="searchOpen" @stop-bridge="stop" @restart-bridge="restart"
         @update-bridge="update" @context-menu="openMenu" @search-chat="searchChat" />
       <main class="conversation" :data-fresh="fresh ? '' : undefined" aria-label="Session conversation">
-        <ChatNameBar><ChatMetrics @show-context="panel.revealSection('context')" /></ChatNameBar>
+        <ChatNameBar><ChatMetrics @show-context="panel.revealChat()" /></ChatNameBar>
         <ThreadView ref="thread" :composer="composer" :loading="loading" @search-toggle="onSearchToggle">
           <template #todo><TodoBlock /></template>
           <template #permission><PermissionCard @cleared="focusComposer" /></template>

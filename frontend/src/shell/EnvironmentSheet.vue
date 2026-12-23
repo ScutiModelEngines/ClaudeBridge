@@ -15,5 +15,5 @@ function onOpen(open: boolean) {
 </script>
 
 <template>
-  <AppDialog id="environment-sheet" label="Sessions and activity" :open="panel.sheetOpen.value" @update:open="onOpen" />
+  <AppDialog id="environment-sheet" label="Chats" :open="panel.sheetOpen.value" @update:open="onOpen" />
 </template>

@@ -2,57 +2,53 @@ import {computed, effectScope, inject, nextTick, ref, watch} from "vue"
 import {FakeKey, StoreKey, type Store} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 
-export type PanelMode = "sessions" | "activity"
+// The open chat's row, not the search box: that one would bring up a phone's keyboard.
+function focusPanel() {
+  const row = document.querySelector<HTMLElement>("#side-panel .fold:not([data-shut=true]) [aria-current=true]")
+  ;(row ?? document.querySelector<HTMLElement>(".chat-folder-name"))?.focus()
+}
 
 function createPanel(store: Store, fake: boolean) {
   const dialogs = useDialogs()
   const key = fake ? "bridge-demo-panel" : "bridge-ui-panel"
-  let saved: {mode?: string} = {}
+  let saved: {chat?: boolean} = {}
   try { saved = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {} } catch { /* defaults */ }
-  // The panel always starts collapsed; only its mode is remembered.
-  const mode = ref<PanelMode>(saved.mode === "activity" ? "activity" : "sessions")
+  // The panel always starts collapsed; only its "This chat" part is remembered.
+  const chatOpen = ref(saved.chat === true)
   const query = matchMedia("(width < 700px)")
   const narrow = ref(query.matches)
-  const reveal = ref<{section: string; stamp: number}>()
   const sheetOpen = computed(() => dialogs.state.environment?.open === true)
   const overlaid = computed(() => dialogs.isOpen("mcp") || dialogs.isOpen("connections"))
   const visible = computed(() => narrow.value ? sheetOpen.value : store.state.panelOpen)
 
-  function save() {
-    try { localStorage.setItem(key, JSON.stringify({open: store.state.panelOpen, mode: mode.value})) } catch { /* private mode */ }
+  function toggleChat(open = !chatOpen.value) {
+    chatOpen.value = open
+    try { localStorage.setItem(key, JSON.stringify({chat: open})) } catch { /* private mode */ }
   }
 
-  function switchTo(next: PanelMode) {
-    mode.value = next
-    save()
-  }
-
-  function show(open: boolean, next: PanelMode = mode.value) {
+  function show(open: boolean) {
     if (open) {
       for (const name of ["mcp", "connections"] as const) if (dialogs.isOpen(name)) dialogs.close(name)
     }
     store.actions.setPanelOpen(open)
-    save()
     if (narrow.value) {
       if (open) dialogs.open("environment")
       else if (sheetOpen.value) dialogs.close("environment")
     }
     if (!open) return
-    switchTo(next)
     // Twice: the sheet opens one tick after its state changes.
-    nextTick(() => nextTick(() => document.getElementById(next + "-tab")?.focus()))
+    nextTick(() => nextTick(focusPanel))
   }
 
-  function revealSection(section: string) {
-    show(true, "activity")
-    reveal.value = {section, stamp: (reveal.value?.stamp ?? 0) + 1}
+  function revealChat() {
+    show(true)
+    toggleChat(true)
   }
 
   // The sheet was dismissed by Escape, the backdrop or its close button.
   function sheetDismissed() {
     if (!narrow.value) return
     store.actions.setPanelOpen(false)
-    save()
     if (document.activeElement?.id !== "chat-query" && !document.querySelector("dialog:modal")) {
       document.getElementById("panel-button")?.focus()
     }
@@ -72,7 +68,7 @@ function createPanel(store: Store, fake: boolean) {
     } else if (sheetOpen.value) dialogs.close("environment")
   })
 
-  return {mode, narrow, visible, sheetOpen, reveal, show, switchTo, revealSection, sheetDismissed}
+  return {chatOpen, narrow, visible, sheetOpen, show, toggleChat, revealChat, sheetDismissed}
 }
 
 const panels = new WeakMap<Store, ReturnType<typeof createPanel>>()

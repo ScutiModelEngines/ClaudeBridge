@@ -44,7 +44,7 @@
 body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
 /* every scroller keeps its gutter, thumb only, no arrow buttons */
 :root { --sb: 10px; --sb-thumb: color-mix(in srgb, var(--muted) 45%, transparent); }
-:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .mcp-list, .waiting-list, .side-panel > [role=tabpanel], #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
+:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .mcp-list, .waiting-list, .chat-list, #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -64,17 +64,6 @@ button { background: transparent; border: 1px solid transparent; padding: 6px 10
 button:is(:hover, [data-lit]):not(:disabled), summary:is(:hover, [data-lit]) { background: var(--hover); }
 button:active:not(:disabled) { background: var(--pressed-bg); }
 button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(.97); }
-/* Skeleton: placeholder bars with a moving shine while the session list loads. */
-#sessions-empty[data-loading] {
-  color: transparent; min-height: 108px; user-select: none;
-  background:
-    linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 8%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
-    linear-gradient(var(--surface), var(--surface)) 0 0 / 100% 28px,
-    linear-gradient(var(--surface), var(--surface)) 0 40px / 80% 28px,
-    linear-gradient(var(--surface), var(--surface)) 0 80px / 90% 28px;
-  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
-  animation: skeleton-shine 1.2s linear infinite;
-}
 /* Bars for content on its way: a conversation (#thread-loading) or the list of saved ones. */
 .skeleton:not([hidden]) { display: grid; gap: 10px; }
 .skeleton > i { height: 12px; width: 92%; border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 10%, transparent) 50%, transparent 70%) 0 0 / 200% 100% var(--hover); animation: skeleton-shine 1.2s linear infinite; }
@@ -186,12 +175,6 @@ button.error:not(.icon-button):not(.secondary):is(:hover, [data-lit]):not(:disab
 }
 .tab-dragging { display: none; }
 .tab-list[data-dragging]::before { opacity: 0; }
-#session-rows [data-drop-position=before] { box-shadow: inset 0 2px var(--accent); }
-#session-rows [data-drop-position=after] { box-shadow: inset 0 -2px var(--accent); }
-.tab-group { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 4px; margin-inline: 4px 2px; border-radius: var(--radius); color: var(--muted); font-size: 12px; }
-.tab-group .chevron { width: 14px; height: 14px; }
-.tab-group[aria-expanded=true] .chevron { transform: rotate(90deg); }
-.tab-group-count { padding-inline: 5px; border-radius: var(--radius); background: var(--surface); font-variant-numeric: tabular-nums; }
 .welcome { display: grid; place-items: center; overflow: auto; padding: 24px var(--gutter); }
 .welcome-card { width: min(520px, 100%); display: grid; gap: 10px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .welcome-card h2 { font-size: 22px; line-height: 1.25; }
@@ -238,7 +221,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidde
   display: flex; align-items: center; gap: 8px;
   min-height: 48px; padding-inline: 8px; background: var(--bg);
 }
-.workspace { min-height: 0; display: grid; --rail: clamp(304px, 27vw, 352px); grid-template-columns: var(--rail) minmax(0, 1fr); transition: grid-template-columns var(--slide); }
+.workspace { min-height: 0; display: grid; --rail: clamp(272px, 24vw, 312px); grid-template-columns: var(--rail) minmax(0, 1fr); transition: grid-template-columns var(--slide); }
 .workspace[data-panel=false] { grid-template-columns: 0px minmax(0, 1fr); }
 .workspace > .side-panel { grid-area: 1 / 1; justify-self: end; width: var(--rail); } /* pinned to the moving edge, so it slides in from the left */
 .workspace > .conversation { grid-area: 1 / 2; }
@@ -518,17 +501,6 @@ dialog h2 { margin-bottom: 8px; }
 .fields :is(label, .field) { display: grid; gap: 3px; }
 .fields input, .fields select { width: 100%; }
 .fields .row input, .fields .row select { flex: 1; min-width: 0; }.fields input, .fields select, #info-link { padding: 8px 12px; }
-.session-list { padding: 12px; }
-.session-search-row { margin-bottom: 6px; }
-#session-search { flex: 1; min-width: 0; padding: 8px 12px; }
-.session-list-heading { gap: 4px; justify-content: flex-end; }
-#session-rows { display: grid; gap: 4px; margin-top: 8px; }
-.session-row { width: 100%; display: grid; gap: 3px; text-align: left; border: 0; border-radius: var(--radius); padding: 10px 12px; overflow-wrap: anywhere; }
-.session-row:is(:hover, [data-lit]) { background: var(--hover); }
-.session-row[aria-current=true] { background: var(--accent-soft); }
-.session-row[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--accent); }
-.session-picked { color: var(--accent); }
-.provider { border: 1px solid var(--edge); padding: 0 5px; border-radius: var(--radius); font-size: 11px; }
 .menu { --menu-max: min(300px, 55vh); position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 148px; max-width: calc(100vw - 16px); max-height: var(--menu-max); overflow: hidden; }
 .menu-body { max-height: calc(var(--menu-max) - 10px); overflow: auto; }
 .menu:popover-open:not([data-placed]) { visibility: hidden; }
@@ -572,7 +544,7 @@ dialog h2 { margin-bottom: 8px; }
   .status-band [data-report] { display: none; } /* they are in the + menu */
   .icon-button { width: 44px; height: 44px; }
   .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button), .dialog-actions button:not(.icon-button) { min-height: 44px; }
-  .card-toggle, .menu button, .session-row, .env-links button, .todo-block summary, .category-group summary { min-height: 44px; }
+  .card-toggle, .menu button, .todo-block summary, .this-chat-actions summary { min-height: 44px; }
   textarea, select, input:not([type=checkbox]) { font-size: 16px; }
   .composer textarea, .prompt-mirror { font-size: 16px; min-height: 34px; }
   .sheet-close { display: inline-grid; }
@@ -624,8 +596,6 @@ button[data-failed]:not(.icon-button) { color: var(--error); }
 .footer-choices { gap: 0; }
 
 .brand { color: var(--accent); }
-.row-group { width: 100%; margin: 8px 0 0; }
-.session-actions button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; }
 /* In "Continue a conversation" the choices come first and the list of conversations after them. */
 #new-form { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 #new-form .mode-switch { grid-row: 1; }
@@ -866,16 +836,14 @@ html.vt .thread { view-transition-name: vt-thread; }
 #providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
 #providers-page .connections-detail { min-height: 0; overflow-y: auto; }
 
-/* Bridge control icons (welcome corner, side-panel footer): one sliding hover mark for the whole row. */
-.side-panel-footer { position: relative; }
+/* Bridge control icons (welcome corner): one sliding hover mark for the whole row. */
 .bar-indicator { position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; background: var(--hover); opacity: 0; pointer-events: none; z-index: 0;
   transition: transform .16s ease-out, width .16s ease-out, height .16s ease-out, opacity .12s ease-out, background-color .16s ease-out, border-color .16s ease-out; }
 .bar-indicator.visible { opacity: 1; }
 .bar-indicator[data-tone=error] { background: var(--error-soft); }
 /* The sliding node draws the whole hover, so it can stay on the last icon through a gap; the buttons draw none of their own. */
-:is(.welcome > .icon-button, .side-panel-footer .icon-button) { z-index: 1; }
-.side-panel-footer .icon-button { position: relative; }
-:is(.welcome > .icon-button, .side-panel-footer .icon-button).icon-button.icon-button:is(:hover, [data-lit]):not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
+.welcome > .icon-button { z-index: 1; }
+.welcome > .icon-button.icon-button.icon-button:is(:hover, [data-lit]):not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
 
 /* Buttons side by side share one sliding hover node (see underliner): it draws the fill, so it can rest on the last button through a gap. */
 [data-slide] > :is(button:not(.primary, .icon-button)) { position: relative; z-index: 1; }

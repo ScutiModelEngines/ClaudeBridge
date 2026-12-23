@@ -10,8 +10,7 @@ const TARGETS = [
   ".chat-name-bar", ".tool-card", ".diff-card", ".message", "#prompt",
   ".tile", "#chat-search", "#permission", ".live", ".jump-latest",
   ".toast", ".notification", ".status-band", ".footer-line", ".composer", ".waiting-list li",
-  ".session-search-row", ".session-list", "#side-panel-tabs", ".side-panel-header", ".side-panel-footer",
-  ".session-section", ".env-section", ".context-section", ".panel-accordion > summary", ".panel-accordion",
+  ".this-chat", ".side-foot",
   ".mcp-row", "#mcp-page", ".connections-item", ".connections-card", "#providers-page",
   "#welcome", ".welcome-card", ".tab-list", ".tabs",
   "dialog[open]", "#thread", "#history", ".dock", ".conversation", ".topbar",
@@ -33,13 +32,16 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
   const anchor = target.closest<HTMLElement>(TARGETS)
   if (!anchor) return null
   const dialogs = useDialogs()
-  const panel = (mode: "sessions" | "activity") => async () => {
+  const showPanel = async () => {
     store.actions.setPanelOpen(true)
     await nextTick()
-    click(`#${mode}-tab`)
+  }
+  const showChat = async () => {
+    await showPanel()
+    click(".this-chat-head[aria-expanded=false]")
   }
   const searchSessions = async () => {
-    await panel("sessions")()
+    await showPanel()
     find<HTMLInputElement>("#session-search")?.focus()
   }
   const report = (kind: string) => () => dialogs.open("info", kind)
@@ -47,15 +49,13 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
     ? [] : [[label, () => dialogs.open("new-session")]]
   const search = () => press("Search this chat", "#chat-search-button")
   const rename = (label: string) => press(label, "#chat-rename")
-  const closeTab = () => press("Close tab", "#action-end")
+  const closeTab = () => ["Close tab", () => dialogs.open("end-session"), store.state.activeId === null] as Command
   const settings: Command = ["Settings", () => dialogs.open("settings")]
   const mcp: Command = ["MCP servers", () => dialogs.open("mcp")]
   const connections: Command = ["Connections", () => dialogs.open("connections")]
   const reloadMcp: Command = ["Reload servers", mcp[1]]
   const reloadConnections: Command = ["Reload connections", connections[1]]
-  const panelViews = (): Command[] => [["Show sessions", panel("sessions")], ["Show activity", panel("activity")]]
-  const section = (details: HTMLDetailsElement): Command =>
-    [details.open ? "Collapse section" : "Expand section", () => click(":scope > summary", details)]
+  const panelViews = (): Command[] => [["Show chats", showPanel], ["Show this chat", showChat, store.state.activeId === null]]
 
   const is = (selector: string) => anchor.matches(selector)
   let commands: Command[]
@@ -124,25 +124,16 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
       ["Analytics", report("analytics")], ...newTab(), closeTab()]
   } else if (is(".topbar")) {
     commands = [...newTab(), search(), ...panelViews(), settings]
-  } else if (is(".side-panel-header, #side-panel-tabs, #side-panel")) {
-    commands = [...panelViews(), ...newTab("New session"), ["Search sessions", searchSessions],
+  } else if (is("#side-panel")) {
+    commands = [...newTab("New chat"), ["Search chats", searchSessions],
       ["Close panel", () => store.actions.setPanelOpen(false)]]
-  } else if (is(".session-search-row, .session-list")) {
-    commands = [...newTab("New session"), ["Search sessions", searchSessions],
-      press("Select all sessions", "#sessions-select-all"), press("Clear selection", "#sessions-clear"),
-      press("Delete selected sessions", "#sessions-delete")]
-  } else if (is(".side-panel-footer")) {
-    commands = [press("Update ClaudeBridge", ".update-bridge", anchor), press("Restart bridge", ".restart-bridge", anchor),
-      press("Stop bridge", ".stop-bridge", anchor), ...panelViews()]
-  } else if (is(".session-section, .env-section, .context-section")) {
-    const details = find<HTMLDetailsElement>(".panel-accordion", anchor)
-    commands = details ? [section(details)] : []
-    if (is(".context-section")) commands.push(press("Compact now", "#compact-now"))
-    commands.push(...panelViews())
-  } else if (is(".panel-accordion > summary, .panel-accordion")) {
-    const details = anchor.closest("details")
-    commands = details ? [section(details)] : []
-    if (details?.dataset.section === "context") commands.push(press("Compact now", "#compact-now"))
+  } else if (is(".side-foot")) {
+    commands = [press("Update ClaudeBridge", ".bridge-update", anchor), press("Restart bridge", ".bridge-restart", anchor),
+      press("Stop bridge", ".bridge-stop", anchor)]
+  } else if (is(".this-chat")) {
+    const head = find(".this-chat-head", anchor)
+    commands = [[head?.getAttribute("aria-expanded") === "true" ? "Collapse" : "Expand", () => head?.click()],
+      press("Compact now", "#compact-now"), search(), press("Share", "#share-button")]
   } else if (is(".mcp-row")) {
     const input = find<HTMLInputElement>('input[role="switch"]', anchor)
     commands = input ? [[input.checked ? "Disable server" : "Enable server", () => input.click()]] : []

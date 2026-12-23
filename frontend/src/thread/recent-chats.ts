@@ -1,6 +1,6 @@
 import type {HistoryRow} from "../api/types"
 
-const folderKey = (path: string) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase()
+export const folderKey = (path: string) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase()
 
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 

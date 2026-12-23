@@ -18,3 +18,13 @@ export const spoken = (value?: number | null): string => {
 };
 export const clock = (seconds: number | string): string =>
   dateOf(seconds).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
+
+// Today reads as the time, the last six days as the weekday, then the date.
+export const shortDate = (seconds: number, now = new Date()): string => {
+  const date = dateOf(seconds);
+  if (date.toDateString() === now.toDateString()) return clock(seconds);
+  const midnight = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+  if (days > 0 && days < 7) return date.toLocaleDateString(undefined, {weekday: "short"});
+  return date.toLocaleDateString(undefined, {month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric"});
+};

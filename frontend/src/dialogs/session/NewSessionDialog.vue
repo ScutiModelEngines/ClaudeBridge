@@ -13,6 +13,7 @@ const dialogs = useDialogs()
 const open = computed(() => dialogs.state["new-session"]?.open === true)
 // The form lives only while the dialog shows: each open starts afresh, and its ids never double the welcome form's.
 const mounted = ref(false)
+const folder = computed(() => dialogs.state["new-session"]?.payload as string | undefined)
 
 watch(open, (value) => { if (value) mounted.value = true }, {immediate: true})
 // Closing the last session hands the form to the welcome screen.
@@ -30,6 +31,6 @@ function onCreated(session: SessionRow) {
 <template>
   <AppDialog id="new-session" size="small" labelledby="new-heading" :open="open" @update:open="onOpenChange" @close="mounted = open">
     <h2 id="new-heading">New session</h2>
-    <NewSessionForm v-if="mounted" @created="onCreated" />
+    <NewSessionForm v-if="mounted" :folder="folder" @created="onCreated" />
   </AppDialog>
 </template>

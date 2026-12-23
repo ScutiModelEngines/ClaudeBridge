@@ -75,7 +75,7 @@ Everything here is built and working.
 - [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
 - [x] Connections modal (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
-- [x] Environment section of the side panel: press the folder to pick another one (Windows folder dialog); the session restarts there and its conversation moves to that folder's Claude Code project
+- [x] "This chat" in the side panel: press Change folder to pick another one (Windows folder dialog); the session restarts there and its conversation moves to that folder's Claude Code project
 - [x] Settings dialog, inline rename in the chat header and close session; sessions reload as stopped and resume on the next message
 - [x] Same-origin only: loopback `Host`, same-origin `Origin`, `X-Bridge-UI` header on changes
 - [x] `web.bat` and `setup.bat` (option 8) open the page
@@ -98,7 +98,7 @@ Everything here is built and working.
 - [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
 - [x] The message box slash menu lists built-in commands and the Claude Code skills for the session folder, with an autocomplete placeholder that Tab, Enter or Right Arrow accepts
 - [x] Up in an empty message box loads earlier user messages; Up and Down step through them with a position counter
-- [x] Context and plan-limit rings in the chat header reveal their labels and reset times on hover; the context ring opens the Activity panel with only Context expanded
+- [x] Context and plan-limit rings in the chat header reveal their labels and reset times on hover; the context ring opens "This chat" in the side panel
 - [x] Attach files: pictures (png, jpeg, gif, webp, 5 MB) and text files (200 KB), up to 5, as tiles above the box (button, paste or drag); pictures go to Claude as image data, text files are written into the message
 - [x] Buttons under a request (retry: rewind into the box, edit in place, copy, fork) and under the last reply of a turn (copy, fork, pin, read aloud); fork copies the whole conversation with `--fork-session`
 - [x] A finished turn folds its thinking and tool calls into one closed line that names them ("Ran 2 commands, edited a file"); a running turn shows them as they happen; a session restored after a bridge restart replays its saved conversation, as does resuming one

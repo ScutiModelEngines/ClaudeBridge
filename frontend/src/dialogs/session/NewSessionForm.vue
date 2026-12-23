@@ -15,7 +15,7 @@ import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} fr
 
 // One form, two hosts: the dialog, and the welcome screen (`inline`) while no session exists.
 // The form loads its lists when it mounts, so a host mounts it afresh each time it is shown.
-const props = defineProps<{inline?: boolean}>()
+const props = defineProps<{inline?: boolean; folder?: string}>()
 // `start` comes before the session exists: an inline host must stay mounted until `created` or `failed`.
 const emit = defineEmits<{start: []; created: [session: SessionRow]; failed: []}>()
 
@@ -68,7 +68,7 @@ function fill(defaults: Settings, list: readonly ProviderRow[], keep?: Partial<S
   modeList.value = Object.entries(modeLabels).map(([value, label]) => ({value, label, mark: "m-" + value}))
   chosen.effort = choose(effortList.value, start.effort)
   chosen.permission_mode = choose(modeList.value, start.permission_mode)
-  if (!keep) cwd.value = defaults.default_cwd ?? ""
+  if (!keep) cwd.value = props.folder ?? defaults.default_cwd ?? ""
 }
 
 async function load() {

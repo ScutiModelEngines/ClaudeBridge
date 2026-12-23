@@ -1,5 +1,4 @@
 import {reactive} from "vue"
-import type {SessionRow} from "../api/types"
 
 // Tab order, tab groups, folder order and folded folders belong to this browser.
 export interface Layout {
@@ -57,22 +56,10 @@ export function arranged<T>(items: Iterable<T>, order: readonly string[], key: (
 
 export const folderName = (cwd: string | undefined) => (cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "No folder"
 
-export function groupByFolder(list: readonly SessionRow[]): Map<string, SessionRow[]> {
-  const groups = new Map<string, SessionRow[]>()
-  for (const session of list) groups.set(session.cwd ?? "", [...(groups.get(session.cwd ?? "") ?? []), session])
-  return groups
-}
-
-export function folderKeys(sessions: readonly SessionRow[], layout: Layout): string[] {
-  return arranged(groupByFolder(sessions).keys(), layout.folders, (cwd) => cwd)
-}
-
-export function moveFolder(fake: boolean, sessions: readonly SessionRow[], source: string, target: string, position: string) {
-  const layout = useLayout(fake)
-  const order = folderKeys(sessions, layout)
+export function moveFolder(fake: boolean, order: readonly string[], source: string, target: string, position: string) {
   if (source === target || !order.includes(source) || !order.includes(target)) return
   const remaining = order.filter((cwd) => cwd !== source)
   remaining.splice(remaining.indexOf(target) + Number(position === "after"), 0, source)
-  layout.folders = remaining
+  useLayout(fake).folders = remaining
   saveLayout(fake)
 }

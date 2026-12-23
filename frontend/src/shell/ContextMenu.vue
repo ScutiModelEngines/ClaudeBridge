@@ -52,7 +52,7 @@ function open(event: MouseEvent | KeyboardEvent, items: readonly MenuItem[]) {
   const target = event.target
   if (!(target instanceof Element) || !items.length) return
   event.preventDefault()
-  const node = target.closest<HTMLElement>(".tab, .tab-stack, .tab-handle, .session-row, .row-group") ?? target as HTMLElement
+  const node = target.closest<HTMLElement>(".tab, .tab-stack, .tab-handle, .chat-open, .chat-folder-name") ?? target as HTMLElement
   void show(target, node, items.map(toCommand), pointOf(event))
 }
 

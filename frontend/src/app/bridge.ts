@@ -56,7 +56,7 @@ export function useBridge(transport: Transport) {
 
   const notice = (title: string, text: string) => askConfirm({title, text, label: "OK", danger: false, run: () => {}})
 
-  async function update(button: HTMLButtonElement) {
+  async function update(button: HTMLElement) {
     let found: Awaited<ReturnType<Transport["updateStatus"]>> | undefined
     const result = await press(button, async () => { found = await transport.updateStatus() },
       {lazy: true, tip: () => found?.available ? "Update available" : "Up to date", failTip: "Check failed"})

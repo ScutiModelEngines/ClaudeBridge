@@ -2,11 +2,6 @@ import {reactive, ref} from "vue"
 import type {SessionRow} from "../api/types"
 import type {StoreState} from "../store/types"
 
-export const stateLabels: Record<string, string> = {
-  idle: "Idle", requesting: "Requesting", streaming: "Streaming",
-  waiting_permission: "Awaiting permission", stopped: "Stopped", error: "Error",
-}
-
 // Finished runs nobody has looked at yet; the app's notification tracking fills this.
 export const unread = reactive(new Set<string>())
 

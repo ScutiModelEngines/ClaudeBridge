@@ -11,8 +11,8 @@ const panel = useSidePanel()
 
 <template>
   <header class="topbar">
-    <button type="button" class="icon-button brand" id="panel-button" aria-label="Sessions and activity"
-      title="Sessions and activity" aria-controls="side-panel" :aria-expanded="panel.visible.value"
+    <button type="button" class="icon-button brand" id="panel-button" aria-label="Chats"
+      title="Chats" aria-controls="side-panel" :aria-expanded="panel.visible.value"
       @click="panel.show(!panel.visible.value)"><Icon name="bridge" /></button>
     <SessionTabs @context-menu="(event, items) => emit('context-menu', event, items)" />
     <NotificationBell />
