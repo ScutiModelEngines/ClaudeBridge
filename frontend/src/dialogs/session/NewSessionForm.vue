@@ -15,7 +15,7 @@ import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} fr
 
 // One form, two hosts: the dialog, and the welcome screen (`inline`) while no session exists.
 // The form loads its lists when it mounts, so a host mounts it afresh each time it is shown.
-const props = defineProps<{inline?: boolean; folder?: string}>()
+const props = defineProps<{inline?: boolean; folder?: string; resume?: boolean}>()
 // `start` comes before the session exists: an inline host must stay mounted until `created` or `failed`.
 const emit = defineEmits<{start: []; created: [session: SessionRow]; failed: []}>()
 
@@ -23,7 +23,7 @@ const store = inject(StoreKey) as Store
 const api = inject(TransportKey) as Transport
 const dialogs = useDialogs()
 
-const mode = ref<"new" | "resume">("new")
+const mode = ref<"new" | "resume">(props.resume ? "resume" : "new")
 const providers = ref<readonly ProviderRow[]>([])
 const chosen = reactive<SessionChoice>({provider: "", model: "", effort: "", permission_mode: ""})
 const providerOptions = ref<Choice[]>([])
@@ -153,7 +153,7 @@ async function submit(resume?: string) {
   <form id="new-form" :data-mode="mode" @submit.prevent="submit()">
     <div class="mode-switch" role="group" aria-label="Session type">
       <button type="button" data-mode="new" :aria-pressed="mode === 'new'" @click="mode = 'new'">New session</button>
-      <button type="button" data-mode="resume" :aria-pressed="mode === 'resume'" @click="mode = 'resume'">Continue a conversation</button>
+      <button type="button" data-mode="resume" :aria-pressed="mode === 'resume'" :autofocus="resume" @click="mode = 'resume'">Continue a conversation</button>
     </div>
     <HistoryList :busy="creating" :opening="opening" @resume="submit($event)" />
     <div class="fields">

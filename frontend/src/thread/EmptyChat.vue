@@ -4,6 +4,7 @@ import type {HistoryRow} from "../api/types"
 import {shortDate} from "../lib/format"
 import {modelLabel, providerLabel} from "../lib/labels"
 import {StoreKey, type SessionState} from "../store/types"
+import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {chatsInFolder} from "./recent-chats"
 import {useSavedChats} from "./saved-chats"
@@ -19,6 +20,7 @@ const STARTERS = [
 const props = defineProps<{session: SessionState}>()
 const store = inject(StoreKey)!
 const thread = inject(ThreadKey)!
+const dialogs = useDialogs()
 
 const cwd = computed(() => props.session.meta.cwd ?? "")
 const {rows: saved, failed, opening, load, resume} = useSavedChats()
@@ -49,7 +51,10 @@ const hint = ({title, provider, model}: HistoryRow) => [title,
       <button v-for="{icon, label, text} in STARTERS" :key="label" type="button" :title="text" @click="start(text)"><Icon :name="icon" />{{ label }}</button>
     </div>
     <section aria-labelledby="empty-recent">
-      <h3 id="empty-recent">Recent chats</h3>
+      <div class="empty-head">
+        <h3 id="empty-recent">Recent chats</h3>
+        <button type="button" class="empty-link" aria-haspopup="dialog" title="Show all saved conversations" @click="dialogs.open('new-session', {resume: true})">Show more</button>
+      </div>
       <div v-if="!saved && !failed" class="skeleton" role="status"><span class="sr-only">Loading recent chats…</span><i v-for="n in 3" :key="n"></i></div>
       <button v-for="chat in chats" :key="chat.id" type="button" class="empty-row" :title="hint(chat)" :aria-busy="opening === chat.id || undefined"
         :disabled="!!opening && opening !== chat.id" @click="resume(chat.id)">
@@ -58,7 +63,7 @@ const hint = ({title, provider, model}: HistoryRow) => [title,
         <time class="small muted">{{ shortDate(chat.modified) }}</time>
       </button>
       <p v-if="saved && !chats.length" class="muted empty-note">No earlier chats in this folder.</p>
-      <p v-else-if="failed" class="muted empty-note">Could not load recent chats. <button type="button" class="empty-retry" @click="load">Try again</button></p>
+      <p v-else-if="failed" class="muted empty-note">Could not load recent chats. <button type="button" class="empty-link" @click="load">Try again</button></p>
     </section>
   </div>
 </template>

@@ -4,6 +4,9 @@ import {selectableProviders} from "../../lib/labels"
 
 export const NO_FREE_MODEL = "FreeRouter has no model available right now. Choose another provider, or check FreeRouter under Connections."
 
+/** What the dialog opens with. `resume` shows the saved conversations first. */
+export interface NewSessionStart { folder?: string; resume?: boolean }
+
 export interface SessionChoice { provider: string; model: string; effort: string; permission_mode: string }
 
 // The defaults of the last open, so the form is never empty while the fresh ones load.

@@ -90,7 +90,7 @@ function close(id: string) {
   store.actions.select(id)
   dialogs.open("end-session")
 }
-const newChat = (cwd?: string) => dialogs.open("new-session", cwd)
+const newChat = (cwd?: string) => dialogs.open("new-session", {folder: cwd})
 
 function selectAll() {
   for (const id of openIds.value) picked.value.add(id)
