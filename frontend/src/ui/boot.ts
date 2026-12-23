@@ -98,7 +98,7 @@ export async function playBoot(target: HTMLElement) {
   Object.assign(live.style, {position: "absolute", inset: "0", fill: "none", strokeLinecap: "round", strokeLinejoin: "round"})
   const paths = SOURCE.map(() => live.appendChild(document.createElementNS(SVG, "path")))
   for (const path of paths) path.setAttribute("stroke", accent)
-  live.style.filter = "drop-shadow(0 0 7px rgba(145, 216, 196, .55))"
+  live.style.filter = "drop-shadow(0 0 7px color-mix(in srgb, var(--boot) 55%, transparent))"
   icon.replaceWith(live)
   overlay.classList.add("go")
 
@@ -118,7 +118,7 @@ export async function playBoot(target: HTMLElement) {
         path.setAttribute("stroke-width", (.7 * k + (1.5 - .7 * k) * p).toFixed(2))
         path.setAttribute("stroke-opacity", i < 4 ? "1" : String(1 - p))
       })
-      overlay.style.background = `rgba(26, 26, 26, ${1 - ease(clamp((t - 420) / 520))})`
+      overlay.style.background = `color-mix(in srgb, var(--bg) ${100 * (1 - ease(clamp((t - 420) / 520)))}%, transparent)`
       live.style.opacity = String(1 - clamp((t - TOTAL - WAVE) / 280))
       if (t < TOTAL + WAVE + 280) requestAnimationFrame(frame)
       else { done(); resolve() }

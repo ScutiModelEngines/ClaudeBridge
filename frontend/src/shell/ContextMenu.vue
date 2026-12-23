@@ -3,9 +3,9 @@ import {inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue
 import type {Store} from "../store/types"
 import {StoreKey} from "../store/types"
 import MenuPopover from "../ui/MenuPopover.vue"
+import {toastError} from "../ui/toasts"
 import {contextCommands} from "../dialogs/session/context-commands"
 import {toCommand, type Command, type MenuItem} from "../dialogs/session/menu-item"
-import {taskNote} from "../dialogs/session/task-note"
 import {wireActions} from "../dialogs/session/wire-actions"
 
 const store = inject(StoreKey) as Store
@@ -73,7 +73,7 @@ async function run([, work]: Command) {
   try {
     await work()
   } catch (failure) {
-    taskNote(failure instanceof Error ? failure.message : String(failure))
+    toastError(failure)
   }
 }
 

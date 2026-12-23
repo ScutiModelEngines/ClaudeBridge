@@ -55,7 +55,6 @@ watch(() => result.value?.request_id, () => {
 }, {immediate: true})
 onUnmounted(() => clearTimeout(resultTimer))
 
-defineExpose({focusAllow})
 </script>
 
 <template>

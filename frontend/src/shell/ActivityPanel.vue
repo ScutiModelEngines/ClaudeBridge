@@ -3,6 +3,7 @@ import {computed, inject, ref} from "vue"
 import {StoreKey, type Store} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
+import {toast} from "../ui/toasts"
 import ContextSection from "./ContextSection.vue"
 import PanelAccordion from "./PanelAccordion.vue"
 
@@ -28,12 +29,10 @@ function fileCount(key: string) {
 }
 
 const folderBusy = ref(false)
-const folderError = ref("")
 async function changeFolder() {
   folderBusy.value = true
-  folderError.value = ""
   try { await store.actions.setFolder() }
-  catch (failure) { folderError.value = failure instanceof Error && failure.message ? failure.message : "Unable to change the folder." }
+  catch (failure) { toast("error", failure instanceof Error && failure.message ? failure.message : "Unable to change the folder.") }
   folderBusy.value = false
 }
 
@@ -87,7 +86,6 @@ function onOver(event: PointerEvent) {
             <Icon name="folder" />
             <span data-field="folder" :title="cwd">{{ shortCwd }}</span>
           </button>
-          <p class="small error" data-field="folderError" role="alert" :hidden="!folderError">{{ folderError }}</p>
           <p class="small muted" data-field="project"></p>
           <p class="small muted">Permission mode: <span data-field="mode">{{ session?.meta.permission_mode || "—" }}</span></p>
         </div>

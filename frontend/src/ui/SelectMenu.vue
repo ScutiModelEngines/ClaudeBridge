@@ -77,6 +77,4 @@ function select(value: string) {
 <style>
 /* No box of its own: the button is laid out by its parent, as a bare .dropdown-button is. */
 .select-menu { display: contents; }
-/* style.css does this for a bare .dropdown-button; here the trigger sits inside a wrapper. */
-.row > :has(> .select-menu) ~ .icon-button:not(.primary):is(:hover, [data-lit]):not(:disabled) { border-left: 1px solid transparent; border-right: 2px solid var(--accent); }
 </style>

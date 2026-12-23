@@ -2,6 +2,8 @@
 import {onMounted, ref} from "vue"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
+import NotificationBell from "../ui/NotificationBell.vue"
+import ThemeButton from "../ui/ThemeButton.vue"
 import {underline} from "./underline"
 
 const emit = defineEmits<{
@@ -43,6 +45,8 @@ defineExpose({card})
       @click="dialogs.open('mcp')"><Icon name="plug" /></button>
     <button type="button" class="icon-button welcome-providers" id="welcome-providers" aria-label="Connections"
       title="Connections" @click="dialogs.open('connections')"><Icon name="key" /></button>
+    <ThemeButton />
+    <NotificationBell />
     <span ref="bar" class="bar-indicator" data-edge="bottom" aria-hidden="true" />
   </section>
 </template>

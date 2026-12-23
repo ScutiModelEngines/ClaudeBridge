@@ -1,3 +1,9 @@
+import {computed, shallowReactive} from "vue"
+
+// Open modal dialogs, the top one last.
+const modals = shallowReactive(new Set<HTMLDialogElement>())
+export const topDialog = computed(() => [...modals].pop())
+
 const nativeClose = HTMLDialogElement.prototype.close
 const nativeShowModal = HTMLDialogElement.prototype.showModal
 const closing = new WeakMap<HTMLDialogElement, () => void>()
@@ -11,6 +17,7 @@ Object.defineProperty(HTMLDialogElement.prototype, "open", {
 HTMLDialogElement.prototype.close = function close(value?: string) {
   if (!(nativeOpen.get as () => boolean).call(this) || closing.has(this)) return
   const dialog = this
+  modals.delete(this)
   this.dataset.closing = ""
   let timer: ReturnType<typeof setTimeout>
   const finish = () => {
@@ -28,7 +35,8 @@ HTMLDialogElement.prototype.close = function close(value?: string) {
 
 HTMLDialogElement.prototype.showModal = function showModal() {
   closing.get(this)?.()
-  return nativeShowModal.call(this)
+  nativeShowModal.call(this)
+  modals.add(this)
 }
 
 document.addEventListener("cancel", (event: Event) => {
@@ -49,5 +57,3 @@ document.addEventListener("submit", (event: Event) => {
   event.preventDefault()
   dialog.close((event instanceof SubmitEvent && event.submitter instanceof HTMLButtonElement ? event.submitter.value : undefined) || undefined)
 })
-
-export {}

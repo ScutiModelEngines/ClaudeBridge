@@ -2,6 +2,7 @@
 import {computed, inject, nextTick, onMounted, ref, watch} from "vue"
 import {useAlerts} from "./app/alerts"
 import {useBridge} from "./app/bridge"
+import {useNoticeToasts} from "./app/notice-toasts"
 import {useDemoPreview} from "./app/demo-preview"
 import {revealFirstView} from "./app/first-view"
 import {useOverlayAddress} from "./app/overlays"
@@ -14,7 +15,6 @@ import ChatMetrics from "./composer/ChatMetrics.vue"
 import Composer from "./composer/Composer.vue"
 import FooterLine from "./composer/FooterLine.vue"
 import PermissionCard from "./composer/PermissionCard.vue"
-import SessionBanner from "./composer/SessionBanner.vue"
 import StatusBand from "./composer/StatusBand.vue"
 import TodoBlock from "./composer/TodoBlock.vue"
 import ConnectionsDialog from "./connections/ConnectionsDialog.vue"
@@ -41,6 +41,7 @@ import type {Command as MenuItem} from "./dialogs/session/menu-item"
 import {FakeKey, StoreKey, TransportKey} from "./store/types"
 import ThreadView from "./thread/ThreadView.vue"
 import {useDialogs} from "./ui/dialogs"
+import ToastStack from "./ui/ToastStack.vue"
 
 const store = inject(StoreKey)!
 const transport = inject(TransportKey)!
@@ -50,7 +51,6 @@ const panel = useSidePanel()
 
 const composer = ref<InstanceType<typeof Composer>>()
 const thread = ref<InstanceType<typeof ThreadView>>()
-const permission = ref<InstanceType<typeof PermissionCard>>()
 const welcome = ref<InstanceType<typeof WelcomeScreen>>()
 const contextMenu = ref<InstanceType<typeof ContextMenu>>()
 const searchOpen = ref(false)
@@ -59,6 +59,7 @@ const {loading, error, load} = useStartup(store, transport, fake)
 const {shown, hold} = useWelcomeSwap(loading, error)
 const {status, starting, update, restart, stop} = useBridge(transport)
 useAlerts(store, fake)
+useNoticeToasts(store, error)
 useViewport(panel.narrow)
 useScrollFades()
 useOverlayAddress(panel)
@@ -111,13 +112,6 @@ async function onSearchToggle(open: boolean, restoreFocus: boolean) {
   ;(usable ? button : document.getElementById("panel-button"))?.focus()
 }
 
-async function onDismissed({waiting}: {waiting: boolean}) {
-  await nextTick()
-  if (waiting) return void permission.value?.focusAllow()
-  if (store.state.activeId === null) document.getElementById("panel-button")?.focus()
-  else composer.value?.focusAdd()
-}
-
 watch(() => dialogs.state["new-session"]?.open, async (open) => {
   if (open !== false) return
   await nextTick()
@@ -152,10 +146,9 @@ defineExpose({chat: {ready, showPreview}})
         <ChatNameBar><ChatMetrics @show-context="panel.revealSection('context')" /></ChatNameBar>
         <ThreadView ref="thread" :composer="composer" :loading="loading" @search-toggle="onSearchToggle">
           <template #todo><TodoBlock /></template>
-          <template #permission><PermissionCard ref="permission" @cleared="focusComposer" /></template>
+          <template #permission><PermissionCard @cleared="focusComposer" /></template>
         </ThreadView>
         <div class="dock">
-          <SessionBanner :error="error" @dismiss-error="error = ''" @dismissed="onDismissed" />
           <StatusBand />
           <Composer ref="composer" />
           <FooterLine :loading="loading" />
@@ -193,5 +186,6 @@ defineExpose({chat: {ready, showPreview}})
   <AttachmentPreview />
   <WorkflowDialog />
   <TaskToast />
+  <ToastStack />
   <ContextMenu ref="contextMenu" />
 </template>

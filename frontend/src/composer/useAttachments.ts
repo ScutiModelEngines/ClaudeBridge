@@ -1,15 +1,13 @@
-import {computed, onUnmounted, reactive, ref, type Ref} from "vue"
+import {computed, reactive, ref, type Ref} from "vue"
 import type {Attachment} from "../api/types"
+import {toast} from "../ui/toasts"
 import {addAttachments} from "./attachments"
 
 // Attachments wait as tiles above the box, per session, and go with its next message.
 export function useAttachments(activeId: Ref<string | null>, focusBox: () => void) {
   const attachments = reactive(new Map<string, Attachment[]>())
   const files = computed(() => (activeId.value !== null && attachments.get(activeId.value)) || [])
-  const note = ref("")
   const dropping = ref(false)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  onUnmounted(() => clearTimeout(timer))
 
   function setFiles(id: string, list: Attachment[] | undefined) {
     if (list?.length) attachments.set(id, list)
@@ -21,10 +19,7 @@ export function useAttachments(activeId: Ref<string | null>, focusBox: () => voi
     const list = [...(attachments.get(id) ?? [])]
     const skipped = await addAttachments(list, incoming)
     setFiles(id, list)
-    if (!skipped.length) return
-    clearTimeout(timer)
-    note.value = "Not attached: " + skipped.join(", ") + " (too many, too large, or not text or a picture)."
-    timer = setTimeout(() => { note.value = "" }, 6000)
+    if (skipped.length) toast("warning", "Not attached: " + skipped.join(", ") + " (too many, too large, or not text or a picture).")
   }
   function removeFile(index: number) {
     if (activeId.value === null) return
@@ -53,5 +48,5 @@ export function useAttachments(activeId: Ref<string | null>, focusBox: () => voi
     event.preventDefault()
     void addFiles([...event.dataTransfer.files])
   }
-  return {attachments, files, note, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop}
+  return {attachments, files, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop}
 }

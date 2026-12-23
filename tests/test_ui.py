@@ -888,8 +888,8 @@ def test_web_ui_has_its_flicker_guards():
     # The app draws every dialog and menu itself: a static copy would double its id.
     assert "<dialog" not in index and 'class="menu"' not in index
     # the loading page (a file: page) and the web UI fade into each other, so their backgrounds must be the same colour
-    colours = {re.search(r"--bg:\s*(#[0-9a-f]{6})", style).group(1), re.search(r"--bg:\s*(#[0-9a-f]{6})", loading).group(1),
-               re.search(r"html \{ background: (#[0-9a-f]{6})", index).group(1)}
+    colours = {re.search(r"--bg:\s*([^;]+);", style).group(1), re.search(r"--bg:\s*([^;]+);", loading).group(1),
+               re.search(r"html \{ background: ([^;]+);", index).group(1)}
     assert len(colours) == 1
 
 

@@ -34,7 +34,7 @@ const {menu: slashMenu, visible: slashCommands, opened: slashOpened, active: sla
 const input = () => editor.value?.el
 const markdown = () => toMarkdown(text.value)
 const suggestion = computed(() => session.value ? slash.suggest(text.value, caret.value) : null)
-const {attachments, files, note, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop} =
+const {attachments, files, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop} =
   useAttachments(activeId, () => input()?.focus())
 
 const locked = computed(() => !session.value)
@@ -79,7 +79,6 @@ async function sendText(value: string, queue = false) {
   if (actionPending(id, "retry") || actionPending(id, "edit")) return
   // Not ready for a new turn yet: join the running turn.
   const running = !ready.value || Boolean(target.starting) || actionPending(id, "send")
-  if (target.notice?.text === "Resumed session.") store.dispatch({type: "ui:dismiss", session_id: id})
   slash.close()
   const previous = markdown()
   sending.set(id, previous || value)
@@ -229,7 +228,7 @@ onUnmounted(() => {
   window.removeEventListener("pagehide", save)
 })
 
-defineExpose({read, fill, focus, showSlash, focusAdd: () => addButton.value?.focus()})
+defineExpose({read, fill, focus, showSlash})
 </script>
 
 <template>
@@ -261,5 +260,4 @@ defineExpose({read, fill, focus, showSlash, focusAdd: () => addButton.value?.foc
   </MenuPopover>
   <SlashMenu ref="slashMenu" :anchor="form" :commands="slashCommands" :active="slashActive" @pick="pickCommand"
     @activate="slashActive = $event; refreshCaret()" @key="onSlashKey" @toggle="onSlashToggle" />
-  <div class="slow-toast row task-toast" role="status" :hidden="!note"><span>{{ note }}</span></div>
 </template>

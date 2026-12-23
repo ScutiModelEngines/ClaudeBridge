@@ -4,6 +4,7 @@ import type {Transport, WorkflowTask} from "../api/types"
 import {createStore} from "../store/store"
 import {StoreKey, TransportKey} from "../store/types"
 import {askConfirm, useDialogs} from "../ui/dialogs"
+import {toastState} from "../ui/toasts"
 import ConfirmDialog from "./ConfirmDialog.vue"
 import WorkflowDialog from "./workflow/WorkflowDialog.vue"
 
@@ -29,13 +30,13 @@ test("Every confirm focuses its action, destructive or not", async () => {
   wrapper.unmount()
 })
 
-test("A failed confirm stays open and shows the error", async () => {
+test("A failed confirm stays open and shows the error as a toast", async () => {
   const wrapper = mount(ConfirmDialog, {attachTo: document.body})
   void askConfirm({title: "Delete?", text: "", label: "Delete", run: async () => { throw new Error("in use") }})
   await flushPromises()
   await wrapper.find("form").trigger("submit")
   await flushPromises()
-  expect(wrapper.find("#confirm-error").text()).toBe("in use")
+  expect(toastState.toasts.map(({text}) => text)).toEqual(["in use"])
   expect(useDialogs().isOpen("confirm")).toBe(true)
   useDialogs().close("confirm")
   wrapper.unmount()

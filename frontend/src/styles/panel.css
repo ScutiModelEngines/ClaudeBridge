@@ -20,9 +20,8 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 50%;
-  border-bottom: 2px solid var(--accent);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--pressed-bg);
   pointer-events: none;
   transform: translateX(var(--tab-offset, 0%));
   transition: transform 180ms ease;
@@ -77,9 +76,8 @@
   inset-inline: 0;
   top: 0;
   height: 0;
-  border-left: 2px solid var(--accent);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--hover);
   pointer-events: none;
   opacity: 0;
   transition: transform 120ms ease, height 120ms ease, opacity 90ms ease;
@@ -113,7 +111,7 @@
   margin-block: 8px 12px;
 }
 .side-panel .context-meter span { flex: 0 1 var(--share); background: var(--segment); transition: flex-basis 700ms cubic-bezier(.2, .8, .2, 1); }
-.side-panel [data-category] { --segment: #81878b; }
+.side-panel [data-category] { --segment: #808080; }
 .side-panel [data-category="messages"] { --segment: var(--one); }
 .side-panel [data-category="tool results"] { --segment: var(--two); }
 .side-panel [data-category="system instructions"], .side-panel [data-category="system prompt"] { --segment: var(--three); }

@@ -9,6 +9,7 @@ import {useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import SelectMenu from "../ui/SelectMenu.vue"
 import Icon from "../ui/Icon.vue"
+import {toastError} from "../ui/toasts"
 
 const store = inject(StoreKey) as Store
 const api = inject(TransportKey) as Transport
@@ -25,11 +26,9 @@ const model = ref("")
 const effort = ref("")
 const mode = ref("")
 const cwdReadOnly = ref(false)
-const error = ref("")
 const busy = ref(false)
 const browseBusy = ref(false)
 const saveButton = ref<HTMLButtonElement>()
-const cwdInput = ref<HTMLInputElement>()
 const providerMenu = ref<InstanceType<typeof SelectMenu>>()
 
 const warningVisible = computed(() => mode.value === "bypassPermissions")
@@ -37,9 +36,6 @@ const warningVisible = computed(() => mode.value === "bypassPermissions")
 let opening = 0
 let saving: Promise<Settings> | undefined
 
-function messageOf(failure: unknown): string {
-  return failure instanceof Error ? failure.message : String(failure)
-}
 function onOpenChange(value: boolean) {
   if (!value) dialogs.close("settings")
 }
@@ -67,7 +63,6 @@ async function openDialog() {
   mode.value = ""
   cwd.value = ""
   cwdReadOnly.value = true
-  error.value = ""
   busy.value = true
   try {
     await saving?.catch(() => {})
@@ -87,7 +82,7 @@ async function openDialog() {
     cwd.value = defaults.default_cwd ?? ""
     cwdReadOnly.value = false
   } catch (failure) {
-    if (open.value && version === opening) error.value = messageOf(failure)
+    if (open.value && version === opening) toastError(failure)
   } finally {
     if (open.value && version === opening) {
       busy.value = false
@@ -107,14 +102,13 @@ async function submit() {
     default_effort: effort.value,
     default_permission_mode: mode.value,
   }
-  error.value = ""
   busy.value = true
   try {
     saving = api.putSettings(values)
     await saving
     if (open.value && version === opening) dialogs.close("settings")
   } catch (failure) {
-    if (open.value && version === opening) error.value = messageOf(failure)
+    if (open.value && version === opening) toastError(failure)
   } finally {
     saving = undefined
     if (open.value && version === opening) {
@@ -134,13 +128,7 @@ async function browse() {
     const {path} = await api.pickFolder(cwd.value)
     if (path && open.value && version === opening) cwd.value = path
   } catch (failure) {
-    if (!open.value || version !== opening) return
-    const input = cwdInput.value
-    if (input) {
-      input.setCustomValidity(messageOf(failure))
-      input.reportValidity()
-      input.setCustomValidity("")
-    }
+    if (open.value && version === opening) toastError(failure)
   } finally {
     browseBusy.value = false
   }
@@ -155,7 +143,7 @@ watch(open, (value) => {
   <AppDialog id="settings-dialog" labelledby="settings-heading" :open="open" @update:open="onOpenChange">
     <h2 id="settings-heading">Settings</h2>
     <p class="small muted settings-note">Defaults for new sessions. Existing sessions keep their own choices.</p>
-    <form aria-describedby="settings-error" @submit.prevent="submit">
+    <form @submit.prevent="submit">
       <div class="fields settings-grid">
         <div class="field">Default provider <SelectMenu label="Default provider" ref="providerMenu" :autofocus="true" :options="providerOptions" :value="provider" @update:value="onProviderChange" /></div>
         <div class="field">Default model <SelectMenu label="Default model" :options="modelOptions" :value="model" @update:value="model = $event" /></div>
@@ -163,9 +151,8 @@ watch(open, (value) => {
         <div class="field">Default permission mode <SelectMenu label="Default permission mode" :options="modeChoicesList" :value="mode" @update:value="mode = $event" /></div>
       </div>
       <div class="fields settings-folder">
-        <label>Default folder <span class="row"><input ref="cwdInput" v-model="cwd" name="default_cwd" :readonly="cwdReadOnly"><button type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined" aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
+        <label>Default folder <span class="row"><input v-model="cwd" name="default_cwd" :readonly="cwdReadOnly"><button type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined" aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
       </div>
-      <p class="small error result-note" id="settings-error" role="alert" :hidden="!error">{{ error }}</p>
       <div class="dialog-actions">
         <p class="small error" id="settings-warning" role="status" :hidden="!warningVisible">Runs every tool without asking.</p>
         <button type="button" data-close="settings-dialog" @click="dialogs.close('settings')">Cancel</button>

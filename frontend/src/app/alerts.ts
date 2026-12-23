@@ -1,8 +1,8 @@
 import {onUnmounted, watch} from "vue"
 import type {SessionRow} from "../api/types"
-import {taskNote} from "../dialogs/session/task-note"
 import {attention, unread} from "../shell/attention"
 import type {Store} from "../store/types"
+import {toast} from "../ui/toasts"
 
 const running = ["requesting", "streaming", "waiting_permission"]
 const bodies = {permission: "Needs your approval", question: "Has a question for you", done: "Finished"} as const
@@ -60,7 +60,7 @@ export function useAlerts(store: Store, fake: boolean) {
       markTitle(body + " · " + title)
       if (!warnedBlocked && "Notification" in window) {
         warnedBlocked = true
-        taskNote("Desktop notifications are off for this page. Allow them in the browser's site settings.")
+        toast("warning", "Desktop notifications are off for this page. Allow them in the browser's site settings.")
       }
       return
     }

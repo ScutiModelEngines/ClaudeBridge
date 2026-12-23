@@ -1,0 +1,84 @@
+/* Warnings and errors: a pile of toasts in the upper right corner (ToastStack.vue places them), then the bell's list. */
+.toasts {
+  position: fixed; inset: calc(56px + env(safe-area-inset-top)) 12px auto auto; width: min(360px, calc(100vw - 24px));
+  margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; color: var(--text);
+}
+html.booting .toasts { visibility: hidden; }
+.toast {
+  --tone: var(--warn);
+  position: absolute; inset: 0 0 auto; transform-origin: 50% 0; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tone) 50%, var(--line)); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tone) 14%, var(--panel)); box-shadow: 0 6px 18px #0005;
+  transition: translate 280ms cubic-bezier(.2, .8, .2, 1), scale 280ms cubic-bezier(.2, .8, .2, 1), height 280ms cubic-bezier(.2, .8, .2, 1);
+}
+.toast-body { display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px 8px 12px; transition: opacity 160ms ease; }
+.toast[data-behind] .toast-body { opacity: 0; }
+.toast-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-body .toast-copy { max-height: 180px; margin-block: 6px; overflow-y: auto; scrollbar-gutter: stable; }
+/* transform is free here: the layout uses translate and scale */
+.toast-enter-active { animation: toast-in 260ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.toast-leave-active { animation: toast-out 200ms ease-in forwards; pointer-events: none; }
+@keyframes toast-in { from { transform: translateX(32px); opacity: 0; } }
+@keyframes toast-out { to { transform: translateX(32px); opacity: 0; } }
+html.vt .toasts { view-transition-name: vt-toasts; }
+
+.bell { flex: none; margin-inline-start: auto; }
+.bell > .icon-button { position: relative; z-index: 0; }
+.bell-badge {
+  position: absolute; top: 0; right: 0; min-width: 15px; height: 15px; padding-inline: 3px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--error); color: var(--bg);
+  font-size: 9.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.bell-shake { transform-origin: 50% 10%; animation: bell-shake 700ms ease-in-out; }
+@keyframes bell-shake {
+  15% { transform: rotate(18deg); }
+  30% { transform: rotate(-16deg); }
+  45% { transform: rotate(12deg); }
+  60% { transform: rotate(-9deg); }
+  75% { transform: rotate(5deg); }
+}
+.welcome > .bell { position: absolute; top: 8px; right: 8px; }
+.notifications {
+  position: fixed; inset: calc(48px + env(safe-area-inset-top)) 8px auto auto; width: min(360px, calc(100vw - 16px));
+  margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--panel); color: var(--text); box-shadow: 0 6px 18px #0005;
+}
+/* The bell is a black hole. --pull runs from 0 (at rest) to 1 (swallowed): the side near the bell narrows first, then the
+   panel stretches, turns and falls in. Opening runs the same way back, and a press halfway turns it around. */
+@property --pull { syntax: "<number>"; inherits: false; initial-value: 0; }
+.notifications {
+  --pull: 1;
+  --rest: calc(1 - var(--pull));
+  --hole-x: calc(100% - 16px); --hole-y: -24px;
+  transform-origin: var(--hole-x) var(--hole-y);
+  transform: rotate(calc(pow(var(--pull), 3) * 75deg)) scale(pow(var(--rest), 1.6), pow(var(--rest), .9)) perspective(600px) rotateX(calc(var(--pull) * 80deg)); /* the tilt narrows the near side */
+  opacity: calc(var(--rest) * 8);
+  transition: --pull 520ms cubic-bezier(.5, 0, .8, .4), display 520ms allow-discrete, overlay 520ms allow-discrete;
+}
+.notifications:not(:popover-open) { pointer-events: none; }
+.notifications:popover-open { --pull: 0; transition-timing-function: cubic-bezier(.2, .6, .5, 1); }
+@starting-style { .notifications:popover-open { --pull: 1; } }
+.bell-hole {
+  position: absolute; inset: -3px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--bg) 52%, transparent 54%), conic-gradient(transparent, var(--accent), transparent 55%, var(--accent), transparent);
+  animation: bell-hole 620ms ease-in-out both;
+}
+@keyframes bell-hole {
+  from { transform: scale(0); }
+  35%, 65% { transform: scale(1) rotate(270deg); }
+  to { transform: scale(0) rotate(540deg); }
+}
+.notifications-head { min-height: 44px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); }
+.notifications-empty { padding: 16px 12px; }
+.notifications-list { max-height: min(420px, 60vh); margin: 0; padding: 0 calc(12px - var(--sb)) 0 12px; overflow-y: auto; scrollbar-gutter: stable; list-style: none; }
+.notification { --tone: var(--warn); display: flex; align-items: flex-start; gap: 10px; padding-block: 10px; }
+.notification + .notification { border-top: 1px solid var(--line); }
+:is(.toast, .notification)[data-kind=error] { --tone: var(--error); }
+:is(.toast-body, .notification) > .icon { flex: none; margin-block-start: 2px; color: var(--tone); }
+.toast-body > .icon { margin-block-start: 8px; }
+/* the open list keeps its place: new toasts come in beside it */
+@media (min-width: 800px) { .toasts[data-beside] { right: 380px; } }
+@media (max-width: 699px) {
+  .toasts { top: calc(60px + env(safe-area-inset-top)); }
+  .notifications { top: calc(52px + env(safe-area-inset-top)); --hole-x: calc(100% - 24px); --hole-y: -26px; }
+}

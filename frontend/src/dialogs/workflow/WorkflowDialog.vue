@@ -6,6 +6,7 @@ import {StoreKey, TransportKey} from "../../store/types"
 import {useDialogs} from "../../ui/dialogs"
 import AppDialog from "../../ui/AppDialog.vue"
 import Icon from "../../ui/Icon.vue"
+import {toast, toastError} from "../../ui/toasts"
 import WorkflowAddForm from "./WorkflowAddForm.vue"
 import WorkflowImportForm from "./WorkflowImportForm.vue"
 import WorkflowTaskList from "./WorkflowTaskList.vue"
@@ -30,7 +31,6 @@ let requestId = 0
 
 const listing = computed(() => view.value === "list")
 const toggleLabel = computed(() => (listing.value ? "Create task" : "Show task list"))
-const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 async function change(payload: WorkflowChange): Promise<boolean> {
   const id = parentId.value
@@ -48,7 +48,10 @@ async function change(payload: WorkflowChange): Promise<boolean> {
     if (payload.action === "add" || payload.action === "import") view.value = "list"
     return true
   } catch (failure) {
-    if (stamp === requestId) status.value = messageOf(failure)
+    if (stamp === requestId) {
+      status.value = ""
+      toastError(failure)
+    }
     return false
   } finally {
     if (stamp === requestId) busy.value = false
@@ -82,7 +85,10 @@ async function openDialog() {
       view.value = next.length ? "list" : "create"
     }
   } catch (failure) {
-    if (stamp === requestId) status.value = messageOf(failure)
+    if (stamp === requestId) {
+      status.value = "Could not load. Close this window and open it again."
+      toastError(failure)
+    }
   } finally {
     if (stamp === requestId) busy.value = false
   }
@@ -114,7 +120,7 @@ watch(open, (value) => {
       <p role="status" class="small muted" data-status>{{ status }}</p>
       <WorkflowTaskList v-show="listing" :tasks="tasks" :busy="busy" :change="change" @create="view = 'create'" />
       <WorkflowAddForm v-show="!listing && mode === 'add'" :key="addKey" :tasks="tasks" :providers="providers" :session-provider="sessionProvider" :busy="busy" @add="change" />
-      <WorkflowImportForm v-show="!listing && mode === 'import'" :key="importKey" :busy="busy" @import="(plan) => change({action: 'import', plan})" @invalid="status = 'Enter a valid JSON array.'" />
+      <WorkflowImportForm v-show="!listing && mode === 'import'" :key="importKey" :busy="busy" @import="(plan) => change({action: 'import', plan})" @invalid="toast('error', 'Enter a valid JSON array.')" />
     </div>
   </AppDialog>
 </template>

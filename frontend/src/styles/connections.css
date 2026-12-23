@@ -32,7 +32,6 @@
 .connections-badge[data-ready]::before { background: var(--positive); }
 .connections-footer-end { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 .connections-message { flex: 1; min-width: 0; margin: 0; padding-inline-start: 24px; overflow-wrap: anywhere; }
-.connections-message.error { color: var(--error, #e5484d); }
 .connections-info[hidden] { display: none; }
 .connections-info > button { anchor-name: --connections-info; }
 .connections-info-pop { position-anchor: --connections-info; position-area: top span-left; margin: 0 0 8px; max-width: 300px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); line-height: 1.5; }
@@ -72,11 +71,11 @@
 .connections-toolbar [hidden] { display: none; }
 .connections-group { display: flex; gap: 2px; }
 .connections-group:not(:has(> :not([hidden]))) { display: none; }
-.connections-toolbar .connections-button.primary { background: var(--accent); color: var(--bg); }
+.connections-toolbar .connections-button.primary { background: var(--primary); color: var(--primary-ink); }
 .connections-toolbar .connections-button.primary[data-failed] { background: var(--error); }
 /* The same sliding tab bar as the chats side panel (#side-panel-tabs in panel.css), for three tabs. */
 .freemodels-tabs { position: relative; display: grid; grid-template-columns: repeat(var(--tabs, 3), minmax(0, 1fr)); }
-.freemodels-tabs::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--tabs, 3)); border-bottom: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
+.freemodels-tabs::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--tabs, 3)); border-radius: var(--radius); background: var(--pressed-bg); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
 .freemodels-tabs:has(> .freemodels-tab:nth-child(2)[aria-selected=true]) { --tab-offset: 100%; }
 .freemodels-tabs:has(> .freemodels-tab:nth-child(3)[aria-selected=true]) { --tab-offset: 200%; }
 .freemodels-tab, .freemodels-tab:is(:hover, [data-lit], :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border: 0; border-radius: var(--radius); background: transparent; }
@@ -101,12 +100,12 @@
   .connections-list { position: static; display: flex; gap: 4px; overflow-x: scroll; padding: 6px; scroll-snap-type: x proximity; }
   .connections-item { flex: 0 0 auto; min-width: 150px; min-height: 44px; scroll-snap-align: start; }
   .connections-indicator, .connections-gap { display: none; }
-  .connections-item[aria-current] { background: var(--surface); border-left-color: var(--accent); }
+  .connections-item[aria-current] { background: var(--hover); }
   .connections-card { padding: 16px; gap: 16px; }
   .connections-item { min-height: 44px; }
   .connections-fields.pair { grid-template-columns: minmax(0, 1fr); }
   .connections-toolbar .connections-button { width: 44px; height: 44px; min-height: 44px; }
 }
 
-.connections-indicator { position: absolute; inset-inline: 8px 0; top: 0; height: 0; border-left: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.connections-indicator { position: absolute; inset-inline: 8px 0; top: 0; height: 0; border-radius: var(--radius); background: var(--hover); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
 .connections-indicator.visible { opacity: 1; }

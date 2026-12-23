@@ -4,9 +4,10 @@ import type {Connection, ConnectionFields, ModelUpdates} from "../api/types"
 import {TransportKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import SecretField from "../ui/SecretField.vue"
+import {toastError} from "../ui/toasts"
 import TierFields from "./TierFields.vue"
 import ToolButton from "./ToolButton.vue"
-import {messageOf, NO_CATALOG, PICKERS, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
+import {NO_CATALOG, PICKERS, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
 import {useTiers} from "./useTiers"
 
 // URL, key and (where the provider has them) tier models of a router, API provider or FreeRouter.
@@ -58,7 +59,7 @@ async function loadModels(row: Connection) {
     try {
       apply(await api.modelUpdates(provider.id))
     } catch (failure) {
-      modelsNote.value = messageOf(failure)
+      toastError(failure)
     } finally {
       loadingCatalog.value = false
     }
@@ -71,7 +72,8 @@ async function loadModels(row: Connection) {
     tiers.suggest(models)
     modelsNote.value = models.length ? models.length + " models to choose from: start typing in a tier field." : ""
   } catch (failure) {
-    modelsNote.value = messageOf(failure) + " Type the model ids yourself."
+    modelsNote.value = "No model list. Type the model ids yourself."
+    toastError(failure)
   }
 }
 

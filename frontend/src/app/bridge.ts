@@ -2,6 +2,7 @@ import {nextTick, onUnmounted, ref} from "vue"
 import {API_BASE} from "../api/http"
 import type {Transport} from "../api/types"
 import {askConfirm} from "../ui/dialogs"
+import {toast} from "../ui/toasts"
 import {press} from "../ui/usePress"
 
 export interface BridgeStatus {
@@ -61,7 +62,7 @@ export function useBridge(transport: Transport) {
       {lazy: true, tip: () => found?.available ? "Update available" : "Up to date", failTip: "Check failed"})
     if (!result) return
     if (!result.ok || !found) {
-      return void notice("Could not check for an update", result.error instanceof Error ? result.error.message : "")
+      return toast("error", "Could not check for an update.", {detail: result.error instanceof Error ? result.error.message : ""})
     }
     if (!found.available) return void notice("ClaudeBridge is up to date", found.message ?? "")
     let old: number | undefined

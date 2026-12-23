@@ -1,6 +1,6 @@
 /* MCP servers modal content; the modal sizes are in style.css. */
 
-.mcp-note, .mcp-error { margin-block: 0 12px; }
+.mcp-note { margin-block: 0 12px; }
 
 .mcp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0 calc(-1 * var(--sb)) 0 0; padding: 0; list-style: none; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .mcp-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); gap: 12px; }

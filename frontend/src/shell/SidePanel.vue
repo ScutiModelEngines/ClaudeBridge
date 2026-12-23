@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue"
 import Icon from "../ui/Icon.vue"
+import ThemeButton from "../ui/ThemeButton.vue"
 import ActivityPanel from "./ActivityPanel.vue"
 import type {Command as MenuItem} from "../dialogs/session/menu-item"
 import {useSidePanel, type PanelMode} from "./panel-state"
@@ -70,6 +71,7 @@ function onTabKey(event: KeyboardEvent, index: number) {
           @click="emit('restart-bridge', restart!)"><Icon name="retry" /></button>
         <button ref="stop" type="button" class="icon-button stop-bridge" aria-label="Stop bridge" title="Stop bridge"
           @click="emit('stop-bridge', stop!)"><Icon name="power" /></button>
+        <ThemeButton />
         <div v-show="panel.mode.value === 'sessions'" class="row session-list-heading" id="session-selection" role="group"
           aria-label="Session selection">
           <button ref="selectButton" type="button" class="icon-button" id="sessions-select-all" aria-label="Select all sessions"

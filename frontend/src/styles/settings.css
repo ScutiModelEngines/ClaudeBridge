@@ -4,7 +4,7 @@
 .settings-note { margin-block-end: 12px; }
 .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .settings-folder { margin-block-start: 12px; }
-#settings-warning, #settings-error, #end-error, #new-error {
+#settings-warning {
   color: var(--error);
   overflow-wrap: anywhere;
 }

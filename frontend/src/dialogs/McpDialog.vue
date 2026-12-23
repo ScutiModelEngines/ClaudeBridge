@@ -5,6 +5,7 @@ import {TransportKey} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
+import {toast, toastError} from "../ui/toasts"
 
 const PROVIDER_NAMES: Record<string, string> = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"}
 const CACHE_KEY = "ccb.mcp.servers"
@@ -14,7 +15,6 @@ const dialogs = useDialogs()
 const open = computed(() => dialogs.state.mcp?.open === true)
 
 const rows = ref<McpServer[] | null>(null)
-const error = ref("")
 const status = ref("")
 const savingIds = reactive(new Set<string>())
 const openIds = reactive(new Set<string>())
@@ -37,12 +37,6 @@ let rendered = ""
 let saves = 0
 let opening = 0
 
-function messageOf(failure: unknown): string {
-  return failure instanceof Error ? failure.message : String(failure)
-}
-function fail(message: string) {
-  error.value = message
-}
 function providerNames(server: McpServer): string {
   return server.providers.map((id) => PROVIDER_NAMES[id] ?? id).join(" and ")
 }
@@ -57,7 +51,7 @@ function paint(servers: McpServer[]) {
 
 async function show() {
   const version = ++opening
-  fail("")
+  status.value = ""
   if (cached) paint(cached)
   else {
     status.value = "Loading…"
@@ -73,10 +67,10 @@ async function show() {
   } catch (failure) {
     if (version === opening) {
       if (cached) {
-        status.value = "Could not refresh; showing the last saved list."
-        return
+        return toast("warning", "Could not refresh the MCP servers; showing the last saved list.")
       }
-      fail(messageOf(failure))
+      status.value = "Could not load. Close this window and open it again."
+      return toastError(failure)
     }
   }
   if (version === opening) status.value = ""
@@ -92,7 +86,6 @@ async function onSwitch(server: McpServer, event: Event) {
   }
   savingIds.add(server.id)
   saves++
-  fail("")
   try {
     const {servers} = await api.setMcp(server.id, enabled)
     cached = servers
@@ -109,7 +102,7 @@ async function onSwitch(server: McpServer, event: Event) {
     }
   } catch (failure) {
     input.checked = !enabled
-    fail(messageOf(failure))
+    toastError(failure)
   } finally {
     savingIds.delete(server.id)
     saves--
@@ -144,7 +137,6 @@ function closeDialog() {
       </button>
     </div>
     <p class="mcp-note small muted">Changes apply to new sessions.</p>
-    <p class="mcp-error small error result-note" role="alert" :hidden="!error">{{ error }}</p>
     <p class="small muted" role="status">{{ status }}</p>
     <ul class="mcp-list">
       <li v-for="server in rows ?? []" :key="server.id" class="mcp-row row spread" :data-id="server.id">

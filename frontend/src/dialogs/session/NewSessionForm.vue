@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue"
 import type {ProviderRow, SessionFields, SessionRow, Settings, Transport} from "../../api/types"
 import type {Store} from "../../store/types"
 import {StoreKey, TransportKey} from "../../store/types"
@@ -8,6 +8,7 @@ import {effortMark, effortOptions, modeLabels, titleCase} from "../../lib/labels
 import {useDialogs} from "../../ui/dialogs"
 import SelectMenu from "../../ui/SelectMenu.vue"
 import Icon from "../../ui/Icon.vue"
+import {toast, toastError} from "../../ui/toasts"
 import HistoryList from "./HistoryList.vue"
 import TestButton from "./TestButton.vue"
 import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
@@ -32,7 +33,6 @@ const modeList = ref<Choice[]>([])
 const cwd = ref("")
 const cwdReadOnly = ref(true)
 const cwdInvalid = ref(false)
-const error = ref("")
 const busy = ref(true)
 const creating = ref(false)
 const opening = ref<string>()
@@ -45,8 +45,7 @@ let alive = true
 const hasModel = computed(() => modelOptions.value.some((option) => option.value === chosen.model && !option.disabled))
 const noFreeModel = computed(() => chosen.provider === "freemodels" && modelOptions.value.length > 0
   && modelOptions.value.every((option) => option.disabled))
-const shownError = computed(() => error.value || (noFreeModel.value ? NO_FREE_MODEL : ""))
-const messageOf = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
+watch(noFreeModel, (none) => { if (none) toast("warning", NO_FREE_MODEL) })
 
 function syncModels(selected?: string) {
   const next = availableModels(providers.value, chosen.provider, selected)
@@ -87,7 +86,7 @@ async function load() {
     if (!cached) fill(defaults, list)
     else if (JSON.stringify(list) !== JSON.stringify(providers.value)) fill(defaults, list, {...chosen})
   } catch (failure) {
-    if (!cached && alive) error.value = messageOf(failure)
+    if (!cached && alive) toastError(failure)
   } finally {
     cwdReadOnly.value = false
     if (!creating.value) busy.value = false
@@ -107,12 +106,7 @@ async function browse() {
       cwdInvalid.value = false
     }
   } catch (failure) {
-    const input = cwdInput.value
-    if (alive && input) {
-      input.setCustomValidity(messageOf(failure))
-      input.reportValidity()
-      input.setCustomValidity("")
-    }
+    if (alive) toastError(failure)
   } finally {
     browseBusy.value = false
   }
@@ -124,7 +118,7 @@ async function submit(resume?: string) {
   const values: SessionFields = resume ? {resume} : {cwd: cwd.value.trim(), ...chosen}
   if (!resume && (!values.cwd || !hasModel.value)) {
     if (!values.cwd) {
-      error.value = "Enter a folder path."
+      toast("error", "Enter a folder path.")
       cwdInvalid.value = true
       cwdInput.value?.focus()
     }
@@ -134,7 +128,6 @@ async function submit(resume?: string) {
   creating.value = true
   opening.value = resume
   busy.value = true
-  error.value = ""
   emit("start")
   const slowTimer = inline ? setTimeout(() => { slow.value = true }, 460) : undefined // as soon as the card is off
   try {
@@ -142,7 +135,7 @@ async function submit(resume?: string) {
     if (inline) await sessionLoaded(store, session.id)
     emit("created", session)
   } catch (failure) {
-    error.value = messageOf(failure)
+    toastError(failure)
     emit("failed")
   } finally {
     clearTimeout(slowTimer)
@@ -165,7 +158,7 @@ async function submit(resume?: string) {
     <HistoryList :busy="creating" :opening="opening" @resume="submit($event)" />
     <div class="fields">
       <label class="folder-field">Folder <span class="row"><input ref="cwdInput" v-model="cwd" name="cwd" required autofocus
-        aria-describedby="new-error" :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
+        :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
         type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined"
         aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
       <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
@@ -173,10 +166,10 @@ async function submit(resume?: string) {
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>
       <div class="field">Permission mode <SelectMenu label="Permission mode" :options="modeList" :value="chosen.permission_mode" @update:value="chosen.permission_mode = $event" /></div>
     </div>
-    <p class="small error result-note" id="new-error" role="alert" :hidden="!shownError">{{ shownError }}</p>
+    <span class="sr-only" id="new-error">{{ noFreeModel ? NO_FREE_MODEL : "" }}</span>
     <div class="dialog-actions">
       <button type="button" data-close="new-session" :disabled="creating" @click="dialogs.close('new-session')">Cancel</button>
-      <button ref="startButton" type="submit" class="primary" id="start-session" :disabled="busy || !hasModel" :aria-busy="busy"><span>Start session</span><span class="spinner" aria-hidden="true" :hidden="!busy"></span></button>
+      <button ref="startButton" type="submit" class="primary" id="start-session" :title="noFreeModel ? NO_FREE_MODEL : undefined" :disabled="busy || !hasModel" :aria-busy="busy"><span>Start session</span><span class="spinner" aria-hidden="true" :hidden="!busy"></span></button>
     </div>
   </form>
   <Teleport to="body">

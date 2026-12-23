@@ -2,21 +2,18 @@
 import {computed, nextTick, ref, watch} from "vue"
 import {resolveConfirm, useDialogs, type ConfirmOptions} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
+import {toastError} from "../ui/toasts"
 
 const dialogs = useDialogs()
 const open = computed(() => dialogs.state.confirm?.open === true)
 const options = computed(() => dialogs.state.confirm?.payload as ConfirmOptions | undefined)
 const danger = computed(() => options.value?.danger !== false)
 
-const error = ref("")
 const busy = ref(false)
 const yesButton = ref<HTMLButtonElement>()
 
 watch(open, (value) => {
-  if (value) {
-    error.value = ""
-    busy.value = false
-  }
+  if (value) busy.value = false
 }, {immediate: true})
 
 function onOpenChange(value: boolean) {
@@ -34,7 +31,7 @@ async function submit() {
     await current.run()
     resolveConfirm(true)
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : String(failure)
+    toastError(failure)
   } finally {
     busy.value = false
   }
@@ -48,7 +45,6 @@ async function submit() {
     <h2 id="confirm-heading">{{ options?.title ?? "" }}</h2>
     <p id="confirm-copy">{{ options?.text ?? "" }}</p>
     <form @submit.prevent="submit">
-      <p class="small error result-note" id="confirm-error" role="alert" :hidden="!error">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" data-close="confirm-action" :disabled="busy" @click="cancel">Cancel</button>
         <button ref="yesButton" type="submit" class="secondary" :class="{error: danger}" id="confirm-yes" :disabled="busy" autofocus>{{ options?.label ?? "" }}</button>

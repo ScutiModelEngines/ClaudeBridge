@@ -9,7 +9,7 @@ import type {Command} from "./menu-item"
 const TARGETS = [
   ".chat-name-bar", ".tool-card", ".diff-card", ".message", "#prompt",
   ".tile", "#chat-search", "#permission", ".live", ".jump-latest",
-  "#banner", ".status-band", ".footer-line", ".composer", ".waiting-list li",
+  ".toast", ".notification", ".status-band", ".footer-line", ".composer", ".waiting-list li",
   ".session-search-row", ".session-list", "#side-panel-tabs", ".side-panel-header", ".side-panel-footer",
   ".session-section", ".env-section", ".context-section", ".panel-accordion > summary", ".panel-accordion",
   ".mcp-row", "#mcp-page", ".connections-item", ".connections-card", "#providers-page",
@@ -84,11 +84,9 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
       ["Analytics", report("analytics")]]
   } else if (is(".jump-latest")) {
     commands = [["Jump to latest", () => anchor.click()]]
-  } else if (is("#banner")) {
-    const title = find<HTMLElement>("#banner-title")?.textContent
-    const detail = find<HTMLElement>("#banner-copy")?.textContent
-    commands = [press("Dismiss notice", "#dismiss-banner")]
-    if (title) commands.push(["Copy notice", () => copy([title, detail].filter(Boolean).join(" "))])
+  } else if (is(".toast, .notification")) {
+    const text = find<HTMLElement>(".toast-copy p", anchor)?.textContent ?? ""
+    commands = [["Copy text", () => copy(text)]]
   } else if (is(".status-band")) {
     commands = [press("Toggle session details", "#session-status-toggle"), ["Analytics", report("analytics")],
       ["Review", report("review")], ["Audit", report("audit")], ["Board", report("board")]]

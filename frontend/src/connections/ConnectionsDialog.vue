@@ -5,10 +5,11 @@ import {StoreKey, TransportKey} from "../store/types"
 import AppDialog from "../ui/AppDialog.vue"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
+import {toast, toastError} from "../ui/toasts"
 import AccountPanel from "./AccountPanel.vue"
 import ConnectionList from "./ConnectionList.vue"
 import KeyPanel from "./KeyPanel.vue"
-import {infoText, messageOf, statusText, type PanelHost} from "./shared"
+import {infoText, statusText, type PanelHost} from "./shared"
 import {useScrollFade} from "./useScrollFade"
 
 const api = inject(TransportKey)!
@@ -19,9 +20,8 @@ const open = computed(() => dialogs.state.connections?.open === true)
 const providers = ref<Connection[]>([])
 const selected = ref("")
 const collapsed = ref(true) // always starts collapsed
-const error = ref("")
 const loading = ref("")
-const message = ref({text: "", error: false})
+const message = ref("")
 const generation = ref(0)
 const visited = ref<string[]>([])
 const detail = ref<HTMLElement>()
@@ -40,7 +40,7 @@ function showCurrent() {
   const id = current.value?.id
   if (!id) return
   if (!visited.value.includes(id)) visited.value.push(id)
-  message.value = {text: standing[id] ?? "", error: false}
+  message.value = standing[id] ?? ""
   infoPop.value?.hidePopover()
 }
 // Separate sources: a row update keeps the same id and must not clear the message.
@@ -56,10 +56,13 @@ const hosts = new Map<string, PanelHost>()
 function hostFor(id: string): PanelHost {
   let host = hosts.get(id)
   if (!host) hosts.set(id, host = {
-    report: (text, failed = false) => { message.value = {text, error: failed} },
+    report: (text, failed = false) => {
+      message.value = failed ? standing[id] ?? "" : text
+      if (failed) toast("error", text)
+    },
     standing: (text) => {
       standing[id] = text
-      if (current.value?.id === id) message.value = {text, error: false}
+      if (current.value?.id === id) message.value = text
     },
     update,
   })
@@ -69,7 +72,6 @@ function hostFor(id: string): PanelHost {
 let opening = 0
 async function show() {
   const version = ++opening
-  error.value = ""
   loading.value = providers.value.length ? "" : "Loading…"
   try {
     const answer = await api.listConnections()
@@ -79,10 +81,11 @@ async function show() {
     for (const id in standing) delete standing[id]
     generation.value++
   } catch (failure) {
-    if (version === opening) error.value = messageOf(failure)
-  } finally {
-    if (version === opening) loading.value = ""
+    if (version !== opening) return
+    if (!providers.value.length) loading.value = "Could not load. Close this window and open it again."
+    return toastError(failure)
   }
+  loading.value = ""
 }
 
 watch(() => dialogs.state.connections?.payload, (payload) => {
@@ -105,7 +108,6 @@ defineExpose({reload: show})
         <Icon name="close" />
       </button>
     </div>
-    <p class="small error result-note" role="alert" :hidden="!error">{{ error }}</p>
     <p class="small muted" role="status" :hidden="!loading">{{ loading }}</p>
     <div class="connections-layout" :data-collapsed="collapsed ? '' : undefined">
       <div class="connections-side">
@@ -126,7 +128,7 @@ defineExpose({reload: show})
           <Icon name="chevron" />
         </button>
         <div class="connections-footer-end">
-          <p class="small result-note connections-message" :class="{error: message.error}" role="status" :hidden="!message.text">{{ message.text }}</p>
+          <p class="small result-note connections-message" role="status" :hidden="!message">{{ message }}</p>
           <span class="connections-info" :hidden="!info">
             <button type="button" class="icon-button" popovertarget="connections-info-pop" title="About this connection"
               aria-label="About this connection"><Icon name="info" /></button>
