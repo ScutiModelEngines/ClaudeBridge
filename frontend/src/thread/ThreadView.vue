@@ -32,7 +32,7 @@ const ui: ThreadContext["ui"] = reactive({cards: new Set<string>(), thinking: ne
 // Shared with the composer: it holds a new message back until the rewind has finished.
 const run: ThreadContext["run"] = (kind, operation) => runAction(store, kind, operation)
 
-const WORK_COLUMN_FROM = 860
+const WORK_COLUMN_FROM = 600
 const wide = ref(innerWidth > WORK_COLUMN_FROM)
 let widthObserver: ResizeObserver | undefined
 onMounted(() => {

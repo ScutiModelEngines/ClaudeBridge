@@ -12,9 +12,11 @@
 .turn-ask-text .message-markdown { line-height: inherit; }
 .turn-ask-text[data-clamped] { mask-image: linear-gradient(to top, transparent, #000 .9em); }
 .turn-ask[data-open] .turn-ask-text { max-height: none; }
-.turn-ask-end { flex: none; gap: 4px; min-height: 23px; }
+.turn-ask-end { position: relative; flex: none; gap: 4px; min-height: 23px; }
 .turn-ask-end time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#history .turn-ask-end .msg-actions { margin-block: -4px; }
+/* Over the end of the question, so the hidden buttons take no room from it. */
+#history .turn-ask-end .msg-actions { position: absolute; inset: -4px 100% auto auto; margin: 0; flex-wrap: nowrap; background: var(--panel); }
+#history .message.user > .msg-actions { opacity: 1; }
 .turn-ask-more { width: 30px; height: 30px; margin-block: -4px; }
 .turn-ask-more .icon { width: 14px; height: 14px; }
 .turn-ask-more[aria-expanded=true] .icon { transform: rotate(180deg); }
@@ -22,8 +24,8 @@
 
 .turn-body { display: flex; flex-direction: column-reverse; gap: 10px; padding-block-start: 10px; }
 .turn-answer { min-width: 0; }
-.thread[data-wide=true] .turn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block-start: 16px; }
-.thread[data-wide=true] .turn-body:has(> .turn-work) { grid-template-columns: minmax(0, 1fr) 340px; transition: grid-template-columns 200ms cubic-bezier(.2, .8, .2, 1); }
+.thread[data-wide=true] .turn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 4%, 40px); padding-block-start: 16px; }
+.thread[data-wide=true] .turn-body:has(> .turn-work) { grid-template-columns: minmax(0, 1fr) clamp(200px, 34%, 340px); transition: grid-template-columns 200ms cubic-bezier(.2, .8, .2, 1); }
 /* An open step needs room for its output or diff. */
 .thread[data-wide=true] .turn-body:has(.turn-work .card-toggle[aria-expanded=true]) { grid-template-columns: minmax(0, 1fr) 56%; }
 
@@ -36,6 +38,11 @@
 }
 .turn-work > summary::-webkit-details-marker { display: none; }
 .turn-work > summary .number { font-weight: 400; font-variant-numeric: tabular-nums; }
+.thread[data-wide=false] .turn-work > summary { justify-content: flex-start; align-items: center; }
+.thread[data-wide=false] .turn-work > summary::after {
+  content: ""; width: 6px; height: 6px; border-block-start: 1.5px solid currentColor; border-inline-end: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.thread[data-wide=false] .turn-work[open] > summary::after { transform: rotate(135deg); }
 .turn-earlier { min-height: 30px; margin-inline-start: -6px; padding: 3px 6px; color: var(--accent); font-size: 12px; }
 #history .turn-steps { gap: 0; margin: 0; }
 #history .turn-steps > .message { margin: 4px 0; }
