@@ -5,6 +5,7 @@ import {canSend} from "../store/store"
 import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import ChatSearch from "./ChatSearch.vue"
+import EmptyChat from "./EmptyChat.vue"
 import {buildHistory} from "./history-model"
 import LiveRun from "./LiveRun.vue"
 import {reuse} from "./stable"
@@ -65,6 +66,7 @@ watch(() => buildHistory(session.value, {
   model.value = previous
 }, {immediate: true})
 const opening = computed(() => model.value.empty && !waiting.value && (session.value ? !!session.value.loading : !!props.loading))
+const fresh = computed(() => !!session.value && model.value.empty && !waiting.value && !opening.value)
 
 const {atEnd, sync, jump} = useThreadScroll({
   thread,
@@ -89,6 +91,7 @@ watch(() => session.value?.messages.length, () => {
 })
 
 defineExpose({
+  fresh,
   toggleSearch: () => search.value?.toggle(),
   closeSearch: (restoreFocus = false) => search.value?.close(restoreFocus),
   jumpToLatest: jump
@@ -105,7 +108,8 @@ defineExpose({
     <LiveRun :session="session"><slot name="todo" /></LiveRun>
     <div id="thread-loading" class="skeleton" role="status" v-if="opening"><span class="sr-only">Loading conversation…</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div id="new-history" class="message" :hidden="!model.empty || waiting || opening">
-      <p class="muted">{{ session ? "Start by describing what to work on in this folder." : "Start a new session to begin." }}</p>
+      <EmptyChat v-if="session && fresh" :key="sessionId!" :session="session" />
+      <p v-else-if="!session" class="muted">Start a new session to begin.</p>
     </div>
     <slot name="permission" />
   </section>

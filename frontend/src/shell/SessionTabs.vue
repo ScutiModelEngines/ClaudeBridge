@@ -7,6 +7,7 @@ import {renameRequest} from "./attention"
 import {flip} from "./flip"
 import {activeTabKey, saveLayout, useLayout} from "./layout"
 import {orderActions, type Command as MenuItem} from "../dialogs/session/menu-item"
+import {openNewChat, tabSessions} from "./new-chats"
 import {useSidePanel} from "./panel-state"
 import {bindReorder, type Drop} from "./reorder"
 import SessionTab from "./SessionTab.vue"
@@ -19,10 +20,12 @@ const dialogs = useDialogs()
 const panel = useSidePanel()
 const layout = useLayout(fake)
 const list = ref<HTMLElement>()
-const items = computed(() => [...tabItems(store.state.sessions, layout)])
+const sessions = computed(() => tabSessions(store.state))
+const items = computed(() => [...tabItems(sessions.value, layout)])
+const openNew = () => openNewChat(store, () => dialogs.open("new-session"))
 
 const drop: Drop = (source, target, position, leave) => {
-  flip(list.value, () => moveTab(fake, store.state.sessions, source, target, position, leave))
+  flip(list.value, () => moveTab(fake, sessions.value, source, target, position, leave))
 }
 
 // Saves the shown order and the focused tab, so a restart reopens the same strip.
@@ -114,7 +117,7 @@ function close(id: string) {
   store.actions.select(id)
   dialogs.open("end-session")
 }
-const newTab: MenuItem = ["New tab", () => dialogs.open("new-session")]
+const newTab: MenuItem = ["New tab", openNew]
 
 function tabMenu(event: MouseEvent, id: string) {
   const group = layout.groups.get(id)
@@ -156,6 +159,6 @@ function groupMenu(event: MouseEvent, key: string) {
       </template>
     </div>
     <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"
-      @click="dialogs.open('new-session')"><Icon name="plus" /></button>
+      @click="openNew"><Icon name="plus" /></button>
   </nav>
 </template>

@@ -4,6 +4,7 @@ import {useAlerts} from "./app/alerts"
 import {useBridge} from "./app/bridge"
 import {useNoticeToasts} from "./app/notice-toasts"
 import {useDemoPreview} from "./app/demo-preview"
+import {useDockSlide, useSingleNewChat} from "./app/new-chat"
 import {revealFirstView} from "./app/first-view"
 import {useOverlayAddress} from "./app/overlays"
 import {useScrollFades} from "./app/scroll-fades"
@@ -38,6 +39,7 @@ import {useWelcomeSwap} from "./shell/welcome-swap"
 import WelcomeScreen from "./shell/WelcomeScreen.vue"
 import type {Command as MenuItem} from "./dialogs/session/menu-item"
 import {FakeKey, StoreKey, TransportKey} from "./store/types"
+import {folderName} from "./thread/recent-chats"
 import ThreadView from "./thread/ThreadView.vue"
 import {useDialogs} from "./ui/dialogs"
 import ToastStack from "./ui/ToastStack.vue"
@@ -53,6 +55,11 @@ const thread = ref<InstanceType<typeof ThreadView>>()
 const welcome = ref<InstanceType<typeof WelcomeScreen>>()
 const contextMenu = ref<InstanceType<typeof ContextMenu>>()
 const searchOpen = ref(false)
+const dock = ref<HTMLElement>()
+const fresh = computed(() => thread.value?.fresh ?? false)
+const folder = computed(() => folderName(store.state.byId[store.state.activeId ?? ""]?.meta.cwd ?? ""))
+useDockSlide(dock, () => fresh.value, () => store.state.activeId)
+useSingleNewChat(store, (id) => composer.value?.read(id))
 
 const {loading, error, load} = useStartup(store, transport, fake)
 const {shown, hold} = useWelcomeSwap(loading, error)
@@ -141,13 +148,14 @@ defineExpose({chat: {ready, showPreview}})
     <div class="workspace" :data-panel="docked" :hidden="shown">
       <SidePanel :loading="loading" :error="error" :search-open="searchOpen" @stop-bridge="stop" @restart-bridge="restart"
         @update-bridge="update" @context-menu="openMenu" @search-chat="searchChat" />
-      <main class="conversation" aria-label="Session conversation">
+      <main class="conversation" :data-fresh="fresh ? '' : undefined" aria-label="Session conversation">
         <ChatNameBar><ChatMetrics @show-context="panel.revealSection('context')" /></ChatNameBar>
         <ThreadView ref="thread" :composer="composer" :loading="loading" @search-toggle="onSearchToggle">
           <template #todo><TodoBlock /></template>
           <template #permission><PermissionCard @cleared="focusComposer" /></template>
         </ThreadView>
-        <div class="dock">
+        <div ref="dock" class="dock">
+          <h2 v-if="fresh" class="new-chat-title">What should we do in {{ folder }}?</h2>
           <Composer ref="composer" />
           <FooterLine :loading="loading" />
         </div>
