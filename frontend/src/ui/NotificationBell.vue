@@ -5,14 +5,14 @@ import {clearNotifications, readNotifications, toastState} from "./toasts"
 
 const id = useId()
 const open = ref(false)
-const pulls = ref(0) // each opening and closing opens the hole behind the bell once
+const presses = ref(0)
+const shakes = computed(() => toastState.arrivals + presses.value)
 const badge = computed(() => toastState.unread > 9 ? "9+" : String(toastState.unread))
 const label = computed(() => toastState.unread ? `Notifications, ${toastState.unread} new` : "Notifications")
 const timeOf = (at: number) => new Date(at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})
 
 function onToggle(event: ToggleEvent) {
   open.value = event.newState === "open"
-  pulls.value++
   readNotifications(open.value)
 }
 onBeforeUnmount(() => { if (open.value) readNotifications(false) })
@@ -20,10 +20,9 @@ onBeforeUnmount(() => { if (open.value) readNotifications(false) })
 
 <template>
   <div class="bell">
-    <button type="button" class="icon-button" :popovertarget="id" :aria-expanded="open" :aria-label="label" title="Notifications">
-      <span v-if="pulls" :key="pulls" class="bell-hole" aria-hidden="true" />
+    <button type="button" class="icon-button" :popovertarget="id" :aria-expanded="open" :aria-label="label" title="Notifications" @click="presses++">
       <!-- A new key mounts the icon again, which plays the shake. -->
-      <Icon :key="toastState.arrivals" name="bell" :extra="toastState.arrivals ? 'bell-shake' : ''" />
+      <Icon :key="shakes" name="bell" :extra="shakes ? 'bell-shake' : ''" />
       <span v-if="toastState.unread" class="bell-badge" aria-hidden="true">{{ badge }}</span>
     </button>
     <div :id="id" class="notifications" popover role="region" aria-label="Notifications" @toggle="onToggle">

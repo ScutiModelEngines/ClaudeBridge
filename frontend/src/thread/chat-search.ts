@@ -49,7 +49,8 @@ export function findMatches(history: HTMLElement, query: string): Range[] {
 export function revealMatch(range: Range, thread: HTMLElement, history: HTMLElement) {
   const element = range.startContainer.parentElement!;
   for (let parent: HTMLElement | null = element; parent && parent !== history; parent = parent.parentElement) {
-    if (parent.matches("details:not([open])")) parent.querySelector<HTMLElement>(":scope > summary")?.click();
+    if (parent.matches(".turn-work")) (parent as HTMLDetailsElement).open = true;
+    else if (parent.matches("details:not([open])")) parent.querySelector<HTMLElement>(":scope > summary")?.click();
     if (parent.matches(".turn-steps > [hidden]")) parent.closest(".turn-work")?.querySelector<HTMLElement>(".turn-earlier")?.click();
     if (parent.matches("[data-clamped]")) parent.closest(".turn-ask")?.querySelector<HTMLElement>(".turn-ask-more")?.click();
     if (parent.matches(".card-body[hidden]")) (parent.previousElementSibling as HTMLElement).click();

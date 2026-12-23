@@ -23,7 +23,7 @@ html.booting .toasts { visibility: hidden; }
 html.vt .toasts { view-transition-name: vt-toasts; }
 
 .bell { flex: none; margin-inline-start: auto; }
-.bell > .icon-button { position: relative; z-index: 0; }
+.bell > .icon-button { position: relative; }
 .bell-badge {
   position: absolute; top: 0; right: 0; min-width: 15px; height: 15px; padding-inline: 3px; border-radius: 999px;
   display: grid; place-items: center; background: var(--error); color: var(--bg);
@@ -43,14 +43,14 @@ html.vt .toasts { view-transition-name: vt-toasts; }
   margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--panel); color: var(--text); box-shadow: 0 6px 18px #0005;
 }
-/* The bell is a black hole. --pull runs from 0 (at rest) to 1 (swallowed): the side near the bell narrows first, then the
+/* The bell pulls the panel in. --pull runs from 0 (at rest) to 1 (swallowed): the side near the bell narrows first, then the
    panel stretches, turns and falls in. Opening runs the same way back, and a press halfway turns it around. */
 @property --pull { syntax: "<number>"; inherits: false; initial-value: 0; }
 .notifications {
   --pull: 1;
   --rest: calc(1 - var(--pull));
-  --hole-x: calc(100% - 16px); --hole-y: -24px;
-  transform-origin: var(--hole-x) var(--hole-y);
+  --bell-x: calc(100% - 16px); --bell-y: -24px;
+  transform-origin: var(--bell-x) var(--bell-y);
   transform: rotate(calc(pow(var(--pull), 3) * 75deg)) scale(pow(var(--rest), 1.6), pow(var(--rest), .9)) perspective(600px) rotateX(calc(var(--pull) * 80deg)); /* the tilt narrows the near side */
   opacity: calc(var(--rest) * 8);
   transition: --pull 520ms cubic-bezier(.5, 0, .8, .4), display 520ms allow-discrete, overlay 520ms allow-discrete;
@@ -58,16 +58,6 @@ html.vt .toasts { view-transition-name: vt-toasts; }
 .notifications:not(:popover-open) { pointer-events: none; }
 .notifications:popover-open { --pull: 0; transition-timing-function: cubic-bezier(.2, .6, .5, 1); }
 @starting-style { .notifications:popover-open { --pull: 1; } }
-.bell-hole {
-  position: absolute; inset: -3px; z-index: -1; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, var(--bg) 52%, transparent 54%), conic-gradient(transparent, var(--accent), transparent 55%, var(--accent), transparent);
-  animation: bell-hole 620ms ease-in-out both;
-}
-@keyframes bell-hole {
-  from { transform: scale(0); }
-  35%, 65% { transform: scale(1) rotate(270deg); }
-  to { transform: scale(0) rotate(540deg); }
-}
 .notifications-head { min-height: 44px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); }
 .notifications-empty { padding: 16px 12px; }
 .notifications-list { max-height: min(420px, 60vh); margin: 0; padding: 0 calc(12px - var(--sb)) 0 12px; overflow-y: auto; scrollbar-gutter: stable; list-style: none; }
@@ -80,5 +70,5 @@ html.vt .toasts { view-transition-name: vt-toasts; }
 @media (min-width: 800px) { .toasts[data-beside] { right: 380px; } }
 @media (max-width: 699px) {
   .toasts { top: calc(60px + env(safe-area-inset-top)); }
-  .notifications { top: calc(52px + env(safe-area-inset-top)); --hole-x: calc(100% - 24px); --hole-y: -26px; }
+  .notifications { top: calc(52px + env(safe-area-inset-top)); --bell-x: calc(100% - 24px); --bell-y: -26px; }
 }

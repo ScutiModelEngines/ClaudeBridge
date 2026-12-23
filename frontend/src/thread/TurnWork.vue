@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import {computed, inject} from "vue"
+import {computed, inject, nextTick, ref} from "vue"
 import {spoken} from "../lib/format"
+import Icon from "../ui/Icon.vue"
 import HistoryNode from "./HistoryNode.vue"
+import {showSteps, stepsShown} from "./steps-shown"
 import TurnSummary from "./TurnSummary.vue"
 import type {TurnNode} from "./turns"
 import {ThreadKey} from "./types"
@@ -12,8 +14,9 @@ const thread = inject(ThreadKey)!
 const RECENT = 8
 const key = computed(() => "work:" + props.node.key)
 const allKey = computed(() => "all:" + props.node.key)
-// Beside the answer it is open; on a narrow page it is one line above it.
-const open = computed(() => thread.ui.folds.get(key.value) ?? thread.wide)
+// Beside the answer it follows one choice for all turns; on a narrow page each turn starts as one line above the answer.
+const open = computed(() => thread.ui.folds.get(key.value) ?? (thread.wide && stepsShown.value))
+const root = ref<HTMLElement>()
 const all = computed(() => thread.ui.folds.get(allKey.value) ?? false)
 // One hidden row would only be traded for the button.
 const earlier = computed(() => props.node.work.length > RECENT + 1 ? props.node.work.length - RECENT : 0)
@@ -21,12 +24,32 @@ const time = computed(() => {
   const seconds = props.node.done.reduce((sum, done) => sum + Number(done.duration_s ?? 0), 0)
   return seconds ? spoken(seconds) : ""
 })
+
+async function toggle() {
+  const next = !open.value
+  if (!thread.wide) {
+    thread.ui.folds.set(key.value, next)
+    return
+  }
+  const scroller = root.value!.closest(".thread")!
+  const before = root.value!.getBoundingClientRect().top
+  for (const fold of [...thread.ui.folds.keys()]) if (fold.startsWith("work:")) thread.ui.folds.delete(fold)
+  showSteps(next)
+  await nextTick()
+  scroller.scrollTop += root.value!.getBoundingClientRect().top - before // turns above changed height too
+}
+
+// Chat search opens the steps of one turn without changing the choice.
+function onToggle(event: Event) {
+  const shown = (event.target as HTMLDetailsElement).open
+  if (shown !== open.value) thread.ui.folds.set(key.value, shown)
+}
 </script>
 
 <template>
-  <details class="turn-work" :open="open" :data-all="all && earlier ? '' : undefined">
-    <summary @click.prevent="thread.ui.folds.set(key, !open)">
-      <span>{{ node.steps === 1 ? "1 step" : node.steps + " steps" }}</span><span class="muted number">{{ time }}</span>
+  <details ref="root" class="turn-work" :open="open" :data-all="all && earlier ? '' : undefined" @toggle="onToggle">
+    <summary :title="open ? 'Hide steps' : 'Show steps'" @click.prevent="toggle">
+      <span>{{ node.steps === 1 ? "1 step" : node.steps + " steps" }}</span><span v-if="time" class="muted number">{{ time }}</span><Icon name="chevron" />
     </summary>
     <button v-if="earlier" type="button" class="turn-earlier" :aria-expanded="all" @click="thread.ui.folds.set(allKey, !all)">
       {{ all ? "Show only the latest" : `Show ${earlier} earlier` }}
