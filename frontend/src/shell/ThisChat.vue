@@ -7,6 +7,7 @@ import SelectMenu from "../ui/SelectMenu.vue"
 import {toastError} from "../ui/toasts"
 import {press} from "../ui/usePress"
 import {folderName} from "./layout"
+import {isNewChatId} from "./new-chats"
 import {useSidePanel} from "./panel-state"
 
 defineProps<{searchOpen?: boolean}>()
@@ -20,6 +21,7 @@ const store = inject(StoreKey)!
 const dialogs = useDialogs()
 const {chatOpen, toggleChat} = useSidePanel()
 const session = computed(() => store.state.byId[store.state.activeId ?? ""])
+const started = computed(() => !isNewChatId(store.state.activeId, store.state))
 const context = computed(() => session.value?.context.window ? session.value.context : undefined)
 const percent = computed(() => Math.max(0, Math.min(100, context.value?.percent ?? 0)))
 const parts = computed(() => (context.value?.categories ?? [])
@@ -62,7 +64,7 @@ async function changeFolder() {
 </script>
 
 <template>
-  <section v-if="session" class="this-chat" :data-open="chatOpen" aria-label="This chat">
+  <section v-if="session && started" class="this-chat" :data-open="chatOpen" aria-label="This chat">
     <button type="button" class="this-chat-head" :aria-expanded="chatOpen" aria-controls="this-chat-body" @click="toggleChat()">
       <span>This chat</span><span class="this-chat-percent">{{ context ? `${context.percent}% used` : "" }}</span><Icon name="chevron" />
     </button>

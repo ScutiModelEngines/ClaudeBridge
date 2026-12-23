@@ -1,5 +1,5 @@
 import {nextTick, watch, type Ref} from "vue"
-import {isNewChat} from "../shell/new-chats"
+import {isNewChatId} from "../shell/new-chats"
 import type {Store} from "../store/types"
 import type {Draft} from "../thread/types"
 
@@ -18,7 +18,7 @@ export function useDockSlide(dock: Ref<HTMLElement | undefined>, fresh: () => bo
 
 /** Starting another new chat replaces the open one, unless something was typed or attached there. */
 export function useSingleNewChat(store: Store, draftOf: (id: string) => Draft | undefined) {
-  const isNew = (id: string | null) => store.state.sessions.some((row) => row.id === id && isNewChat(row, store.state))
+  const isNew = (id: string | null) => isNewChatId(id, store.state)
   watch(() => store.state.activeId, (id, before) => {
     if (before === null || !isNew(id) || !isNew(before)) return
     const draft = draftOf(before)

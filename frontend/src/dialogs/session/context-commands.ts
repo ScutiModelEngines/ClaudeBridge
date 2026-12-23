@@ -1,4 +1,5 @@
 import {nextTick} from "vue"
+import {isNewChatId} from "../../shell/new-chats"
 import type {Store} from "../../store/types"
 import {useDialogs} from "../../ui/dialogs"
 import {copy, fieldCommands, pasteIntoPrompt, promptCommands} from "./context-text"
@@ -55,7 +56,8 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
   const connections: Command = ["Connections", () => dialogs.open("connections")]
   const reloadMcp: Command = ["Reload servers", mcp[1]]
   const reloadConnections: Command = ["Reload connections", connections[1]]
-  const panelViews = (): Command[] => [["Show chats", showPanel], ["Show this chat", showChat, store.state.activeId === null]]
+  const panelViews = (): Command[] => [["Show chats", showPanel], ["Show this chat", showChat,
+    store.state.activeId === null || isNewChatId(store.state.activeId, store.state)]]
 
   const is = (selector: string) => anchor.matches(selector)
   let commands: Command[]

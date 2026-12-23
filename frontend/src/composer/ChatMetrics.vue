@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import {computed, onUnmounted, ref} from "vue"
+import {isNewChatId} from "../shell/new-chats"
 import MetricRing from "./MetricRing.vue"
 import {useActiveSession} from "./useActiveSession"
 import {useQuota} from "./useQuota"
 
 const emit = defineEmits<{"show-context": []}>()
-const {activeId, session} = useActiveSession()
+const {store, activeId, session} = useActiveSession()
 const {reading} = useQuota(session, activeId)
 const shortCount = (tokens: number) => tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`
 
 const metrics = computed(() => {
   const context = session.value?.context
   const percent = context && context.window > 0 ? Math.round(context.percent ?? 100 * context.used / context.window) : null
-  const list = [{key: "chat-context", label: "Ctx", button: true, percent, suffix: "", description: percent === null
+  const list = [{key: "chat-context", label: "Ctx", button: !isNewChatId(activeId.value, store.state), percent, suffix: "", description: percent === null
     ? "Context: no reading yet"
     : `Context: ${percent}% · ${shortCount(context!.used)} / ${shortCount(context!.window)} tokens`}]
   for (const [key, label, minutes, name] of [["chat-limit-five", "5h", 300, "5 hour"], ["chat-limit-weekly", "7d", 10_080, "weekly"]] as const) {
