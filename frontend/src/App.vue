@@ -15,7 +15,6 @@ import ChatMetrics from "./composer/ChatMetrics.vue"
 import Composer from "./composer/Composer.vue"
 import FooterLine from "./composer/FooterLine.vue"
 import PermissionCard from "./composer/PermissionCard.vue"
-import StatusBand from "./composer/StatusBand.vue"
 import TodoBlock from "./composer/TodoBlock.vue"
 import ConnectionsDialog from "./connections/ConnectionsDialog.vue"
 import AttachmentPreview from "./dialogs/AttachmentPreview.vue"
@@ -149,7 +148,6 @@ defineExpose({chat: {ready, showPreview}})
           <template #permission><PermissionCard @cleared="focusComposer" /></template>
         </ThreadView>
         <div class="dock">
-          <StatusBand />
           <Composer ref="composer" />
           <FooterLine :loading="loading" />
         </div>

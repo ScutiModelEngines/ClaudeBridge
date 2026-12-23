@@ -42,6 +42,8 @@ export interface ThreadContext {
   readonly session: SessionState | undefined;
   readonly rework: boolean;
   readonly composer: ComposerPort | undefined;
+  /** Room for the work column beside the answer. */
+  readonly wide: boolean;
   /** What the user opened or closed, and the message being edited; cleared on a session change. */
   ui: {
     cards: Set<string>;

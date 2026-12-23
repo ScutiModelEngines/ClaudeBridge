@@ -4,7 +4,7 @@ import {StoreKey, type SessionMessage} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import {turnSummary} from "./turn-summary"
 
-const props = defineProps<{done: NonNullable<SessionMessage["done"]>}>()
+const props = defineProps<{done: NonNullable<SessionMessage["done"]>; compact?: boolean}>() // compact: the time stands elsewhere
 const store = inject(StoreKey)!
 const view = computed(() => turnSummary(props.done, store.state.providers))
 const rateTitle = (rate: string) => rate.startsWith("~") ? "Estimated from the saved times, so a little low" : undefined
@@ -14,7 +14,7 @@ const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.val
 <template>
   <div class="turn-done small muted">
     <p class="turn-facts">
-      <span><Icon name="clock" />Replied in {{ view.time }}</span>
+      <span v-if="!compact"><Icon name="clock" />Replied in {{ view.time }}</span>
       <span v-if="view.at">{{ view.at }}</span>
       <span v-if="view.provider"><Icon v-if="hasIcon" :name="'p-' + view.providerId" />{{ view.provider }}</span>
       <span v-if="view.model">{{ view.model }}</span>

@@ -19,11 +19,13 @@ const tool = computed(() => {
   const path = diff?.path ?? (typeof input?.file_path === "string" ? input.file_path : undefined)
   const compact = String(path ?? input?.command ?? inputText(input)).replace(/\s+/g, " ").trim().slice(0, 80)
   return {
-    name, input, diff, status, error: !!data.is_error,
+    name, input, diff, status, isPath: path !== undefined, error: !!data.is_error,
     label: diff ? compact : path ?? compact,
     output: data.complete && (!diff || data.is_error) ? outputText(data.content) : null
   }
 })
+const short = computed(() => tool.value.isPath ? tool.value.label.split(/[\\/]/).slice(-2).join("/") : tool.value.label)
+const working = computed(() => tool.value.status === "Running" && ["requesting", "streaming"].includes(thread.session?.status ?? ""))
 const open = computed(() => thread.ui.cards.has(props.node.key))
 
 function toggle() {
@@ -36,9 +38,10 @@ function toggle() {
     :data-tool="tool.name" :data-repeat="node.repeat">
     <button type="button" class="card-toggle" :aria-controls="bodyId" :aria-expanded="open" @click="toggle">
       <Icon name="chevron" extra="chevron" />
-      <Icon :name="tool.diff ? 'file' : 'terminal'" />
-      <strong>{{ tool.name }}</strong>
-      <span class="card-input mono" :title="tool.diff?.path">{{ tool.label }}</span>
+      <span v-if="working" class="spinner" aria-hidden="true"></span>
+      <Icon v-else :name="tool.isPath ? 'file' : 'terminal'" />
+      <strong :title="tool.name">{{ tool.name.split("__").pop() }}</strong>
+      <span class="card-input mono" :title="tool.diff?.path ?? tool.label">{{ short }}</span>
       <span v-if="node.repeat > 1" class="card-repeat mono">×{{ node.repeat }}</span>
       <span class="card-end row">
         <template v-if="tool.diff">

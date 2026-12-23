@@ -7,6 +7,7 @@ import {TransportKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import {actionPending, runAction} from "./actions"
 import FooterPicker from "./FooterPicker.vue"
+import StatusBand from "./StatusBand.vue"
 import {useActiveSession} from "./useActiveSession"
 
 // loading: the session list is still on its way.
@@ -105,6 +106,7 @@ const changeFolder = () => runAction(store, "patch", () => store.actions.setFold
     <FooterPicker :ref="(each) => keep('mode', each)" name="mode" :choices="pickers[3].choices" :value="pickers[3].value"
       :label="pickers[3].label" :button-mark="pickers[3].buttonMark" :disabled="locked" @pick="pick(pickers[3], $event)" />
     <div class="row footer-end">
+      <StatusBand />
       <span class="run-state row" role="status"><span id="run-label" class="sr-only">{{ runLabel }}</span></span>
       <button id="folder-button" type="button" :title="cwd ? 'Change folder: ' + cwd : 'Change folder'" :disabled="locked" @click="changeFolder">
         <Icon name="folder" /><span id="folder-label">{{ cwd ? folder : "No folder" }}</span>

@@ -88,7 +88,7 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
     const text = find<HTMLElement>(".toast-copy p", anchor)?.textContent ?? ""
     commands = [["Copy text", () => copy(text)]]
   } else if (is(".status-band")) {
-    commands = [press("Toggle session details", "#session-status-toggle"), ["Analytics", report("analytics")],
+    commands = [["Analytics", report("analytics")],
       ["Review", report("review")], ["Audit", report("audit")], ["Board", report("board")]]
   } else if (is(".footer-line")) {
     commands = ["provider", "model", "effort", "mode"].map((name) =>

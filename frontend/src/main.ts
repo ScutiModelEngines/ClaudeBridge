@@ -12,6 +12,7 @@ import './styles/settings.css'
 import './styles/connections.css'
 import './styles/mcp.css'
 import './styles/toasts.css'
+import './styles/turns.css'
 
 // Not top-level await: the build targets browsers without it.
 async function start() {

@@ -1,0 +1,62 @@
+/* One turn of the chat: your question as a pinned heading, the answer, and the steps beside it. */
+.thread[data-fade-top] { mask-image: none; }
+.thread[data-fade-bottom] { mask-image: linear-gradient(to top, transparent, #000 18px); }
+.turn + .turn { margin-block-start: 28px; }
+#history .message.user { display: contents; } /* the heading then sticks for the whole turn */
+.turn-ask {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 16px;
+  margin-inline: calc(var(--side) * -1); padding: 12px var(--side); border-block-end: 1px solid var(--line); background: var(--panel);
+}
+.turn-ask[data-open] { position: static; }
+.turn-ask-text { flex: 1; min-width: 0; max-height: calc(3 * 1.5 * 15px); overflow: hidden; font-size: 15px; line-height: 1.5; font-weight: 600; }
+.turn-ask-text .message-markdown { line-height: inherit; }
+.turn-ask-text[data-clamped] { mask-image: linear-gradient(to top, transparent, #000 .9em); }
+.turn-ask[data-open] .turn-ask-text { max-height: none; }
+.turn-ask-end { flex: none; gap: 4px; min-height: 23px; }
+.turn-ask-end time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#history .turn-ask-end .msg-actions { margin-block: -4px; }
+.turn-ask-more { width: 30px; height: 30px; margin-block: -4px; }
+.turn-ask-more .icon { width: 14px; height: 14px; }
+.turn-ask-more[aria-expanded=true] .icon { transform: rotate(180deg); }
+.turn-ask .message-edit { flex: 1; min-width: 0; display: grid; gap: 6px; }
+
+.turn-body { display: flex; flex-direction: column-reverse; gap: 10px; padding-block-start: 10px; }
+.turn-answer { min-width: 0; }
+.thread[data-wide=true] .turn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block-start: 16px; }
+.thread[data-wide=true] .turn-body:has(> .turn-work) { grid-template-columns: minmax(0, 1fr) 340px; transition: grid-template-columns 200ms cubic-bezier(.2, .8, .2, 1); }
+/* An open step needs room for its output or diff. */
+.thread[data-wide=true] .turn-body:has(.turn-work .card-toggle[aria-expanded=true]) { grid-template-columns: minmax(0, 1fr) 56%; }
+
+.turn-work { min-width: 0; color: var(--muted); }
+.thread[data-wide=true] .turn-work { align-self: start; }
+.thread[data-wide=true] .turn-work:not([data-all], :has(.card-toggle[aria-expanded=true])) { position: sticky; top: calc(var(--pinned) + 16px); }
+.turn-work > summary {
+  display: flex; justify-content: space-between; gap: 12px; min-height: 30px; margin-inline: -6px; padding: 4px 6px;
+  color: var(--text); font-weight: 500; list-style: none;
+}
+.turn-work > summary::-webkit-details-marker { display: none; }
+.turn-work > summary .number { font-weight: 400; font-variant-numeric: tabular-nums; }
+.turn-earlier { min-height: 30px; margin-inline-start: -6px; padding: 3px 6px; color: var(--accent); font-size: 12px; }
+#history .turn-steps { gap: 0; margin: 0; }
+#history .turn-steps > .message { margin: 4px 0; }
+#history .turn-steps > .thinking-block { margin: 0; }
+#history .turn-steps .card-toggle { display: flex; margin-inline: -6px; width: calc(100% + 12px); }
+#history .turn-steps .card-toggle > .chevron { display: none; }
+#history .turn-steps .card-toggle > .spinner { flex: none; margin: 1px; }
+#history .turn-steps .card-input { white-space: nowrap; }
+#history .turn-steps .card-toggle > strong { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+#history .turn-steps [data-status=running] .card-input { color: var(--accent); }
+/* The icon and the text already say what these are. */
+#history .turn-steps :is([data-tool=Bash], [data-tool=PowerShell], [data-tool=Edit], [data-tool=Write]) .card-toggle > strong {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.turn-answer > .turn-done { margin-block: 0 20px; }
+#history .turn-work > .turn-done { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
+.add-report { display: none; }
+@media (max-width: 699px) {
+  .add-report { display: block; }
+  .turn-ask { gap: 10px; }
+  .turn-ask-text { max-height: calc(2 * 1.5 * 15px); }
+  .turn-ask-more { width: 44px; height: 44px; margin-block: -10px; }
+  .turn-work > summary, .turn-earlier { min-height: 44px; align-items: center; }
+}

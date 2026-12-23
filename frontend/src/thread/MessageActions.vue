@@ -101,7 +101,6 @@ const steered = computed(() => !!props.message.steered)
 
 <template>
   <div class="msg-actions row">
-    <span v-if="user" class="small muted msg-time">{{ ago() }}</span>
     <template v-if="user && !steered">
       <button type="button" class="icon-button msg-action" title="Retry from here" aria-label="Retry from here"
         :disabled="!thread.rework" @click="retry"><Icon name="retry" /></button>

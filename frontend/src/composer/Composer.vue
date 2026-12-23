@@ -3,12 +3,14 @@ import {computed, inject, nextTick, onMounted, onUnmounted, ref, watch} from "vu
 import type {Attachment} from "../api/types"
 import {toMarkdown, toPromptText} from "../lib/prompt-fences"
 import {FakeKey} from "../store/types"
+import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 import {actionPending, runAction} from "./actions"
 import AttachmentTiles from "./AttachmentTiles.vue"
 import {useDraftStore} from "./drafts"
 import PromptEditor from "./PromptEditor.vue"
+import {reports} from "./reports"
 import SlashMenu from "./SlashMenu.vue"
 import {useActiveSession} from "./useActiveSession"
 import {useAttachments} from "./useAttachments"
@@ -181,6 +183,11 @@ function attach() {
   addMenu.value?.close()
   fileInput.value?.click()
 }
+const dialogs = useDialogs()
+function openReport(kind: string) {
+  addMenu.value?.close()
+  dialogs.open("info", kind)
+}
 function onAddKey(event: KeyboardEvent) {
   if (event.key !== "ArrowDown") return
   event.preventDefault()
@@ -257,6 +264,7 @@ defineExpose({read, fill, focus, showSlash})
   <MenuPopover id="add-menu" ref="addMenu" :anchor="addButton" aria-label="Add to message">
     <button id="attach-example" type="button" @click="attach">Attach files</button>
     <button id="show-slash" type="button" @click="showSlash">Slash commands</button>
+    <button v-for="[kind, label] in reports" :key="kind" type="button" class="add-report" @click="openReport(kind)">{{ label }}</button>
   </MenuPopover>
   <SlashMenu ref="slashMenu" :anchor="form" :commands="slashCommands" :active="slashActive" @pick="pickCommand"
     @activate="slashActive = $event; refreshCaret()" @key="onSlashKey" @toggle="onSlashToggle" />

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import {computed, inject, provide, reactive, ref, shallowRef, watch} from "vue"
+import {computed, inject, onMounted, onUnmounted, provide, reactive, ref, shallowRef, watch} from "vue"
 import {runAction} from "../composer/actions"
 import {canSend} from "../store/store"
 import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import ChatSearch from "./ChatSearch.vue"
-import HistoryNode from "./HistoryNode.vue"
-import {buildHistory, type HistoryModel} from "./history-model"
+import {buildHistory} from "./history-model"
 import LiveRun from "./LiveRun.vue"
 import {reuse} from "./stable"
+import TurnItem from "./TurnItem.vue"
+import {groupTurns, type TurnNode} from "./turns"
 import {ThreadKey, type ComposerPort, type ThreadContext} from "./types"
 import {useThreadScroll} from "./use-scroll"
 
@@ -31,22 +32,36 @@ const ui: ThreadContext["ui"] = reactive({cards: new Set<string>(), thinking: ne
 // Shared with the composer: it holds a new message back until the rewind has finished.
 const run: ThreadContext["run"] = (kind, operation) => runAction(store, kind, operation)
 
+const WORK_COLUMN_FROM = 860
+const wide = ref(innerWidth > WORK_COLUMN_FROM)
+let widthObserver: ResizeObserver | undefined
+onMounted(() => {
+  widthObserver = new ResizeObserver(([entry]) => {
+    const width = (entry.target as HTMLElement).offsetWidth
+    if (width) wide.value = width > WORK_COLUMN_FROM // 0 while the start panel shows
+  })
+  widthObserver.observe(thread.value!)
+})
+onUnmounted(() => widthObserver?.disconnect())
+
 provide(ThreadKey, {
   get sessionId() { return sessionId.value },
   get session() { return session.value },
   get rework() { return rework.value },
   get composer() { return props.composer },
+  get wide() { return wide.value },
   ui, run
 })
 
-let previous: HistoryModel | undefined
-const model = shallowRef<HistoryModel>({items: [], empty: true})
+interface Model { turns: TurnNode[]; empty: boolean }
+let previous: Model | undefined
+const model = shallowRef<Model>({turns: [], empty: true})
 watch(() => buildHistory(session.value, {
   busy: ["requesting", "streaming"].includes(session.value?.status ?? ""),
   done: canSend(session.value?.status),
   editingId: ui.editing?.messageId
 }), (next) => {
-  previous = {items: reuse(previous?.items, next.items), empty: next.empty}
+  previous = {turns: reuse(previous?.turns, groupTurns(next.items)), empty: next.empty}
   model.value = previous
 }, {immediate: true})
 const opening = computed(() => model.value.empty && !waiting.value && (session.value ? !!session.value.loading : !!props.loading))
@@ -54,7 +69,7 @@ const opening = computed(() => model.value.empty && !waiting.value && (session.v
 const {atEnd, sync, jump} = useThreadScroll({
   thread,
   sessionId: () => sessionId.value,
-  content: [() => model.value.items, () => session.value?.pendingPermission, () => session.value?.permissionResult,
+  content: [() => model.value.turns, () => session.value?.pendingPermission, () => session.value?.permissionResult,
     () => session.value?.todos, () => session.value?.status],
   hold: () => search.value?.hasMatch() ?? false
 })
@@ -83,9 +98,9 @@ defineExpose({
 <template>
   <ChatSearch ref="search" :thread="thread" :history="history"
     @toggle="(open, restoreFocus) => emit('search-toggle', open, restoreFocus)" />
-  <section ref="thread" class="thread" id="thread" aria-label="Conversation history" tabindex="0" @scroll.passive="sync">
+  <section ref="thread" class="thread" id="thread" :data-wide="wide" aria-label="Conversation history" tabindex="0" @scroll.passive="sync">
     <div ref="history" id="history">
-      <HistoryNode v-for="node in model.items" :key="sessionId + node.kind + node.key" :node="node" />
+      <TurnItem v-for="turn in model.turns" :key="sessionId + turn.key" :node="turn" />
     </div>
     <LiveRun :session="session"><slot name="todo" /></LiveRun>
     <div id="thread-loading" class="skeleton" role="status" v-if="opening"><span class="sr-only">Loading conversation…</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -94,6 +109,6 @@ defineExpose({
     </div>
     <slot name="permission" />
   </section>
-  <button type="button" class="jump-latest row" id="jump-latest" aria-controls="thread"
-    :hidden="!session || atEnd" @click="jump">Jump to latest <Icon name="down" /></button>
+  <button type="button" class="jump-latest" id="jump-latest" aria-controls="thread" title="Jump to latest" aria-label="Jump to latest"
+    :hidden="!session || atEnd" @click="jump"><Icon name="down" /></button>
 </template>
