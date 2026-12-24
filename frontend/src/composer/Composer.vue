@@ -249,7 +249,7 @@ defineExpose({read, fill, focus, showSlash})
       :hidden="!history.indicator.value" :title="history.indicator.value?.title"
       :aria-label="history.indicator.value?.label">{{ history.indicator.value?.text }}</span></label>
     <AttachmentTiles :files="files" @remove="removeFile" />
-    <PromptEditor ref="editor" v-model="text" :disabled="locked" :placeholder="placeholder" :suffix="suggestion?.suffix"
+    <PromptEditor ref="editor" v-model="text" :disabled="locked" :placeholder="suggestion?.suffix ? '' : placeholder" :suffix="suggestion?.suffix"
       @edit="onEdit" @caret="refreshCaret" />
     <input id="file-input" ref="fileInput" type="file" multiple hidden @change="onFiles">
     <div class="row composer-actions">
