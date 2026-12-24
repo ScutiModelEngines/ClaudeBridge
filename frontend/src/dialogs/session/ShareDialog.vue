@@ -41,9 +41,9 @@ function onOpenChange(value: boolean) {
         <button type="button" class="icon-button modal-close" data-close="info-dialog" aria-label="Close" title="Close" autofocus @click="dialogs.close('share')"><Icon name="close" /></button>
       </div>
       <p id="info-copy">Copy this link to reopen this session in ClaudeBridge.</p>
-      <div id="info-link-row">
+      <div id="info-link-row" class="field-with-button">
         <input id="info-link" ref="input" :value="link" aria-label="Session link" readonly>
-        <CopyButton label="Copy link" :get-text="text" style="position: static" />
+        <CopyButton label="Copy link" :get-text="text" />
       </div>
     </template>
   </AppDialog>

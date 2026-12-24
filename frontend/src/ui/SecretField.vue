@@ -19,7 +19,7 @@ function onInput(event: Event) {
 <template>
   <div class="connections-field">
     <label class="connections-label" :for="id">{{ label }}</label>
-    <div class="connections-secret">
+    <div class="field-with-button">
       <input :id="id" :type="shown ? 'text' : 'password'" :name="name" :value="modelValue" :placeholder="placeholder"
         autocomplete="off" spellcheck="false" :aria-describedby="hint ? `${id}-hint` : undefined" @input="onInput">
       <button type="button" class="icon-button" :title="`${shown ? 'Hide' : 'Show'} ${label}`"

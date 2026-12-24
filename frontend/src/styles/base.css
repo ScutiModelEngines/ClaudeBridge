@@ -87,12 +87,17 @@ select, input:not([type=checkbox]) { background: var(--surface); border: 1px sol
 input, textarea, .composer { transition: background-color .12s; }
 ::placeholder { color: var(--muted); }
 :is(input:not([type=checkbox]), .message-edit textarea, #workflow-dialog textarea):focus, .composer:has(textarea:focus) { background: var(--hover); }
-.composer:has(textarea:focus), .connections-secret:focus-within { --hover: var(--pressed-bg); } /* buttons inside still show their hover */
+.composer:has(textarea:focus), .field-with-button:focus-within { --hover: var(--pressed-bg); } /* buttons inside still show their hover */
 input::-ms-reveal, input::-ms-clear { display: none; } /* the browser's own show-password and clear buttons draw an unthemed line and focus box inside the field */
 .icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
 a.icon-button { border: 1px solid transparent; transition: background-color .12s, border-color .12s; }
 a.icon-button:is(:hover, [data-lit]) { color: var(--muted); }
+/* A button inside a field: a small hover box away from its edges, with a larger touch target. */
+.field-with-button { position: relative; }
+.field-with-button > input:not([type=checkbox]) { width: 100%; padding: 8px 40px 8px 12px; }
+.field-with-button > .icon-button { position: absolute; inset: 0 4px 0 auto; width: 28px; height: 28px; margin-block: auto; }
+.field-with-button > .icon-button::before { content: ""; position: absolute; inset: -8px -4px; }
 .icon-button[aria-expanded=true], .icon-button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
 .icon-button:disabled { background: transparent; }
 .modal-close { color: var(--error); }

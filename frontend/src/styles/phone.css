@@ -18,9 +18,10 @@
   .welcome > .icon-button { position: static; }
 
 
-  .dropdown-button, .fields input, .connections-field input, #info-link,
+  .dropdown-button, .fields input, .connections-field input, .field-with-button input,
   #workflow-dialog :is(input:not([type=checkbox]), select) { min-height: 48px; }
-  .connections-secret input { padding-inline-end: 50px; }
+  .field-with-button > .icon-button::before { inset: -9px -5px -9px -13px; }
+  .copy-corner::before { inset: -9px -1px -9px -17px; }
   #workflow-dialog input[type=checkbox] { width: 22px; height: 22px; }
   .mode-switch button, .freemodels-tab, .freemodels-tab:is(:hover, [data-lit], :active):not(:disabled) { min-height: 44px; }
   .mode-switch button { padding-inline: 4px; font-size: 14px; }

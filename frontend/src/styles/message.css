@@ -24,7 +24,9 @@
 .markdown-table th { background: var(--surface); }
 .markdown-code { position: relative; border-radius: var(--radius); background: var(--code-bg); }
 .copy-corner { position: absolute; top: 4px; right: 4px; }
-.message .markdown-code pre { margin: 0; padding: 12px 48px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+.icon-button.copy-corner { width: 28px; height: 28px; }
+.copy-corner::before { content: ""; position: absolute; inset: -4px 0 -4px -12px; }
+.message .markdown-code pre { margin: 0; padding: 12px 40px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
   background: var(--code-bg); border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
 }

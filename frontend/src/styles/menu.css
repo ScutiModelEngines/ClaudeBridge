@@ -27,7 +27,7 @@ dialog h2 { margin-bottom: 8px; }
 .fields { display: grid; gap: 8px; }
 .fields :is(label, .field) { display: grid; gap: 3px; }
 .fields input, .fields select { width: 100%; }
-.fields .row input, .fields .row select { flex: 1; min-width: 0; }.fields input, .fields select, #info-link { padding: 8px 12px; }
+.fields .row input, .fields .row select { flex: 1; min-width: 0; }.fields input, .fields select { padding: 8px 12px; }
 .menu { --menu-max: min(300px, 55vh); position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 148px; max-width: calc(100vw - 16px); max-height: var(--menu-max); overflow: hidden; }
 .menu-body { max-height: calc(var(--menu-max) - 10px); overflow: auto; }
 .menu:popover-open:not([data-placed]) { visibility: hidden; }

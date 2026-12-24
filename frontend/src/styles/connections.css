@@ -44,10 +44,6 @@
 .connections-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
 .connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
 .connections-field input, .connections-field select { width: 100%; min-width: 0; padding: 8px 12px; }
-.connections-secret { position: relative; }
-.connections-secret input { width: 100%; padding-inline-end: 42px; }
-.connections-secret input::-ms-reveal { display: none; }
-.connections-secret .icon-button { position: absolute; inset-block: 0; inset-inline-end: 2px; margin-block: auto; }
 .connections-hint { margin: 0; line-height: 1.45; }
 .connections-card > .connections-section:first-child > h4:first-child { margin-block-start: 0; }
 .connections-section > h4:has(+ .connections-hint) { margin-block-end: -8px; }

@@ -7,8 +7,7 @@
 .info-embed .copy-corner { right: calc(var(--sb) + 5px); }
 #info-body:not([hidden]), #info-body > .freemodels-segments, .info-embed:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .info-embed pre { flex: 1; min-height: 160px; padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
-#info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
-#info-link { flex: 1; min-width: 0; }
+#info-link-row { margin-block-start: 8px; }
 /* press feedback (press.ts, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
 [data-pressing] { pointer-events: none; }
 .icon-button[data-done] { color: var(--accent); }
