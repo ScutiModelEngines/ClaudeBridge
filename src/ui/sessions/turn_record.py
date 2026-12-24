@@ -7,10 +7,10 @@ import logging
 import re
 from time import time
 
+from src.ui.checkpoint import finish_checkpoint, task_counts
 from src.ui.conversations.records import record_answer, record_turn
 from src.ui.insights import failure_class
 from src.ui.providers.provider_ids import ORIGIN_NAMES
-from src.ui.session_policy import finish_checkpoint, task_counts
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.session_saver import SessionSaver
 

@@ -9,11 +9,11 @@ from math import inf
 from pathlib import Path
 from time import time
 
+from src.ui.conversations.conversation_files import claude_dir
 from src.ui.conversations.records import origin_of, record_turn
 from src.ui.conversations.saved_rows import prompt_texts
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, ORIGINS
 from src.ui.providers.provider_models import guess_provider, infer_provider
-from src.ui.session_policy import claude_dir
 from src.ui.speed import MIN_WAITED_TOKENS, add_answer
 
 MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed; used only when there is no longer one

@@ -1,8 +1,8 @@
 import json
 from unittest.mock import patch
 
-from src.ui.session_policy import (begin_checkpoint, checkpoint_event, compact_due,
-                                   finish_checkpoint, session_prompt)
+from src.ui.checkpoint import begin_checkpoint, checkpoint_event, finish_checkpoint
+from src.ui.session_policy import compact_due, session_prompt
 from tools.session_control import native_event, transcript_path, workflow_request
 
 
@@ -52,7 +52,7 @@ def test_native_workflow_adapter():
         assert request[3]["X-Bridge-UI"] == "1"
 
 def test_conversation_state_is_shared(tmp_path):
-    from src.ui.session_policy import conversation_state, mirror_conversation_state
+    from src.ui.conversations.conversation_files import conversation_state, mirror_conversation_state
     path = tmp_path / "conversation.jsonl"
     path.write_text("", encoding="utf-8")
     mirror_conversation_state(path, {"outcome": "finished", "confirmed_edits": ["a.py"]}, 70)
@@ -66,7 +66,7 @@ def test_conversation_state_is_shared(tmp_path):
 
 
 def test_move_conversation_follows_the_new_folder(tmp_path):
-    from src.ui.session_policy import conversation_path, move_conversation
+    from src.ui.conversations.conversation_files import conversation_path, move_conversation
     old = tmp_path / "D--old"
     (old / "abc-1").mkdir(parents=True)
     (old / "abc-1.jsonl").write_text("{}")

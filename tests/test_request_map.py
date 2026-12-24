@@ -1,8 +1,9 @@
 import pytest
 
 from src.errors import BridgeError
+from src.message_items import short_name
 from src.reasoning import wrap
-from src.request_map import PARALLEL_TOOL_HINT, short_name, to_codex
+from src.request_map import PARALLEL_TOOL_HINT, to_codex
 from src.tiers import load_tiers
 
 SCHEMA = {"type": "object", "properties": {}}

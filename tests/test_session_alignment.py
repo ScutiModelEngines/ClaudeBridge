@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from src.mcp_servers import catalog
 from src.ui.api import UIApi
-from src.ui.session_policy import live_health
+from src.ui.checkpoint import live_health
 from tools.session_control import native_event
 
 
@@ -21,7 +21,7 @@ def immediate(coro):
 
 
 def test_live_native_and_web_checkpoint(tmp_path):
-    from src.ui.session_policy import checkpoint_event
+    from src.ui.checkpoint import checkpoint_event
     path = tmp_path / "native.jsonl"
     path.touch()
     cwd = str(tmp_path)

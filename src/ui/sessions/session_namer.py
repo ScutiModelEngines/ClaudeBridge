@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from src.ui.session_policy import save_title
+from src.ui.conversations.conversation_files import save_title
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.titles import TitleWriter, is_unnamed, short_title
 

@@ -10,11 +10,11 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from src.errors import BridgeError
+from src.ui.conversations.conversation_files import SESSION_ID
 from src.ui.conversations.transcript import resume_info
 from src.ui.request_fields import folder_field, json_body, text_field
 from src.ui.routes.freemodels_check import check_model
 from src.ui.routes.manager_calls import manager_call, session_of
-from src.ui.session_policy import SESSION_ID
 from src.ui.workflow_runner import WorkflowRunner
 
 if TYPE_CHECKING:

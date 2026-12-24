@@ -11,10 +11,10 @@ from starlette.routing import BaseRoute, Route
 from src.errors import BridgeError
 from src.tiers import ROOT
 from src.ui.child_process import NO_WINDOW, powershell
+from src.ui.conversations.conversation_files import SESSION_ID, claude_dir
 from src.ui.conversations.recent import recent_conversations
 from src.ui.conversations.running import is_open
 from src.ui.insights import diagnostics, recent_insights
-from src.ui.session_policy import SESSION_ID, claude_dir
 
 if TYPE_CHECKING:
     from src.ui.sessions.session_manager import SessionManager

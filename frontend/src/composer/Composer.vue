@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onMounted, onUnmounted, ref, watch} from "vue"
-import type {Attachment} from "../api/types"
-import {toMarkdown, toPromptText} from "../lib/prompt-fences"
-import {FakeKey} from "../store/types"
+import {computed, nextTick, ref, watch} from "vue"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 import {narrow} from "../ui/narrow"
 import {actionPending, runAction} from "./actions"
 import AttachmentTiles from "./AttachmentTiles.vue"
-import {useDraftStore} from "./drafts"
 import PromptEditor from "./PromptEditor.vue"
 import {reports} from "./reports"
 import SlashMenu from "./SlashMenu.vue"
 import {useActiveSession} from "./useActiveSession"
 import {useAttachments} from "./useAttachments"
+import {useMessageText, type Draft} from "./useMessageText"
 import {usePromptHistory} from "./usePromptHistory"
 import {useSlash} from "./useSlash"
 import WaitingQueue from "./WaitingQueue.vue"
@@ -22,8 +19,6 @@ import WaitingQueue from "./WaitingQueue.vue"
 const HINT = "Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach."
 const PHONE_HINT = "Ask or describe a task"
 const {store, activeId, session, busy, waiting, ready} = useActiveSession()
-const {drafts, sending, read: readDraft, persist, drop} = useDraftStore(inject(FakeKey, false))
-const text = ref("")
 const editor = ref<InstanceType<typeof PromptEditor>>()
 const form = ref<HTMLFormElement>()
 const addButton = ref<HTMLButtonElement>()
@@ -36,10 +31,10 @@ const history = usePromptHistory(computed(() => session.value?.messages))
 const slash = useSlash(() => session.value?.meta.cwd ?? "")
 const {menu: slashMenu, visible: slashCommands, opened: slashOpened, active: slashActive} = slash
 const input = () => editor.value?.el
-const markdown = () => toMarkdown(text.value)
-const suggestion = computed(() => session.value ? slash.suggest(text.value, caret.value) : null)
 const {attachments, files, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop} =
   useAttachments(activeId, () => input()?.focus())
+const {text, markdown, setText, read, fill: fillDraft, take} = useMessageText(store, activeId, {attachments, setFiles})
+const suggestion = computed(() => session.value ? slash.suggest(text.value, caret.value) : null)
 
 const locked = computed(() => !session.value)
 const empty = computed(() => !markdown().trim())
@@ -63,9 +58,6 @@ function refreshCaret() {
   if (box && focus === box) caret.value = box.selectionStart === box.selectionEnd ? box.selectionStart : null
   else caret.value = focus?.closest("#slash-menu") ? text.value.length : null
 }
-function setText(value: string) {
-  text.value = toPromptText(value.replace(/\r\n?/g, "\n"))
-}
 function toEnd(value: string) {
   setText(value)
   input()?.setSelectionRange(text.value.length, text.value.length)
@@ -84,25 +76,13 @@ async function sendText(value: string, queue = false) {
   // Not ready for a new turn yet: join the running turn.
   const running = !ready.value || Boolean(target.starting) || actionPending(id, "send")
   slash.close()
-  const previous = markdown()
-  sending.set(id, previous || value)
-  const sentFiles = attachments.get(id) ?? []
-  attachments.delete(id)
-  setText("")
+  const {files: sentFiles, settle} = take(id, value)
   history.reset()
   const success = await runAction(store, actionPending(id, "send") ? "add" : "send", async () => {
     if (running) return store.actions.add(copy, sentFiles, queue)
     if (await store.actions.send(copy, sentFiles) === false) throw new Error("The message could not be sent yet. Try again.")
   })
-  sending.delete(id)
-  if (!success) {
-    const draft = activeId.value === id ? markdown() : drafts.get(id)
-    const next = [previous || value, draft].filter(Boolean).join("\n")
-    if (activeId.value === id) setText(next)
-    else drafts.set(id, next)
-    setFiles(id, [...sentFiles, ...(attachments.get(id) ?? [])])
-  }
-  if (store.state.byId[id]) persist(id, activeId.value === id ? markdown() : drafts.get(id))
+  settle(success)
 }
 
 function submit() {
@@ -201,41 +181,17 @@ function takeQueued(value: string) {
   input()?.focus()
 }
 // The thread's "Retry from here" reads the box, fills it, and may put the old content back.
-function read(id: string) {
-  return {text: id === activeId.value ? markdown() : readDraft(id), files: attachments.get(id) ?? []}
-}
-function fill(id: string, draft: {text: string; files: Attachment[]}) {
-  if (id === activeId.value) {
-    setText(draft.text)
-    history.reset()
-  } else drafts.set(id, draft.text)
-  setFiles(id, draft.files)
-  persist(id, draft.text)
+function fill(id: string, draft: Draft) {
+  fillDraft(id, draft)
+  if (id === activeId.value) history.reset()
 }
 
-watch(activeId, (id, previous) => {
-  if (previous != null && store.state.byId[previous]) {
-    drafts.set(previous, markdown())
-    persist(previous, markdown())
-  }
-  setText(readDraft(id))
+watch(activeId, () => {
   history.reset()
   slash.close()
-}, {immediate: true})
-watch(() => Object.keys(store.state.byId), (ids, before) => {
-  for (const id of before.filter((each) => !ids.includes(each))) {
-    drop(id)
-    attachments.delete(id)
-  }
 })
 watch(locked, (value) => { if (value) slash.close() })
 watch(text, () => nextTick(refreshCaret))
-
-const save = () => persist(activeId.value, markdown())
-onMounted(() => window.addEventListener("pagehide", save))
-onUnmounted(() => {
-  window.removeEventListener("pagehide", save)
-})
 
 defineExpose({read, fill, focus, showSlash})
 </script>

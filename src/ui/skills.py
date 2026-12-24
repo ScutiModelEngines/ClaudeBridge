@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from src.ui.session_policy import claude_dir
+from src.ui.conversations.conversation_files import claude_dir
 
 _FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 _SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")

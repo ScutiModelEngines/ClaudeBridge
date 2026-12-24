@@ -6,9 +6,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from src.ui.conversations.conversation_files import claude_dir
 from src.ui.conversations.records import origin_of, saved_turns
 from src.ui.conversations.saved_rows import active_rows
-from src.ui.session_policy import claude_dir
 from src.ui.titles import TITLE_LIMIT, is_rough, short_title
 
 

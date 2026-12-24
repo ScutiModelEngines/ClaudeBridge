@@ -4,7 +4,8 @@ import json
 import httpx
 import pytest
 
-from src.upstream import Opening, sse_events, with_idle_ticks
+from src.opening import Opening
+from src.sse import sse_events, with_idle_ticks
 from tests.bridge_calls import OK, REQUEST, post
 
 

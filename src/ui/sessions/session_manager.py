@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from collections import deque
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -11,12 +10,10 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from src.ui.child_process import Launcher, launch_claude
+from src.ui.conversations.conversation_files import move_conversation
 from src.ui.conversations.history_events import history_events
-from src.ui.conversations.records import mark_origin
-from src.ui.project import project_context
 from src.ui.providers.provider_environment import provider_environment
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, PROVIDERS
-from src.ui.session_policy import move_conversation
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.event_feed import EventFeed
 from src.ui.sessions.open_sessions import OpenSessions
@@ -25,6 +22,7 @@ from src.ui.sessions.saved_conversations import ReadHistory, SavedConversations
 from src.ui.sessions.session import Session
 from src.ui.sessions.session_namer import SessionNamer
 from src.ui.sessions.session_process import SessionProcess
+from src.ui.sessions.session_restorer import SessionRestorer
 from src.ui.sessions.session_saver import SessionSaver, read_shared_state
 from src.ui.sessions.session_turns import SessionTurns
 from src.ui.sessions.stream_reader import StreamReader
@@ -47,6 +45,7 @@ class SessionManager:
         self._lifecycle = asyncio.Lock()
         self._saver = SessionSaver(store)
         self.conversations = SavedConversations(history)
+        self._restorer = SessionRestorer(store, self._sessions, self.conversations, ring_size)
         self.feed = EventFeed(self._sessions, self.conversations)
         self._reader = StreamReader(self._saver, drain=lambda active: self.turns.drain(active),
                                     stop=lambda session_id: self.turns.stop(session_id))
@@ -58,34 +57,8 @@ class SessionManager:
 
     async def load(self) -> None:
         async with self._lifecycle:
-            if self._sessions.shutting_down:
-                return
-            for entry in await self._store.sessions():
-                try:
-                    session = Session(**{**entry, "state": "stopped"})
-                    strings = (session.id, session.title, session.cwd, session.provider, session.model,
-                               session.effort, session.permission_mode)
-                    if session.claude_session_id is not None:
-                        strings += (session.claude_session_id,)
-                    numbers = (session.created, session.last_activity, session.cost_usd)
-                    if (not session.id or session.provider not in PROVIDERS
-                            or any(not isinstance(value, str) for value in strings)
-                            or any(type(value) not in (int, float) or not math.isfinite(value) for value in numbers)):
-                        continue
-                    for value in strings:
-                        value.encode("utf-8")
-                except (TypeError, UnicodeError, OverflowError):
-                    continue
-                if session.id not in self._sessions:
-                    session.project = await asyncio.to_thread(project_context, session.cwd)
-                    transcript, compacted_at = await read_shared_state(session)
-                    active = ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True,
-                                           history_pending=bool(self.conversations.available and session.claude_session_id),
-                                           shared_transcript=transcript, compacted_at=compacted_at)
-                    active.show_restored_context()
-                    active.finished.set()
-                    await asyncio.to_thread(mark_origin, session.provider, session.claude_session_id)
-                    self._sessions[session.id] = active
+            if not self._sessions.shutting_down:
+                await self._restorer.restore()
 
     async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None,
                      history: list[dict] | None = None, fork: bool = False, title: str | None = None,

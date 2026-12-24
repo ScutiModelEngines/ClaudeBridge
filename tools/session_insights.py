@@ -2,8 +2,8 @@
 import argparse
 import json
 from pathlib import Path
+from src.ui.conversations.conversation_files import claude_dir
 from src.ui.insights import diagnostics, recent_insights
-from src.ui.session_policy import claude_dir
 
 
 def main():

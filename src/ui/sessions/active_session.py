@@ -9,10 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from time import time
 
-from src.ui.conversations.saved_rows import with_attachment_note
+from src.ui.checkpoint import begin_checkpoint
 from src.ui.events import MapState
-from src.ui.session_policy import begin_checkpoint
 from src.ui.sessions.session import Session
+from src.ui.sessions.typed_blocks import typed_blocks
 from src.ui.speed import add_answer
 
 _LOG = logging.getLogger(__name__)
@@ -119,21 +119,8 @@ class ActiveSession:
 
     def shown(self, text: str, attachments: list[dict] | None, **extra) -> None:
         """Claude Code does not echo a typed turn as a message, so the event stream carries it (replay after a reload)."""
-        blocks = [{"type": "text", "text": with_attachment_note(text, [item["name"] for item in attachments or ()])}]
-        for item in attachments or ():
-            block = item.get("block") or {}
-            if block.get("type") == "image":
-                source = block.get("source")
-                source = source if isinstance(source, dict) else {}
-                blocks.append({"type": "attachment", "name": item["name"],
-                               "media_type": source.get("media_type", "image/png"), "data": source.get("data", "")})
-            elif block.get("type") == "text":
-                raw = str(block.get("text", ""))
-                prefix = f"File {item['name']}:\n```\n"
-                body = raw[len(prefix):-4] if raw.startswith(prefix) and raw.endswith("\n```") else raw
-                blocks.append({"type": "attachment", "name": item["name"], "media_type": "text/plain", "text": body})
         self.emit({"type": "message", "message_id": f"user-{self.seq + 1}", "role": "user",
-                   "blocks": blocks, "sent_at": time(), **extra})
+                   "blocks": typed_blocks(text, attachments), "sent_at": time(), **extra})
 
     def emit(self, event: dict, *, touch: bool = True) -> None:
         self.seq += 1

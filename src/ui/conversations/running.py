@@ -5,7 +5,7 @@ import ctypes
 import json
 import os
 
-from src.ui.session_policy import claude_dir
+from src.ui.conversations.conversation_files import claude_dir
 
 
 def _pid_alive(pid: int) -> bool:

@@ -4,11 +4,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from src.ui.conversations.conversation_files import SESSION_ID, claude_dir
 from src.ui.conversations.records import origin_of
 from src.ui.conversations.transcript import last_message_time, last_model, last_prompt, own_title, read_head, tail_rows
 from src.ui.providers.provider_ids import FREEMODELS_MODELS
 from src.ui.providers.provider_models import infer_provider
-from src.ui.session_policy import SESSION_ID, claude_dir
 
 
 def _bridge_started(path: Path) -> bool:

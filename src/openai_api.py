@@ -10,8 +10,8 @@ import httpx
 from src.errors import BridgeError
 from src.provider_settings import load_key, saved
 from src.providers import api_providers
+from src.responses_client import ResponsesClient, read_failure
 from src.tiers import MODEL_ID
-from src.upstream import ResponsesClient, read_failure
 
 PROVIDER = "openai"
 DEFAULT_URL = "https://api.openai.com"

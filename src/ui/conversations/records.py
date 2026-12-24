@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from src.ui.conversations.conversation_files import claude_dir
 from src.ui.providers.provider_ids import ORIGIN_NAMES, ORIGINS
-from src.ui.session_policy import claude_dir
 
 _TURNS_FILE = "ccb-turns.jsonl"
 

@@ -7,7 +7,8 @@ from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 
-from src.ui.session_policy import COMPACT_THRESHOLDS, conversation_path, conversation_state, mirror_conversation_state
+from src.ui.conversations.conversation_files import conversation_path, conversation_state, mirror_conversation_state
+from src.ui.session_policy import COMPACT_THRESHOLDS
 
 if TYPE_CHECKING:
     from src.ui.sessions.active_session import ActiveSession

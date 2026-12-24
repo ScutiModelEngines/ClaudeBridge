@@ -15,10 +15,12 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from src.answer_log import log_failure, log_success
 from src.documents import inline_pdf_documents
 from src.errors import BridgeError
+from src.opening import Opening
 from src.request_body import read_json
 from src.request_map import count_tokens, to_codex
+from src.responses_client import ResponsesClient
+from src.sse import sse_events, with_idle_ticks
 from src.stream_map import Event, StreamTranslator
-from src.upstream import Opening, ResponsesClient, sse_events, with_idle_ticks
 
 PING: Event = ("ping", {"type": "ping"})
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")

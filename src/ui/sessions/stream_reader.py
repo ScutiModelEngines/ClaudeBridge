@@ -8,12 +8,13 @@ import re
 from collections.abc import Awaitable, Callable
 from time import time
 
+from src.ui.checkpoint import checkpoint_event
 from src.ui.child_process import kill
+from src.ui.conversations.conversation_files import conversation_path
 from src.ui.conversations.records import mark_origin
 from src.ui.events import map_line
 from src.ui.input_lines import control_allow, control_deny
 from src.ui.project import project_context
-from src.ui.session_policy import checkpoint_event, conversation_path
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.context_refresh import ContextRefresh
 from src.ui.sessions.session_saver import SessionSaver

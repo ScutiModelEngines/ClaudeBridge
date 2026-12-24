@@ -9,9 +9,10 @@ import httpx
 
 from src.auth import AuthStore
 from src.errors import BridgeError
-from src.request_map import to_codex
 from src.mcp_servers.router_settings import bridge_dir
-from src.upstream import CodexClient, sse_events
+from src.request_map import to_codex
+from src.sse import sse_events
+from src.upstream import CodexClient
 
 
 async def probe(model: str) -> int:

@@ -14,14 +14,13 @@ from time import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.ui.checkpoint import begin_checkpoint, checkpoint_event, finish_checkpoint, live_health
 from src.ui.context_report import parse_context
+from src.ui.conversations.conversation_files import SESSION_ID, claude_dir, conversation_state, save_conversation_state
 from src.ui.conversations.history_events import history_events
 from src.ui.insights import context_summary, diagnostics, recent_insights, summarize_rows, predicted_chars
 from src.ui.project import project_context
-from src.ui.session_policy import (COMPACT_THRESHOLDS, DEFAULT_COMPACT, begin_checkpoint,
-                                   checkpoint_event, compact_due, finish_checkpoint, session_prompt,
-                                   conversation_state, save_conversation_state, live_health, RUNTIME_DEFAULTS,
-                                   claude_dir)
+from src.ui.session_policy import COMPACT_THRESHOLDS, DEFAULT_COMPACT, compact_due, session_prompt, RUNTIME_DEFAULTS
 
 PROJECTS = claude_dir("projects")
 
@@ -29,7 +28,7 @@ PROJECTS = claude_dir("projects")
 def transcript_path(value: str, projects: Path = PROJECTS) -> Path:
     path = Path(value).resolve()
     if (path.suffix != ".jsonl" or not path.is_relative_to(projects.resolve())
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", path.stem)):
+            or not SESSION_ID.fullmatch(path.stem)):
         raise ValueError("Invalid native conversation path.")
     return path
 
