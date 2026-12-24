@@ -31,7 +31,6 @@ const freeModelList = (): FreeRow[] => [
 );
 
 const tierModels = ["haiku", "sonnet", "opus", "fable"];
-const comboLabels = { haiku: "Light · combo/light", sonnet: "Standard · combo/standard", opus: "Heavy · combo/heavy", fable: "Extreme · combo/extreme" };
 
 export const freeModels = {
   async listProviders(): Promise<ProviderRow[]> {
@@ -58,8 +57,6 @@ export const freeModels = {
         models: tierModels,
         model_labels: { haiku: "Light · claude-haiku-5-5", sonnet: "Standard · claude-sonnet-5-5", opus: "Heavy · claude-opus-5-5", fable: "Extreme · claude-fable-5-2" },
       },
-      { id: "freellmapi", label: "FreeLLMAPI", selectable: false, models: tierModels, model_labels: comboLabels },
-      { id: "omniroute", label: "OmniRoute", selectable: false, models: tierModels, model_labels: comboLabels },
     ];
   },
 };

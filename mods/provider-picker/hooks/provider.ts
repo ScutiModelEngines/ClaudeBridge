@@ -13,8 +13,6 @@ export const PROVIDERS: readonly Provider[] = [
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
   claude: 'Claude',
-  freellmapi: 'FreeLLMAPI',
-  omniroute: 'OmniRoute',
   freemodels: 'FreeRouter',
   minimax: 'MiniMax API',
   deepseek: 'DeepSeek API',
@@ -23,7 +21,7 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
 }
 
 /** The providers that auto mode must not decide for. */
-const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'freemodels', 'minimax', 'deepseek']
+const GUARD_PROVIDERS: readonly Provider[] = ['freemodels', 'minimax', 'deepseek']
 
 /**
  * Nothing listens here. The address points at it while the other variables change, so no request can take one
@@ -33,9 +31,8 @@ const NOWHERE = 'http://127.0.0.1:9'
 
 type Variables = Record<string, string | null | undefined>
 
-// Direct router IDs remain valid for existing sessions and explicit commands.
 const asProvider = (value: unknown): Provider | undefined =>
-  (Object.keys(PROVIDER_NAMES) as Provider[]).find(each => each === value)
+  PROVIDERS.find(each => each === value)
 
 /** What the Claude choice runs with: the person's own address, token and key, as the session had them. */
 const own: { isKept: boolean; base?: string; token?: string; key?: string } = { isKept: false }

@@ -1,5 +1,5 @@
-# Runs Claude Code on Codex through the running bridge, or directly with --plain, --freellmapi,
-# --omniroute, --freemodels or --<id> of an API provider in providers.json.
+# Runs Claude Code on Codex through the running bridge, or with --plain, --freemodels
+# or --<id> of an API provider in providers.json.
 # Quiet view (setup.bat view) applies to all choices until a ".fullview" file exists next to this script.
 # Every choice loads the mods in "mods"; one of them switches the provider of a running session.
 $ErrorActionPreference = 'Stop'
@@ -193,7 +193,7 @@ $variables['CLAUDE_CODE_BRIDGE_PROJECT'] = $projectDir
 $variables['CLAUDE_CODE_BRIDGE_LOCAL_PORT'] = "$port"
 try {
     $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-    $launch = & $python (Join-Path $PSScriptRoot 'tools\session_control.py') launch $projectDir --provider $variables['CLAUDE_CODE_BRIDGE_PROVIDER']
+    $launch = & $python (Join-Path $PSScriptRoot 'tools\session_control.py') launch $projectDir
     if ($LASTEXITCODE) { throw 'Shared session policy unavailable' }
     $policy = $launch | ConvertFrom-Json
     if (-not $policy.prompt) { throw 'Missing shared session policy' }

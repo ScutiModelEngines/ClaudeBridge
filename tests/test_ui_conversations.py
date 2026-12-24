@@ -60,13 +60,14 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
     origin = project / "abc-1" / "ccb-providers"
     origin.mkdir(parents=True)
     (origin / "origin").write_text("OmniRoute")
-    assert infer_provider(resume_info("abc-1")) == ("omniroute", "opus")
-    assert infer_provider({"origin": "freellmapi", "model": "x"}) == ("freellmapi", None)
+    # A retired router's chat goes on at the same tier of FreeRouter.
+    assert infer_provider(resume_info("abc-1")) == ("freemodels", "freemodels-heavy")
+    assert infer_provider({"origin": "freellmapi", "model": "x"}) == ("freemodels", "freemodels-standard")
     with (project / "abc-1.jsonl").open("a") as file:
         file.write(chr(10) + json.dumps({"type": "ai-title", "aiTitle": "AI name"}))
         file.write(chr(10) + json.dumps({"type": "custom-title", "customTitle": "My name"}))
     assert recent_conversations(set())[0]["title"] == "My name"
-    assert guess_provider("combo/heavy") == ("omniroute", "opus")
+    assert guess_provider("deepseek-flash")[0] == "deepseek"
     assert guess_provider("gpt-9") == ("codex", None)
     assert guess_provider("claude-opus-9") == ("claude", "opus")
 
@@ -76,7 +77,11 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
         monkeypatch.setattr(session_routes, "usable", usable)
         return (await UIApi(None, None).sessions._resume_fields("abc-1", {"default_provider": "codex", "default_model": "sonnet"}))[0]
 
-    assert asyncio.run(fields({"omniroute", "codex", "claude"}))["provider"] == "omniroute"
+    old = asyncio.run(fields({"codex", "claude"}))
+    assert (old["provider"], old["model"], old["cwd"]) == ("freemodels", "freemodels-heavy", str(folder))
+    (origin / "origin").write_text("DeepSeek API")
+    (tmp_path / "auth" / "routers.json").write_text(json.dumps({"deepseek": {"opus": "combo/heavy"}}))
+    assert asyncio.run(fields({"deepseek", "codex", "claude"}))["provider"] == "deepseek"
     down = asyncio.run(fields({"codex", "claude"}))
     assert (down["provider"], down["model"], down["cwd"], down["permission_mode"]) == ("codex", "opus", str(folder), "plan")
     assert asyncio.run(fields({"claude"}))["provider"] == "claude"
@@ -205,8 +210,8 @@ def test_router_conversation_gets_an_origin_record(tmp_path, monkeypatch):
     transcript.write_text("{}\n")
     mark_origin("codex", "c1")
     assert origin_of(transcript) is None
-    mark_origin("omniroute", "c1")
-    assert origin_of(transcript) == "omniroute"
+    mark_origin("deepseek", "c1")
+    assert origin_of(transcript) == "deepseek"
 
 
 def test_router_answers_are_recorded_and_the_guard_mod_loads(tmp_path, monkeypatch):
@@ -264,3 +269,15 @@ def test_turns_without_a_closing_line_get_one_from_the_transcript_and_freerouter
     assert plain["speeds"] == [{"model": "gpt-6.2-sol", "tokens_per_s": 30.0, "estimated": True}]
     assert short["speeds"][0]["tokens_per_s"] is None  # too short for an honest speed
     assert lines(forgot)[0] == routed  # saved, because FreeRouter forgets it
+
+
+def test_open_chats_and_defaults_of_a_retired_router_move_to_freerouter(tmp_path):
+    from src.ui.providers.provider_ids import in_use
+    from src.ui.sessions.session_restorer import _saved_session
+
+    entry = {"id": "s", "title": "t", "cwd": ".", "provider": "omniroute", "model": "haiku", "effort": "medium",
+             "permission_mode": "default", "state": "idle", "created": 1.0, "last_activity": 1.0, "cost_usd": 0.0,
+             "claude_session_id": None, "auto": True}
+    session = _saved_session(entry)
+    assert (session.provider, session.model, session.auto) == ("freemodels", "freemodels-light", False)
+    assert in_use("codex", "sonnet") == ("codex", "sonnet")

@@ -39,7 +39,7 @@ function Get-RouterMaxContext($catalog, [string[]]$ids) {
         if ($row.id -cnotin $ids) { continue }
         foreach ($value in @($row.context_window, $row.context_length, $row.top_provider.context_length)) {
             $size = 0
-            # Below 8,000 is not a real window (an OmniRoute combo reports 600): ignore it.
+            # Below 8,000 is not a real window: ignore it.
             if ([int]::TryParse([string]$value, [ref]$size) -and $size -ge 8000) {
                 $maximum = [Math]::Min($maximum, $size)
             }
@@ -53,7 +53,7 @@ try {
     # FreeRouter is reached through the bridge, so it is no choice of the scripts that use $routerNames.
     $routerNames['freemodels'] = 'FreeRouter'
     $routerDefaults['freemodels'] = @{ url = 'http://scutiserver1.local:29659'; auth = 'token' }
-    $ids = @('freemodels') + @($apiProviders.Keys) + @('omniroute', 'freellmapi')
+    $ids = @('freemodels') + @($apiProviders.Keys)
     $list = for ($i = 0; $i -lt $ids.Count; $i++) {
         "$($i + 1) = $($routerNames[$ids[$i]])"
     }
@@ -83,7 +83,7 @@ try {
         $key = ConvertTo-SecureString $saved.key
     }
     if (-not $defaults.api -or $defaults.models_url) { Write-Host 'Reading the model list (up to 30 seconds)...' }
-    $catalog = Get-ProviderCatalog $id $url $key -Available:($id -eq 'freellmapi')
+    $catalog = Get-ProviderCatalog $id $url $key
     if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
     $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
     # FreeRouter chooses models itself. Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
@@ -91,9 +91,6 @@ try {
         Save-Router $id $settings
         Write-Host "$name settings saved."
         return
-    }
-    if (-not $defaults.api) {
-        Write-Host 'Tier models and context window apply to direct sessions, not to FreeRouter.'
     }
     # The bridge sends GPT ids only.
     $listed = @($catalog.models | Where-Object { $defaults.auth -cne 'bridge' -or $_.id -clike 'gpt-*' })

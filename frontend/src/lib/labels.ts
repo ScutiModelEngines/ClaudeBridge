@@ -8,12 +8,14 @@ export const modeLabels = {
 export const effortOptions = ["low", "medium", "high", "xhigh", "max"];
 export const titleCase = (text: string): string => text ? text[0].toUpperCase() + text.slice(1) : "";
 
+// Behind FreeRouter now: only turns of older chats still name them.
+const RETIRED: Record<string, string> = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"};
 export function providerLabel(id: string, providers: readonly ProviderRow[]): string {
-  return providers.find((provider) => provider.id === id)?.label ?? id;
+  return providers.find((provider) => provider.id === id)?.label ?? RETIRED[id] ?? id;
 }
 
 // Provider order with a gap between groups; a provider not listed goes last.
-const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"], ["omniroute", "freellmapi"]];
+const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"]];
 export const providerGroup = (id: string): number => {
   const group = providerGroups.findIndex((ids) => ids.includes(id));
   return group < 0 ? providerGroups.length : group;
@@ -31,8 +33,8 @@ export const tierMark = (model: string): string => {
 };
 export const effortMark = (value: string): string => String(effortOptions.indexOf(value) + 1);
 
-export function selectableProviders(providers: readonly ProviderRow[]): ProviderRow[] {
-  return providers.filter(({selectable}) => selectable !== false).sort((a, b) => providerRank(a.id) - providerRank(b.id));
+export function rankedProviders(providers: readonly ProviderRow[]): ProviderRow[] {
+  return [...providers].sort((a, b) => providerRank(a.id) - providerRank(b.id));
 }
 
 // "sonnet" is a tier: each provider maps it to its own model, so the label names both.

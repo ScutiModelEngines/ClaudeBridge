@@ -143,7 +143,7 @@ def test_cli_model_id_never_replaces_the_tier():
 
     async def run():
         manager = SessionManager(Mock(spec=Store))
-        session = Session("session", "Title", ".", "omniroute", "sonnet", "medium",
+        session = Session("session", "Title", ".", "deepseek", "sonnet", "medium",
                                  "default", "idle", 90.0, 90.0, 0.0, None)
         active = ActiveSession(session, deque())
         await manager._reader.receive(active, {"type": "system", "subtype": "init", "session_id": "c1", "cwd": ".",

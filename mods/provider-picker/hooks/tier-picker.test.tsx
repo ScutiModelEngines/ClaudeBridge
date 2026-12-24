@@ -193,7 +193,7 @@ test('tiers that share a model keep the one asked for', async ($, on) => {
 })
 
 test('router origin follows the new transcript after clear and survives resume', async ($, on) => {
-  engine(on, null, { ...ENV, CLAUDE_CODE_BRIDGE_ROUTER: 'OmniRoute' })
+  engine(on, null, { ...ENV, CLAUDE_CODE_BRIDGE_ROUTER: 'DeepSeek API' })
   const origins: Record<string, string> = {}
   on('fs.write', (_, e) => {
     origins[e.path.replace(/\\/g, '/').replace(/^[a-z]:/i, '')] = e.text
@@ -206,8 +206,8 @@ test('router origin follows the new transcript after clear and survives resume',
   await $.classic.SessionStart({ source: 'clear', transcript_path: '/project/cleared.jsonl' })
 
   expect(origins).toEqual({
-    '/project/first/ccb-providers/origin': 'OmniRoute',
-    '/project/cleared/ccb-providers/origin': 'OmniRoute',
+    '/project/first/ccb-providers/origin': 'DeepSeek API',
+    '/project/cleared/ccb-providers/origin': 'DeepSeek API',
   })
 })
 

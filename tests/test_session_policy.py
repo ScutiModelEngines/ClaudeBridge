@@ -45,7 +45,7 @@ def test_native_workflow_adapter():
         reply = connection.return_value.getresponse.return_value
         reply.status = 200
         reply.read.return_value = b'[]'
-        assert workflow_request("safe-id", {"action": "list", "provider": "omniroute"}, 29654) == []
+        assert workflow_request("safe-id", {"action": "list", "provider": "freemodels"}, 29654) == []
         connection.assert_called_once_with("127.0.0.1", 29654, timeout=25)
         request = connection.return_value.request.call_args.args
         assert request[:2] == ("POST", "/web/api/terminal/safe-id/workflow")

@@ -132,13 +132,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["launch", "event", "workflow", "analytics", "diagnostics", "mcp"])
     parser.add_argument("payload", nargs="?", default="{}")
-    parser.add_argument("--provider")
     args = parser.parse_args()
     data = {} if args.action == "launch" else json.loads(args.payload)
     if args.action == "launch":
         cwd = args.payload
         project = project_context(cwd)
-        result = {"project": project, "prompt": session_prompt(cwd, project, args.provider), "environment_defaults": RUNTIME_DEFAULTS}
+        result = {"project": project, "prompt": session_prompt(cwd, project), "environment_defaults": RUNTIME_DEFAULTS}
     elif args.action == "analytics":
         result = recent_insights(PROJECTS)
     elif args.action == "diagnostics":

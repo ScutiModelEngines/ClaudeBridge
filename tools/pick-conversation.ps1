@@ -1,5 +1,5 @@
 # cli.bat's "C" and "R". Writes the id of the newest (-Latest) or selected conversation that started on the bridge,
-# on any provider of it (Codex, FreeLLMAPI, OmniRoute); plain Claude conversations are left out. The list allows
+# on any provider of it (Codex, FreeRouter, the API providers); plain Claude conversations are left out. The list allows
 # deletion ("d2") for listed conversations only.
 param([Parameter(Mandatory)][string]$Folder, [switch]$Latest)
 $ErrorActionPreference = 'Stop'

@@ -116,5 +116,5 @@ def diagnostics(root: Path, projects: Path) -> dict:
     return {"claude_cli": bool(shutil.which("claude")), "python": bool(shutil.which("python")),
             "session_guard": (root / "mods/session-guard/hooks/register.ts").is_file(),
             "transcript_directory": projects.is_dir(), "mcp_catalog": (root / "src/mcp_servers/catalog.py").is_file(),
-            "router_model_capabilities": "unknown; managed by OmniRouteService and FreeLLMAPIService",
+            "router_model_capabilities": "unknown; managed by FreeRouter",
             "network_probes": "not run"}

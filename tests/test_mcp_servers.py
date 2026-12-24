@@ -1,5 +1,6 @@
 """The search MCP server, its router settings, the server switches and their web API."""
 import asyncio
+import functools
 import json
 import os
 import subprocess
@@ -9,18 +10,20 @@ import httpx
 import pytest
 
 from src.app import build_app
-from src.mcp_servers import catalog, router_settings, search_backends
+from src.mcp_servers import catalog, router_calls, router_settings, search
 from src.mcp_servers.router_settings import Router
 
-ROUTERS = [Router("omniroute", "http://omni", "k1"), Router("freellmapi", "http://free", "k2")]
+ROUTER = Router("http://free", "k1")
 
 
 def save(home, **entries):
     (home / "routers.json").write_text(json.dumps(entries), encoding="utf-8-sig")
 
 
-def run_search(handler, routers=ROUTERS, topic="general"):
-    return asyncio.run(search_backends.search(routers, "q", 2, topic, httpx.MockTransport(handler)))
+def run_search(monkeypatch, handler, **fields):
+    monkeypatch.setattr(search, "require_router", lambda: ROUTER)
+    monkeypatch.setattr(search, "call", functools.partial(router_calls.call, transport=httpx.MockTransport(handler)))
+    return asyncio.run(search.web_search("q", 2, **fields))[0].text
 
 
 @pytest.mark.skipif(os.name != "nt", reason="DPAPI is Windows only")
@@ -31,57 +34,50 @@ def test_load_decrypts_a_key_saved_by_powershell(bridge_home):
         ["powershell", "-NoProfile", "-Command",
          "ConvertFrom-SecureString (ConvertTo-SecureString 'sk-test' -AsPlainText -Force)"],
         capture_output=True, text=True, check=True, env=environment).stdout.strip()
-    save(bridge_home, omniroute={"url": "http://omni:1/v1/", "key": blob},
-         freellmapi={"url": "http://user:pw@free", "key": blob})
-    routers = router_settings.load()
-    assert [(r.name, r.url, r.key) for r in routers] == [("omniroute", "http://omni:1", "sk-test")]
-    assert "sk-test" not in repr(routers)
+    save(bridge_home, freemodels={"url": "http://free:1/v1/", "key": blob})
+    router = router_settings.load()
+    assert (router.url, router.key) == ("http://free:1", "sk-test") and "sk-test" not in repr(router)
+    save(bridge_home, freemodels={"url": "http://user:pw@free", "key": blob})
+    assert router_settings.load() is None
 
 
-def test_each_router_gets_its_own_fields_and_the_next_one_answers_after_a_failure():
+def test_search_asks_freerouter_and_clips_what_it_found(monkeypatch):
     seen = []
 
     def handler(request):
-        seen.append((request.url.host, request.headers["Authorization"], json.loads(request.content)))
-        if request.url.host == "omni":
-            return httpx.Response(500)
-        return httpx.Response(200, json={"results": [{"url": "u1", "title": "t", "content": "c" * 700},
-                                                     {"title": "no url"}]})
+        seen.append((str(request.url), request.headers["Authorization"], json.loads(request.content)))
+        return httpx.Response(200, json={"results": [{"url": "u1", "title": "t", "snippet": "c" * 700}, {"title": "no url"}]})
 
-    name, hits = run_search(handler, topic="news")
-    assert name == "freellmapi" and [len(hit.snippet) for hit in hits] == [600]
-    assert seen[0][1] == "Bearer k1" and seen[0][2]["search_type"] == "news"
-    assert seen[1][1] == "Bearer k2" and seen[1][2] == {"query": "q", "max_results": 2, "topic": "news"}
+    found = run_search(monkeypatch, handler, topic="news")
+    assert found.count("c") >= 600 and "c" * 601 not in found and "no url" not in found
+    assert seen == [("http://free/v1/search", "Bearer k1", {"query": "q", "max_results": 2, "topic": "news"})]
 
 
-def test_a_hanging_router_leaves_time_for_the_next(monkeypatch):
-    monkeypatch.setattr(search_backends, "TOTAL_TIMEOUT", 0.4)
-
-    async def handler(request):
-        if request.url.host == "omni":
-            await asyncio.sleep(5)
-        return httpx.Response(200, json={"results": [{"url": "u", "content": "c"}]})
-
-    assert run_search(handler)[0] == "freellmapi"
-
-
-def test_failure_names_the_routers_without_keys_or_bodies():
-    with pytest.raises(search_backends.SearchFailed) as failure:
-        run_search(lambda request: httpx.Response(401, text="secret body k1"))
-    assert str(failure.value) == "search failed: omniroute: HTTP 401; freellmapi: HTTP 401"
+@pytest.mark.parametrize("answer, said", [
+    (httpx.Response(401, text="secret body k1"), "FreeRouter: HTTP 401"),
+    (httpx.Response(503, json={"error": {"message": "No connected provider offers Web search."}}),
+     "FreeRouter: No connected provider offers Web search."),
+    (httpx.Response(404, json={"error": {"message": "Not found"}}), "Update FreeRouter"),
+    (httpx.Response(200, json={"results": []}), "FreeRouter: unusable reply"),
+    (httpx.Response(200, text="<html>"), "FreeRouter: unreadable reply"),
+])
+def test_a_failed_search_says_why_without_the_answer(monkeypatch, answer, said):
+    with pytest.raises(Exception, match=said) as failure:
+        run_search(monkeypatch, lambda request: answer)
+    assert "secret" not in str(failure.value)
 
 
 def test_switch_decides_the_claude_arguments(bridge_home):
-    assert catalog.claude_args("omniroute") == []  # nothing saved
+    assert catalog.claude_args("freemodels") == []  # nothing saved
     assert catalog.states()[0]["problem"]
-    save(bridge_home, omniroute={"url": "http://omni", "key": "blob"})
-    mcp, disallowed = catalog.claude_args("omniroute")
-    entry = json.loads((bridge_home / "mcp-omniroute.json").read_text())["mcpServers"]["claudebridge-search"]
-    assert mcp == f"--mcp-config={bridge_home / 'mcp-omniroute.json'}" and disallowed == "--disallowedTools=WebSearch"
+    save(bridge_home, freemodels={"url": "http://free", "key": "blob"})
+    mcp, disallowed = catalog.claude_args("freemodels")
+    entry = json.loads((bridge_home / "mcp-freemodels.json").read_text())["mcpServers"]["claudebridge-search"]
+    assert mcp == f"--mcp-config={bridge_home / 'mcp-freemodels.json'}" and disallowed == "--disallowedTools=WebSearch"
     assert entry["args"] == ["-m", "src.mcp_servers.search"] and entry["command"] == sys.executable
     assert catalog.claude_args("codex") == []
     catalog.set_enabled("search", False)
-    assert catalog.claude_args("omniroute") == [] and catalog.states()[0]["enabled"] is False
+    assert catalog.claude_args("freemodels") == [] and catalog.states()[0]["enabled"] is False
     with pytest.raises(KeyError):
         catalog.set_enabled("nope", True)
 

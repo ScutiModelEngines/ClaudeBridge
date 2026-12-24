@@ -4,8 +4,8 @@ from __future__ import annotations
 from src.freemodels_choices import PUBLIC_MODELS, is_public_model
 from src.providers import api_providers
 
-DIRECT_ROUTERS = ("freellmapi", "omniroute")
-ROUTER_IDS = (*DIRECT_ROUTERS, "freemodels")
+# Providers of their own until FreeRouter took them over: saved conversations still name them.
+RETIRED = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute"}
 
 
 class OpenIds(tuple):
@@ -23,14 +23,20 @@ FREEMODELS_TIER = {model: tier for tier, model in FREEMODELS_BY_TIER.items()}
 # API key providers of providers.json: ids in file order, with the table entries that name them.
 API_TABLE = api_providers()
 API_PROVIDERS = tuple(API_TABLE)
-PROVIDERS = ("freemodels", "codex", "claude", *DIRECT_ROUTERS, *API_PROVIDERS)
+PROVIDERS = ("freemodels", "codex", "claude", *API_PROVIDERS)
 # Written into conversation records. FreeRouter keeps its former name there, so older conversations still match.
-ORIGIN_NAMES = {"freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute", "freemodels": "FreeModels",
-                 **{provider_id: entry["name"] for provider_id, entry in API_TABLE.items()}}
-ORIGINS = {name: provider_id for provider_id, name in ORIGIN_NAMES.items()}
-PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freellmapi": "FreeLLMAPI", "omniroute": "OmniRoute",
-                   "freemodels": "FreeRouter",
+ORIGIN_NAMES = {"freemodels": "FreeModels",
+                **{provider_id: entry["name"] for provider_id, entry in API_TABLE.items()}}
+ORIGINS = {name: provider_id for provider_id, name in {**RETIRED, **ORIGIN_NAMES}.items()}
+PROVIDER_LABELS = {"codex": "Codex", "claude": "Claude", "freemodels": "FreeRouter",
                    **{provider_id: entry["name"] for provider_id, entry in API_TABLE.items()}}
 MODELS = ("haiku", "sonnet", "opus", "fable")
 TIER_NAMES = {"haiku": "Light", "sonnet": "Standard", "opus": "Heavy", "fable": "Extreme"}
 PLAIN_MODELS = ("haiku", "sonnet", "opus")
+
+
+def in_use(provider: str, model: str | None) -> tuple[str, str | None]:
+    """The provider and model a saved choice means now: a retired router's goes on at the same tier of FreeRouter."""
+    if provider in RETIRED:
+        return "freemodels", FREEMODELS_BY_TIER.get(model, "freemodels-standard")
+    return provider, model

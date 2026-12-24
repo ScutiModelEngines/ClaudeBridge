@@ -40,16 +40,16 @@ def test_router_env_comes_from_the_script_and_errors_show_its_message(tmp_path, 
             return FakeProcess()
 
         manager = SessionManager(Store(tmp_path / "ui"), launcher)
-        await manager.create(str(tmp_path), "freellmapi", "sonnet", "low", "plan")
+        await manager.create(str(tmp_path), "minimax", "sonnet", "low", "plan")
         argv, env = launched[0]
         assert env["ANTHROPIC_BASE_URL"] == "http://router" and env["ANTHROPIC_AUTH_TOKEN"] == "k1"
         assert argv[argv.index("--permission-mode") + 1] == "plan"
-        script.write_text('\'{"error":"FreeLLMAPI: not set up. Run setup.bat routers."}\'', encoding="utf-8")
+        script.write_text('\'{"error":"MiniMax API: not set up. Run setup.bat routers."}\'', encoding="utf-8")
         try:
-            await manager.create(str(tmp_path), "omniroute", "sonnet", "low", "default")
+            await manager.create(str(tmp_path), "deepseek", "sonnet", "low", "default")
             raise AssertionError("an error answer must stop the session")
         except ValueError as error:
-            assert str(error) == "FreeLLMAPI: not set up. Run setup.bat routers."
+            assert str(error) == "MiniMax API: not set up. Run setup.bat routers."
         assert len(manager.list()) == 1
         await manager.shutdown()
 
@@ -58,17 +58,15 @@ def test_router_env_comes_from_the_script_and_errors_show_its_message(tmp_path, 
 
 def test_providers_label_tiers_with_the_model_behind_them(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
-    (tmp_path / "routers.json").write_text(json.dumps({"omniroute": {"key": "secret", "opus": "combo/heavy"}}))
+    (tmp_path / "routers.json").write_text(json.dumps({"deepseek": {"key": "secret", "opus": "combo/heavy"}, "omniroute": {"key": "secret"}}))
     providers = ui_request(tmp_path, "GET", "/web/api/providers").json()
-    choices = [row["id"] for row in providers if row["selectable"]]
-    assert choices == ["freemodels", "codex", "claude", *api_providers()]
+    assert [row["id"] for row in providers] == ["freemodels", "codex", "claude", *api_providers()]
     rows = {row["id"]: row for row in providers}
-    assert rows["omniroute"]["model_labels"]["opus"] == "Heavy · combo/heavy"
-    assert rows["omniroute"]["model_labels"]["haiku"] == "Light"
+    assert rows["deepseek"]["model_labels"]["opus"] == "Heavy · combo/heavy"
     assert rows["codex"]["model_labels"]["fable"].startswith("Extreme")
     assert list(rows["claude"]["models"]) == ["haiku", "sonnet", "opus", "fable"]
     assert rows["claude"]["model_labels"]["fable"].startswith("Extreme · claude-")
-    assert rows["claude"]["usable"] is True and rows["omniroute"].get("usable") is None
+    assert rows["claude"]["usable"] is True
     assert rows["codex"]["usable"] is False  # no login in tmp_path
     assert "secret" not in json.dumps(rows)
 
@@ -89,9 +87,9 @@ def test_test_route_checks_provider_and_model(tmp_path, monkeypatch):
     def call(**body):
         return ui_request(tmp_path, "POST", "/web/api/test", json=body, headers=same).json()
     assert call(provider="claude") == {"ok": True, "message": "Claude is available."}
-    assert call(provider="omniroute")["ok"] is False
-    assert call(provider="omniroute", model="opus")["ok"] is True
-    assert call(provider="omniroute", model="haiku") == {"ok": False, "message": "No key."}
+    assert call(provider="deepseek")["ok"] is False
+    assert call(provider="deepseek", model="opus")["ok"] is True
+    assert call(provider="deepseek", model="haiku") == {"ok": False, "message": "No key."}
 
 
 def test_sessions_do_not_inherit_the_bridge_venv(tmp_path, monkeypatch):

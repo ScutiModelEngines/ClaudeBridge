@@ -2,7 +2,7 @@
 
 The full reference. The short version is in the [README](../README.md).
 
-Runs Claude Code with Codex, Claude, FreeLLMAPI, OmniRoute or an [API key](#api-keys). The Codex choice uses a ChatGPT subscription through the local bridge.
+Runs Claude Code with Codex, Claude, FreeRouter or an [API key](#api-keys). The Codex choice uses a ChatGPT subscription through the local bridge.
 
 ```
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
@@ -24,9 +24,9 @@ Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version t
 1. For Codex, log in once with `setup.bat login`. For FreeRouter, enter its URL and client key in **Connections → FreeRouter**, or choose **Connections** in `setup.bat` (option 6). Claude uses your existing Claude Code login.
 2. Start `cli.bat` (`web.bat` is the web UI, see below; double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts if needed, and the tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `cli.bat` window asks for the folder and the session opens in a new tab.
 3. `F` selects FreeRouter, Enter or `1` Codex, `2` Claude, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API and `8` Anthropic API. With arguments, put `--plain` or `--<provider>` (such as `--freemodels` or `--openai`) first to select a provider. FreeRouter, Codex and OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
-4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Codex, FreeLLMAPI and OmniRoute filter both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
+4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Every choice but Claude filters both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
-A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --omniroute --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
+A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --freemodels --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
 
 On Codex and the routers, `C` and `R` (also `--continue` and `--resume` as the only argument) take only conversations of the folder that started on the bridge, which means a GPT model or a router gave the first answer, whichever provider is selected now. `C` takes the newest of them; `R` lists the newest 30, by their `/rename` name, Claude Code's title or last prompt. Conversations started with plain `claude`, the desktop app or the Claude choice are left out, also when Codex continued them later. The bridge picks them itself (`tools/pick-conversation.ps1`). A fork (`--fork-session`) counts as started where its parent started. `/resume` inside a session, the Claude choice, and `--continue` with further arguments still see every conversation.
 
@@ -50,26 +50,21 @@ Plain `claude` is unchanged.
 
 Every session that `cli.bat` starts, on all four choices, begins on **medium effort**. A `--effort` of your own takes its place. Use `/effort` or the prompt band's Effort control during a session.
 
-## FreeLLMAPI and OmniRoute
+## Provider setup
 
-`setup.bat routers` (menu option 6) asks for the server URL, router API key, four model IDs and the context window. Enter the key at the masked prompt. Enter there keeps the saved key only while the URL stays the same; a new URL needs the key typed again. Type `?` at a tier prompt to search the router's catalog, or type an ID directly. The default context window is 128,000 tokens, reduced if a selected catalog entry reports less (sizes below 8,000 are ignored as not real). You can type a larger window than the catalog reports; the setup then prints a note. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence.
+`setup.bat routers` (menu option 6) asks for a provider's URL and key. FreeRouter needs nothing more: it chooses the models itself. An API key provider also takes four model IDs and a context window. Enter the key at the masked prompt. Enter there keeps the saved key only while the URL stays the same; a new URL needs the key typed again. Type `?` at a tier prompt to search the provider's model list, or type an ID directly. An existing `CLAUDE_CODE_MAX_CONTEXT_TOKENS` takes precedence over the saved window.
 
-| Router | Default server URL | Opus and Fable | Sonnet | Haiku |
-|---|---|---|---|---|
-| FreeLLMAPI | `http://scutiserver1.local:29652` | `auto:smart` | `auto` | `auto:fast` |
-| OmniRoute | `http://scutiserver1.local:29651` | `auto/smart` | `auto/coding` | `auto/fast` |
+The settings live in `%USERPROFILE%\.claude-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **FreeRouter's default URL, `http://scutiserver1.local:29659`, sends its key in plaintext over the LAN.**
 
-Router settings live in `%USERPROFILE%\.claude-bridge\routers.json`. Windows DPAPI encrypts each key for the current user. **The default HTTP URLs send the key in plaintext over the LAN.** FreeLLMAPI warns that pooling free accounts may violate provider terms. [FreeLLMAPI disclaimer](https://github.com/tashfeenahmed/freellmapi#disclaimer)
+OmniRoute and FreeLLMAPI are reached only through FreeRouter. Older conversations made on them open on FreeRouter in the web UI, at the same tier; in `cli.bat`, resume them with `F` or `--freemodels`.
 
-Claude Code connects directly after an authenticated `GET /v1/models` check, which waits up to 30 seconds for the router's model list. A router session starts on Sonnet unless you pass `--model` or resume a conversation with an earlier request to that router. The launcher defaults router sessions to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the router's selected model makes safety decisions.
+A FreeRouter session starts on Standard unless you pass `--model` or resume a conversation with an earlier request to it. The launcher defaults it to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the session's own model makes safety decisions.
 
-Router sessions load the mods and bridge settings, including quiet view. The prompt band shows your configured IDs, and of the usage figures the context only. Tool support, output limits and quiet-view task behavior depend on the router and model. FreeLLMAPI's Anthropic server-side web search requires a configured search key. [FreeLLMAPI web search handler](https://github.com/tashfeenahmed/freellmapi/blob/main/server/src/lib/anthropic-web-search.ts)
-
-An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original router or start a new Claude conversation with a summary.
+An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original provider or start a new Claude conversation with a summary.
 
 ## API keys
 
-The providers of `providers.json` are set up like routers: `setup.bat routers` or the web UI's Connections modal. Keys are DPAPI-encrypted in `routers.json`, URLs must use HTTPS (plain HTTP only on localhost), and **every request is billed to the API account**.
+The providers of `providers.json` are set up with `setup.bat routers` or the web UI's Connections modal. Keys are DPAPI-encrypted in `routers.json`, URLs must use HTTPS (plain HTTP only on localhost), and **every request is billed to the API account**.
 
 | Provider | Where Claude Code connects | Where the key goes | Models |
 |---|---|---|---|
@@ -84,11 +79,11 @@ The providers of `providers.json` are set up like routers: `setup.bat routers` o
 
 ## MCP servers
 
-The web UI has an **MCP servers** window (in the ClaudeBridge menu at the bottom of the side panel, the plug button on the start screen, or `/web/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each router request larger.
+The web UI has an **MCP servers** window (in the ClaudeBridge menu at the bottom of the side panel, the plug button on the start screen, or `/web/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each request larger.
 
-**Web search** gives FreeLLMAPI and OmniRoute sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` with the address and key saved by `setup.bat routers`: OmniRoute first, then FreeLLMAPI if that fails or finds nothing. Codex and Claude sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
+**Web search** gives FreeRouter sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` on FreeRouter, with the address and key saved in Connections. This needs a FreeRouter that has the call; an older one gives an error that says to update it. Codex, Claude and API key sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
 
-The other servers, all for FreeLLMAPI and OmniRoute sessions:
+The other servers, all for FreeRouter sessions:
 
 | Server | Tool | What it does |
 |---|---|---|
@@ -96,13 +91,13 @@ The other servers, all for FreeLLMAPI and OmniRoute sessions:
 | Decisions | `decide` | Answers `choice`, `noul` (yes/no) and `score` questions about a text |
 | Embeddings | `embed_texts` | Saves the vectors of up to 32 texts to a JSON file |
 | Text to speech | `speak` | Saves spoken audio |
-| Speech to text | `transcribe` | Transcribes a `wav`, `mp3`, `m4a`, `ogg`, `flac` or `webm` file up to 25 MB. The file is uploaded to the router |
+| Speech to text | `transcribe` | Transcribes a `wav`, `mp3`, `m4a`, `ogg`, `flac` or `webm` file up to 25 MB. The file is uploaded to FreeRouter |
 | Images | `generate_image` | Saves a generated image |
 | Video | `generate_video` | Saves a generated video |
 
 Saved files go to `~/.claude-bridge/media/`. The web UI shows images and plays audio and video under the tool call. Nothing deletes these files.
 
-Each tool tries OmniRoute first, then FreeLLMAPI. For OmniRoute it picks one model from each of up to three providers, so a provider without credit or a key is skipped. Image, video and speech generation are not retried after a timeout, which would spend quota twice. A tool works only when the router has a usable provider of that kind: check the router's dashboard if every attempt fails.
+FreeRouter picks the model of each tool and tries the next free one when it fails. Choose another model on its **Media** page; embeddings always need a choice there. An error of a tool repeats what FreeRouter said.
 
 Each server also works in other MCP clients on this PC, such as the Claude and Codex desktop apps. Add a stdio server there with command `<ClaudeBridge folder>\.venv\Scripts\python.exe`, arguments `-m src.mcp_servers.search` (or `rerank`, `decision`, `embeddings`, `tts`, `stt`, `image`, `video`) and the environment variable `PYTHONPATH=<ClaudeBridge folder>`. The page's switches do not control those apps.
 
@@ -161,7 +156,7 @@ Type `/bridge` in any session that `cli.bat` started to open one more, as if you
 
 Open the current provider, then pick one, or type `/provider freemodels`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end. Reopen Provider and pick the current provider to cancel a queued switch. After an incomplete switch the band shows **Switch stopped** and **model unknown**. Pick a provider again to recover.
 
-- Configure FreeRouter, OmniRoute and FreeLLMAPI in Connections or with `setup.bat` option 6. OmniRoute and FreeLLMAPI are no longer picker choices, but direct sessions and explicit `/provider freellmapi` and `/provider omniroute` commands remain supported.
+- Configure FreeRouter in Connections or with `setup.bat` option 6.
 - FreeRouter keeps its ID `freemodels`. The picker or the next request reports unavailable routes. Codex needs the bridge login; a bridge that is not running is started.
 - The address points at a dead end while the other variables change, so a key or login never reaches another provider's server.
 - Moving a session to the Anthropic API with `/provider` sets `ANTHROPIC_API_KEY` inside the running Claude Code. **Whether Claude Code then uses the key or keeps the subscription login was not checked live.** Start with `cli.bat --anthropic` to be sure.

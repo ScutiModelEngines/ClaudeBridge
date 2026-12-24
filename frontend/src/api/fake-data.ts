@@ -56,7 +56,7 @@ export const rows: Record<string, SessionRow> = {
     id: "reloaded",
     title: "Continue after bridge restart",
     cwd: "D:\\Work\\ClaudeBridge",
-    provider: "omniroute",
+    provider: "deepseek",
     model: "sonnet",
     effort: "medium",
     permission_mode: "default",

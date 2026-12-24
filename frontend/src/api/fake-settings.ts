@@ -23,7 +23,7 @@ export const demoSettings = {
     deleted.add(id);
   },
   async listMcp() {
-    return { servers: [{ id: "search", name: "Web search", description: "Search the web through FreeLLMAPI or OmniRoute.", enabled: searchOn, providers: ["freellmapi", "omniroute"], ready: true, problem: null }] };
+    return { servers: [{ id: "search", name: "Web search", description: "Search the web through FreeRouter.", enabled: searchOn, ready: true, problem: null }] };
   },
   async setMcp(id: string, enabled: boolean) {
     searchOn = enabled;

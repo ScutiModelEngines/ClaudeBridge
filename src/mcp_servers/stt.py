@@ -1,4 +1,4 @@
-"""stdio MCP server: speech to text across the ClaudeBridge routers.
+"""stdio MCP server: speech to text through FreeRouter.
 
 Runs as: python -m src.mcp_servers.stt  (project root on PYTHONPATH)
 
@@ -14,8 +14,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
-from src.mcp_servers.router_calls import RouterError, call, require_routers
-from src.mcp_servers.router_settings import Router
+from src.mcp_servers.router_calls import RouterError, call, require_router
 
 SERVER_NAME = "claudebridge-stt"
 
@@ -35,7 +34,7 @@ _CONTENT_TYPE_BY_SUFFIX = {
 server = MCPServer(name=SERVER_NAME)
 
 
-def _parse_stt(_router: Router, response) -> str | None:
+def _parse_stt(response) -> str | None:
     try:
         payload = response.json()
     except ValueError:
@@ -47,8 +46,8 @@ def _parse_stt(_router: Router, response) -> str | None:
 
 
 @server.tool()
-async def transcribe(path: str, language: str = "", model: str = "") -> list[TextContent]:
-    """Transcribe a local audio file through a ClaudeBridge router."""
+async def transcribe(path: str, language: str = "") -> list[TextContent]:
+    """Transcribe a local audio file through FreeRouter."""
     audio = Path(path)
     if not audio.is_absolute():
         raise ToolError("refused: path must be absolute")
@@ -66,37 +65,17 @@ async def transcribe(path: str, language: str = "", model: str = "") -> list[Tex
             f"refused: file is {size} bytes, maximum {MAX_BYTES} (25 MB)"
         )
 
-    def build(router: Router, selected_model: str) -> dict:
-        data = {}
-        if selected_model:
-            data["model"] = selected_model
-        if router.name == "freellmapi":
-            data["model"] = selected_model or "auto"
-            data["response_format"] = "json"
-        if language:
-            data["language"] = language
-        return {
-            "method": "POST",
-            "path": "/v1/audio/transcriptions",
-            "data": data,
-            "files": {"file": (audio.name, file_bytes, _CONTENT_TYPE_BY_SUFFIX[suffix])},
-        }
-
     try:
-        routers = require_routers()
+        router = require_router()
         file_bytes = await asyncio.to_thread(audio.read_bytes)
-        router, transcript = await call(
-            routers,
-            build,
-            _parse_stt,
-            timeout=TOTAL_TIMEOUT,
-            model=model,
-            kind="audio",
-            subtype="transcription",
+        transcript = await call(
+            router, "/v1/audio/transcriptions", _parse_stt, timeout=TOTAL_TIMEOUT,
+            data={"response_format": "json", **({"language": language} if language else {})},
+            files={"file": (audio.name, file_bytes, _CONTENT_TYPE_BY_SUFFIX[suffix])},
         )
     except RouterError as exc:
         raise ToolError(str(exc)) from exc
-    return [TextContent(type="text", text=f"Transcription from {router.name}:\n{transcript}")]
+    return [TextContent(type="text", text=transcript)]
 
 
 def main() -> None:

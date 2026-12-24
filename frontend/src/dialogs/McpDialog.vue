@@ -7,7 +7,6 @@ import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
 import {toast, toastError} from "../ui/toasts"
 
-const PROVIDER_NAMES: Record<string, string> = {freellmapi: "FreeLLMAPI", omniroute: "OmniRoute"}
 const CACHE_KEY = "ccb.mcp.servers"
 
 const api = inject(TransportKey) as Transport
@@ -36,10 +35,6 @@ let cached = readCache()
 let rendered = ""
 let saves = 0
 let opening = 0
-
-function providerNames(server: McpServer): string {
-  return server.providers.map((id) => PROVIDER_NAMES[id] ?? id).join(" and ")
-}
 
 // Replace the rows only when the list changed; open accordions stay open through openIds.
 function paint(servers: McpServer[]) {
@@ -136,14 +131,13 @@ function closeDialog() {
         <Icon name="close" />
       </button>
     </div>
-    <p class="mcp-note small muted">Changes apply to new sessions.</p>
+    <p class="mcp-note small muted">For FreeRouter sessions. Changes apply to new ones.</p>
     <p class="small muted" role="status">{{ status }}</p>
     <ul class="mcp-list">
       <li v-for="server in rows ?? []" :key="server.id" class="mcp-row row spread" :data-id="server.id">
         <div class="mcp-info">
           <strong class="mcp-name">{{ server.name }}</strong>
           <p class="mcp-desc small muted">{{ server.description }}</p>
-          <p class="mcp-providers small muted">For {{ providerNames(server) }} sessions</p>
           <p class="mcp-problem small error" :hidden="!server.problem">{{ server.problem ?? "" }}</p>
           <p v-if="server.timeout_ms" class="small muted">Execution timeout: {{ server.timeout_ms / 1000 }}s</p>
           <details v-if="server.descriptors?.length" class="small muted"

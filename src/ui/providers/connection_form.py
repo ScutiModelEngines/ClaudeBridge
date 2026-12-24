@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from src.errors import BridgeError
 from src.tiers import CLAUDE_MODEL_ID, MODEL_ID
-from src.ui.providers.connection_rows import ON_LAN
+from src.ui.providers.connection_rows import FREEROUTER
 from src.ui.providers.model_catalog import NO_SPACES
 from src.ui.providers.provider_ids import MODELS
 
@@ -43,7 +43,7 @@ def connection_form(body: dict, provider_id: str, spec: dict) -> ConnectionForm:
     known = [tier for tier in MODELS if tier in spec]
     if set(body) - {"url", "key", "window", *known} or "url" not in body:
         raise BridgeError(400, "url is required, and only known fields are allowed.")
-    url = clean_url(body["url"], plain_http=provider_id in ON_LAN)
+    url = clean_url(body["url"], plain_http=provider_id in FREEROUTER)
     key = body.get("key")
     if key is not None and (not isinstance(key, str) or not NO_SPACES.match(key)):
         raise BridgeError(400, "key must not be empty or contain spaces.")

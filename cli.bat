@@ -93,8 +93,6 @@ if "%PROVIDER%"=="--openai" goto needbridge
 if "%PROVIDER%"=="--freemodels" (set "HIDDENBRIDGE=1" & goto needbridge)
 if defined PROVIDER goto session
 if "%~1"=="--plain" goto session
-if "%~1"=="--freellmapi" goto session
-if "%~1"=="--omniroute" goto session
 if "%~1"=="--minimax" goto session
 if "%~1"=="--deepseek" goto session
 if "%~1"=="--anthropic" goto session

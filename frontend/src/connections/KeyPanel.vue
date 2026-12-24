@@ -135,7 +135,7 @@ if (freeRouter && provider.ready) void test.auto()
             autocomplete="off" spellcheck="false" :aria-describedby="`${id}-url-hint`">
           <span :id="`${id}-url-hint`" class="connections-hint small muted">{{ freeRouter
             ? "The address of your FreeRouter. Plain HTTP sends the key unencrypted."
-            : provider.kind === "router" ? "Router address. Plain HTTP sends the key unencrypted." : "Base URL requests are sent to." }}</span>
+            : "Base URL requests are sent to." }}</span>
         </div>
         <div v-if="windowed" class="connections-field">
           <label class="connections-label" :for="`${id}-window`">Context window</label>

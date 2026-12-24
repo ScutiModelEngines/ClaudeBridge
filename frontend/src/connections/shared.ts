@@ -33,7 +33,6 @@ export function infoText({kind}: Connection): string {
   if (kind === "claude") return "Claude Code uses its own sign-in. To sign in or change the account, run claude in a terminal and type /login."
   if (kind === "freerouter") return "FreeRouter picks a free provider and model for each request. Providers, models, benchmarks and keys are managed on its own page. Requests go through this bridge."
   return "Requests go directly from Claude Code to this endpoint. The key is stored on this PC and never shown again."
-    + (kind === "router" ? " The web search server uses it too." : "")
 }
 
 // Runs a button's work and keeps its result in the footer too, where a long text can be read after the popover left.
@@ -51,12 +50,9 @@ export async function reported(host: PanelHost, start: string, work: () => Promi
 
 export function useConnectionTest(api: Transport, provider: Connection, host: PanelHost) {
   const busy = ref(false)
-  const listOnly = provider.kind === "router" // reads the model list; the others answer one request
   const freeRouter = provider.kind === "freerouter"
-  const title = listOnly ? "Checks the saved model list without sending a generation request."
-    : freeRouter ? undefined : "Sends one short request; it costs a few tokens."
+  const title = freeRouter ? undefined : "Sends one short request; it costs a few tokens."
   const work = () => reported(host, "Testing…", async () => {
-    if (listOnly) return `Connected. ${(await api.listModels(provider.id)).models.length} model IDs listed.`
     const {ok, message} = await api.testRoute(provider.id, freeRouter ? undefined : "sonnet")
     if (!ok) throw new Error(message)
     return message

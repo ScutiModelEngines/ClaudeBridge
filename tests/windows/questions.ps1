@@ -256,7 +256,7 @@ try {
         'if defined CLAUDE_CONFIG_DIR echo config kept>>"%TO%"', 'echo done>>"%TO%"')
     $env:ANTHROPIC_AUTH_TOKEN = 'a-router-key'
     $env:CLAUDECODE = '1'
-    $env:CLAUDE_CODE_BRIDGE_PROVIDER = 'omniroute'
+    $env:CLAUDE_CODE_BRIDGE_PROVIDER = 'deepseek'
     Push-Location -LiteralPath $work
     try { powershell -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\new-session.ps1" } finally { Pop-Location }
     for ($i = 0; $i -lt 40; $i++) {

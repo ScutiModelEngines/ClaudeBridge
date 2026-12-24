@@ -43,7 +43,7 @@ def test_live_native_and_web_checkpoint(tmp_path):
 
 def test_terminal_and_web_delegate_permissions(tmp_path):
     parent = SimpleNamespace(id="web-tab", claude_session_id="conversation", cwd=str(tmp_path),
-                             provider="omniroute", effort="medium", permission_mode="default")
+                             provider="freemodels", effort="medium", permission_mode="default")
     child = SimpleNamespace(id="child", claude_session_id="child-conversation", state="waiting_permission")
     task = {"id": "task", "session_id": "child", "title": "Fixture", "status": "running"}
     requests = [{"request_id": "r1", "name": "Read", "input": {"file_path": "fixture.txt"}}]
@@ -65,7 +65,7 @@ def test_terminal_and_web_delegate_permissions(tmp_path):
             requests.clear()
 
     api = UIApi(Manager(), Store()).workflow
-    terminal = SimpleNamespace(path_params={"id": "conversation"}, body={"action": "permissions", "task_id": "task", "provider": "omniroute"})
+    terminal = SimpleNamespace(path_params={"id": "conversation"}, body={"action": "permissions", "task_id": "task", "provider": "freemodels"})
     web = SimpleNamespace(path_params={"id": "web-tab"}, body={"action": "permission", "task_id": "task", "request_id": "r1", "behavior": "allow"})
 
     async def body(request, allowed):
@@ -102,7 +102,7 @@ def test_generated_native_mcp_deadlines(tmp_path):
     from src.ui.session_policy import RUNTIME_DEFAULTS
     assert RUNTIME_DEFAULTS["MCP_TOOL_TIMEOUT"] == "300000"
     with patch.object(catalog, "bridge_dir", return_value=tmp_path):
-        catalog._write_mcp_config("omniroute", list(catalog.SERVERS), [])
-    entries = json.loads((tmp_path / "mcp-omniroute.json").read_text())["mcpServers"]
+        catalog._write_mcp_config("freemodels", list(catalog.SERVERS), [])
+    entries = json.loads((tmp_path / "mcp-freemodels.json").read_text())["mcpServers"]
     assert entries["claudebridge-search"]["timeout"] == 90000
     assert entries["claudebridge-video"]["timeout"] == 630000

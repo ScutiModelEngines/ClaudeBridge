@@ -1,6 +1,6 @@
 import type {ProviderRow, Settings} from "../../api/types"
 import type {Store} from "../../store/types"
-import {selectableProviders} from "../../lib/labels"
+import {rankedProviders} from "../../lib/labels"
 
 export const NO_FREE_MODEL = "FreeRouter has no model available right now. Choose another provider, or check FreeRouter under Connections."
 
@@ -18,7 +18,7 @@ export function startChoice(defaults: Settings, providers: readonly ProviderRow[
   keep?: Partial<SessionChoice>): SessionChoice {
   const free = providers.find(({id}) => id === "freemodels")
   const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model))
-  const reuse = current && selectableProviders(providers).some(({id, usable}) => id === current.provider && usable !== false)
+  const reuse = current && rankedProviders(providers).some(({id, usable}) => id === current.provider && usable !== false)
     ? current : undefined
   const provider = keep?.provider || reuse?.provider || (freeUp ? "freemodels" : "claude")
   return {

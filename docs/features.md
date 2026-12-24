@@ -22,7 +22,7 @@ Everything here is built and working.
 
 ## Providers
 
-- [x] Codex, Claude, FreeLLMAPI and OmniRoute choices in `cli.bat`
+- [x] FreeRouter, Codex, Claude and API key choices in `cli.bat`
 - [x] API-key providers from `providers.json` (MiniMax API, DeepSeek API, OpenAI API, Anthropic API), in `cli.bat`, a running session and the web UI
 - [x] OpenAI API through the bridge, so the key never enters Claude Code
 - [x] Router setup with DPAPI-encrypted keys, catalog search and context window
@@ -40,7 +40,7 @@ Everything here is built and working.
 
 ## MCP servers
 
-- [x] `web_search` over OmniRoute and FreeLLMAPI `/v1/search`, with fallback, in router sessions
+- [x] `web_search` over FreeRouter `/v1/search` in FreeRouter sessions
 - [x] `rerank`, `decide`, `embed_texts`, `speak`, `transcribe`, `generate_image` and `generate_video` over the same routers, off until switched on
 - [x] Generated images, audio and video shown in the web UI chat
 - [x] MCP servers modal in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
@@ -72,7 +72,7 @@ Everything here is built and working.
 - [x] Chat with markdown, tool cards, diff cards, todo list, notices and a status band
 - [x] Permission cards: allow, allow always, deny
 - [x] Right panel with Environment and the Context breakdown (`/context`)
-- [x] Providers Codex, Claude, FreeLLMAPI and OmniRoute; Codex sessions use the real context window
+- [x] Providers FreeRouter, Codex, Claude and API keys; Codex sessions use the real context window
 - [x] Connections modal (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
 - [x] "This chat" in the side panel: press Change folder to pick another one (Windows folder dialog); the session restarts there and its conversation moves to that folder's Claude Code project
@@ -118,13 +118,13 @@ Everything here is built and working.
 - Bridge auto-compaction in the web activity panel stores its threshold per session and triggers Claude Code's native `/compact` when a context report crosses it. Native Claude Code context limits still apply to terminal and web sessions.
 - Web turns persist metadata-only checkpoints and cumulative counters; the activity panel's Analytics report shows them, together with the CLI and web analytics and the developer diagnostics. The original transcript remains the conversation/task-history authority.
 - Task workflow in the activity panel stores a project-scoped task list with explicit prerequisites, tier and owned files. Start each task explicitly in a separate session on the parent provider; approve completion after checking its work. Concurrent overlapping ownership within the workflow is refused. Delegates do not create or run tests. The orchestrator owns verification.
-- OmniRoute and FreeLLMAPI still select models and handle quotas within their combos. Their audit observations are maintained in their respective service repositories.
+- FreeRouter selects models and handles quotas; OmniRoute and FreeLLMAPI are reached only through it.
 
 ### Local session intelligence
 - CLI and web share bounded shell/search output compression, fresh-result read awareness, numeric argument repair and project-aware context retention guidance. Failed/structured results and permission decisions are preserved.
 - Web checkpoints record interrupted turns, successful file-edit paths, classified failures, task counts and measured context. Predictions are approximate; long-running tools are flagged in analytics, not killed automatically.
 - Task workflow accepts an ordered JSON plan (dependencies reference earlier task titles), shows dependency waves, checks overlapping declared ownership across workflows, retains child edit summaries and optional review notes, and reports a read-only Git workspace snapshot at approval. Git changes are not attributed to individual tasks.
-- CLI and web local analytics sample recent Claude Code transcript metadata (including unmarked sessions), shown in the Analytics report of the session panel and by `python -m tools.session_insights`; use `--diagnostics` for local component availability. No network probes or router model selection; actual router capabilities and model exhaustion remain managed by OmniRouteService and FreeLLMAPIService.
+- CLI and web local analytics sample recent Claude Code transcript metadata (including unmarked sessions), shown in the Analytics report of the session panel and by `python -m tools.session_insights`; use `--diagnostics` for local component availability. No network probes or router model selection; actual router capabilities and model exhaustion remain managed by FreeRouter.
 
 ### Shared native and web session policy
 - The terminal launcher and web runner use `src/ui/session_policy.py` for project instructions, context thresholds and cooldown, and `src/ui/checkpoint.py` for checkpoint updates. Native turns use a thin session-guard adapter; browser turns use streamed events. The conversation's metadata-only `ccb-session.json` sidecar preserves checkpoint and compact preference on resume; the web session index remains a mirror for existing tabs. Do not open the same Claude conversation in both frontends simultaneously.

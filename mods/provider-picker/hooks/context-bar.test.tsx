@@ -30,7 +30,7 @@ function engine(on: Parameters<TestBody>[1], base = BRIDGE, router?: string) {
   const bridge: { windows: unknown; isDown: boolean; asked: string[] } = { windows: [], isDown: false, asked: [] }
   const clock = mock.clock(on, { now: NOW * 1000 })
 
-  mock.env(on, { ANTHROPIC_BASE_URL: base, CLAUDE_CODE_BRIDGE_PROVIDER: router ? 'omniroute' : base === BRIDGE ? 'codex' : 'claude', ...(router ? { CLAUDE_CODE_BRIDGE_ROUTER: router } : {}) })
+  mock.env(on, { ANTHROPIC_BASE_URL: base, CLAUDE_CODE_BRIDGE_PROVIDER: router ? 'deepseek' : base === BRIDGE ? 'codex' : 'claude', ...(router ? { CLAUDE_CODE_BRIDGE_ROUTER: router } : {}) })
   on('http.fetch', (_, e) => {
     bridge.asked.push(e.url)
 
@@ -161,7 +161,7 @@ test('only the local bridge is ever asked', async ($, on) => {
 })
 
 test('a loopback router shows context without fetching or displaying plan limits', async ($, on) => {
-  const { bridge, clock } = engine(on, BRIDGE, 'OmniRoute')
+  const { bridge, clock } = engine(on, BRIDGE, 'DeepSeek API')
   await $.session.start(START)
   await measure($, 4000)
   await clock.advance(60_000)

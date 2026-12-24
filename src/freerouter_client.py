@@ -9,16 +9,14 @@ import httpx
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import Router, load
 
-PROVIDER = "freemodels"
-
 
 def _saved_router() -> Router:
     """Blocking."""
-    found = load(names=(PROVIDER,))
-    if not found:
+    router = load()
+    if router is None:
         raise BridgeError(503, "FreeRouter is not set up. Save its address and client key under Connections > FreeRouter.",
                           final=True)
-    return found[0]
+    return router
 
 
 def refused() -> BridgeError:

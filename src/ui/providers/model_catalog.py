@@ -10,7 +10,7 @@ import httpx
 from src.errors import BridgeError
 from src.provider_settings import load_key, saved
 from src.tiers import MODEL_ID
-from src.ui.providers.connection_rows import ON_LAN, key_providers
+from src.ui.providers.connection_rows import FREEROUTER, key_providers
 
 NO_SPACES = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 _CATALOG_SECONDS = 6 * 3600  # how long a fetched Anthropic model list is reused
@@ -20,11 +20,11 @@ async def listed_models(provider_id: str, spec: dict) -> list[str]:
     entry, key = await asyncio.to_thread(lambda: (saved(provider_id), load_key(provider_id)))
     listing = spec.get("models_url")
     auth = spec.get("auth")
-    if provider_id not in ON_LAN and not listing:
+    if provider_id not in FREEROUTER and not listing:
         return []
     if not key or not isinstance(entry.get("url"), str):
         raise BridgeError(409, "Save the URL and key first.")
-    suffix = "?available=true" if provider_id == "freellmapi" else "?limit=1000" if auth == "api_key" else ""
+    suffix = "?limit=1000" if auth == "api_key" else ""
     # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
     if auth in ("bridge", "api_key"):
         listing = None

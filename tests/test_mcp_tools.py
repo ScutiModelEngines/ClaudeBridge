@@ -14,28 +14,23 @@ from src.mcp_servers import catalog, decision, embeddings, image, media, rerank,
 from src.mcp_servers.router_settings import Router
 from src.ui.events import MapState, map_line
 
-ROUTERS = [Router("omniroute", "http://omni", "k1"), Router("freellmapi", "http://free", "k2")]
+ROUTER = Router("http://free", "k1")
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
 MP4 = b"\x00\x00\x00\x18ftypisom" + b"0" * 16
-MODELS = {"data": [{"id": "chat"}, {"id": "e1", "type": "embedding"}, {"id": "a/i1", "type": "image"},
-                   {"id": "a/skipped", "type": "image"}, {"id": "b/i2", "type": "image"}, {"id": "say", "type": "audio", "subtype": "speech"},
-                   {"id": "hear", "type": "audio", "subtype": "transcription"}]}
 
 
 def use(monkeypatch, module, handler):
-    """Point one tool at two fake routers; returns what reached them as (host, path, body)."""
+    """Point one tool at a fake FreeRouter; returns what reached it as (path, body)."""
     seen = []
 
     def transport(request):
-        if request.url.path == "/v1/models":
-            return httpx.Response(200, json=MODELS)
         body = request.content
         if request.headers.get("content-type") == "application/json":
             body = json.loads(body)
-        seen.append((request.url.host, request.url.path, body))
-        return handler(request.url.host, body)
+        seen.append((request.url.path, body))
+        return handler(body)
 
-    monkeypatch.setattr(module, "require_routers", lambda: ROUTERS)
+    monkeypatch.setattr(module, "require_router", lambda: ROUTER)
     monkeypatch.setattr(module, "call", functools.partial(router_calls.call, transport=httpx.MockTransport(transport)))
     return seen
 
@@ -48,66 +43,52 @@ def saved(result):
     return Path(text(result).split("Saved: ")[1].splitlines()[0])
 
 
-def test_omniroute_tries_its_models_of_that_kind_then_freellmapi_chooses(monkeypatch):
-    def handler(host, body):
-        if host == "omni":
-            return httpx.Response(500)
-        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
-
-    seen = use(monkeypatch, image, handler)
-    result = asyncio.run(image.generate_image("a cat"))
-    assert [(host, body.get("model")) for host, _, body in seen] == [("omni", "a/i1"), ("omni", "b/i2"), ("free", None)]
-    assert seen[-1][2]["response_format"] == "b64_json"
+def test_an_image_is_saved(monkeypatch):
+    seen = use(monkeypatch, image, lambda body: httpx.Response(
+        200, json={"data": [{"b64_json": base64.b64encode(PNG).decode()}]}))
+    result = asyncio.run(image.generate_image("a cat", size="512x512"))
+    assert seen == [("/v1/images/generations", {"prompt": "a cat", "size": "512x512"})]
     assert saved(result).suffix == ".png" and saved(result).read_bytes() == PNG
 
 
-@pytest.mark.parametrize("retry, expected", [(False, "ok"), (True, "failed")])
-def test_a_call_that_may_not_be_retried_gets_the_whole_time_limit(retry, expected):
+def test_a_call_ends_at_its_time_limit():
     async def handler(request):
-        await asyncio.sleep(0.3)
-        return httpx.Response(200)
+        await asyncio.sleep(5)
 
-    async def run():
-        return await router_calls.call(ROUTERS, lambda router, model: {"method": "POST", "path": "/v1/x"},
-                                 lambda router, response: "ok", timeout=0.5, retry_after_timeout=retry,
-                                 transport=httpx.MockTransport(handler))
-
-    if expected == "ok":
-        assert asyncio.run(run())[1] == "ok"
-    else:  # split in two, neither router's share is long enough
-        with pytest.raises(router_calls.RouterError):
-            asyncio.run(run())
+    with pytest.raises(router_calls.RouterError, match="timeout"):
+        asyncio.run(router_calls.call(ROUTER, "/v1/x", lambda response: "ok", timeout=0.1,
+                                      transport=httpx.MockTransport(handler)))
 
 
 def test_rerank_and_decide(monkeypatch):
-    use(monkeypatch, rerank, lambda host, body: httpx.Response(
+    use(monkeypatch, rerank, lambda body: httpx.Response(
         200, json={"results": [{"index": 0, "relevance_score": 0.1}, {"index": 1, "relevance_score": 0.9}]}))
-    ranked = text(asyncio.run(rerank.rerank("q", ["first", "second"], model="m")))
+    ranked = text(asyncio.run(rerank.rerank("q", ["first", "second"])))
     assert ranked.index("second") < ranked.index("first")
-    seen = use(monkeypatch, decision, lambda host, body: httpx.Response(200, json={"answers": {"a": True}}))
+    seen = use(monkeypatch, decision, lambda body: httpx.Response(200, json={"answers": {"a": True}}))
     question = {"a": {"type": "noul", "instructions": "is it?"}}
     assert '{"a": true}' in text(asyncio.run(decision.decide("state", question)))
-    assert seen[0][1] == "/v1/systemone" and seen[0][2] == {"state": "state", "questions": question}
+    assert seen[0] == ("/v1/systemone", {"state": "state", "questions": question})
 
 
 def test_embeddings_go_to_a_file_not_the_chat(monkeypatch):
-    use(monkeypatch, embeddings, lambda host, body: httpx.Response(
+    use(monkeypatch, embeddings, lambda body: httpx.Response(
         200, json={"model": "e1", "data": [{"embedding": [0.25, 0.5]}]}))
     result = asyncio.run(embeddings.embed_texts(["hi"]))
     assert "0.25" not in text(result) and json.loads(saved(result).read_text())["vectors"] == [[0.25, 0.5]]
 
 
 def test_speech_both_ways(monkeypatch, tmp_path):
-    seen = use(monkeypatch, tts, lambda host, body: httpx.Response(200, content=b"ID3", headers={"content-type": "audio/mpeg"}))
+    seen = use(monkeypatch, tts, lambda body: httpx.Response(200, content=b"ID3", headers={"content-type": "audio/mpeg"}))
     assert saved(asyncio.run(tts.speak("hello"))).suffix == ".mp3"
-    assert seen[0][2] == {"input": "hello", "model": "say"}
+    assert seen[0] == ("/v1/audio/speech", {"input": "hello"})
 
     clip = tmp_path / "clip.wav"
     clip.write_bytes(b"RIFF")
     seen = use(monkeypatch, stt,
-               lambda host, body: httpx.Response(500) if host == "omni" else httpx.Response(200, json={"text": "hi"}))
+               lambda body: httpx.Response(200, json={"text": "hi"}))
     assert "hi" in text(asyncio.run(stt.transcribe(str(clip))))
-    assert b'name="model"\r\n\r\nhear' in seen[0][2] and b'name="model"\r\n\r\nauto' in seen[-1][2]
+    assert b"RIFF" in seen[0][1] and b'name="response_format"' in seen[0][1]
     other = tmp_path / "secret.txt"
     other.write_text("x")
     with pytest.raises(Exception, match="not allowed"):
@@ -115,9 +96,12 @@ def test_speech_both_ways(monkeypatch, tmp_path):
 
 
 def test_video_bytes_are_saved_and_anything_else_is_refused(monkeypatch):
-    use(monkeypatch, video, lambda host, body: httpx.Response(500) if host == "omni" else httpx.Response(200, content=MP4))
+    in_json = {"data": [{"b64_json": base64.b64encode(MP4).decode()}]}
+    use(monkeypatch, video, lambda body: httpx.Response(200, json=in_json))
     assert saved(asyncio.run(video.generate_video("a cat"))).suffix == ".mp4"
-    use(monkeypatch, video, lambda host, body: httpx.Response(200, content=b"<html>", json=None))
+    use(monkeypatch, video, lambda body: httpx.Response(200, content=MP4))
+    assert saved(asyncio.run(video.generate_video("a cat"))).suffix == ".mp4"
+    use(monkeypatch, video, lambda body: httpx.Response(200, content=b"<html>", json=None))
     with pytest.raises(Exception, match="unusable|unreadable"):
         asyncio.run(video.generate_video("a cat"))
 

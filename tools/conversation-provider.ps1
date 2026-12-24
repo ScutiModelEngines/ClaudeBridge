@@ -1,6 +1,6 @@
 # Router metadata lives in Claude Code's same-name session folder, outside the transcript.
 . (Join-Path $PSScriptRoot 'providers.ps1')
-# The names an origin record can hold: the routers and the API providers.
+# The names an origin record can hold: the API providers, and two routers that FreeRouter has taken over.
 $originNames = @('FreeLLMAPI', 'OmniRoute') + @((Get-ApiProviders).Values | ForEach-Object { $_.name })
 
 function Get-ConversationMetadata([string]$path) {

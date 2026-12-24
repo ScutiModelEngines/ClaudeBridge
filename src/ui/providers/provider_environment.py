@@ -10,7 +10,7 @@ from pathlib import Path
 from src.mcp_servers.router_settings import bridge_dir
 from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.child_process import NO_WINDOW, kill, powershell
-from src.ui.providers.provider_ids import API_PROVIDERS, MODELS, ROUTER_IDS
+from src.ui.providers.provider_ids import API_PROVIDERS, MODELS
 
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 
@@ -101,8 +101,8 @@ async def provider_environment(provider: str, model: str | None = None) -> dict[
         # Like claude-bridge.ps1 --plain: the model each tier alias means in Claude sessions.
         for tier, model in (await asyncio.to_thread(load_claude_tiers)).items():
             env[f"ANTHROPIC_DEFAULT_{tier.upper()}_MODEL"] = model
-    elif provider in ROUTER_IDS or provider in API_PROVIDERS:
-        # API key providers ride the same switch script as the routers.
+    elif provider == "freemodels" or provider in API_PROVIDERS:
+        # API key providers ride the same switch script as FreeRouter.
         for name, value in (await _script_variables(provider, model if provider == "freemodels" else None)).items():
             if os.name == "nt":
                 name = name.upper()

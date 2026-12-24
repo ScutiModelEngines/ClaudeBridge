@@ -20,12 +20,9 @@ LIFECYCLE_HINT = ("Never restart or stop ClaudeBridge from a tool call: it ends 
                   "If the bridge must restart, tell the user to use the Restart bridge button in the web UI.")
 
 
-def session_prompt(cwd: str, project: dict | None = None, provider: str | None = None) -> str:
-    prompt = (f"{PARALLEL_TOOL_HINT} {TASK_HINT} {LIFECYCLE_HINT} "
-              f"{project_hint(cwd, project if project is not None else project_context(cwd))}")
-    if provider in ("omniroute", "freellmapi"):
-        prompt += " Minimize repeated context sent to the router. Search before reading and avoid repeated reads unless the file may have changed."
-    return prompt
+def session_prompt(cwd: str, project: dict | None = None) -> str:
+    return (f"{PARALLEL_TOOL_HINT} {TASK_HINT} {LIFECYCLE_HINT} "
+            f"{project_hint(cwd, project if project is not None else project_context(cwd))}")
 
 
 def compact_due(threshold: int, percent: float, now: float, last_compact: float | None,

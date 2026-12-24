@@ -1,4 +1,4 @@
-"""stdio MCP server: text to speech across the ClaudeBridge routers.
+"""stdio MCP server: text to speech through FreeRouter.
 
 Runs as: python -m src.mcp_servers.tts  (project root on PYTHONPATH)
 
@@ -14,8 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
 from src.mcp_servers.media import save_media
-from src.mcp_servers.router_calls import RouterError, call, require_routers
-from src.mcp_servers.router_settings import Router
+from src.mcp_servers.router_calls import RouterError, call, require_router
 
 SERVER_NAME = "claudebridge-tts"
 
@@ -39,7 +38,7 @@ _CONTENT_TYPE_SUFFIX = {
 server = MCPServer(name=SERVER_NAME)
 
 
-def _parse_tts(_router: Router, response) -> tuple[bytes, str] | None:
+def _parse_tts(response) -> tuple[bytes, str] | None:
     content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     suffix = _CONTENT_TYPE_SUFFIX.get(content_type)
     if suffix is None or not response.content:
@@ -48,8 +47,8 @@ def _parse_tts(_router: Router, response) -> tuple[bytes, str] | None:
 
 
 @server.tool()
-async def speak(text: str, voice: str = "", model: str = "") -> list[TextContent]:
-    """Speak text through a ClaudeBridge router and save the audio to a file."""
+async def speak(text: str, voice: str = "") -> list[TextContent]:
+    """Speak text through FreeRouter and save the audio to a file."""
     if not isinstance(text, str) or not text.strip():
         raise ToolError("refused: empty text")
     text = text.strip()
@@ -58,29 +57,13 @@ async def speak(text: str, voice: str = "", model: str = "") -> list[TextContent
             f"refused: text is {len(text)} characters, maximum {MAX_TEXT}"
         )
 
-    def build(_router: Router, selected_model: str) -> dict:
-        body = {"input": text}
-        if selected_model:
-            body["model"] = selected_model
-        if voice:
-            body["voice"] = voice
-        return {"method": "POST", "path": "/v1/audio/speech", "json": body}
-
     try:
-        router, (audio, suffix) = await call(
-            require_routers(),
-            build,
-            _parse_tts,
-            timeout=TOTAL_TIMEOUT,
-            model=model,
-            kind="audio",
-            subtype="speech",
-            retry_after_timeout=False,
-        )
+        audio, suffix = await call(require_router(), "/v1/audio/speech", _parse_tts, timeout=TOTAL_TIMEOUT,
+                                   json={"input": text, **({"voice": voice} if voice else {})})
     except RouterError as exc:
         raise ToolError(str(exc)) from exc
     path = await asyncio.to_thread(save_media, audio, suffix)
-    return [TextContent(type="text", text=f"Speech from {router.name}:\nSaved: {path.absolute()}")]
+    return [TextContent(type="text", text=f"Saved: {path.absolute()}")]
 
 
 def main() -> None:

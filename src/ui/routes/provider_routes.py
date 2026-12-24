@@ -9,7 +9,6 @@ from starlette.routing import BaseRoute, Route
 
 from src.errors import BridgeError
 from src.ui.child_process import launch_claude
-from src.ui.providers.connection_rows import ROUTERS
 from src.ui.providers.model_probe import ModelProbe
 from src.ui.providers.provider_environment import provider_environment
 from src.ui.providers.provider_ids import FREEMODELS_LABELS, FREEMODELS_MODELS, PROVIDER_LABELS, PROVIDERS
@@ -32,13 +31,11 @@ class ProviderRoutes:
 
     async def providers(self, request: Request) -> Response:
         rows = []
-        selectable = [provider for provider in PROVIDERS if provider not in ROUTERS and provider != "freemodels"]
+        selectable = [provider for provider in PROVIDERS if provider != "freemodels"]
         ready = dict(zip(selectable, await asyncio.gather(*(self._usable.get(provider) for provider in selectable))))
         for provider in PROVIDERS:
             models, labels = await asyncio.to_thread(models_and_labels, provider)
-            # Keep model labels for existing direct sessions, but no longer offer these sources as choices.
-            row = {"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels,
-                   "selectable": provider not in ROUTERS}
+            row = {"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels}
             if provider in ready:
                 row["usable"] = ready[provider]
             if provider == "freemodels":

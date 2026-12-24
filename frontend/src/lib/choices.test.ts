@@ -1,17 +1,16 @@
 import {expect, test} from "vitest"
 import type {ProviderRow} from "../api/types"
 import {autoChoice, modelChoices, providerChoices} from "./choices"
-import {providerLabel, selectableProviders} from "./labels"
+import {providerLabel, rankedProviders} from "./labels"
 import {nextTab} from "./tabs"
 
 const providers: ProviderRow[] = [
-  {id: "freemodels", label: "FreeRouter", selectable: true},
+  {id: "freemodels", label: "FreeRouter"},
   {id: "codex", label: "Codex", usable: false, models: ["haiku", "sonnet"]},
-  {id: "omniroute", label: "OmniRoute", selectable: false},
 ]
 
-test("Provider pickers omit router sources, but legacy sessions keep their labels", () => {
-  expect(selectableProviders(providers).map(({id}) => id)).toEqual(["freemodels", "codex"])
+test("Providers come in their own order, and turns of retired routers keep their names", () => {
+  expect(rankedProviders([...providers].reverse()).map(({id}) => id)).toEqual(["freemodels", "codex"])
   expect(providerLabel("omniroute", providers)).toBe("OmniRoute")
 })
 

@@ -25,7 +25,7 @@ class RouterCheck:
         self.bridge = bridge
         self.saved = sandbox / ".claude-bridge" / "routers.json"
         self.original = ""
-        self.free_id = self.omni_id = ""
+        self.first_id = self.second_id = ""
         self.project = Path()
         self.runner = ClaudeRunner(sandbox, bridge)
         self.runner.env.update(USERPROFILE=str(sandbox), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
@@ -34,29 +34,38 @@ class RouterCheck:
         fake.read_path.write_text("READ FIXTURE", encoding="utf-8")
 
     async def run(self) -> None:
-        for check in (self.not_set_up, self.setup_saves, self.changed_url, self.slow_catalog, self.refused_key, self.freellmapi_session, self.omniroute_session, self.fork, self.resume_elsewhere, self.switch, self.minimax, self.anthropic, self.openai):
+        for check in (self.not_set_up, self.setup_saves, self.changed_url, self.slow_catalog, self.refused_key, self.first_session, self.second_session, self.fork, self.resume_elsewhere, self.switch, self.minimax, self.anthropic, self.openai):
             await check()
 
     async def not_set_up(self) -> None:
-        result = await self.runner.run("--freellmapi", "-p", "NO REQUEST")
+        result = await self.runner.run("--minimax", "-p", "NO REQUEST")
         assert result.code and "not set up" in result.output
         assert not self.fake.paths
 
     async def setup_saves(self) -> None:
-        free = await setup(self.runner, ["7", f"{BASE}/free/v1/", "", "?", "sonnet", "1", "", "", ""])
-        assert "vendor/sonnet-family" in free and "settings saved" in free, free
-        await setup(self.runner, ["6", f"{BASE}/omni", "", "", "", "", ""])
+        listed = await setup(self.runner, ["4", f"{BASE}/openai/v1/", "", "?", "sonnet", "1", "", "", ""])
+        assert "gpt-sonnet-family" in listed and "OpenAI API settings saved" in listed, listed
+        # MiniMax has no model list, and an API provider takes HTTPS or localhost only.
+        try:
+            await setup(self.runner, ["2", "http://example.com/anthropic"])
+            raise RuntimeError("plain HTTP was accepted for an API provider")
+        except AssertionError as error:
+            assert "Provider setup failed" in str(error), error
+        assert "minimax" not in json.loads(self.saved.read_text(encoding="utf-8"))
+        added = await setup(self.runner, ["2", f"{BASE}/minimax", "", "", "", "", ""])
+        assert "MiniMax API settings saved" in added, added
         self.original = self.saved.read_text(encoding="utf-8")
         assert FAKE_KEY not in self.original
-        assert json.loads(self.original)["freellmapi"]["window"] == 96000
-        assert self.fake.paths == ["/free/v1/models?available=true", "/omni/v1/models"], self.fake.paths
+        windows = {name: entry["window"] for name, entry in json.loads(self.original).items()}
+        assert windows == {"openai": 96000, "minimax": 1000000}, windows
+        assert self.fake.paths == ["/openai/v1/models"], self.fake.paths
         print("Setup filters models, clamps context, and keeps DPAPI-encrypted keys.")
 
     async def changed_url(self) -> None:
-        moved = await setup(self.runner, ["6", f"{BASE}/elsewhere"], key="")
+        moved = await setup(self.runner, ["4", f"{BASE}/elsewhere"], key="")
         assert "URL changed" in moved and "No key for this URL" in moved, moved
-        assert self.saved.read_text(encoding="utf-8") == self.original and len(self.fake.paths) == 2, self.fake.paths
-        kept = await setup(self.runner, ["6", "", "", "", "", "", ""], key="")
+        assert self.saved.read_text(encoding="utf-8") == self.original and len(self.fake.paths) == 1, self.fake.paths
+        kept = await setup(self.runner, ["4", "", "", "", "", "", ""], key="")
         assert "Enter = keep saved key" in kept and "settings saved" in kept, kept
         self.original = self.saved.read_text(encoding="utf-8")
         print("A changed URL never gets the saved key; the same URL keeps it.")
@@ -69,71 +78,71 @@ class RouterCheck:
         print("A slow model list is waited for; a timeout says so.")
 
     async def refused_key(self) -> None:
-        self.saved.write_text(self.original.replace(f"{BASE}/free", f"{BASE}/denied"), encoding="utf-8")
-        refused = await self.runner.run("--freellmapi", "-p", "NO REQUEST")
+        self.saved.write_text(self.original.replace(f"{BASE}/openai", f"{BASE}/denied"), encoding="utf-8")
+        refused = await self.runner.run("--openai", "-p", "NO REQUEST")
         assert "key refused. Continuing on Codex." in refused.output and not self.fake.requests, refused.describe()
         self.saved.write_text(self.original, encoding="utf-8")
 
-    async def freellmapi_session(self) -> None:
+    async def first_session(self) -> None:
         self.runner.env["ANTHROPIC_API_KEY"] = "inherited-fixture"
-        free_run = await self.runner.run("--freellmapi", "-p", "CHECK-READ", *STREAM,
+        first_run = await self.runner.run("--minimax", "-p", "CHECK-READ", *STREAM,
                                     "--allowedTools", "Read", "TaskCreate", "TaskUpdate")
-        assert not free_run.code, free_run.describe()
+        assert not first_run.code, first_run.describe()
         del self.runner.env["ANTHROPIC_API_KEY"]
-        free_init = next(entry for entry in free_run.events() if entry.get("subtype") == "init")
-        self.free_id = free_init["session_id"]
-        assert free_init["permissionMode"] == "default", free_init["permissionMode"]
+        first_init = next(entry for entry in first_run.events() if entry.get("subtype") == "init")
+        self.first_id = first_init["session_id"]
+        assert first_init["permissionMode"] == "default", first_init["permissionMode"]
         assert any(block.get("type") == "tool_result" and "READ FIXTURE" in json.dumps(block)
-                   for block in free_run.blocks("tool_result")), free_run.describe()
-        succeeded = {block.get("tool_use_id") for block in free_run.blocks("tool_result") if not block.get("is_error")}
-        assert {"toolu_create", "toolu_update"} <= succeeded, free_run.describe()
-        requests = [body for provider, body in self.fake.requests if provider == "free" and len(body.get("tools", [])) > 1]
-        assert requests[0]["model"] == "vendor/sonnet-family" and requests[0]["stream"], free_run.describe()
+                   for block in first_run.blocks("tool_result")), first_run.describe()
+        succeeded = {block.get("tool_use_id") for block in first_run.blocks("tool_result") if not block.get("is_error")}
+        assert {"toolu_create", "toolu_update"} <= succeeded, first_run.describe()
+        requests = [body for provider, body in self.fake.requests if provider == "minimax" and len(body.get("tools", [])) > 1]
+        assert requests[0]["model"] == "MiniMax-M4" and requests[0]["stream"], first_run.describe()
         print(f"Streaming, Read, and quiet-view task round trips. CLI max_tokens={requests[0].get('max_tokens')}.")
         tools = {tool.get("name") for tool in requests[0]["tools"]}
         print(f"Advertised tools: WebSearch={'WebSearch' in tools}; "
               f"quiet-view tasks={sorted(tools & {'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList'})}.")
 
-    async def omniroute_session(self) -> None:
+    async def second_session(self) -> None:
         self.runner.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
-        omni_run = await self.runner.run("--omniroute", "-p", "NEW OMNI", *STREAM, "--permission-mode=plan")
+        second_run = await self.runner.run("--minimax", "-p", "NEW CHAT", *STREAM, "--permission-mode=plan")
         del self.runner.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]
-        assert not omni_run.code, omni_run.describe()
-        omni_init = next(entry for entry in omni_run.events() if entry.get("subtype") == "init")
-        self.omni_id = omni_init["session_id"]
-        assert omni_init["permissionMode"] == "plan"
-        assert any(provider == "omni" and request["max_tokens"] == 64000 for provider, request in self.fake.requests)
-        print("OmniRoute fixture received max_tokens=64000.")
-        self.project = next((Path(self.runner.env["CLAUDE_CONFIG_DIR"]) / "projects").glob("*/" + self.omni_id + ".jsonl")).parent
-        for session_id, name in ((self.free_id, "FreeLLMAPI"), (self.omni_id, "OmniRoute")):
+        assert not second_run.code, second_run.describe()
+        second_init = next(entry for entry in second_run.events() if entry.get("subtype") == "init")
+        self.second_id = second_init["session_id"]
+        assert second_init["permissionMode"] == "plan"
+        assert any(provider == "minimax" and request["max_tokens"] == 64000 for provider, request in self.fake.requests)
+        print("The fixture received max_tokens=64000.")
+        self.project = next((Path(self.runner.env["CLAUDE_CONFIG_DIR"]) / "projects").glob("*/" + self.second_id + ".jsonl")).parent
+        for session_id in (self.first_id, self.second_id):
             origin = self.project / session_id / "ccb-providers" / "origin"
-            assert origin.is_file() and origin.read_text(encoding="utf-8") == name, str(origin)
-        assert await pick(self.runner, self.project, "-Latest") == self.omni_id  # any provider of the bridge counts
-        resumed = await self.runner.run("--omniroute", "-p", "RESUME OMNI", "--resume", self.omni_id, *STREAM)
+            assert origin.is_file() and origin.read_text(encoding="utf-8") == "MiniMax API", str(origin)
+        assert await pick(self.runner, self.project, "-Latest") == self.second_id  # any provider of the bridge counts
+        resumed = await self.runner.run("--minimax", "-p", "RESUME CHAT", "--resume", self.second_id, *STREAM)
         assert not resumed.code, resumed.describe()
-        assert [body["model"] for provider, body in self.fake.requests if provider == "omni" and
-                len(body.get("tools", [])) > 1][-1] == "auto/coding"
-        assert "continues on OmniRoute" not in resumed.output, resumed.describe()
+        assert [body["model"] for provider, body in self.fake.requests if provider == "minimax" and
+                len(body.get("tools", [])) > 1][-1] == "MiniMax-M4"
+        assert "continues on MiniMax API" not in resumed.output, resumed.describe()
 
     async def fork(self) -> None:
-        fork = await self.runner.run("-p", "FORK ON CODEX", "--resume", self.omni_id, "--fork-session", *STREAM)
+        fork = await self.runner.run("-p", "FORK ON CODEX", "--resume", self.second_id, "--fork-session", *STREAM)
         assert not fork.code, fork.describe()
         fork_id = next(entry for entry in fork.events() if entry.get("subtype") == "init")["session_id"]
         fork_origin = self.project / fork_id / "ccb-providers" / "origin"
-        assert fork_id != self.omni_id and not fork_origin.exists()
+        assert fork_id != self.second_id and not fork_origin.exists()
         assert await pick(self.runner, self.project, "-Latest") == fork_id
-        assert fork_origin.read_text(encoding="utf-8") == "OmniRoute"
+        assert fork_origin.read_text(encoding="utf-8") == "MiniMax API"
         print("A fork keeps the origin of its parent.")
 
     async def resume_elsewhere(self) -> None:
-        codex = await self.runner.run("-p", "RESUME ON CODEX", "--resume", self.free_id, *STREAM)
-        assert not codex.code and "came from FreeLLMAPI. It continues on Codex." in codex.output, codex.describe()
+        codex = await self.runner.run("-p", "RESUME ON CODEX", "--resume", self.first_id, *STREAM)
+        assert not codex.code and "came from MiniMax API. It continues on Codex." in codex.output, codex.describe()
         assert codex.main, codex.describe()
         assert not any(item.get("type") == "reasoning" for item in codex.main[0].payload["input"])
         self.runner.env.update(ANTHROPIC_BASE_URL=f"{BASE}/claude", ANTHROPIC_AUTH_TOKEN=OWN_TOKEN)
-        plain = await self.runner.run("--plain", "-p", "RESUME ON CLAUDE", "--resume", self.omni_id,
+        plain = await self.runner.run("--plain", "-p", "RESUME ON CLAUDE", "--resume", self.second_id,
                                  "--model", "claude-haiku-5-5", *STREAM)
-        assert not plain.code and "came from OmniRoute. It continues on Claude." in plain.output, plain.describe()
+        assert not plain.code and "came from MiniMax API. It continues on Claude." in plain.output, plain.describe()
         claude_request = next(body for provider, body in self.fake.requests if provider == "claude" and
                               len(body.get("tools", [])) > 1)
         retained = any(block.get("type") == "thinking" for message in claude_request["messages"]
@@ -141,42 +150,31 @@ class RouterCheck:
         print(f"Resumed on fake-backed Codex and Claude. Claude request kept unsigned thinking: {retained}.")
 
     async def switch(self) -> None:
-        """One Claude session goes to OmniRoute, to Codex and back."""
+        """One Claude session goes to MiniMax, to Codex and back."""
         self.runner.env.update(ANTHROPIC_BASE_URL=f"{BASE}/claude", ANTHROPIC_AUTH_TOKEN=OWN_TOKEN)
         self.fake.requests.clear()
         self.fake.credentials.clear()
         before = len(self.bridge.requests)
-        results = await converse(self.runner, ["FIRST", "/provider omniroute", "SECOND", "/provider codex", "THIRD",
+        results = await converse(self.runner, ["FIRST", "/provider minimax", "SECOND", "/provider codex", "THIRD",
                                           "/provider claude", "FOURTH"], "--plain", "--model", "sonnet")
         said = [str(result.get("result")) for result in results]
-        assert "goes to OmniRoute" in said[1] and "goes to Codex" in said[3] and "goes to Claude" in said[5], said
+        assert "goes to MiniMax API" in said[1] and "goes to Codex" in said[3] and "goes to Claude" in said[5], said
         assert not any(result.get("is_error") for result in results), said
         main = [(provider, body) for provider, body in self.fake.requests if len(body.get("tools", [])) > 1]
-        assert [provider for provider, _ in main] == ["claude", "omni", "claude"], said
-        assert main[1][1]["model"] == "auto/coding", main[1][1]["model"]
+        assert [provider for provider, _ in main] == ["claude", "minimax", "claude"], said
+        assert main[1][1]["model"] == "MiniMax-M4", main[1][1]["model"]
         assert main[0][1]["model"].startswith("claude-sonnet") and main[2][1]["model"] == main[0][1]["model"]
         codex = [request for request in self.bridge.requests[before:] if request.is_main]
         assert len(codex) == 1 and codex[0].body["model"] == load_tiers()["sonnet"], [r.body["model"] for r in codex]
         efforts = [body.get("output_config", {}).get("effort") for _, body in main]
         assert efforts + [codex[0].payload["reasoning"].get("effort")] == ["medium"] * 4, efforts
-        wanted = {"claude": f"Bearer {OWN_TOKEN}", "omni": f"Bearer {FAKE_KEY}"}
+        wanted = {"claude": f"Bearer {OWN_TOKEN}", "minimax": f"Bearer {FAKE_KEY}"}
         assert all(sent == wanted[provider] for provider, sent in self.fake.credentials), "a key went to the wrong server"
-        print("A running session moves between Claude, OmniRoute and Codex on medium effort; no key crosses over.")
+        print("A running session moves between Claude, MiniMax and Codex on medium effort; no key crosses over.")
         assert all(path != "/quota" for path in self.fake.paths), self.fake.paths
         print("Router checks used loopback only.")
 
     async def minimax(self) -> None:
-        # An API provider of providers.json: no model list, HTTPS or localhost only, and its own key.
-        listed = len(self.fake.paths)
-        try:
-            await setup(self.runner, ["2", "http://example.com/anthropic"])
-            raise RuntimeError("plain HTTP was accepted for an API provider")
-        except AssertionError as error:
-            assert "Provider setup failed" in str(error), error
-        assert "minimax" not in json.loads(self.saved.read_text(encoding="utf-8"))
-        added = await setup(self.runner, ["2", f"{BASE}/omni", "", "", "", "", ""])
-        assert "MiniMax API settings saved" in added and len(self.fake.paths) == listed, added
-        assert json.loads(self.saved.read_text(encoding="utf-8"))["minimax"]["window"] == 1000000
         sent = len(self.fake.requests)
         api_run = await self.runner.run("--minimax", "-p", "REPLY ONLY", "--output-format", "stream-json", "--verbose")
         assert not api_run.code, api_run.describe()
@@ -185,7 +183,7 @@ class RouterCheck:
         switched = await powershell(self.runner, "& ./tools/switch-provider.ps1 -Provider minimax")
         assert json.loads(switched)["variables"]["CLAUDE_CODE_BRIDGE_ROUTER"] == "MiniMax API"
         assert json.loads(switched)["variables"]["ANTHROPIC_AUTH_TOKEN"] == FAKE_KEY
-        print("An API provider is set up without a model list, runs with its own key and can be switched to.")
+        print("An API provider runs with its own key and can be switched to.")
 
     async def anthropic(self) -> None:
         # Anthropic API: the key is Claude Code's own ANTHROPIC_API_KEY, the models keep Claude's names.
@@ -216,7 +214,7 @@ class RouterCheck:
             else:
                 os.environ["BRIDGE_AUTH_DIR"] = before
         assert not run.code and "/openai/v1/messages" in self.bridge.paths, run.describe()
-        assert run.main[0].payload["model"] == "gpt-6.1-sol", run.describe()
+        assert run.main[0].payload["model"] == "gpt-sonnet-family", run.describe()
         switched = await powershell(self.runner, "& ./tools/switch-provider.ps1 -Provider openai")
         assert FAKE_KEY not in switched
         variables = json.loads(switched)["variables"]

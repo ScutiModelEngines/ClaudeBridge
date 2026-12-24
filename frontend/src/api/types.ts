@@ -98,7 +98,6 @@ export interface Quota {
 export interface ProviderRow {
   id: string;
   label?: string;
-  selectable?: boolean;
   usable?: boolean;
   models?: string[];
   model_labels?: Record<string, string>;
@@ -116,7 +115,7 @@ export interface Settings {
 }
 export interface HistoryRow { id: string; cwd: string; title: string; modified: number; provider: string; model: string }
 export interface McpDescriptor { name: string; characters: number; estimated_tokens: number; large: boolean }
-export interface McpServer { id: string; name: string; description: string; enabled: boolean; providers: string[]; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
+export interface McpServer { id: string; name: string; description: string; enabled: boolean; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
 export type TierModels = Partial<Record<"haiku" | "sonnet" | "opus" | "fable", string | null>>;
 export interface Connection extends TierModels {
   id: string; name: string; kind: string; ready: boolean; tiers: boolean;

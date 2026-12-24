@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from src.ui.conversations.records import mark_origin
 from src.ui.project import project_context
-from src.ui.providers.provider_ids import PROVIDERS
+from src.ui.providers.provider_ids import PROVIDERS, RETIRED, in_use
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.open_sessions import OpenSessions
 from src.ui.sessions.saved_conversations import SavedConversations
@@ -23,6 +23,9 @@ def _saved_session(entry: dict) -> Session | None:
     """The session of an index entry, or None when the entry is damaged."""
     try:
         session = Session(**{**entry, "state": "stopped"})
+        if session.provider in RETIRED:
+            session.provider, session.model = in_use(session.provider, session.model)
+            session.auto = False  # FreeRouter does not choose its tier
         strings = (session.id, session.title, session.cwd, session.provider, session.model,
                    session.effort, session.permission_mode)
         if session.claude_session_id is not None:

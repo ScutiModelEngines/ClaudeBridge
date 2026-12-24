@@ -1,5 +1,5 @@
 import type {ProviderRow} from "../api/types"
-import {groupModels, modelGroup, modelLabel, providerGroup, selectableProviders, tierMark} from "./labels"
+import {groupModels, modelGroup, modelLabel, providerGroup, rankedProviders, tierMark} from "./labels"
 
 export interface Choice {
   label: string
@@ -11,7 +11,7 @@ export interface Choice {
 
 // A provider that is not set up or not reachable stays listed but cannot be picked.
 export function providerChoices(providers: readonly ProviderRow[], selected: string): Choice[] {
-  return selectableProviders(providers).map(({id, label, usable}) => ({
+  return rankedProviders(providers).map(({id, label, usable}) => ({
     value: id,
     label: (label ?? id) + (usable === false ? " (Unavailable)" : ""),
     disabled: usable === false && id !== selected,

@@ -32,22 +32,22 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
                                      headers={"X-Bridge-UI": "1"}) as client:
-            url = "http://lan.local:1"
+            url = "http://localhost:1"
             first, second = await asyncio.gather(
-                client.put("/web/api/connections/omniroute", json={"url": url, "key": "secret-fixture"}),
-                client.put("/web/api/connections/freellmapi", json={"url": "http://lan.local:2", "key": "other-fixture"}),
+                client.put("/web/api/connections/openai", json={"url": url, "key": "secret-fixture"}),
+                client.put("/web/api/connections/freemodels", json={"url": "http://lan.local:2", "key": "other-fixture"}),
             )
             assert first.status_code == 200 and first.json()["ready"] and "secret-fixture" not in first.text
             assert second.status_code == 200 and second.json()["ready"] and "other-fixture" not in second.text
-            assert first.json()["sonnet"] == "auto/coding"
-            kept = await client.put("/web/api/connections/omniroute", json={"url": url, "sonnet": "x/y"})
-            assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "x/y")
-            moved = await client.put("/web/api/connections/omniroute", json={"url": "http://other.local:1"})
+            assert first.json()["sonnet"] == "gpt-6.1-sol"
+            kept = await client.put("/web/api/connections/openai", json={"url": url, "sonnet": "gpt-x"})
+            assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "gpt-x")
+            moved = await client.put("/web/api/connections/openai", json={"url": "http://localhost:3"})
             assert moved.status_code == 400
             listed = await client.get("/web/api/connections")
             rows = {row["id"]: row for row in listed.json()["providers"]}
-            assert rows["freellmapi"]["ready"] and rows["freellmapi"]["url"] == "http://lan.local:2"
-            assert rows["omniroute"]["ready"] and rows["omniroute"]["sonnet"] == "x/y"
+            assert rows["freemodels"]["ready"] and rows["freemodels"]["url"] == "http://lan.local:2"
+            assert rows["openai"]["ready"] and rows["openai"]["sonnet"] == "gpt-x"
             assert "secret-fixture" not in listed.text and "other-fixture" not in listed.text
 
     asyncio.run(scenario())

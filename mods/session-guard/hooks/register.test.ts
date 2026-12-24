@@ -141,7 +141,7 @@ test('native health persists tool start and result without command text', async 
 test('terminal approval command is scoped to a task and one request', async ($, on) => {
   const env: Record<string, string> = {CLAUDE_CODE_BRIDGE_NATIVE: '1',
     CLAUDE_CODE_BRIDGE_HOME: 'D:\\bridge', CLAUDE_CODE_BRIDGE_PROJECT: 'D:\\project',
-    CLAUDE_CODE_BRIDGE_PROVIDER: 'omniroute', CLAUDE_CODE_BRIDGE_LOCAL_PORT: '29654'}
+    CLAUDE_CODE_BRIDGE_PROVIDER: 'deepseek', CLAUDE_CODE_BRIDGE_LOCAL_PORT: '29654'}
   on('env.get', (_, e) => ({value: env[e.name]}))
   on('session.info', () => ({value: {transcriptPath: 'D:\\fixture.jsonl'}}))
   let payload: Record<string, unknown> = {}
@@ -154,5 +154,5 @@ test('terminal approval command is scoped to a task and one request', async ($, 
   expect(payload.task_id).toBe('task-id')
   expect(payload.request_id).toBe('req-id')
   expect(payload.behavior).toBe('allow')
-  expect(payload.provider).toBe('omniroute')
+  expect(payload.provider).toBe('deepseek')
 })

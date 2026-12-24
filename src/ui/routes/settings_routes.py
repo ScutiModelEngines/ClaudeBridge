@@ -12,6 +12,7 @@ from starlette.routing import BaseRoute, Route
 from src.errors import BridgeError
 from src.tiers import ROOT
 from src.ui.folder_dialog import pick_folder
+from src.ui.providers.provider_ids import in_use
 from src.ui.request_fields import folder_field, json_body, text_field
 from src.ui.routes.freemodels_check import check_model
 from src.ui.store import DEFAULT_SETTINGS
@@ -44,6 +45,8 @@ class SettingsRoutes:
 
     async def current(self) -> dict:
         settings = await self._store.settings()
+        settings["default_provider"], settings["default_model"] = in_use(
+            settings["default_provider"], settings["default_model"])
         if not settings["default_cwd"]:
             settings["default_cwd"] = await _default_folder()
         return settings

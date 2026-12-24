@@ -56,7 +56,7 @@ class Service:
 
 @pytest.fixture
 def service(monkeypatch):
-    monkeypatch.setattr(freerouter_client, "load", lambda names: [Router("freemodels", "http://router.test:29659", KEY)])
+    monkeypatch.setattr(freerouter_client, "load", lambda: Router("http://router.test:29659", KEY))
     return Service()
 
 
@@ -123,7 +123,7 @@ def test_without_a_reachable_service_every_route_says_so(service, tmp_path, monk
         assert (await client.get("/freemodels/route?session=s-1")).json() == {"route": None, "answered": []}
         row = next(row for row in (await client.get("/web/api/providers")).json() if row["id"] == "freemodels")
         assert row["label"] == "FreeRouter" and row["usable"] is False
-        monkeypatch.setattr(freerouter_client, "load", lambda names: [])
+        monkeypatch.setattr(freerouter_client, "load", lambda: None)
         answer = await ask(client)
         assert answer.status_code == 503 and "not set up" in answer.text
     run(down, tmp_path, check)

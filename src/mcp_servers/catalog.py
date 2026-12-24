@@ -18,13 +18,15 @@ from .router_settings import bridge_dir, configured
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
+PROVIDER = "freemodels"  # the only sessions that load these servers
+
+
 @dataclass(frozen=True)
 class Server:
     id: str
     name: str
     description: str
     module: str
-    providers: tuple[str, ...]
     replaces: tuple[str, ...]
     default_on: bool = True
     timeout_ms: int = 90000
@@ -32,29 +34,29 @@ class Server:
 
 SERVERS: tuple[Server, ...] = (
     Server("search", "Web search",
-           "Search the web through FreeLLMAPI or OmniRoute.",
-           "src.mcp_servers.search", ("freellmapi", "omniroute"), ("WebSearch",), True),
+           "Search the web through FreeRouter.",
+           "src.mcp_servers.search", ("WebSearch",), True),
     Server("rerank", "Rerank",
            "Order texts by how relevant they are to a query.",
-           "src.mcp_servers.rerank", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.rerank", (), False),
     Server("decision", "Decisions",
            "Answer yes/no, choice and score questions with probabilities.",
-           "src.mcp_servers.decision", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.decision", (), False),
     Server("embeddings", "Text embeddings",
            "Turn text into embedding vectors for search and comparison.",
-           "src.mcp_servers.embeddings", ("freellmapi", "omniroute"), (), False),
+           "src.mcp_servers.embeddings", (), False),
     Server("tts", "Text to speech",
            "Speak text aloud as audio.",
-           "src.mcp_servers.tts", ("freellmapi", "omniroute"), (), False, 120000),
+           "src.mcp_servers.tts", (), False, 120000),
     Server("stt", "Speech to text",
            "Transcribe audio into text.",
-           "src.mcp_servers.stt", ("freellmapi", "omniroute"), (), False, 120000),
+           "src.mcp_servers.stt", (), False, 120000),
     Server("image", "Generate images",
            "Create an image from a text description.",
-           "src.mcp_servers.image", ("freellmapi", "omniroute"), (), False, 210000),
+           "src.mcp_servers.image", (), False, 210000),
     Server("video", "Generate video",
            "Create a video from a text description.",
-           "src.mcp_servers.video", ("freellmapi", "omniroute"), (), False, 630000),
+           "src.mcp_servers.video", (), False, 630000),
 )
 
 
@@ -87,18 +89,16 @@ def _server_enabled(server: Server) -> bool:
 
 def states() -> list[dict]:
     """One dict per server: id, name, description, enabled, providers, ready, problem."""
-    configured_names = set(configured())
+    ready = configured()
     out: list[dict] = []
     for server in SERVERS:
         enabled = _server_enabled(server)
-        ready = any(provider in configured_names for provider in server.providers)
-        problem: str | None = "No router address and key saved. Run setup.bat routers." if enabled and not ready else None
+        problem: str | None = "FreeRouter is not set up. Add it under Connections or run setup.bat routers." if enabled and not ready else None
         out.append({
             "id": server.id,
             "name": server.name,
             "description": server.description,
             "enabled": enabled,
-            "providers": list(server.providers),
             "ready": ready,
             "timeout_ms": server.timeout_ms,
             "problem": problem,
@@ -174,16 +174,14 @@ def _write_mcp_config(provider: str, servers: list[Server], replaces: list[str])
 def claude_args(provider: str) -> list[str]:
     """Claude Code arguments for one provider.
 
-    Writes ~/.claude-bridge/mcp-<provider>.json for every enabled, ready server
-    that serves this provider, and returns the --mcp-config (and, when
+    For FreeRouter, writes ~/.claude-bridge/mcp-<provider>.json with every
+    enabled server, and returns the --mcp-config (and, when
     something is replaced, --disallowedTools) arguments. Empty when no server
     applies.
     """
-    configured_names = set(configured())
-    applicable = [server for server in SERVERS
-                  if _server_enabled(server)
-                  and any(p in configured_names for p in server.providers)
-                  and provider in server.providers]
+    if provider != PROVIDER or not configured():
+        return []
+    applicable = [server for server in SERVERS if _server_enabled(server)]
     if not applicable:
         return []
 

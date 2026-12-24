@@ -1,6 +1,6 @@
 """What the Connections dialog shows for each provider. Blocking.
 
-Routers and API providers keep their URL, key, tier models and window in routers.json, as `setup.bat routers` does.
+FreeRouter and API providers keep their URL, key, tier models and window in routers.json, as `setup.bat routers` does.
 Codex keeps its login in the bridge's auth folder and its tier models in models.json. Claude Code signs itself in; its
 tier models are in claude-models.json. A key is never returned, logged or put in an error message.
 """
@@ -16,27 +16,19 @@ from src.providers import api_providers
 from src.tiers import MODEL_ID, load_claude_tiers, load_tiers
 from src.ui.providers.provider_ids import MODELS
 
-# The routers' names and defaults, as in tools/routers.ps1: change them together.
-ROUTERS = {
-    "freellmapi": {"name": "FreeLLMAPI", "url": "http://scutiserver1.local:29652", "window": 128000,
-                   "opus": "auto:smart", "sonnet": "auto", "haiku": "auto:fast", "fable": "auto:smart"},
-    "omniroute": {"name": "OmniRoute", "url": "http://scutiserver1.local:29651", "window": 128000,
-                  "opus": "auto/smart", "sonnet": "auto/coding", "haiku": "auto/fast", "fable": "auto/smart"},
-}
 # FreeRouter chooses the model and its window itself. Its id is older than its name.
 FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659"}}
-ON_LAN = {*ROUTERS, *FREEROUTER}
 
 
 def key_providers() -> dict[str, dict]:
-    """Every provider that is set up with a URL and a key: FreeRouter, the routers, then providers.json. Blocking."""
-    return {**FREEROUTER, **ROUTERS, **api_providers()}
+    """Every provider that is set up with a URL and a key: FreeRouter, then providers.json. Blocking."""
+    return {**FREEROUTER, **api_providers()}
 
 
 def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
-    """One router or API provider: the saved value where there is one, else the table's. No key."""
+    """FreeRouter or an API provider: the saved value where there is one, else the table's. No key."""
     has_key = bool(entry.get("key"))
-    row: dict = {"id": provider_id, "name": spec["name"], "kind": "freerouter" if provider_id in FREEROUTER else "router" if provider_id in ROUTERS else "key",
+    row: dict = {"id": provider_id, "name": spec["name"], "kind": "freerouter" if provider_id in FREEROUTER else "key",
                  "has_key": has_key, "ready": has_key and bool(entry.get("url")),
                  "tiers": any(tier in spec for tier in MODELS)}
     for field in ("url", *MODELS, "window"):

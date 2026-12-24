@@ -1,4 +1,4 @@
-"""stdio MCP server: decisions across the ClaudeBridge routers.
+"""stdio MCP server: decisions through FreeRouter.
 
 Runs as: python -m src.mcp_servers.decision  (project root on PYTHONPATH)
 
@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
-from src.mcp_servers.router_calls import RouterError, call, require_routers
+from src.mcp_servers.router_calls import RouterError, call, require_router
 
 SERVER_NAME = "claudebridge-decision"
 MAX_QUESTIONS = 20
@@ -22,7 +22,7 @@ MAX_CHARS = 20000
 server = MCPServer(name=SERVER_NAME)
 
 
-def _validate(state: str, questions: dict, model: str) -> None:
+def _validate(state: str, questions: dict) -> None:
     if not isinstance(state, str) or not state.strip():
         raise ToolError("refused: state must be a non-empty string")
     if len(state) > MAX_CHARS:
@@ -44,41 +44,30 @@ def _validate(state: str, questions: dict, model: str) -> None:
         if "criteria" in question and question["criteria"] is not None:
             if not isinstance(question["criteria"], (dict, list, str, int, float, bool)):
                 raise ToolError(f"refused: question {name!r} criteria must be a JSON value")
-    if not isinstance(model, str):
-        raise ToolError("refused: model must be a string")
 
 
 @server.tool()
-async def decide(state: str, questions: dict, model: str = "") -> list[TextContent]:
+async def decide(state: str, questions: dict) -> list[TextContent]:
     """Answer questions about a state and return the answers object as JSON text.
 
     Pass questions as an object keyed by question name. Each value must contain
     a type ("choice", "noul", or "score") and an instructions string. Include
-    criteria when needed for the question. Leave model empty to let the router
-    choose. The result names the router that answered.
+    criteria when needed for the question.
     """
-    _validate(state, questions, model)
+    _validate(state, questions)
 
-    def build(_router, selected_model: str) -> dict:
-        body = {"state": state, "questions": questions}
-        if selected_model:
-            body["model"] = selected_model
-        return {"method": "POST", "path": "/v1/systemone", "json": body}
-
-    def parse(_router, response) -> str | None:
+    def parse(response) -> str | None:
         payload = response.json()
         answers = payload.get("answers") if isinstance(payload, dict) else None
         return json.dumps(answers, allow_nan=False) if isinstance(answers, dict) else None
 
     try:
-        router, answers = await call(require_routers(), build, parse, timeout=60, model=model)
+        answers = await call(require_router(), "/v1/systemone", parse, timeout=60,
+                             json={"state": state, "questions": questions})
     except RouterError as exc:
         raise ToolError(str(exc)) from exc
 
-    return [
-        TextContent(type="text", text=f"Decisions from {router.name}:"),
-        TextContent(type="text", text=answers),
-    ]
+    return [TextContent(type="text", text=answers)]
 
 
 def main() -> None:

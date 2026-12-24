@@ -9,7 +9,6 @@ import pytest
 import src.providers
 from src.providers import api_providers
 from src.tiers import load_tiers
-from src.ui.providers.connection_rows import ROUTERS
 
 ROOT = Path(__file__).parents[1]
 
@@ -70,7 +69,7 @@ def test_providers_ps1_and_py_return_the_same_rows(tmp_path, monkeypatch):
     assert ps_table == api_providers()
 
 
-def test_router_defaults_match_between_routers_ps1_and_connections_py(tmp_path):
+def test_routers_ps1_takes_its_defaults_from_providers_json(tmp_path):
     tools = tmp_path / "tools"
     tools.mkdir()
     for name in ("routers.ps1", "providers.ps1"):
@@ -80,10 +79,6 @@ def test_router_defaults_match_between_routers_ps1_and_connections_py(tmp_path):
     output = json.loads(ps(f". '{quoted}'; @{{ names = $routerNames; defaults = $routerDefaults }} | "
                            "ConvertTo-Json -Depth 6 -Compress"))
     names, defaults = output["names"], output["defaults"]
-    for provider_id, spec in ROUTERS.items():
-        assert names[provider_id] == spec["name"]
-        for field in ("url", "window", "opus", "sonnet", "haiku", "fable"):
-            assert defaults[provider_id][field] == spec[field]
     for provider_id, spec in api_providers().items():
         assert names[provider_id] == spec["name"]
         for field in ("url", "auth", "models_url", "window", "opus", "sonnet", "haiku", "fable"):

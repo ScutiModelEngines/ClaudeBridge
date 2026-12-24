@@ -31,7 +31,7 @@ export const fake: Transport & { initDemo(store: Store, chat: DemoChat): Promise
     return [{ name: "impeccable", description: "Design, polish and audit the interface" }];
   },
   async createSession(fields: SessionFields) {
-    if (fields.provider === "freellmapi") throw new Error("FreeLLMAPI: not set up. Run setup.bat routers.");
+    if (fields.provider === "minimax") throw new Error("MiniMax API: not set up. Run setup.bat routers.");
     if (fields.resume) await new Promise((resolve) => setTimeout(resolve, 1200));
     const id = "session-" + nextDemoId();
     const defaults = currentSettings;

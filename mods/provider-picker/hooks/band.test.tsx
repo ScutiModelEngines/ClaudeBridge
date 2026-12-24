@@ -18,8 +18,6 @@ test('the host scrolls the normal tree until only one row is available, and surv
   })
   await scrollable.press({ key: 'provider' })
   expect(await scrollable.find({ key: 'via-freemodels' })).toBeDefined()
-  expect(await scrollable.find({ key: 'via-freellmapi' })).toBeUndefined()
-  expect(await scrollable.find({ key: 'via-omniroute' })).toBeUndefined()
   await scrollable.unmount()
 
   const summary = await $.ui.mount({

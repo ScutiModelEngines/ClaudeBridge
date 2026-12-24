@@ -1,14 +1,6 @@
-$routerNames = [ordered]@{
-    freellmapi = 'FreeLLMAPI'
-    omniroute = 'OmniRoute'
-}
-$routerDefaults = @{
-    freellmapi = @{ url = 'http://scutiserver1.local:29652'; window = 128000; opus = 'auto:smart'; sonnet = 'auto'
-        haiku = 'auto:fast'; fable = 'auto:smart'; ask_guard = $true; auth = 'token' }
-    omniroute = @{ url = 'http://scutiserver1.local:29651'; window = 128000; opus = 'auto/smart'; sonnet = 'auto/coding'
-        haiku = 'auto/fast'; fable = 'auto/smart'; ask_guard = $true; auth = 'token' }
-}
-# The API-key providers of providers.json join the two routers.
+# The API key providers of providers.json, as the launcher and "setup.bat routers" use them.
+$routerNames = [ordered]@{}
+$routerDefaults = @{}
 . (Join-Path $PSScriptRoot 'providers.ps1')
 $apiProviders = Get-ApiProviders
 foreach ($id in $apiProviders.Keys) {
@@ -62,13 +54,12 @@ function Get-ProviderModels([string]$id, $saved) {
 }
 
 # The model list to check a provider with: none for an API provider without "models_url".
-function Get-ProviderCatalog([string]$id, [string]$url, [Security.SecureString]$key, [switch]$Available,
-    [int]$Seconds = 30) {
+function Get-ProviderCatalog([string]$id, [string]$url, [Security.SecureString]$key, [int]$Seconds = 30) {
     $spec = $routerDefaults[$id]
     if ($spec.api -and -not $spec.models_url) { return @{} }
     # OpenAI and Anthropic list at "<url>/v1/models": the saved address, so the key goes nowhere else.
     $listing = if ($spec.auth -ceq 'token') { $spec.models_url }
-    Get-RouterCatalog $url $key -Available:$Available -Seconds $Seconds -ModelsUrl $listing `
+    Get-RouterCatalog $url $key -Seconds $Seconds -ModelsUrl $listing `
         -ApiKey:($spec.auth -ceq 'api_key')
 }
 
@@ -79,7 +70,7 @@ function Get-RouterToken([Security.SecureString]$key) {
 }
 
 # A router builds its list from every provider, so the answer can take many seconds.
-function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$Available, [int]$Seconds = 30, [string]$ModelsUrl, [switch]$ApiKey) {
+function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [int]$Seconds = 30, [string]$ModelsUrl, [switch]$ApiKey) {
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
@@ -97,9 +88,8 @@ function Get-RouterCatalog([string]$url, [Security.SecureString]$key, [switch]$A
             $client.DefaultRequestHeaders.Authorization =
                 New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer', (Get-RouterToken $key))
         }
-        $suffix = if ($Available) { '?available=true' } else { '' }
-        # 503 means the router is still building its list (OmniRoute catalog_build_timeout): wait and retry.
-        $list = if ($ModelsUrl) { $ModelsUrl } else { "$url/v1/models$suffix" }
+        # 503 means the router is still building its list: wait and retry.
+        $list = if ($ModelsUrl) { $ModelsUrl } else { "$url/v1/models" }
         for ($try = 1; $try -le 4; $try++) {
             $response = $client.GetAsync($list).GetAwaiter().GetResult()
             if ([int]$response.StatusCode -ne 503 -or $try -eq 4) { break }

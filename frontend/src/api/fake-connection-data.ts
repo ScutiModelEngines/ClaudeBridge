@@ -1,12 +1,5 @@
 import type { Connection } from "./types";
 
-export const demoTiers = {
-  opus: "auto/smart",
-  sonnet: "auto/coding",
-  haiku: "auto/fast",
-  fable: "auto/smart",
-};
-
 export const demoConnections: Connection[] = [
   {
     id: "freemodels",
@@ -61,28 +54,6 @@ export const demoConnections: Connection[] = [
     sonnet: "claude-sonnet-5-5",
     haiku: "claude-haiku-5-5",
     fable: "claude-fable-5-2",
-  },
-  {
-    id: "freellmapi",
-    name: "FreeLLMAPI",
-    kind: "router",
-    ready: false,
-    has_key: false,
-    tiers: true,
-    url: "http://router.local:29652",
-    window: 128000,
-    ...demoTiers,
-  },
-  {
-    id: "omniroute",
-    name: "OmniRoute",
-    kind: "router",
-    ready: true,
-    has_key: true,
-    tiers: true,
-    url: "http://router.local:29651",
-    window: 180000,
-    ...demoTiers,
   },
   {
     id: "minimax",

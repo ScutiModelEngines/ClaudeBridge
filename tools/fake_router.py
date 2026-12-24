@@ -16,7 +16,7 @@ OWN_TOKEN = "own-claude-token"  # the Claude choice's own, never a router's
 
 
 class FakeRouter:
-    """Echo a Claude id on OmniRoute, independent of the requested model."""
+    """Echo a Claude id on MiniMax, independent of the requested model."""
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict]] = []
@@ -51,7 +51,7 @@ class FakeRouter:
                 else request.headers.get("authorization", "").removeprefix("Bearer "))
         if provider == "denied" or sent != FAKE_KEY:
             return JSONResponse({}, 401)
-        return JSONResponse({"data": [{"id": "vendor/sonnet-family", "context_length": 96000},
+        return JSONResponse({"data": [{"id": "gpt-sonnet-family", "context_length": 96000},
                                       {"id": "vendor/other"}]})
 
     async def count(self, request) -> JSONResponse:
@@ -82,14 +82,14 @@ class FakeRouter:
             tool = next(((id_, name, args) for id_, name, args in fixture_tools
                          if name in tool_names and id_ not in history), None)
         blocks = []
-        if provider in ("free", "omni") and len(tool_names) > 1:
+        if provider == "minimax" and len(tool_names) > 1:
             blocks.append({"type": "thinking", "thinking": "Fixture reasoning", "signature": ""})
         if tool:
             id_, name, args = tool
             blocks.append({"type": "tool_use", "id": id_, "name": name, "input": args})
         else:
             blocks.append({"type": "text", "text": "ROUTER DONE"})
-        model = "claude-sonnet-5-5" if provider == "omni" else body["model"]
+        model = "claude-sonnet-5-5" if provider == "minimax" else body["model"]
         reason = "tool_use" if tool else "end_turn"
         message = {"id": f"msg_{len(self.requests)}", "type": "message", "role": "assistant", "model": model,
                    "content": blocks, "stop_reason": reason, "stop_sequence": None,

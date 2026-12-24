@@ -6,7 +6,7 @@ import json
 from src.mcp_servers.router_settings import bridge_dir
 from src.tiers import load_claude_tiers, load_tiers
 from src.ui.providers.provider_ids import (API_PROVIDERS, API_TABLE, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS,
-                                           MODELS, PLAIN_MODELS, ROUTER_IDS, TIER_NAMES)
+                                           MODELS, PLAIN_MODELS, TIER_NAMES, in_use)
 
 
 def is_plain(provider: str) -> bool:
@@ -62,7 +62,7 @@ def guess_provider(model: str | None) -> tuple[str | None, str | None]:
         return None, None
     if model in FREEMODELS_MODELS:
         return "freemodels", model
-    for provider in (*ROUTER_IDS, *API_PROVIDERS):
+    for provider in API_PROVIDERS:
         # A "bridge" provider takes the same GPT ids as Codex, an "api_key" one the same Claude ids as Claude:
         # only its origin record names it.
         if API_TABLE.get(provider, {}).get("auth") in ("bridge", "api_key"):
@@ -92,9 +92,9 @@ def infer_provider(info: dict) -> tuple[str | None, str | None]:
             if model in FREEMODELS_BY_TIER:
                 return "freemodels", FREEMODELS_BY_TIER[model]
             return "freemodels", None
-        tiers = tier_models(info["origin"])
+        tiers = tier_models(info["origin"])  # a retired router's saved tiers, if its entry is still there
         tier = next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
         if tier is None and is_plain(info["origin"]):  # its model ids are Claude's own
             tier = next((name for name in PLAIN_MODELS if name in (info["model"] or "")), None)
-        return info["origin"], tier
+        return in_use(info["origin"], tier)
     return guess_provider(info["model"])

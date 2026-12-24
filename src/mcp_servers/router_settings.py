@@ -1,7 +1,6 @@
-"""Router settings saved by tools/routers.ps1.
+"""FreeRouter's address and key, from the routers.json that Connections and `setup.bat routers` save.
 
-routers.json is an object with keys ``omniroute`` and ``freellmapi`` (plus ``freemodels`` for FreeRouter), each with
-``url`` and ``key``. The key is protected with DPAPI (src/dpapi.py).
+The key is protected with DPAPI (src/dpapi.py).
 """
 from __future__ import annotations
 
@@ -13,28 +12,28 @@ from urllib.parse import urlparse
 
 from src.dpapi import unprotect
 
+_ENTRY = "freemodels"  # FreeRouter's former name
+
 
 def bridge_dir() -> Path:
     """The bridge's per-user folder, the same one the web UI reads."""
     return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
 
 
-ROUTERS: tuple[str, ...] = ("omniroute", "freellmapi")
-
-
 @dataclass(frozen=True)
 class Router:
-    name: str
     url: str
     key: str = field(repr=False)
 
 
-def _read(path: Path) -> object:
-    """Read routers.json as utf-8-sig; anything unreadable counts as empty."""
+def _entry(path: Path | None) -> dict:
+    """The saved entry; anything unreadable counts as empty."""
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        saved = json.loads((path or bridge_dir() / "routers.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        return None
+        return {}
+    entry = saved.get(_ENTRY) if isinstance(saved, dict) else None
+    return entry if isinstance(entry, dict) else {}
 
 
 def _normalise_url(value: str) -> str | None:
@@ -56,35 +55,15 @@ def _normalise_url(value: str) -> str | None:
     return url
 
 
-def configured(path: Path | None = None) -> tuple[str, ...]:
-    """Router names that have a url and a saved key, in ROUTERS order. No decrypting."""
-    saved = _read(path or bridge_dir() / "routers.json")
-    if not isinstance(saved, dict):
-        return ()
-    result: list[str] = []
-    for name in ROUTERS:
-        entry = saved.get(name)
-        if isinstance(entry, dict) and entry.get("url") and entry.get("key"):
-            result.append(name)
-    return tuple(result)
+def configured(path: Path | None = None) -> bool:
+    """Whether an address and a key are saved. No decrypting."""
+    entry = _entry(path)
+    return bool(entry.get("url") and entry.get("key"))
 
 
-def load(path: Path | None = None, names: tuple[str, ...] = ROUTERS) -> list[Router]:
-    """Routers in `names` order with decrypted keys.
-
-    A router whose url is invalid or whose key cannot be decrypted is left out.
-    """
-    saved = _read(path or bridge_dir() / "routers.json")
-    if not isinstance(saved, dict):
-        return []
-    routers: list[Router] = []
-    for name in names:
-        entry = saved.get(name)
-        if not isinstance(entry, dict):
-            continue
-        url = _normalise_url(str(entry.get("url") or ""))
-        key = unprotect(str(entry.get("key") or "")) if entry.get("key") else None
-        if not url or not key:
-            continue
-        routers.append(Router(name=name, url=url, key=key))
-    return routers
+def load(path: Path | None = None) -> Router | None:
+    """FreeRouter with its decrypted key; None when the address is invalid or the key cannot be decrypted."""
+    entry = _entry(path)
+    url = _normalise_url(str(entry.get("url") or ""))
+    key = unprotect(str(entry.get("key") or "")) if entry.get("key") else None
+    return Router(url=url, key=key) if url and key else None

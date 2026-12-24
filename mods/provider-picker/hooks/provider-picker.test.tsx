@@ -4,15 +4,15 @@ import { BAND, CLAUDE, engine, NOWHERE, provider, START, typed } from './testing
 test('a switch sets the address last, keeps the tier and unsets the own key', async ($, on) => {
   const { env, script, sets, commands, clock } = engine(on, CLAUDE)
   await $.session.start(START)
-  const { text } = await provider($, 'omniroute')
+  const { text } = await provider($, 'deepseek')
 
-  expect(text).toBe('The next message goes to OmniRoute.')
-  expect(script.runs).toEqual(['omniroute'])
+  expect(text).toBe('The next message goes to DeepSeek API.')
+  expect(script.runs).toEqual(['deepseek'])
   expect(sets[0]).toBe(`base=${NOWHERE}`)
   expect(sets.indexOf('ANTHROPIC_AUTH_TOKEN') < sets.indexOf('base=http://router')).toBe(true)
   expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
   expect(env['CLAUDE_CODE_MAX_CONTEXT_TOKENS']).toBe('128000')
-  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('omniroute')
+  expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('deepseek')
   await clock.advance(5)
   expect(commands).toContain('model opus')
 })
@@ -25,7 +25,7 @@ test('a switch keeps the picked tier when two tiers share its model', async ($, 
   await $.session.start(START)
   await typed($, 'model', 'fable')
   commands.length = 0
-  await provider($, 'omniroute')
+  await provider($, 'deepseek')
   await clock.advance(5)
 
   expect(commands).toContain('model fable')
@@ -34,7 +34,7 @@ test('a switch keeps the picked tier when two tiers share its model', async ($, 
 test('back on Claude the router key goes before the address and the own key returns', async ($, on) => {
   const { env, sets } = engine(on, CLAUDE)
   await $.session.start(START)
-  await provider($, 'omniroute')
+  await provider($, 'deepseek')
   sets.length = 0
   const { text } = await provider($, 'claude')
 
@@ -83,18 +83,18 @@ test('a switch to FreeModels applies at once and loads bridge state in the backg
 test('a context window set by the person stays', async ($, on) => {
   const { env } = engine(on, { ...CLAUDE, CLAUDE_CODE_BRIDGE_FIXED_WINDOW: '1', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' })
   await $.session.start(START)
-  await provider($, 'omniroute')
+  await provider($, 'deepseek')
 
   expect(env['CLAUDE_CODE_MAX_CONTEXT_TOKENS']).toBe('5')
 })
 
 test('a provider that is not set up changes nothing', async ($, on) => {
   const { script, sets, commands } = engine(on, CLAUDE)
-  script.answer = JSON.stringify({ error: 'OmniRoute: not set up.' })
+  script.answer = JSON.stringify({ error: 'DeepSeek API: not set up.' })
   await $.session.start(START)
-  const { text } = await provider($, 'omniroute')
+  const { text } = await provider($, 'deepseek')
 
-  expect(text).toBe('OmniRoute: not set up. Nothing changed.')
+  expect(text).toBe('DeepSeek API: not set up. Nothing changed.')
   expect(sets).toEqual([])
   expect(commands.filter(each => each.startsWith('model'))).toEqual([])
 })
@@ -103,7 +103,7 @@ test('a refused variable leaves the address at nowhere', async ($, on) => {
   const { env, refused } = engine(on, CLAUDE)
   await $.session.start(START)
   refused.name = 'ANTHROPIC_AUTH_TOKEN'
-  const { text } = await provider($, 'omniroute')
+  const { text } = await provider($, 'deepseek')
 
   expect(text).toMatch(/Switch stopped/)
   expect(env['ANTHROPIC_BASE_URL']).toBe(NOWHERE)
@@ -135,7 +135,7 @@ test('on a router the person decides what auto mode would ask a model', async ($
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toBe('mode')
 
-  await provider($, 'omniroute')
+  await provider($, 'deepseek')
 
   expect((await $.tool.check({ tool: 'Bash', input: { command: 'ls' } })).reason).toMatch(/you decide/)
 
