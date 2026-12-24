@@ -55,6 +55,7 @@ class ActiveSession:
     title_source: str = ""
     title_tries: int = 0
     naming: asyncio.Task[None] | None = None
+    picking: asyncio.Task[str] | None = None  # the tier of this request, while `auto` asks for it
     resume_at: str | None = None  # the next start drops the conversation after this answer
     records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
     queue: list[dict] = field(default_factory=list)
@@ -65,6 +66,11 @@ class ActiveSession:
     @property
     def resting(self) -> bool:
         return self.session.state in ("idle", "stopped", "error")
+
+    def stop_picking(self) -> None:
+        """The request goes on with the tier the session has."""
+        if self.picking is not None:
+            self.picking.cancel()
 
     def reset_tasks(self) -> None:
         """A new request starts its own checklist; earlier tasks stay only in Claude Code."""

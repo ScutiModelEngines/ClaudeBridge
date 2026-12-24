@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, inject, ref} from "vue"
 import type {SessionPatch} from "../api/types"
-import {modelChoices, providerChoices, type Choice} from "../lib/choices"
+import {AUTO, autoChoice, modelChoices, providerChoices, type Choice} from "../lib/choices"
 import {effortMark, effortOptions, modeLabels, modelLabel, providerLabel, titleCase} from "../lib/labels"
 import {TransportKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
@@ -54,6 +54,8 @@ const pickers = computed<Picker[]>(() => {
   const providers = store.state.providers
   const provider = meta.value?.provider ?? ""
   const model = meta.value?.model ?? ""
+  const auto = meta.value?.auto === true
+  const modelName = model ? modelLabel(providers, provider, model) : "Model"
   const effort = meta.value?.effort ?? ""
   const mode = meta.value?.permission_mode ?? ""
   const unavailable = new Set(providers.find(({id}) => id === provider)?.unavailable_models ?? [])
@@ -61,9 +63,9 @@ const pickers = computed<Picker[]>(() => {
   return [
     {name: "provider", field: "provider", value: provider, buttonMark: "p-" + provider,
       label: provider ? providerLabel(provider, providers) : "Provider", choices: providerChoices(providers, provider)},
-    {name: "model", field: "model", value: model, label: model ? modelLabel(providers, provider, model) : "Model",
-      choices: modelChoices(providers, provider, model).map((choice) => unavailable.has(choice.value)
-        ? {...choice, label: choice.label + " (Unavailable)", disabled: choice.value !== model} : choice)},
+    {name: "model", field: "model", value: auto ? AUTO : model, label: auto ? "Auto · " + modelName : modelName,
+      choices: [...autoChoice(providers, provider), ...modelChoices(providers, provider, model).map((choice) => unavailable.has(choice.value)
+        ? {...choice, label: choice.label + " (Unavailable)", disabled: choice.value !== model} : choice)]},
     {name: "effort", field: "effort", value: effort, buttonMark: effort ? effortMark(effort) : "–",
       label: effort ? titleCase(effort) + " effort" : "Effort",
       choices: listed(effortOptions, effort).map((value) => ({value, label: effortMark(value) + " · " + titleCase(value) + " effort"}))},
@@ -85,7 +87,8 @@ async function pick(picker: Picker, value: string) {
   if (changing.value) return
   changing.value = true
   await runAction(store, "patch", async (id) => {
-    const patch: SessionPatch = {[picker.field]: value}
+    const patch: SessionPatch = picker.field !== "model" ? {[picker.field]: value}
+      : value === AUTO ? {auto: true} : {model: value, auto: false}
     const updated = await transport.patchSession(id, patch)
     store.dispatch({type: "ui:session", session: updated})
   })

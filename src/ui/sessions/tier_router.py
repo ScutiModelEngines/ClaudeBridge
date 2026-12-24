@@ -1,9 +1,10 @@
-"""Picks the model tier of a prompt for sessions saved with `auto`. Switched off for now: nothing calls it."""
+"""Picks the model tier of a prompt for sessions with `auto` on."""
 from __future__ import annotations
 
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from src.ui.child_process import Launcher, kill
 
@@ -21,16 +22,18 @@ class TierRouter:
         self._environment = environment
         self._launcher = launcher
 
-    async def pick(self, provider: str, model: str, cwd: str, text: str) -> str:
+    async def pick(self, provider: str, model: str, text: str) -> str:
         """The tier that fits a prompt, asked of the provider's Light tier. Standard when unclear."""
         try:
             env = await self._environment(provider, model)
+            env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1"  # else Claude Code names this session too, with a call of its own
             argv = ["claude", "-p", "--model", "haiku", "--effort", "low", "--output-format", "text",
-                    "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
-            process = await self._launcher(argv, env, cwd)
+                    "--system-prompt", _PROMPT, "--no-session-persistence", "--tools", "", "--strict-mcp-config",
+                    "--disable-slash-commands", "--settings", '{"disableAllHooks":true}']
+            process = await self._launcher(argv, env, str(Path.home()))
             try:
                 async with asyncio.timeout(20):
-                    stdout, _ = await process.communicate((_PROMPT + "\n\nRequest:\n" + text[:4000]).encode("utf-8"))
+                    stdout, _ = await process.communicate(("Request:\n" + text[:4000]).encode("utf-8"))
             finally:
                 kill(process)
             word = re.search(r"\b(haiku|sonnet|opus)\b", stdout.decode("utf-8", "replace"), re.IGNORECASE)

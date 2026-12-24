@@ -29,6 +29,7 @@ from src.ui.sessions.session_process import SessionProcess
 from src.ui.sessions.session_saver import SessionSaver, read_shared_state
 from src.ui.sessions.session_turns import SessionTurns
 from src.ui.sessions.stream_reader import StreamReader
+from src.ui.sessions.tier_router import TierRouter
 from src.ui.titles import TitleWriter
 
 if TYPE_CHECKING:
@@ -51,7 +52,8 @@ class SessionManager:
                                     stop=lambda session_id: self.turns.stop(session_id))
         self._process = SessionProcess(launcher, provider_environment, self.conversations, self._reader)
         self._namer = SessionNamer(TitleWriter(provider_environment, launcher) if write_titles else None, self.update)
-        self.turns = SessionTurns(self._sessions, self._process, self._saver, self._namer)
+        self.turns = SessionTurns(self._sessions, self._process, self._saver, self._namer,
+                                  TierRouter(provider_environment, launcher))
         self.rewinder = Rewinder(self._sessions, self._process, self._saver, self.conversations, self.turns)
 
     async def load(self) -> None:
@@ -194,6 +196,7 @@ class SessionManager:
         await self._close(self._sessions[session_id], remove=True)
 
     async def _close(self, active: ActiveSession, *, remove: bool) -> None:
+        active.stop_picking()
         async with active.operations:
             if active.closed:
                 return

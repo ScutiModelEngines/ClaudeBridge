@@ -160,7 +160,7 @@ def test_auto_routing_picks_a_tier_and_falls_back_to_standard(tmp_path):
 
         async def launcher(argv, env, cwd):
             return Process(answer)
-        return await TierRouter(environment, launcher).pick("claude", "sonnet", str(tmp_path), "rename this variable")
+        return await TierRouter(environment, launcher).pick("claude", "sonnet", "rename this variable")
 
     assert asyncio.run(run(b"Opus.")) == "opus"
     assert asyncio.run(run(b"unclear")) == "sonnet"

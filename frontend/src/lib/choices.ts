@@ -34,6 +34,15 @@ export function modelChoices(providers: readonly ProviderRow[], provider: string
   }))
 }
 
+export const AUTO = "auto"
+const AUTO_TIERS = ["haiku", "sonnet", "opus"]
+/** The bridge picks one of these tiers for each request. FreeRouter has its own tiers, so it has no Auto. */
+export const autoChoice = (providers: readonly ProviderRow[], provider: string): Choice[] => {
+  const models = providers.find(({id}) => id === provider)?.models ?? []
+  return AUTO_TIERS.every((tier) => models.includes(tier))
+    ? [{value: AUTO, label: "Auto · picks a tier for each request", group: AUTO, mark: "t-auto"}] : []
+}
+
 export const choose = (options: readonly Choice[], selected?: string): string =>
   options.some((option) => option.value === selected) ? selected as string : options[0]?.value ?? ""
 

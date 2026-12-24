@@ -1,6 +1,6 @@
 import {expect, test} from "vitest"
 import type {ProviderRow} from "../api/types"
-import {modelChoices, providerChoices} from "./choices"
+import {autoChoice, modelChoices, providerChoices} from "./choices"
 import {providerLabel, selectableProviders} from "./labels"
 import {nextTab} from "./tabs"
 
@@ -23,6 +23,13 @@ test("An unusable provider is disabled unless it is already chosen", () => {
 
 test("A saved model the provider no longer lists stays in the choices", () => {
   expect(modelChoices(providers, "codex", "gone").map(({value}) => value)).toEqual(["haiku", "sonnet", "gone"])
+})
+
+test("Auto is offered only where Light, Standard and Heavy exist", () => {
+  const full: ProviderRow = {id: "claude", label: "Claude", models: ["haiku", "sonnet", "opus"]}
+  expect(autoChoice([...providers, full], "claude").map(({value}) => value)).toEqual(["auto"])
+  expect(autoChoice(providers, "codex")).toEqual([])
+  expect(autoChoice(providers, "freemodels")).toEqual([])
 })
 
 test("Tabs wrap with arrow, Home and End keys", () => {

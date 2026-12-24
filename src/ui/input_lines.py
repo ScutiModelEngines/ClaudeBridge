@@ -1,10 +1,16 @@
 """The stream-json lines the bridge writes to Claude Code."""
 from __future__ import annotations
 
+from uuid import uuid4
+
 
 def _control_response(request_id: str, response: dict) -> dict:
     return {"type": "control_response", "response": {
         "subtype": "success", "request_id": request_id, "response": response}}
+
+
+def set_model(model: str) -> dict:
+    return {"type": "control_request", "request_id": uuid4().hex, "request": {"subtype": "set_model", "model": model}}
 
 
 def control_allow(request_id: str, updated_input: dict) -> dict:

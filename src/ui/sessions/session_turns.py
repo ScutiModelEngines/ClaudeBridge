@@ -5,21 +5,24 @@ import asyncio
 from time import time
 from uuid import uuid4
 
-from src.ui.input_lines import control_allow, control_deny, user_line
+from src.ui.input_lines import control_allow, control_deny, set_model, user_line
 from src.ui.insights import predicted_percent
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.open_sessions import OpenSessions
 from src.ui.sessions.session_namer import SessionNamer
 from src.ui.sessions.session_process import SessionProcess
 from src.ui.sessions.session_saver import SessionSaver
+from src.ui.sessions.tier_router import TierRouter
 
 
 class SessionTurns:
-    def __init__(self, sessions: OpenSessions, process: SessionProcess, saver: SessionSaver, namer: SessionNamer) -> None:
+    def __init__(self, sessions: OpenSessions, process: SessionProcess, saver: SessionSaver, namer: SessionNamer,
+                 router: TierRouter) -> None:
         self._sessions = sessions
         self._process = process
         self._saver = saver
         self._namer = namer
+        self._router = router
 
     async def send(self, session_id: str, text: str, attachments: list[dict] | None = None) -> None:
         """attachments: [{"name": ..., "block": <Anthropic content block>}]."""
@@ -51,7 +54,24 @@ class SessionTurns:
         await self._saver.save(active)
         active.status("requesting")
         active.shown(text, attachments)
+        if active.session.auto and text.strip() and not text.startswith("/"):
+            await self._pick_model(active, text)
         await active.write(user_line(text, [item["block"] for item in attachments or ()]))
+
+    async def _pick_model(self, active: ActiveSession, text: str) -> None:
+        session = active.session
+        active.picking = asyncio.create_task(self._router.pick(session.provider, session.model, text))
+        try:
+            await asyncio.wait({active.picking})
+            tier = session.model if active.picking.cancelled() else active.picking.result()
+        finally:
+            active.stop_picking()
+            active.picking = None
+        if tier != session.model:
+            await active.write(set_model(tier))
+            session.model = tier
+            active.metadata()
+            await self._saver.save(active)
 
     async def add(self, session_id: str, text: str, attachments: list[dict] | None, queue: bool) -> None:
         """A message typed in the composer. While a turn runs it goes into that turn, where Claude reads it between
@@ -118,6 +138,7 @@ class SessionTurns:
 
     async def stop(self, session_id: str) -> None:
         active = self._sessions[session_id]
+        active.stop_picking()
         async with active.operations:
             # Stop means stop: nothing that was waiting is sent. The browser puts the text back in the composer.
             steered = bool(active.steering)
