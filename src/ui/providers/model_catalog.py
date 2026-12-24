@@ -8,7 +8,7 @@ import time
 import httpx
 
 from src.errors import BridgeError
-from src.providers import load_key, saved
+from src.provider_settings import load_key, saved
 from src.tiers import MODEL_ID
 from src.ui.providers.connection_rows import ON_LAN, key_providers
 

@@ -7,8 +7,8 @@ import pytest
 
 from src.app import build_app
 from src.errors import BridgeError
+from src.ui.providers.connection_form import clean_url
 from src.ui.providers.connection_rows import key_row
-from src.ui.routes.connection_routes import clean_url
 
 
 def test_api_key_address_rules_and_saved_window():
@@ -25,7 +25,7 @@ def test_api_key_address_rules_and_saved_window():
 
 def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
 
     async def scenario():
         app = build_app(tmp_path)
@@ -87,7 +87,7 @@ def test_an_abandoned_login_kills_the_whole_process_tree(monkeypatch):
 
 def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
     asked = []
     real = httpx.AsyncClient
 
@@ -125,7 +125,7 @@ def test_connections_openai_and_anthropic(tmp_path, monkeypatch):
 
 def test_connections_claude_saves_tier_models(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
     monkeypatch.setattr("src.ui.routes.connection_routes.ROOT", tmp_path)
     monkeypatch.setattr("src.tiers.ROOT", tmp_path)
     monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path, False))
@@ -162,7 +162,7 @@ def test_model_updates_pick_newer_version_of_the_same_model():
 
 def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
     monkeypatch.setattr("src.ui.routes.connection_routes.ROOT", tmp_path)
     monkeypatch.setattr("src.tiers.load_tiers.__defaults__", (tmp_path, False))
     monkeypatch.setattr("src.tiers.load_claude_tiers.__defaults__", (tmp_path, False))
@@ -188,7 +188,7 @@ def test_connections_updates_route_recommends_without_changing_tiers(tmp_path, m
 
 def test_connections_updates_route_for_openai_lists_current_and_old(tmp_path, monkeypatch):
     from src.ui.providers import model_catalog
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
 
     asked = []
 
@@ -216,7 +216,7 @@ def test_connections_updates_route_for_openai_lists_current_and_old(tmp_path, mo
 
 
 def test_connections_updates_route_for_minimax_lists_shipped_models_unchecked(tmp_path, monkeypatch):
-    monkeypatch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
 
     async def scenario():
         transport = httpx.ASGITransport(app=build_app(tmp_path))

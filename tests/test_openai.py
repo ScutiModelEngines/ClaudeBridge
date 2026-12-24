@@ -54,7 +54,7 @@ def test_the_key_is_not_sent_over_plain_http_to_another_host(tmp_path, key):
     (tmp_path / "routers.json").write_text(json.dumps({"openai": {"url": "http://lan.invalid"}}))
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("src.providers.bridge_dir", lambda: tmp_path)
+        patch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
         response = ask(tmp_path, lambda request: pytest.fail("sent over plain HTTP"))
     assert response.status_code == 400
 

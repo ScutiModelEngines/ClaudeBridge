@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.errors import BridgeError
-from src.providers import api_providers, load_key, saved
+from src.provider_settings import load_key, saved
+from src.providers import api_providers
 from src.tiers import MODEL_ID
 from src.upstream import ResponsesClient, read_failure
 

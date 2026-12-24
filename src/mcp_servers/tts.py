@@ -13,7 +13,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
-from src.mcp_servers.common import RouterError, call, require_routers, save_media
+from src.mcp_servers.media import save_media
+from src.mcp_servers.router_calls import RouterError, call, require_routers
 from src.mcp_servers.router_settings import Router
 
 SERVER_NAME = "claudebridge-tts"

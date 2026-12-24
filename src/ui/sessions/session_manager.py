@@ -1,12 +1,10 @@
-"""Opens, changes and closes the web sessions, and streams their events."""
+"""Opens, changes and closes the web sessions."""
 from __future__ import annotations
 
 import asyncio
 import math
 from collections import deque
-from collections.abc import AsyncIterator
 from dataclasses import asdict, replace
-from itertools import chain
 from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
@@ -20,6 +18,7 @@ from src.ui.providers.provider_environment import provider_environment
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, PROVIDERS
 from src.ui.session_policy import move_conversation
 from src.ui.sessions.active_session import ActiveSession
+from src.ui.sessions.event_feed import EventFeed
 from src.ui.sessions.open_sessions import OpenSessions
 from src.ui.sessions.rewinder import Rewinder
 from src.ui.sessions.saved_conversations import ReadHistory, SavedConversations
@@ -48,6 +47,7 @@ class SessionManager:
         self._lifecycle = asyncio.Lock()
         self._saver = SessionSaver(store)
         self.conversations = SavedConversations(history)
+        self.feed = EventFeed(self._sessions, self.conversations)
         self._reader = StreamReader(self._saver, drain=lambda active: self.turns.drain(active),
                                     stop=lambda session_id: self.turns.stop(session_id))
         self._process = SessionProcess(launcher, provider_environment, self.conversations, self._reader)
@@ -214,40 +214,6 @@ class SessionManager:
                 subscriber.put_nowait(None)
             if not remove:
                 await self._saver.save(active)
-
-    def subscribe(self, session_id: str, last_seq: int | None) -> AsyncIterator[dict]:
-        active = self._sessions[session_id]
-
-        async def events() -> AsyncIterator[dict]:
-            await self.conversations.restore(active)
-            queue: asyncio.Queue[dict | None] = asyncio.Queue()
-            cursor = 0 if last_seq is None else last_seq
-            notice = None
-            # No await between the replay snapshot and subscribing to new events.
-            if not active.closed and active.reload_notice:
-                if cursor > active.seq:
-                    cursor = 0  # The previous server's cursor can outlive its ring.
-                active.reload_notice = False
-                active.seq += 1
-                notice = {"type": "notice", "level": "info", "session_id": active.session.id, "seq": active.seq,
-                          "text": "Resumed session."}
-            replay = [event for event in chain(active.history, active.ring) if event["seq"] > cursor]
-            if not active.closed:
-                active.subscribers.add(queue)
-            else:
-                queue.put_nowait(None)
-            try:
-                for event in replay:
-                    yield event
-                if notice is not None:
-                    yield notice
-                while (event := await queue.get()) is not None:
-                    if event["seq"] > cursor:
-                        yield event
-            finally:
-                active.subscribers.discard(queue)
-
-        return events()
 
     async def shutdown(self) -> None:
         async with self._lifecycle:

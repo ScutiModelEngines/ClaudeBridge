@@ -12,7 +12,8 @@ from pathlib import Path
 import httpx
 import uvicorn
 
-from src import app as bridge
+from src import message_relay
+from src.app import build_app
 from src.tiers import load_tiers
 
 PORT = 29901  # testing block
@@ -76,15 +77,15 @@ class BridgeUnderTest:
     def __init__(self, auth_dir: Path) -> None:
         self.requests: list[Request] = []
         self.paths: list[str] = []
-        original = bridge.to_codex
+        original = message_relay.to_codex
 
         def record(body, *args):
             payload, names = original(body, *args)
             self.requests.append(Request(body, payload))
             return payload, names
 
-        bridge.to_codex = record
-        self._app = bridge.build_app(auth_dir, httpx.MockTransport(FakeBackend()))
+        message_relay.to_codex = record
+        self._app = build_app(auth_dir, httpx.MockTransport(FakeBackend()))
         # "asgi3": uvicorn does not recognize a bound method by itself.
         self._server = uvicorn.Server(uvicorn.Config(self._serve, host="127.0.0.1", port=PORT, interface="asgi3",
                                                      log_level="critical"))

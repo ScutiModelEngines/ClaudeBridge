@@ -3,47 +3,27 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
-import shutil
-import subprocess
+from collections.abc import Callable
 from threading import Lock
-from urllib.parse import urlparse
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from src.app import _read_body
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
 from src.model_updates import updates
-from src.providers import delete, save, saved
+from src.provider_settings import delete, save, saved
+from src.request_body import read_json
 from src.tiers import CLAUDE_MODEL_ID, MODEL_ID, ROOT, load_claude_tiers, load_tiers
+from src.ui.providers.claude_login import open_claude_login
 from src.ui.providers.codex_login import CodexLogin
-from src.ui.providers.connection_rows import ON_LAN, claude_row, codex_row, key_pick_row, key_providers, key_row
-from src.ui.providers.model_catalog import NO_SPACES, ModelCatalogs, listed_models
+from src.ui.providers.connection_form import connection_form, tier_form
+from src.ui.providers.connection_rows import claude_row, codex_row, key_pick_row, key_providers, key_row
+from src.ui.providers.model_catalog import ModelCatalogs, listed_models
 from src.ui.providers.provider_ids import MODELS
 
 PICKERS = ("openai", "anthropic", "deepseek", "minimax")
-
-
-def clean_url(value: object, *, plain_http: bool = False) -> str:
-    """A provider address without a trailing "/" or "/v1", and no credentials, query or fragment.
-    Plain HTTP only for a router on the LAN (plain_http) or for localhost."""
-    if not isinstance(value, str):
-        raise BridgeError(400, "url must be an address.")
-    try:
-        parsed = urlparse(value.strip())
-        host = parsed.hostname or ""
-    except ValueError:
-        raise BridgeError(400, "url must be a valid address.") from None
-    if parsed.scheme not in ("http", "https") or not host:
-        raise BridgeError(400, "url must be an http or https address.")
-    if parsed.scheme == "http" and not plain_http and host not in ("localhost", "127.0.0.1"):
-        raise BridgeError(400, "url must use https outside localhost.")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise BridgeError(400, "url must not carry credentials, a query, or a fragment.")
-    return parsed.geturl().rstrip("/").removesuffix("/v1")
 
 
 class ConnectionRoutes:
@@ -79,40 +59,25 @@ class ConnectionRoutes:
         return JSONResponse({"providers": await asyncio.to_thread(rows)})
 
     async def save(self, request: Request) -> Response:
-        body = await _read_body(request)
+        body = await read_json(request)
         if not isinstance(body, dict):
             raise BridgeError(400, "The request body must be a JSON object.")
         if request.path_params["id"] == "codex":
-            return await self._save_codex(body)
+            return await self._save_tiers(tier_form(body, MODEL_ID, "gpt-"), "models.json", load_tiers,
+                                          lambda: codex_row(bridge_dir(), self._codex_login.running))
         if request.path_params["id"] == "claude":
-            return await self._save_claude(body)
+            return await self._save_tiers(tier_form(body, CLAUDE_MODEL_ID, "claude-"), "claude-models.json",
+                                          load_claude_tiers, claude_row)
         provider_id, spec = await self._spec(request)
-        known = tuple(tier for tier in MODELS if tier in spec)
-        allowed = {"url", "key", "window", *known}
-        if set(body) - allowed or "url" not in body:
-            raise BridgeError(400, "url is required, and only known fields are allowed.")
-        url = clean_url(body["url"], plain_http=provider_id in ON_LAN)
-        gpt_only = spec.get("auth") == "bridge"  # the bridge sends GPT ids only
-        key = body.get("key")
-        if key is not None and (not isinstance(key, str) or not NO_SPACES.match(key)):
-            raise BridgeError(400, "key must not be empty or contain spaces.")
-        for tier in known:
-            if tier in body and (not isinstance(body[tier], str) or not NO_SPACES.match(body[tier])):
-                raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
-            if gpt_only and tier in body and not MODEL_ID.fullmatch(body[tier]):
-                raise BridgeError(400, f"{tier} needs a gpt- model id.")
-            if spec.get("auth") == "api_key" and tier in body and not CLAUDE_MODEL_ID.fullmatch(body[tier]):
-                raise BridgeError(400, f"{tier} needs a claude- model id.")
-        if "window" in body and (type(body["window"]) is not int or body["window"] <= 0):
-            raise BridgeError(400, "window must be a positive integer.")
+        form = connection_form(body, provider_id, spec)
 
         def write() -> dict:
             # Both router forms can save at once. Serialize the read-modify-write in the worker.
             with self._writes:
                 current = key_row(provider_id, spec, saved(provider_id))
-                window = body.get("window") or current["window"]
-                save(provider_id, url=url, key=key, window=int(window) if window else None,
-                     tiers={tier: body.get(tier) or current[tier] for tier in known})
+                window = form.window or current["window"]
+                save(provider_id, url=form.url, key=form.key, window=int(window) if window else None,
+                     tiers={tier: form.tiers.get(tier) or current[tier] for tier in MODELS if tier in spec})
                 return key_row(provider_id, spec, saved(provider_id))
 
         try:
@@ -123,33 +88,16 @@ class ConnectionRoutes:
             raise BridgeError(503, "Unable to save the connection.") from None
         return JSONResponse(row)
 
-    async def _save_codex(self, body: dict) -> Response:
-        if not body or set(body) - set(MODELS) or any(
-                not isinstance(model, str) or not MODEL_ID.fullmatch(model) for model in body.values()):
-            raise BridgeError(400, "Each tier needs a gpt- model id.")
-
+    async def _save_tiers(self, tiers: dict[str, str], file: str, current: Callable[[], dict[str, str]],
+                          row: Callable[[], dict]) -> Response:
         def write() -> dict:
-            (ROOT / "models.json").write_text(json.dumps({**load_tiers(), **body}), encoding="utf-8")
-            return codex_row(bridge_dir(), self._codex_login.running)
+            (ROOT / file).write_text(json.dumps({**current(), **tiers}), encoding="utf-8")
+            return row()
 
         try:
             return JSONResponse(await asyncio.to_thread(write))
         except OSError:
-            raise BridgeError(503, "Unable to save models.json.") from None
-
-    async def _save_claude(self, body: dict) -> Response:
-        if not body or set(body) - set(MODELS) or any(
-                not isinstance(model, str) or not CLAUDE_MODEL_ID.fullmatch(model) for model in body.values()):
-            raise BridgeError(400, "Each tier needs a claude- model id.")
-
-        def write() -> dict:
-            (ROOT / "claude-models.json").write_text(json.dumps({**load_claude_tiers(), **body}), encoding="utf-8")
-            return claude_row()
-
-        try:
-            return JSONResponse(await asyncio.to_thread(write))
-        except OSError:
-            raise BridgeError(503, "Unable to save claude-models.json.") from None
+            raise BridgeError(503, f"Unable to save {file}.") from None
 
     async def remove(self, request: Request) -> Response:
         provider_id, _ = await self._spec(request)
@@ -166,17 +114,7 @@ class ConnectionRoutes:
         return JSONResponse({"signing_in": True}, status_code=202)
 
     async def claude_login(self, request: Request) -> Response:
-        """Opens `claude /login` in a terminal tab: Claude Code owns its login and asks its questions there."""
-        env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("ANTHROPIC", "CLAUDE_CODE_"))}
-        if shutil.which("claude") is None:
-            raise BridgeError(409, "Claude Code is not installed. Run setup.bat to install it.")
-        argv = (["wt", "-w", "claude-bridge", "new-tab", "--title", "Claude login", "claude", "/login"]
-                if shutil.which("wt") else ["cmd", "/c", "start", "Claude login", "claude", "/login"])
-        try:
-            await asyncio.to_thread(subprocess.Popen, argv, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            raise BridgeError(503, "The terminal could not start.") from None
+        await open_claude_login()
         return JSONResponse({"opened": True}, status_code=202)
 
     async def models(self, request: Request) -> Response:

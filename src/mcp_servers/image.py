@@ -13,7 +13,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
-from src.mcp_servers.common import RouterError, call, fetch_media, require_routers, save_media
+from src.mcp_servers.media import fetch_media, save_media
+from src.mcp_servers.router_calls import RouterError, call, require_routers
 
 SERVER_NAME = "claudebridge-image"
 MAX_PROMPT = 4000

@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
-from src.mcp_servers.common import RouterError, call, require_routers
+from src.mcp_servers.router_calls import RouterError, call, require_routers
 
 SERVER_NAME = "claudebridge-decision"
 MAX_QUESTIONS = 20

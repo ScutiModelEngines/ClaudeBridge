@@ -6,8 +6,8 @@ from pathlib import Path
 
 from starlette.requests import Request
 
-from src.app import _read_body
 from src.errors import BridgeError
+from src.request_body import read_json
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, MODELS, PROVIDERS, OpenIds
 from src.ui.titles import TITLE_LIMIT
 
@@ -24,7 +24,7 @@ _MAX_ATTACHMENTS, _MAX_IMAGE, _MAX_TEXT = 5, 5_000_000, 200_000
 
 async def json_body(request: Request, allowed: set[str]) -> dict:
     try:
-        body = await _read_body(request)
+        body = await read_json(request)
     except RecursionError:
         raise BridgeError(400, "The request body is nested too deeply.") from None
     if not isinstance(body, dict) or body.keys() - allowed:

@@ -1,19 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-
-const BAND = {
-  plugin: 'provider-picker',
-  component: 'AbovePrompt',
-  props: {
-    hasSurvey: false,
-    isCollapsed: false,
-    isWorking: false,
-    maxRows: 10,
-    bodyColumns: 80,
-    scroll: { offset: 0, bodyRows: 9 },
-    view: {},
-  },
-} as const
+import { BAND } from './testing'
 
 const USAGE = {
   input_tokens: 1,

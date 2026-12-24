@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from src.app import build_app
-from src.mcp_servers import catalog, common, decision, embeddings, image, rerank, stt, tts, video
+from src.mcp_servers import catalog, decision, embeddings, image, media, rerank, router_calls, stt, tts, video
 from src.mcp_servers.router_settings import Router
 from src.ui.events import MapState, map_line
 
@@ -36,7 +36,7 @@ def use(monkeypatch, module, handler):
         return handler(request.url.host, body)
 
     monkeypatch.setattr(module, "require_routers", lambda: ROUTERS)
-    monkeypatch.setattr(module, "call", functools.partial(common.call, transport=httpx.MockTransport(transport)))
+    monkeypatch.setattr(module, "call", functools.partial(router_calls.call, transport=httpx.MockTransport(transport)))
     return seen
 
 
@@ -68,14 +68,14 @@ def test_a_call_that_may_not_be_retried_gets_the_whole_time_limit(retry, expecte
         return httpx.Response(200)
 
     async def run():
-        return await common.call(ROUTERS, lambda router, model: {"method": "POST", "path": "/v1/x"},
+        return await router_calls.call(ROUTERS, lambda router, model: {"method": "POST", "path": "/v1/x"},
                                  lambda router, response: "ok", timeout=0.5, retry_after_timeout=retry,
                                  transport=httpx.MockTransport(handler))
 
     if expected == "ok":
         assert asyncio.run(run())[1] == "ok"
     else:  # split in two, neither router's share is long enough
-        with pytest.raises(common.RouterError):
+        with pytest.raises(router_calls.RouterError):
             asyncio.run(run())
 
 
@@ -144,7 +144,7 @@ def test_a_media_result_becomes_a_media_event():
 
 
 def test_media_is_served_only_from_the_media_folder(bridge_home, tmp_path):
-    (common.media_dir() / "a.png").write_bytes(PNG)
+    (media.media_dir() / "a.png").write_bytes(PNG)
     (bridge_home / "secret.png").write_bytes(b"secret")
     app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)))
 

@@ -11,7 +11,8 @@ from pathlib import Path
 
 from src.auth import AuthStore
 from src.model_updates import newer_model, newest_with, sort_models, split_older
-from src.providers import api_providers, saved
+from src.provider_settings import saved
+from src.providers import api_providers
 from src.tiers import MODEL_ID, load_claude_tiers, load_tiers
 from src.ui.providers.provider_ids import MODELS
 

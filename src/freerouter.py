@@ -19,22 +19,13 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from src.errors import BridgeError
 from src.freemodels_choices import SESSION_ID, TIER_IDS
 from src.freerouter_client import FreeRouterClient, refused
+from src.request_body import read_body
 from src.route_news import NO_ROUTE, RouteNews, RouteWatch
 
-MAX_BODY = 64 * 1024 * 1024
 KEPT_HEADERS = ("content-type", "retry-after", "x-should-retry", "cache-control")
 STATUS_TIMEOUT = httpx.Timeout(20, connect=5)
 NO_STORE = {"cache-control": "no-store"}
 log = logging.getLogger("uvicorn.error")
-
-
-async def _read_body(request: Request) -> bytes:
-    body = bytearray()
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY:
-            raise BridgeError(413, "The request body is larger than 64 MiB.", final=True)
-    return bytes(body)
 
 
 async def _unless_gone(request: Request, work: Coroutine[Any, Any, Any]) -> Any:
@@ -89,7 +80,7 @@ class FreeRouter:
         return await self._relay(request, "/v1/messages/count_tokens")
 
     async def _relay(self, request: Request, path: str) -> Response:
-        body = await _read_body(request)
+        body = await read_body(request, final=True)
         session = request.headers.get("x-claude-code-session-id", "")
         headers = {"content-type": "application/json", "accept-encoding": "identity", "user-agent": "claude-bridge"}
         watch = RouteWatch(None, self._poll_interval)

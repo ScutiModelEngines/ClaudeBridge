@@ -178,4 +178,4 @@ class SessionRoutes:
             last_seq = int(last) if last is not None else None
         except ValueError:
             raise BridgeError(400, "The event cursor must be a non-negative integer.") from None
-        return EventResponse(self._manager.subscribe(session_id, last_seq))
+        return EventResponse(self._manager.feed.subscribe(session_id, last_seq))

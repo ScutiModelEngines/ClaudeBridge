@@ -34,7 +34,7 @@ def test_reloaded_session_resumes_on_send_and_says_so(tmp_path):
         manager = SessionManager(store, launcher)
         await manager.load()
         assert [(s.id, s.state) for s in manager.list()] == [("s1", "stopped")] and not launched
-        stream = manager.subscribe("s1", None)
+        stream = manager.feed.subscribe("s1", None)
         context_event = await anext(stream)
         assert context_event["type"] == "context" and context_event["used"] == 61500
         assert context_event["categories"] == [{"name": "Messages", "tokens": 17400, "percent": 8.7}]
@@ -114,7 +114,7 @@ def test_reloaded_session_replays_its_saved_conversation(tmp_path):
         await manager.load()
         assert loaded == []
         assert manager.get("s1").last_activity == 2.0
-        stream = manager.subscribe("s1", None)
+        stream = manager.feed.subscribe("s1", None)
         first = await anext(stream)
         assert first["type"] == "message" and first["blocks"][0]["text"] == "hi"
         assert loaded == ["c1"]
@@ -123,7 +123,7 @@ def test_reloaded_session_replays_its_saved_conversation(tmp_path):
         assert replay[-1]["text"] == "Resumed session."
         await stream.aclose()
         await manager.turns.send("s1", "Finish reading")
-        stream = manager.subscribe("s1", replay[-1]["seq"])
+        stream = manager.feed.subscribe("s1", replay[-1]["seq"])
         cleared = await asyncio.wait_for(anext(stream), 1)
         assert cleared["type"] == "todos" and cleared["items"] == []
         process.feed(task_call("task-2", "TaskUpdate", taskId="7", status="completed"),
@@ -163,7 +163,7 @@ def test_reloaded_session_keeps_restored_context_after_long_history(tmp_path):
                 {"type": "user", "message": {"content": "three"}}]
         manager = SessionManager(store, history=lambda claude_id: rows, ring_size=2)
         await manager.load()
-        stream = manager.subscribe("s1", None)
+        stream = manager.feed.subscribe("s1", None)
         events = []
         try:
             while not events or events[-1]["type"] != "notice":
