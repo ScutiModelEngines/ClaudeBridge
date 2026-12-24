@@ -9,7 +9,7 @@ import {useSavedChats} from "../thread/saved-chats"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {renameRequest} from "./attention"
-import {chatFolders, matchingFolders} from "./chat-list"
+import {chatFolders, matchingFolders, removalText} from "./chat-list"
 import ChatRow from "./ChatRow.vue"
 import {flip} from "./flip"
 import {folderName, moveFolder, toggleFolder, useLayout} from "./layout"
@@ -27,7 +27,7 @@ const fake = inject(FakeKey, false)
 const dialogs = useDialogs()
 const panel = useSidePanel()
 const layout = useLayout(fake)
-const {rows: saved, failed, opening, load, resume} = useSavedChats()
+const {rows: saved, failed, opening, load, resume, remove} = useSavedChats()
 const list = ref<HTMLElement>()
 const picked = ref(new Set<string>())
 const expanded = ref(new Set<string>())
@@ -42,12 +42,14 @@ const folders = computed(() => matchingFolders(all.value, props.query, (id) => p
   // Matching and selectable rows stay reachable while searching or selecting.
   return {...folder, saved: shown, older: folder.saved.length - shown.length, shut: !searching.value && !selecting.value && layout.collapsed.has(folder.cwd)}
 }))
-const openIds = computed(() => folders.value.flatMap(({open}) => open.map(({id}) => id)))
+const rowIds = computed(() => folders.value.flatMap(({open, saved}) => [...open, ...saved].map(({id}) => id)))
+const isOpen = (id: string) => store.state.sessions.some((session) => session.id === id)
+const deletes = computed(() => [...picked.value].some((id) => !isOpen(id)))
 
 // A chat closed here or elsewhere joins the closed ones, so the list is read again.
 watch([panel.visible, () => store.state.sessions.map(({id}) => id).join()], ([visible]) => { if (visible) void load() }, {immediate: true})
 
-watch(openIds, (ids) => {
+watch(rowIds, (ids) => {
   const left = new Set(ids)
   if (anchor && !left.has(anchor)) anchor = undefined
   for (const id of picked.value) if (!left.has(id)) picked.value.delete(id)
@@ -55,7 +57,7 @@ watch(openIds, (ids) => {
 
 // Moving a focused row drops its focus; give it back.
 let focused: string | undefined
-const order = computed(() => openIds.value.join())
+const order = computed(() => rowIds.value.join())
 watch(order, () => { focused = (document.activeElement as HTMLElement | null)?.dataset.chat }, {flush: "pre"})
 watch(order, () => {
   if (!focused || (document.activeElement as HTMLElement | null)?.dataset.chat === focused) return
@@ -82,9 +84,13 @@ function open(id: string) {
 async function openSaved({id}: HistoryRow) {
   if (await resume(id)) closeSheet()
 }
-function onOpen(event: MouseEvent, id: string) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || selecting.value) anchor = pickListItem(picked.value, openIds.value, id, anchor, event)
-  else open(id)
+function pick(id: string, {ctrlKey, metaKey, shiftKey}: Partial<MouseEvent> = {}) {
+  anchor = pickListItem(picked.value, rowIds.value, id, anchor, {ctrlKey: ctrlKey || metaKey || !shiftKey, shiftKey})
+}
+function onOpen(event: MouseEvent, id: string, openRow: () => unknown) {
+  const box = event.target instanceof Element && event.target.closest(".chat-mark")
+  if (box || event.ctrlKey || event.metaKey || event.shiftKey || selecting.value) pick(id, event)
+  else openRow()
 }
 function close(id: string) {
   store.actions.select(id)
@@ -93,7 +99,7 @@ function close(id: string) {
 const newChat = (cwd?: string) => dialogs.open("new-session", {folder: cwd})
 
 function selectAll() {
-  for (const id of openIds.value) picked.value.add(id)
+  for (const id of rowIds.value) picked.value.add(id)
 }
 function clear() {
   picked.value.clear()
@@ -110,15 +116,18 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-async function removePicked() {
-  const ids = new Set(picked.value)
+async function removeChats(ids: Set<string>) {
+  const gone = [...ids].filter((id) => !isOpen(id))
   const done = await askConfirm({
-    title: ids.size === 1 ? "Close chat?" : `Close ${ids.size} chats?`,
-    text: "Their conversations stay saved on this PC.",
-    label: "Close",
+    ...removalText(ids.size - gone.length, gone.length),
     run: async () => {
+      for (const id of gone) {
+        ids.delete(id)
+        picked.value.delete(id)
+      }
+      if (gone.length) void remove(gone.splice(0))
       for (const id of ids) {
-        if (store.state.sessions.some((session) => session.id === id)) {
+        if (isOpen(id)) {
           await store.actions.closeSession(id)
           try { sessionStorage.removeItem((fake ? "bridge-demo-draft:" : "bridge-draft:") + id) } catch { /* no storage */ }
         }
@@ -131,11 +140,21 @@ async function removePicked() {
   if (!store.state.sessions.length) panel.show(false)
   else if (panel.visible.value) emit("search")
 }
+const removePicked = () => removeChats(new Set(picked.value))
+
+const pickItem = (id: string): MenuItem => [picked.value.has(id) ? "Unselect" : "Select", () => pick(id)]
+const pickedItems = (): MenuItem[] => selecting.value
+  ? [["Clear selection", clear], [deletes.value ? "Delete selected chats" : "Close selected chats", removePicked]] : []
 
 const chatMenu = (event: MouseEvent, {id}: SessionRow) => emit("context-menu", event, [
   ["Open chat", () => open(id)],
   ["Rename chat", () => { store.actions.select(id); renameRequest.value++ }],
-  ["Close chat", () => close(id)]])
+  pickItem(id),
+  ["Close chat", () => close(id)], ...pickedItems()])
+const savedMenu = (event: MouseEvent, chat: HistoryRow) => emit("context-menu", event, [
+  ["Open chat", () => openSaved(chat)],
+  pickItem(chat.id),
+  ["Delete conversation", () => removeChats(new Set([chat.id]))], ...pickedItems()])
 const folderMenu = (event: MouseEvent, cwd: string) => emit("context-menu", event, [
   ...orderActions(cwds(), cwd, reorder),
   [layout.collapsed.has(cwd) ? "Expand folder" : "Collapse folder", () => toggleFolder(fake, cwd)],
@@ -143,10 +162,10 @@ const folderMenu = (event: MouseEvent, cwd: string) => emit("context-menu", even
 const listMenu = (event: MouseEvent) => emit("context-menu", event, [
   ["New chat", () => newChat()],
   ["Search chats", () => emit("search")],
-  ["Select open chats", selectAll, !openIds.value.length],
-  ...(selecting.value ? [["Clear selection", clear], ["Close selected chats", removePicked]] as MenuItem[] : [])])
+  ["Select all shown", selectAll, !rowIds.value.length],
+  ...pickedItems()])
 
-defineExpose({picked, clear, removePicked})
+defineExpose({picked, deletes, clear, removePicked})
 </script>
 
 <template>
@@ -159,9 +178,9 @@ defineExpose({picked, clear, removePicked})
       <div class="fold" :data-shut="folder.shut">
         <div :inert="folder.shut">
           <ChatRow v-for="session in folder.open" :key="session.id" :session="session" :picked="picked.has(session.id)" :selecting="selecting"
-            @open="onOpen($event, session.id)" @menu="chatMenu($event, session)" @close="close(session.id)" />
-          <ChatRow v-for="chat in folder.saved" :key="chat.id" :saved="chat" :opening="opening === chat.id"
-            @open="openSaved(chat)" @menu="emit('context-menu', $event, [['Open chat', () => openSaved(chat)]])" />
+            @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
+          <ChatRow v-for="chat in folder.saved" :key="chat.id" :saved="chat" :opening="opening === chat.id" :picked="picked.has(chat.id)" :selecting="selecting"
+            @open="onOpen($event, chat.id, () => openSaved(chat))" @menu="savedMenu($event, chat)" />
           <button v-if="folder.older" type="button" class="chat-more" @click="expanded.add(folder.cwd)">{{ folder.older }} older</button>
         </div>
       </div>

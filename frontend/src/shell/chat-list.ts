@@ -23,6 +23,15 @@ export function chatFolders(open: readonly SessionRow[], saved: readonly History
   return arranged(folders.values(), order.map(folderKey), ({cwd}) => folderKey(cwd))
 }
 
+/** What the confirmation says: open chats only close, closed ones go to the Recycle Bin. */
+export function removalText(open: number, saved: number): {title: string; text: string; label: string} {
+  if (!saved) return {title: open === 1 ? "Close chat?" : `Close ${open} chats?`, text: "Their conversations stay saved on this PC.", label: "Close"}
+  const moved = saved === 1 ? "It moves to the Recycle Bin." : "They move to the Recycle Bin."
+  if (!open) return {title: saved === 1 ? "Delete conversation?" : `Delete ${saved} conversations?`, text: moved, label: "Delete"}
+  return {title: `Delete ${saved} and close ${open}?`, label: "Delete and close",
+    text: `Closed conversations to delete: ${saved}. ${moved} Open chats to close: ${open}. Their conversations stay saved.`}
+}
+
 /** Keeps the chats whose title, folder or provider holds the text. */
 export function matchingFolders(folders: readonly ChatFolder[], text: string, provider: (id: string) => string): ChatFolder[] {
   const wanted = text.trim().toLowerCase()

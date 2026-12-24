@@ -2,6 +2,7 @@ import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics } 
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
+const deleted = new Set<string>();
 let searchOn = true;
 export const currentSettings = { ...settings };
 
@@ -16,9 +17,11 @@ export const demoSettings = {
     return [
       { id: "demo-1", cwd: "D:\\Work\\ClaudeBridge", title: "Fix the context window clamp for routers", modified: Date.now() / 1000 - 3600, provider: "codex", model: "sonnet" },
       { id: "demo-2", cwd: "D:\\Work\\ServiceHub", title: "Add a health check to the hub", modified: Date.now() / 1000 - 86400, provider: "freemodels", model: "freemodels-standard" },
-    ];
+    ].filter(({ id }) => !deleted.has(id));
   },
-  async deleteHistory() {},
+  async deleteHistory(id: string) {
+    deleted.add(id);
+  },
   async listMcp() {
     return { servers: [{ id: "search", name: "Web search", description: "Search the web through FreeLLMAPI or OmniRoute.", enabled: searchOn, providers: ["freellmapi", "omniroute"], ready: true, problem: null }] };
   },

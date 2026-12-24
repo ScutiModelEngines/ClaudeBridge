@@ -1,6 +1,6 @@
 import {expect, it} from "vitest"
 import type {HistoryRow, SessionRow} from "../api/types"
-import {chatFolders, matchingFolders} from "./chat-list"
+import {chatFolders, matchingFolders, removalText} from "./chat-list"
 
 const open = (id: string, cwd: string, claude: string | null = null) => ({id, cwd, title: id, provider: "codex", claude_session_id: claude}) as SessionRow
 const saved = (id: string, cwd: string, modified: number): HistoryRow => ({id, cwd, modified, title: id, provider: "claude", model: "sonnet"})
@@ -16,6 +16,12 @@ it("puts closed chats under the same folder as open ones, newest first, without 
 
 it("follows the folder order the user dragged", () => {
   expect(chatFolders(sessions, history, ["D:\\Other", "D:\\Work\\Hub"]).map(({cwd}) => cwd)).toEqual(["D:\\Other", "D:\\Work\\Hub", "D:\\Work\\App"])
+})
+
+it("says which picked chats are deleted and which only close", () => {
+  expect(removalText(2, 0).title).toBe("Close 2 chats?")
+  expect(removalText(0, 3)).toEqual({title: "Delete 3 conversations?", text: "They move to the Recycle Bin.", label: "Delete"})
+  expect(removalText(1, 3)).toMatchObject({title: "Delete 3 and close 1?", label: "Delete and close"})
 })
 
 it("finds chats by title, folder and provider, and drops empty folders", () => {

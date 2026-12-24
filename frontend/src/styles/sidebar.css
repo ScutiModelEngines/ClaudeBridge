@@ -43,7 +43,18 @@
 .chat-open { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; text-align: left; }
 .chat-open:focus-visible, .chat-folder-name:focus-visible, .chat-more:focus-visible { outline-offset: -2px; }
 .chat-open:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; }
-.chat-mark { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); }
+.chat-mark { position: relative; flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); }
+.chat-mark::after { content: ""; position: absolute; inset: -10px -5px -10px -10px; } /* a larger target than the box */
+.chat-box { display: none; width: 16px; height: 16px; place-items: center; border: 1px solid var(--muted); border-radius: var(--radius); }
+.side-panel .chat-box .icon { width: 12px; height: 12px; }
+.chat-row[data-picked] .chat-box { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.chat-row[data-selecting] .chat-box { display: grid; }
+.chat-row[data-selecting] .chat-box ~ * { display: none; }
+@media (hover: hover) {
+  .chat-row:hover .chat-box { display: grid; }
+  .chat-row:hover .chat-box ~ :not(.spinner) { display: none; }
+  .chat-row:hover .chat-box:has(~ .spinner):not(.chat-row[data-selecting] *) { display: none; }
+}
 .chat-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-row[data-current] .chat-row-title { font-weight: 600; }
 .chat-row[data-current] .chat-mark { color: var(--accent); }

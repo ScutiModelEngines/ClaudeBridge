@@ -30,11 +30,11 @@ const hint = computed(() => [title.value, row.value.cwd, providerLabel(row.value
 </script>
 
 <template>
-  <div class="chat-row" :data-saved="saved ? '' : undefined" :data-picked="picked || undefined" :data-current="current || undefined">
+  <div class="chat-row" :data-selecting="selecting || undefined" :data-saved="saved ? '' : undefined" :data-picked="picked || undefined" :data-current="current || undefined">
     <button type="button" class="chat-open" :title="hint" :data-chat="row.id" :aria-current="current ? 'true' : undefined"
-      :aria-pressed="selecting && session ? picked : undefined" :aria-busy="opening || undefined"
+      :aria-pressed="selecting ? picked : undefined" :aria-busy="opening || undefined"
       @click="emit('open', $event)" @contextmenu.prevent.stop="emit('menu', $event)">
-      <span class="chat-mark"><Icon v-if="picked" name="check" /><span v-else-if="busy" class="spinner" role="img" :aria-label="opening ? 'Opening' : 'Working'" /><Icon v-else :name="mark" /></span>
+      <span class="chat-mark" :title="picked ? 'Unselect' : 'Select'"><span class="chat-box" aria-hidden="true"><Icon v-if="picked" name="check" /></span><span v-if="busy" class="spinner" role="img" :aria-label="opening ? 'Opening' : 'Working'" /><Icon v-else :name="mark" /></span>
       <span class="chat-row-title">{{ title }}</span>
       <span v-if="note" class="chat-note" :data-tone="note.tone">{{ note.text }}</span>
       <time v-else>{{ when }}</time>
