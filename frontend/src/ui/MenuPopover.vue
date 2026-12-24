@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onBeforeUnmount, ref} from "vue"
+import {narrow} from "./narrow"
 import {positionMenu} from "./useMenuPosition"
 
 const props = defineProps<{
@@ -117,6 +118,9 @@ function onKeydown(event: KeyboardEvent) {
   items[next].focus()
 }
 
+// On phones the menu fills the screen, and only its body is the sheet.
+function beside(event: MouseEvent) { if (narrow.value && event.target === menu.value) close() }
+
 function isOpen() { return menu.value?.matches(":popover-open") === true }
 function open(trigger?: HTMLElement) {
   source = trigger ?? source
@@ -135,9 +139,10 @@ onBeforeUnmount(stopWatching)
 
 <template>
   <div ref="menu" class="menu" popover @beforetoggle="clearPlacement" @toggle="onToggle"
-    @keydown="onKeydown" @pointerover="hover" @pointerout="hover">
+    @keydown="onKeydown" @pointerover="hover" @pointerout="hover" @click="beside">
     <div ref="body" class="menu-body" @scroll.passive="updateFade">
       <span ref="indicator" class="menu-indicator" aria-hidden="true" />
+      <p v-if="narrow && !managedKeyboard && $attrs['aria-label']" class="menu-title" aria-hidden="true">{{ $attrs['aria-label'] }}</p>
       <slot />
     </div>
   </div>

@@ -1,6 +1,7 @@
 import {computed, effectScope, inject, nextTick, ref, watch} from "vue"
 import {FakeKey, StoreKey, type Store} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
+import {narrow} from "../ui/narrow"
 
 // The open chat's row, not the search box: that one would bring up a phone's keyboard.
 function focusPanel() {
@@ -15,8 +16,6 @@ function createPanel(store: Store, fake: boolean) {
   try { saved = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {} } catch { /* defaults */ }
   // The panel always starts collapsed; only its "This chat" part is remembered.
   const chatOpen = ref(saved.chat === true)
-  const query = matchMedia("(width < 700px)")
-  const narrow = ref(query.matches)
   const sheetOpen = computed(() => dialogs.state.environment?.open === true)
   const overlaid = computed(() => dialogs.isOpen("mcp") || dialogs.isOpen("connections"))
   const visible = computed(() => narrow.value ? sheetOpen.value : store.state.panelOpen)
@@ -61,12 +60,11 @@ function createPanel(store: Store, fake: boolean) {
     else dialogs.close("environment")
   })
 
-  query.addEventListener("change", () => {
-    narrow.value = query.matches
-    if (query.matches) {
+  watch(narrow, (now) => {
+    if (now) {
       if (store.state.panelOpen && !overlaid.value) show(true)
     } else if (sheetOpen.value) dialogs.close("environment")
-  })
+  }, {flush: "sync"})
 
   return {chatOpen, narrow, visible, sheetOpen, show, toggleChat, revealChat, sheetDismissed}
 }

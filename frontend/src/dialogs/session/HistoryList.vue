@@ -6,6 +6,7 @@ import {StoreKey, TransportKey} from "../../store/types"
 import {modelLabel, providerLabel} from "../../lib/labels"
 import {pickListItem} from "../../lib/list-selection"
 import {askConfirm} from "../../ui/dialogs"
+import {narrow} from "../../ui/narrow"
 import Icon from "../../ui/Icon.vue"
 import {queueHistoryDelete} from "./task-note"
 
@@ -93,7 +94,7 @@ function onPointerover(event: PointerEvent) {
   <section class="history" aria-label="Earlier conversations">
     <p class="small muted">Pick a conversation saved by the terminal. It continues with the folder, provider and model it used; if that provider is down, Codex or Claude takes over. Close its terminal tab first: two sessions on one conversation overwrite each other.</p>
     <div class="history-bar row" id="cli-bar" :hidden="!rows.length">
-      <span class="small muted" id="cli-hint">{{ opening ? "Opening the conversation…" : picked.size ? picked.size + (picked.size === 1 ? " conversation selected" : " conversations selected") : "Ctrl-click picks several, Ctrl+Shift-click a range." }}</span>
+      <span class="small muted" id="cli-hint">{{ opening ? "Opening the conversation…" : picked.size ? picked.size + (picked.size === 1 ? " conversation selected" : " conversations selected") : narrow ? "" : "Ctrl-click picks several, Ctrl+Shift-click a range." }}</span>
       <button type="button" id="cli-all" @click="toggleAll">{{ picked.size === rows.length ? "Select none" : "Select all" }}</button>
       <button type="button" class="error" id="cli-delete" :hidden="!picked.size" @click="confirmPicked">Delete {{ picked.size }}</button>
     </div>

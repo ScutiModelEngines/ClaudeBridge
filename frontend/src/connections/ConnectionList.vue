@@ -31,6 +31,11 @@ function move(button: HTMLElement | null | undefined) {
   }
   node.classList.add("visible")
 }
+// On phones the list is a strip that scrolls sideways.
+function center() {
+  const open = nav.value?.querySelector<HTMLElement>("[aria-current]")
+  if (open) nav.value?.scrollTo?.({left: open.offsetLeft - (nav.value.clientWidth - open.offsetWidth) / 2, behavior: "smooth"})
+}
 const rest = () => move(nav.value?.querySelector<HTMLElement>("[aria-current]"))
 
 function onPointerOver(event: PointerEvent) {
@@ -38,7 +43,7 @@ function onPointerOver(event: PointerEvent) {
   if (event.pointerType !== "touch" && button && button !== target) move(button) // a gap keeps the last highlight
 }
 
-watch(() => [props.current, rows.value], () => { if (!nav.value?.matches(":hover")) rest() }, {flush: "post"})
+watch(() => [props.current, rows.value], () => { center(); if (!nav.value?.matches(":hover")) rest() }, {flush: "post"})
 defineExpose({rest})
 </script>
 

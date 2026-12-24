@@ -15,6 +15,7 @@ import './styles/mcp.css'
 import './styles/toasts.css'
 import './styles/turns.css'
 import './styles/empty-chat.css'
+import './styles/phone.css'
 
 // Not top-level await: the build targets browsers without it.
 async function start() {

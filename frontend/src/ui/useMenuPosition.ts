@@ -1,3 +1,5 @@
+import {narrow} from "./narrow"
+
 export interface MenuPositionOptions {
   anchor?: HTMLElement
   point?: {x: number; y: number}
@@ -7,6 +9,12 @@ export interface MenuPositionOptions {
 
 export function positionMenu(menu: HTMLElement, options: MenuPositionOptions = {}) {
   const {anchor, point, fit = false, context = false} = options
+  if (narrow.value && menu.id !== "slash-menu") {
+    // A sheet at the bottom, placed by styles/phone.css.
+    menu.style.left = menu.style.top = menu.style.width = ""
+    menu.dataset.placed = ""
+    return
+  }
   if (!anchor && !point) return
   const bounds = anchor?.getBoundingClientRect() ?? {left: point!.x, top: point!.y, bottom: point!.y}
   if (fit && anchor) menu.style.width = anchor.offsetWidth + "px"

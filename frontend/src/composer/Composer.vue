@@ -6,6 +6,7 @@ import {FakeKey} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
+import {narrow} from "../ui/narrow"
 import {actionPending, runAction} from "./actions"
 import AttachmentTiles from "./AttachmentTiles.vue"
 import {useDraftStore} from "./drafts"
@@ -19,6 +20,7 @@ import {useSlash} from "./useSlash"
 import WaitingQueue from "./WaitingQueue.vue"
 
 const HINT = "Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach."
+const PHONE_HINT = "Ask or describe a task"
 const {store, activeId, session, busy, waiting, ready} = useActiveSession()
 const {drafts, sending, read: readDraft, persist, drop} = useDraftStore(inject(FakeKey, false))
 const text = ref("")
@@ -52,7 +54,7 @@ const sendBlocked = computed(() => sendDisabled.value || (spinner.value && empty
 const busyAttr = computed(() => (spinner.value ? {"aria-busy": ""} : {}) as Record<string, string>)
 const sendName = computed(() => stops.value ? "Stop response" : "Send message")
 const placeholder = computed(() => waiting.value ? "Answer the permission request, or type to add to the turn"
-  : busy.value ? "Enter to send now, Ctrl+Enter to queue" : HINT)
+  : busy.value ? "Enter to send now, Ctrl+Enter to queue" : narrow.value ? PHONE_HINT : HINT)
 
 // A suggestion shows only while the caret sits in the box, or the focus is in the slash menu.
 function refreshCaret() {

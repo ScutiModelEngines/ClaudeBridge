@@ -107,6 +107,7 @@ Everything here is built and working.
 - [x] Bypass permissions auto-allows every tool request; `AskUserQuestion` is declined with a note to continue without asking, since the web UI cannot answer it
 - [x] Chats in the side panel can be picked together: the box at the left of a row, Ctrl and Shift click, or Select in the right-click menu. One press then closes the open ones and moves the closed ones to the Recycle Bin
 - [x] The saved conversations list is newest first by the last request or response, with Ctrl, Shift and Ctrl+Shift selection as in Explorer and one background delete to the Recycle Bin; sessions on a router get a `ccb-providers/origin` record so they show in the list
+- [x] On phones, dialogs and menus open as sheets at the bottom of the screen, text and fields are larger, and the chat and start screen fill the page without a frame
 - [x] The welcome card switches off like a CRT while a session opens, the bridge icon of `web/loading.html` morphs into the first screen, and the page stays hidden until its first render (no flicker)
 
 

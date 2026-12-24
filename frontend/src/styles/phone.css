@@ -1,0 +1,96 @@
+/* The phone look of Templates/ConsoleTemplate. Loaded last; ui/narrow.ts has the same width.
+   Layout rules that only one part needs stay in the file of that part. */
+@media (max-width: 699px) {
+  :root { --scrim: #0e1112b8; font-size: 15px; }
+  h2 { font-size: 17px; }
+  h3 { font-size: 16px; }
+  .small, .empty-chat h3, .chat-folder-name, .chat-more, .context-parts, .this-chat-actions small,
+  .connections-label, .connections-card h4, .footer-line, .slash-desc { font-size: 13px; }
+  .chat-name { font-size: 15px; }
+
+  /* The chat reaches the edges of the screen. */
+  .conversation { margin: 0; border: 0; border-radius: 0; }
+  .empty-starters button, .empty-row, .empty-link { min-height: 44px; }
+
+  /* The start screen: the form without a card, then the bridge buttons in a row instead of over it. */
+  .welcome { grid-template: minmax(min-content, 1fr) auto / repeat(6, minmax(0, 1fr)); gap: 12px 0; padding-block: 12px calc(8px + env(safe-area-inset-bottom)); }
+  .welcome > .welcome-card { grid-column: 1 / -1; padding: 0; border: 0; background: none; }
+  .welcome > .icon-button { position: static; }
+
+
+  .dropdown-button, .fields input, .connections-field input, #info-link,
+  #workflow-dialog :is(input:not([type=checkbox]), select) { min-height: 48px; }
+  .connections-secret input { padding-inline-end: 50px; }
+  #workflow-dialog input[type=checkbox] { width: 22px; height: 22px; }
+  .mode-switch button, .freemodels-tab, .freemodels-tab:is(:hover, [data-lit], :active):not(:disabled) { min-height: 44px; }
+  .mode-switch button { padding-inline: 4px; font-size: 14px; }
+  .mcp-switch input { inset: -10px 0; width: 100%; height: auto; }
+  .mcp-switch-thumb { width: 48px; height: 28px; }
+  .mcp-switch-thumb::after { width: 20px; height: 20px; }
+  .mcp-row { padding: 12px 0; border-width: 0 0 1px; border-radius: 0; background: none; }
+  .mcp-row:last-child { border: 0; }
+  .connections-list { padding-inline: 0; scrollbar-width: none; }
+  .connections-list::-webkit-scrollbar { display: none; }
+  .connections-item { min-width: 0; }
+  .connections-card { padding-inline: 0; }
+
+  /* Every dialog but the chats panel is a sheet at the bottom. dialog-motion.ts waits for vt-slide-out. */
+  dialog:not(#environment-sheet) {
+    --d: translateY(100%); --modal-room: calc(var(--visual-height, var(--view-height)) - 56px);
+    inset: auto 0 var(--keyboard, 0px); width: 100vw; max-width: none; margin: 0;
+    padding-block: 20px calc(16px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0; border-radius: var(--radius) var(--radius) 0 0;
+  }
+  dialog:not(#environment-sheet)[open] { animation: vt-slide-in 280ms cubic-bezier(.2, .8, .2, 1) backwards; }
+  dialog:not(#environment-sheet)[open][data-closing] { animation: vt-slide-out 200ms ease-in both; }
+  .dialog-actions button:not(.icon-button) { flex: 1; min-height: 48px; }
+  dialog[data-size=small]:not(#environment-sheet):has(.dialog-actions) { padding-block-end: 0; }
+  dialog[data-size=small] .dialog-actions {
+    position: sticky; bottom: 0; z-index: 1; margin-block-start: 8px;
+    padding-block: 8px calc(16px + env(safe-area-inset-bottom)); background: var(--panel);
+  }
+  #settings-warning { flex: 1 0 100%; }
+  #settings-warning[hidden] { display: block !important; visibility: hidden; } /* keeps its line, so the sheet does not grow */
+
+  /* Menus are sheets too. The menu itself is the shade around the sheet, so a press beside it reaches nothing below.
+     The slash menu stays above the message box, which keeps the focus. */
+  .menu:not(#slash-menu) {
+    inset: 0; width: 100vw; max-width: none; height: 100%; max-height: none; padding: 0 0 var(--keyboard, 0px);
+    border: 0; border-radius: 0; background: var(--scrim); align-content: end; animation-duration: 200ms;
+  }
+  .menu:not(#slash-menu):popover-open { animation: menu-in 200ms ease-out backwards; }
+  .menu:not(#slash-menu) > .menu-body {
+    --d: translateY(100%); max-height: calc(var(--visual-height, var(--view-height)) - 56px);
+    padding: 12px 8px calc(12px + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--edge);
+    border-radius: var(--radius) var(--radius) 0 0; background: var(--panel); mask-image: none;
+    animation: vt-slide-out 200ms ease-in both;
+  }
+  .menu:not(#slash-menu):popover-open > .menu-body { animation: vt-slide-in 280ms cubic-bezier(.2, .8, .2, 1) backwards; }
+  .menu-title { padding: 4px 12px 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .menu:not(#slash-menu) button, .menu:not(#slash-menu):popover-open button {
+    display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border: 0; font-size: 16px; animation: none;
+  }
+  .menu:not(#slash-menu) button :is(.icon, .mark) { width: 20px; height: 20px; margin: 0; }
+  .menu:not(#slash-menu) button .mark { font-size: 14px; line-height: 20px; }
+  .menu:not(#slash-menu) button:active:not(:disabled) { background: var(--pressed-bg); }
+  .menu button[aria-pressed=true]::after {
+    content: ""; flex: none; width: 7px; height: 13px; margin-inline: auto 6px;
+    border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg;
+  }
+  .menu:not(#slash-menu) hr { height: 1px; margin: 8px 12px; background: var(--line); }
+
+  .connections-info-pop, .workflow-info-pop {
+    position-area: none; inset: auto 0 0; width: 100vw; max-width: none; margin: 0;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0; background: var(--panel); box-shadow: 0 0 0 100vmax var(--scrim); font-size: 15px;
+  }
+  :is(.connections-info-pop, .workflow-info-pop):popover-open { --d: translateY(100%); animation: vt-slide-in 280ms cubic-bezier(.2, .8, .2, 1) backwards; }
+
+  .toasts { inset-inline: 16px; width: auto; }
+}
+
+/* No focus outlines on phones. A narrow window on a computer keeps them for the keyboard. */
+@media (max-width: 699px) and (hover: none) {
+  :root { --focus: transparent; }
+  :is(#confirm-action, #end-session) .dialog-actions button:focus { outline: 0; }
+}
