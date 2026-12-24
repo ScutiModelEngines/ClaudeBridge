@@ -101,7 +101,7 @@ try {
     Check 'no delete is offered on Claude' ($out -notmatch 'also delete')
     Test-Chat 'Codex, new conversation' @('', '1', '') '--model sonnet'
     Check 'a Codex list offers delete' ($out -match 'pick from a list, also delete')
-    Set-Content -Encoding ascii "$tool\tools\routers.ps1" @('param([switch]$Edit)', 'if ($Edit) { "router setup reached" }')
+    Set-Content -Encoding ascii "$tool\tools\router-setup.ps1" '"router setup reached"'
     Invoke-Bat 'setup.bat' @('6', 'x')
     Check 'setup option 6 opens router setup' ($out -match 'router setup reached')
     Invoke-Bat 'setup.bat' @('') 'routers'

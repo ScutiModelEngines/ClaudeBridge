@@ -104,7 +104,7 @@ pause
 exit /b 0
 
 :routers
-powershell -NoProfile -ExecutionPolicy Bypass -File "tools\routers.ps1" -Edit || goto failed
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\router-setup.ps1" || goto failed
 if "%~1"=="" pause
 exit /b 0
 

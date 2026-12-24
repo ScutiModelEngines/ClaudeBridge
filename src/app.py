@@ -229,8 +229,8 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
 
         store = Store(auth_dir / "ui")
         manager = SessionManager(store, history=saved_history, write_titles=True)
-        freemodels.route_listeners.append(manager.freemodels_route)
-        manager.conversations.close_turns = partial(close_turns, freemodels.answers)
+        freemodels.news.listeners.append(manager.freemodels_route)
+        manager.conversations.close_turns = partial(close_turns, freemodels.news.answers)
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"

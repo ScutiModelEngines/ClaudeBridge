@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from tests.test_app import OK, REQUEST, post
+from tests.bridge_calls import OK, REQUEST, post
 
 PATH = "/openai/v1/messages"
 SUMMARY = {**REQUEST, "thinking": {"type": "enabled"}, "output_config": {"effort": "max"}}

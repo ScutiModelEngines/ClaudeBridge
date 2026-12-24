@@ -70,6 +70,7 @@ elseif ($router) {
 }
 if (-not $router -and -not $plain -and -not $freeModels) { $models = & (Join-Path $PSScriptRoot 'tools\models.ps1') }
 . (Join-Path $PSScriptRoot 'tools\conversation-provider.ps1')
+. (Join-Path $PSScriptRoot 'tools\resumed-conversation.ps1')
 $originNames += 'FreeModels'
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 # The folder under "projects" where Claude Code keeps the conversations of the current folder.
@@ -91,64 +92,9 @@ if (-not $plain -and $claudeArgs.Count -eq 1 -and $claudeArgs[0] -cin '--continu
     if ($chosen) { $claudeArgs = @('--resume', $chosen) }
 }
 
-# The providers and models that answered in the selected conversation, oldest first.
-# shortcut: a choice in Claude Code's own list (a "--resume" with a search word) is made after claude has started.
-function Get-AnswerModels([string[]]$words) {
-    $pattern = $null
-    for ($i = 0; $i -lt $words.Count; $i++) {
-        if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
-            $id = if ($Matches[1]) { $Matches[1] } else { $words[$i + 1] }
-            if ($id -match '^[0-9a-f-]{36}$') { $pattern = "*\$id.jsonl" }
-        }
-        elseif ($words[$i] -cmatch '^(--continue|-c)$') {
-            $pattern = "$slug\????????-*.jsonl"
-        }
-    }
-    if (-not $pattern) { return }
-    $file = Get-ChildItem (Join-Path $config "projects\$pattern") -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $file) { return }
-    Get-ConversationAnswers $file
-}
-# The last real answer when it is a FreeRouter one. Its public ID also identifies it without a record.
-function Get-FreeModelsLastAnswer([string[]]$words) {
-    $pattern = $null
-    for ($i = 0; $i -lt $words.Count; $i++) {
-        if ($words[$i] -cmatch '^(?:--resume|-r)(?:=(.*))?$') {
-            $id = if ($Matches[1]) { $Matches[1] } else { $words[$i + 1] }
-            if ($id -match '^[0-9a-f-]{36}$') { $pattern = "*\$id.jsonl" }
-        }
-        elseif ($words[$i] -cmatch '^(--continue|-c)$') { $pattern = "$slug\????????-*.jsonl" }
-    }
-    if (-not $pattern) { return }
-    $file = Get-ChildItem (Join-Path $config "projects\$pattern") -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $file) { return }
-    $answer = $null
-    $reader = New-Object IO.StreamReader([IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite'), [Text.Encoding]::UTF8)
-    try {
-        while ($null -ne ($next = $reader.ReadLine())) {
-            if ($next -notmatch '"type":"assistant"' -or $next -notmatch '"model":"([^\"]+)"' -or
-                $Matches[1] -eq '<synthetic>') { continue }
-            $model = $Matches[1]
-            try { $answer = ConvertFrom-Json -InputObject $next }
-            catch { $answer = @{ message = @{ model = $model } } }
-        }
-    }
-    finally { $reader.Dispose() }
-    if (-not $answer) {
-        if ((Get-RecordedOrigin $file.FullName) -ceq 'FreeModels') { return @{ provider = 'FreeModels' } }
-        return
-    }
-    if ($answer.uuid -match '^[0-9a-f-]{36}$') {
-        $record = Get-AnswerRecord $file.FullName $answer.uuid
-        if ($record.provider -ceq 'FreeModels') { return $record }
-        if ($record) { return }
-    }
-    if ($answer.message.model -like 'freemodels-*') { return @{ provider = 'FreeModels'; model = [string]$answer.message.model } }
-}
-$answers = @(Get-AnswerModels $claudeArgs)
-$freeLast = Get-FreeModelsLastAnswer $claudeArgs
+$resumedFile = Find-ResumedConversation $claudeArgs (Join-Path $config 'projects') $slug
+$answers = @(if ($resumedFile) { Get-ConversationAnswers $resumedFile })
+$freeLast = if ($resumedFile) { Get-FreeModelsLastAnswer $resumedFile }
 if ($freeLast) {
     if (-not $freeModels) {
         Write-Host 'This conversation last used FreeRouter. Resume it with --freemodels, or choose F (FreeRouter) in cli.bat.'
@@ -275,12 +221,11 @@ if ($append -and -not (Test-Option '--append-system-prompt')) {
 # MCP servers for this session's provider: empty when none apply, one or two items otherwise.
 # Each array element becomes one claude argument, so paths with spaces survive.
 # Run through uv as the project does, without changing the session's working folder.
-$mcpProvider = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
 $mcpArgs = @()
 $before = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'  # uv writes progress to stderr
-    $catalogOut = & uv --directory $PSScriptRoot run --no-dev python -m src.mcp_servers.catalog $mcpProvider 2>$null
+    $catalogOut = & uv --directory $PSScriptRoot run --no-dev python -m src.mcp_servers.catalog $variables['CLAUDE_CODE_BRIDGE_PROVIDER'] 2>$null
     if ($LASTEXITCODE) { throw 'catalog failed' }
     # Windows PowerShell hands a JSON array on as one object: unroll it, or both options become one argument.
     $parsed = $catalogOut | ConvertFrom-Json

@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from src import freerouter
+from src import freerouter_client
 from src.app import build_app
 from src.mcp_servers.router_settings import Router
 
@@ -56,7 +56,7 @@ class Service:
 
 @pytest.fixture
 def service(monkeypatch):
-    monkeypatch.setattr(freerouter, "load", lambda names: [Router("freemodels", "http://router.test:29659", KEY)])
+    monkeypatch.setattr(freerouter_client, "load", lambda names: [Router("freemodels", "http://router.test:29659", KEY)])
     return Service()
 
 
@@ -65,7 +65,7 @@ def run(service, tmp_path, check):
         app = build_app(tmp_path, transport=httpx.MockTransport(service))
         relay = app.state.freemodels
         relay._poll_interval = 0.01
-        relay.route_listeners = []
+        relay.news.listeners = []
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:29654") as client:
             await check(client, relay)
@@ -123,7 +123,7 @@ def test_without_a_reachable_service_every_route_says_so(service, tmp_path, monk
         assert (await client.get("/freemodels/route?session=s-1")).json() == {"route": None, "answered": []}
         row = next(row for row in (await client.get("/web/api/providers")).json() if row["id"] == "freemodels")
         assert row["label"] == "FreeRouter" and row["usable"] is False
-        monkeypatch.setattr(freerouter, "load", lambda names: [])
+        monkeypatch.setattr(freerouter_client, "load", lambda names: [])
         answer = await ask(client)
         assert answer.status_code == 503 and "not set up" in answer.text
     run(down, tmp_path, check)
@@ -167,7 +167,7 @@ def test_only_new_routes_are_announced_and_before_the_message_ends(service, tmp_
     service.answer = slow
 
     async def check(client, relay):
-        relay.route_listeners.append(lambda session, info: seen.append((session, info["at"])))
+        relay.news.listeners.append(lambda session, info: seen.append((session, info["at"])))
         async with client.stream("POST", "/freemodels/v1/messages", json=BODY,
                                  headers={"x-claude-code-session-id": "s-1"}) as answer:
             async for text in answer.aiter_text():
@@ -231,7 +231,7 @@ def test_manager_shows_a_route_only_on_its_session(tmp_path):
     from src.ui.sessions.active_session import ActiveSession
     from src.ui.sessions.session import Session
 
-    manager = build_app(tmp_path).state.freemodels.route_listeners[0].__self__
+    manager = build_app(tmp_path).state.freemodels.news.listeners[0].__self__
 
     def active(provider, claude_id):
         session = Session(id=claude_id + "-web", title="", cwd="", provider=provider, model="", effort="",
