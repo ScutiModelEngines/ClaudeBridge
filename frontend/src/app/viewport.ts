@@ -1,6 +1,5 @@
 import {onMounted, onUnmounted, watch, type Ref} from "vue"
 
-// Marks the page while a phone keyboard covers part of it, so style.css can shrink the app to what is left.
 export function useViewport(narrow: Ref<boolean>) {
   let initial = 0
   let frame = 0

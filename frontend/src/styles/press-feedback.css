@@ -1,0 +1,54 @@
+.activity:empty { display: none; }
+.message pre { margin-block: 8px; }
+.footer-line button span { overflow-wrap: anywhere; }
+.topbar > .row:first-child, .footer-line > .row { min-width: 0; }
+#info-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.info-embed { position: relative; }
+.info-embed .copy-corner { right: calc(var(--sb) + 5px); }
+#info-body:not([hidden]), #info-body > .freemodels-segments, .info-embed:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.info-embed pre { flex: 1; min-height: 160px; padding: 10px 48px 10px 12px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; }
+#info-link-row { display: flex; align-items: center; gap: 8px; margin-block-start: 8px; }
+#info-link { flex: 1; min-width: 0; }
+/* press feedback (press.ts, skill action-feedback): the button keeps its size, ignores clicks, shows loading or the result */
+[data-pressing] { pointer-events: none; }
+.icon-button[data-done] { color: var(--accent); }
+.icon-button[data-failed] { color: var(--error); }
+.icon-button[data-loading] .icon { visibility: hidden; }
+.icon-button[data-loading] > * { grid-area: 1 / 1; place-self: center; }
+.press-spinner { margin: 0; } /* same grid cell as the hidden icon: no position change, so absolutely placed buttons stay put */
+button[data-pressing]:not(.icon-button) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button[data-done]:not(.icon-button) { color: var(--accent); }
+button[data-failed]:not(.icon-button) { color: var(--error); }
+[data-dots]::after { content: ""; animation: dots 1.2s steps(1) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+[data-pressed] { animation: press-pop 180ms ease-out; }
+@keyframes press-pop { 50% { transform: scale(.9); } }
+.icon-button:is([data-done], [data-failed]) .icon { animation: copy-pop 360ms cubic-bezier(.2, .8, .3, 1.4); }
+@keyframes copy-pop { 0% { transform: scale(.5) rotate(-12deg); opacity: .4; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+.copy-tip { max-width: min(320px, 90vw); position: fixed; inset: auto; margin: 0; padding: 4px 9px; font-size: 12px; font-weight: 600; color: var(--accent); pointer-events: none; overflow: visible; }
+.copy-tip:popover-open { animation: menu-in 120ms ease-out backwards; }
+.copy-tip:popover-open:not([data-placed]) { visibility: hidden; }
+#start-session, #save-settings { display: inline-grid; place-items: center; }
+#start-session { white-space: nowrap; }
+#start-session > span, #save-settings > span { grid-area: 1 / 1; }
+#start-session[aria-busy=true] > :first-child, #save-settings[aria-busy=true] > :first-child,
+.connections-button[aria-busy=true] > :first-child { visibility: hidden; }
+#start-session .spinner, #save-settings .spinner { border-color: var(--muted); border-top-color: var(--accent); }
+@media (max-width: 699px) {
+  #session-search, .permission-card button { min-height: 44px; }
+}
+.footer-choices { gap: 0; }
+
+.brand { color: var(--accent); }
+/* In "Continue a conversation" the choices come first and the list of conversations after them. */
+#new-form { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+#new-form .mode-switch { grid-row: 1; }
+#new-form > * { grid-column: 1; }
+#new-form .fields, #new-form .history { grid-row: 2; }
+#new-form .fields { gap: 12px; align-content: start; padding-bottom: 12px; } /* the fields set the height; the conversation list takes the same */
+#new-form .history { display: flex; flex-direction: column; margin-block: 12px 0; }
+#new-form .dialog-actions { grid-row: 4; }
+/* The start screen has no Cancel, so the list also takes the row of the hidden Start button. */
+.welcome #new-form .history { grid-row: 2 / 5; }
+[data-browse]:disabled, .connections-button[aria-busy=true] { cursor: progress; }
+[data-browse][data-busy] > :not(.spinner) { display: none; }

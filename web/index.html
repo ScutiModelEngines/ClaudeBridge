@@ -7,7 +7,7 @@
 <title>ClaudeBridge</title>
 <link rel="icon" href="./logo.ico" type="image/x-icon">
 <script>
-  // Nothing of the app is painted until its first real render (first-view.ts reveals it); see AGENTS.md "No flicker".
+  // Nothing of the app is painted until its first real render (first-view.ts reveals it); see .agents/AGENTS.md "No flicker".
   document.documentElement.classList.add('hydrating', 'sessions-loading');
   try { document.documentElement.dataset.theme = localStorage.getItem('ccb.theme') || 'system'; } catch {} // ui/theme.ts
   setTimeout(() => document.documentElement.classList.remove('hydrating'), 5000); // never stay blank if the script fails
@@ -24,7 +24,7 @@
   setTimeout(() => { document.getElementById('boot')?.remove(); document.documentElement.classList.remove('booting'); }, 15000); // never stay covered if the script fails
 </script>
 <style>
-  html { background: light-dark(#fafafa, #0f0f0f); color-scheme: light dark; --boot: light-dark(#1b6f5c, #91d8c4); } /* the same colour as --bg in style.css and loading.html (a test checks it) */
+  html { background: light-dark(#fafafa, #0f0f0f); color-scheme: light dark; --boot: light-dark(#1b6f5c, #91d8c4); } /* the same colour as --bg in base.css and loading.html (a test checks it) */
   html[data-theme=light] { color-scheme: light; }
   html[data-theme=dark] { color-scheme: dark; }
   html.hydrating .app { opacity: 0; pointer-events: none; }
@@ -56,8 +56,8 @@
   @keyframes boot-glow { 0%, 60% { filter: drop-shadow(0 0 0 color-mix(in srgb, var(--boot) 0%, transparent)); } 85% { filter: drop-shadow(0 0 16px color-mix(in srgb, var(--boot) 95%, transparent)); } to { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--boot) 55%, transparent)); } }
   @keyframes boot-halo { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; } to { opacity: .6; scale: 1; } }
 </style>
-  <script type="module" crossorigin src="./assets/index-BMRJ_E2N.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-pETwyBU4.css">
+  <script type="module" crossorigin src="./assets/index-BTpqjdgd.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dh81w-Iv.css">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 20V6"/><path pathLength="1" d="M19 20V6"/><path pathLength="1" d="M3 16h18"/><path pathLength="1" d="M5 9c4 0 3 5 7 5s3-5 7-5"/><path pathLength="1" d="M9 13v3"/><path pathLength="1" d="M15 13v3"/></svg></div>

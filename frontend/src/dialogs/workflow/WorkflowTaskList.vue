@@ -10,7 +10,6 @@ const props = defineProps<{
 }>()
 defineEmits<{create: []}>()
 
-// A task runs one wave after its latest prerequisite.
 const waves = computed(() => {
   const found = new Map<string, number>()
   for (const task of props.tasks) found.set(task.id, 1 + Math.max(0, ...task.depends_on.map((id) => found.get(id) ?? 0)))

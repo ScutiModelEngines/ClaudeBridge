@@ -119,7 +119,6 @@ export function createStore(transport: Transport): Store {
       const target = session(id);
       if (!canSend(target.status) || target.pendingPermission) return false;
       sending.add(id);
-      const messages = target.messages;
       target.starting = target.status !== "idle";
       // Show the user turn immediately and reconcile it with the streamed message.
       const sentAt = Date.now() / 1000;
@@ -161,7 +160,6 @@ export function createStore(transport: Transport): Store {
     steer(itemId: string) {
       if (state.activeId !== null) return api.steer(state.activeId, itemId);
     },
-    // Rewinds the conversation to before a request; the events redraw the thread and the text goes back in the box.
     async retry(messageId: string): Promise<{text: string} | null> {
       const id = state.activeId;
       if (id === null || sending.has(id)) return null;
@@ -174,7 +172,6 @@ export function createStore(transport: Transport): Store {
         sending.delete(id);
       }
     },
-    // Rewinds to before a request and sends an edited copy in its place; the old request and its reply are dropped.
     async edit(messageId: string, text: string, files: Attachment[] = []): Promise<boolean> {
       const id = state.activeId;
       if (id === null || sending.has(id)) return false;

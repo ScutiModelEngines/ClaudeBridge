@@ -34,11 +34,9 @@ export function modelChoices(providers: readonly ProviderRow[], provider: string
   }))
 }
 
-// The wanted value when it is offered, else the first option.
 export const choose = (options: readonly Choice[], selected?: string): string =>
   options.some((option) => option.value === selected) ? selected as string : options[0]?.value ?? ""
 
-// The models of a provider with the ones it cannot serve now disabled, and the one to preselect.
 export function availableModels(providers: readonly ProviderRow[], provider: string, selected?: string): {options: Choice[]; value: string} {
   const row = providers.find(({id}) => id === provider)
   const free = row?.id === "freemodels"

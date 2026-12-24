@@ -3,7 +3,6 @@ import { nextTick, onMounted, onUnmounted, ref, watch, type Ref, type WatchSourc
 interface ScrollOptions {
   thread: Ref<HTMLElement | undefined>;
   sessionId: () => string | null;
-  /** Anything that grows the thread. */
   content: WatchSource[];
   /** True while the reader is somewhere the view must not leave (a search match). */
   hold: () => boolean;

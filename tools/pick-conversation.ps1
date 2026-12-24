@@ -75,7 +75,6 @@ function Get-ConversationTitle([string]$path) {
     '(no title)'
 }
 
-# The newest conversations that started on the bridge, up to the limit.
 function Find-Conversations {
     $found = @()
     $files = Get-ChildItem (Join-Path $Folder '????????-*.jsonl') -ErrorAction SilentlyContinue |

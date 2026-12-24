@@ -13,7 +13,7 @@ CHARS_PER_TOKEN = 4
 @dataclass
 class SpeedMeter:
     model: str = ""
-    asked_at: float | None = None  # when the request behind the current response went out
+    asked_at: float | None = None
     first_at: float | None = None
     part_at: float | None = None  # the first streamed part: hidden thinking before it has no characters to count
     shown_at: float = 0.0
@@ -101,3 +101,18 @@ class SpeedMeter:
         self.start("")
         self.asked_at = None
         return speeds
+
+
+def add_answer(worked: list[dict], source: str, model: str, rate: object) -> None:
+    """One entry per source and model; its rate is the average of the answers that had one."""
+    entry = next((each for each in worked if (each["source"], each["model"]) == (source, model)), None)
+    if entry is None:
+        entry = {"source": source, "model": model, "tokens_per_s": None, "samples": 0}
+        worked.append(entry)
+    if isinstance(rate, (int, float)) and rate > 0:
+        if entry["samples"]:  # one answer has no range
+            entry["min"] = min(entry.get("min", entry["tokens_per_s"]), rate)
+            entry["max"] = max(entry.get("max", entry["tokens_per_s"]), rate)
+        total = (entry["tokens_per_s"] or 0) * entry["samples"] + rate
+        entry["samples"] += 1
+        entry["tokens_per_s"] = round(total / entry["samples"], 1)

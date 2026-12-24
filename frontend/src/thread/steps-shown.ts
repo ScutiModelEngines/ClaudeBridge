@@ -6,7 +6,6 @@ function saved() {
   try { return localStorage.getItem(KEY) !== "hidden" } catch { return true }
 }
 
-/** Whether the steps show beside the answers, for every turn in this browser. */
 export const stepsShown = ref(saved())
 
 export function showSteps(shown: boolean) {

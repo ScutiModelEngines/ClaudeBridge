@@ -11,11 +11,9 @@ const indicator = ref<HTMLElement>()
 let target: HTMLElement | null = null
 
 const rows = computed(() => [...props.providers].sort((a, b) => providerRank(a.id) - providerRank(b.id)))
-// A gap between the groups, the same as in the model picker.
 const gapBefore = (index: number) => index > 0 && providerGroup(rows.value[index].id) !== providerGroup(rows.value[index - 1].id)
 const hasIcon = (id: string) => Boolean(document.getElementById("i-p-" + id))
 
-// The same sliding highlight as the side panel: it follows the pointer and rests on the open section.
 function move(button: HTMLElement | null | undefined) {
   const node = indicator.value
   if (!node) return
@@ -31,7 +29,6 @@ function move(button: HTMLElement | null | undefined) {
   }
   node.classList.add("visible")
 }
-// On phones the list is a strip that scrolls sideways.
 function center() {
   const open = nav.value?.querySelector<HTMLElement>("[aria-current]")
   if (open) nav.value?.scrollTo?.({left: open.offsetLeft - (nav.value.clientWidth - open.offsetWidth) / 2, behavior: "smooth"})

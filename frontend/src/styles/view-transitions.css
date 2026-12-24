@@ -1,0 +1,40 @@
+/* view transition, both ways: only the welcome card plays the CRT effect (it switches off to a bright line and a dot,
+   or switches on from a dot); the rest of the screen cross-fades. Plays under reduced motion too: the user asked. */
+html.vt .welcome-card { view-transition-name: welcome-card; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; }
+::view-transition-old(root) { animation: vt-fade-out 240ms ease-out both; }
+::view-transition-new(root) { animation: vt-fade-in 300ms ease-out 240ms both; }
+::view-transition-old(welcome-card), ::view-transition-new(welcome-card) { mix-blend-mode: normal; transform-origin: 50% 50%; }
+::view-transition-old(welcome-card) { animation: vt-crt-off 460ms cubic-bezier(.55, 0, .35, 1) both; }
+::view-transition-new(welcome-card) { animation: vt-crt-on 460ms cubic-bezier(.2, .6, .3, 1) 240ms both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+/* the workspace parts slide off their own edge when it closes and back in when it opens */
+html.vt .topbar { view-transition-name: vt-topbar; }
+html.vt .workspace > .side-panel { view-transition-name: vt-side; }
+html.vt .dock { view-transition-name: vt-dock; }
+html.vt .thread { view-transition-name: vt-thread; }
+::view-transition-old(vt-topbar), ::view-transition-new(vt-topbar) { --d: translateY(-100%); }
+::view-transition-old(vt-side), ::view-transition-new(vt-side) { --d: translateX(100%); }
+::view-transition-old(vt-dock), ::view-transition-new(vt-dock) { --d: translateY(100%); }
+::view-transition-old(vt-thread), ::view-transition-new(vt-thread) { --d: translateX(-100%); }
+::view-transition-old(vt-topbar), ::view-transition-old(vt-side), ::view-transition-old(vt-dock), ::view-transition-old(vt-thread) {
+  mix-blend-mode: normal; animation: vt-slide-out 340ms cubic-bezier(.6, 0, .9, .4) both;
+}
+::view-transition-new(vt-topbar), ::view-transition-new(vt-side), ::view-transition-new(vt-dock), ::view-transition-new(vt-thread) {
+  mix-blend-mode: normal; animation: vt-slide-in 520ms cubic-bezier(.16, 1, .3, 1) 260ms both;
+}
+@keyframes vt-slide-out { to { transform: var(--d); } }
+@keyframes vt-slide-in { from { transform: var(--d); } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-crt-off {
+  0% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+  55% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  85% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  100% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+}
+@keyframes vt-crt-on {
+  0% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+  15% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  50% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  100% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+}

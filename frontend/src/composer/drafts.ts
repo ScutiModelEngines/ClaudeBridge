@@ -1,4 +1,3 @@
-// Unsent text per session, kept in sessionStorage so a reload does not lose it.
 export function useDraftStore(fake: boolean) {
   const prefix = fake ? "bridge-demo-draft:" : "bridge-draft:"
   const drafts = new Map<string, string>()

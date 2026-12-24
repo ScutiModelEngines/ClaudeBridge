@@ -41,7 +41,6 @@ export function useTiers(provider: Connection) {
     values,
     get dirty() { return snapshot() !== state.base },
     get models() { return [...(state.catalog.models ?? []), ...(state.catalog.old ?? [])] },
-    // Current models first, then the old ones apart. The chosen model is always listed.
     options(id: TierId): TierOption[] {
       const current = state.fields[id]
       const older = new Set(own ? [] : state.catalog.old ?? []) // Codex and Claude list current models only

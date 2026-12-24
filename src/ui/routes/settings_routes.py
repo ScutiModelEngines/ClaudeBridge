@@ -1,0 +1,73 @@
+"""The saved settings of the web UI, and the folder dialog that fills one of them."""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import BaseRoute, Route
+
+from src.errors import BridgeError
+from src.tiers import ROOT
+from src.ui.folder_dialog import pick_folder
+from src.ui.request_fields import folder_field, json_body, text_field
+from src.ui.routes.freemodels_check import check_model
+from src.ui.store import DEFAULT_SETTINGS
+
+if TYPE_CHECKING:
+    from src.ui.store import Store
+
+
+async def _default_folder() -> str:
+    """The folder cli.bat offers (.defaultfolder), when it still exists."""
+    def read() -> str:
+        try:
+            folder = (ROOT / ".defaultfolder").read_text(encoding="utf-8-sig").strip()
+            return folder if folder and "\0" not in folder and Path(folder).is_dir() else ""
+        except (OSError, ValueError):
+            return ""
+    return await asyncio.to_thread(read)
+
+
+class SettingsRoutes:
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def routes(self) -> list[BaseRoute]:
+        return [
+            Route("/settings", self.settings),
+            Route("/settings", self.save, methods=["PUT"]),
+            Route("/folder", self.folder, methods=["POST"]),
+        ]
+
+    async def current(self) -> dict:
+        settings = await self._store.settings()
+        if not settings["default_cwd"]:
+            settings["default_cwd"] = await _default_folder()
+        return settings
+
+    async def settings(self, request: Request) -> Response:
+        return JSONResponse(await self.current())
+
+    async def save(self, request: Request) -> Response:
+        body = await json_body(request, set(DEFAULT_SETTINGS))
+        for name, value in body.items():
+            field = name.removeprefix("default_")
+            body[name] = await folder_field(value, allow_empty=True) if field == "cwd" else text_field(field, value)
+        if "default_provider" in body or "default_model" in body:
+            current = await self.current()
+            await check_model(request, body.get("default_provider", current["default_provider"]),
+                                    body.get("default_model", current["default_model"]))
+        try:
+            await self._store.save_settings(body)
+        except OSError:
+            raise BridgeError(503, "Unable to save UI settings.") from None
+        return await self.settings(request)
+
+    async def folder(self, request: Request) -> Response:
+        body = await json_body(request, {"start"})
+        start = body.get("start", "")
+        path = await pick_folder(start if isinstance(start, str) and "\0" not in start else "")
+        return JSONResponse({"path": path})

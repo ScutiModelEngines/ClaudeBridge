@@ -40,7 +40,6 @@ function focus(node: Element | null | undefined) {
   if (!key || !root || !ring.details || !box.value) return void (focused.value = undefined)
   const first = rings.get("chat-context")!.root!
   const width = ring.details.scrollWidth + 4 + root.offsetWidth
-  // Slide to the group's left edge, and further left when the text would not fit in the group.
   focused.value = {key, shift: -(root.offsetLeft - first.offsetLeft) - Math.max(0, width - box.value.clientWidth)}
 }
 const metricOf = (event: Event) => (event.target as Element).closest(".chat-metric")

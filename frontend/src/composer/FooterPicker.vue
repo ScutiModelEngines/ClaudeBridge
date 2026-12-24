@@ -17,7 +17,6 @@ const emit = defineEmits<{pick: [value: string]; opened: []}>()
 const button = ref<HTMLButtonElement>()
 const menu = ref<InstanceType<typeof MenuPopover>>()
 
-// The effort level is a number ("–" when none is set), not an icon.
 const isText = (mark: string) => /^[\d–]$/.test(mark)
 const iconName = (mark: string) => document.getElementById("i-" + mark) ? mark : "plug"
 watch(() => props.disabled, (disabled) => { if (disabled) menu.value?.close() })

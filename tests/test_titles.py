@@ -5,10 +5,10 @@ import subprocess
 
 import pytest
 
-from src.ui.runner import SessionManager
+from src.ui.sessions.session_manager import SessionManager
 from src.ui.store import Store
 from src.ui.titles import is_rough, is_unnamed, short_title, written_title
-from tests.test_ui import FakeProcess
+from tests.ui_fakes import FakeProcess
 
 FENCED = "```\nTask 1A: build the Docker Compose stack and the provider folders\nProject: X\n```"
 
@@ -65,7 +65,7 @@ def test_a_session_is_named_at_once_then_by_the_light_tier(tmp_path):
 
         manager = SessionManager(Store(tmp_path / "ui"), launcher, write_titles=True)
         first = await manager.create(str(tmp_path), "codex", "sonnet", "low", "default")
-        await manager.send(first.id, FENCED)
+        await manager.turns.send(first.id, FENCED)
         assert first.title.startswith("Task 1A")
         task = await named(first)
         assert "Task 1A" in namers[-1].request
@@ -76,7 +76,7 @@ def test_a_session_is_named_at_once_then_by_the_light_tier(tmp_path):
         # A name typed while the model writes one wins.
         second = await manager.create(str(tmp_path), "codex", "sonnet", "low", "default")
         namers.clear()
-        await manager.send(second.id, "do something")
+        await manager.turns.send(second.id, "do something")
         task = await named(second)
         await manager.update(second.id, title="Mine")
         namers[-1].release.set()

@@ -16,7 +16,7 @@ from src.errors import BridgeError
 
 TOKEN_URL = "https://auth.openai.com/oauth/token"
 CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"  # public client id of the Codex CLI login
-REFRESH_MARGIN = 300  # seconds before expiry
+REFRESH_MARGIN = 300
 LOGIN_HINT = "Run setup.bat and choose the log in option."
 
 

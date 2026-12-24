@@ -1,0 +1,26 @@
+@media (min-width: 700px) {
+  .app[data-fake] .workspace[data-panel=false] .footer-line { padding-inline-end: 158px; }
+}
+@media (max-width: 699px) {
+  .app { padding-block-start: env(safe-area-inset-top); }
+  .topbar { min-height: 52px; padding-inline: 10px; gap: 4px; }
+  .workspace, .workspace[data-panel=false] { grid-template-columns: minmax(0, 1fr); }
+  .workspace > .conversation { grid-area: 1 / 1; }
+  .jump-latest { width: 44px; height: 44px; }
+  .dock { gap: 5px; padding-block-end: max(8px, env(safe-area-inset-bottom)); }
+  .app[data-fake] .dock { padding-block-end: calc(48px + env(safe-area-inset-bottom)); }
+  .footer-line { column-gap: 6px; }
+  .footer-line button { min-height: 44px; }
+  .footer-end { margin-inline-start: 0; }
+  .status-band [data-report] { display: none; }
+  .icon-button { width: 44px; height: 44px; }
+  .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button), .dialog-actions button:not(.icon-button) { min-height: 44px; }
+  .card-toggle, .menu button, .todo-block summary, .this-chat-actions summary { min-height: 44px; }
+  textarea, select, input:not([type=checkbox]) { font-size: 16px; }
+  .composer textarea, .prompt-mirror { font-size: 16px; min-height: 34px; }
+  .sheet-close { display: inline-grid; }
+  .demo-switcher { right: 12px; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .demo-switcher select { font-size: 16px; padding-block: 0; }
+  html[data-keyboard=true] .demo-switcher { display: none; }
+  html[data-keyboard=true] .app .dock { padding-block-end: 4px; }
+}

@@ -31,7 +31,6 @@ const GUARD_PROVIDERS: readonly Provider[] = ['freellmapi', 'omniroute', 'freemo
  */
 const NOWHERE = 'http://127.0.0.1:9'
 
-/** The variables of a provider; a missing or null one is unset. */
 type Variables = Record<string, string | null | undefined>
 
 // Direct router IDs remain valid for existing sessions and explicit commands.

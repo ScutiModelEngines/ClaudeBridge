@@ -19,7 +19,7 @@ const open = computed(() => dialogs.state.connections?.open === true)
 
 const providers = ref<Connection[]>([])
 const selected = ref("")
-const collapsed = ref(true) // always starts collapsed
+const collapsed = ref(true)
 const loading = ref("")
 const message = ref("")
 const generation = ref(0)
@@ -46,7 +46,6 @@ function showCurrent() {
 // Separate sources: a row update keeps the same id and must not clear the message.
 watch([() => current.value?.id, generation], showCurrent)
 
-// After a change the status dots and the model menus of the chat must follow.
 async function update(row: Connection) {
   providers.value = providers.value.map((provider) => provider.id === row.id ? {...provider, ...row} : provider)
   await store.actions.loadProviders({refresh: true})

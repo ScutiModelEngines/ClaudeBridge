@@ -26,7 +26,6 @@ function onOpenChange(value: boolean) {
   if (!value) dialogs.close("end-session")
 }
 
-// Old closeSession dropped the saved draft of the closed session; the in-memory draft belongs to the composer.
 function clearDraft(id: string) {
   const prefix = fake ? "bridge-demo-draft:" : "bridge-draft:"
   try { sessionStorage.removeItem(prefix + id) } catch { /* storage unavailable */ }

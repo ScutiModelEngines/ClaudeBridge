@@ -6,10 +6,8 @@ import type {Store} from "../store/types"
 
 const messageOf = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
 
-// The first load of sessions and providers, and the list poll that keeps the other tabs' states current.
 export function useStartup(store: Store, transport: Transport, fake: boolean) {
   const loading = ref(true)
-  // A failure that belongs to no session.
   const error = ref("")
 
   function fail(failure: unknown) {

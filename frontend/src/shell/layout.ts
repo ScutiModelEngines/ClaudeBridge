@@ -1,6 +1,5 @@
 import {reactive} from "vue"
 
-// Tab order, tab groups, folder order and folded folders belong to this browser.
 export interface Layout {
   tabs: string[]
   folders: string[]

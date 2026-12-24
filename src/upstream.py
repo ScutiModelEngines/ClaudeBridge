@@ -47,7 +47,7 @@ class CodexClient(ResponsesClient):
     def __init__(self, auth: AuthStore, http: httpx.AsyncClient) -> None:
         self.auth = auth
         self.http = http
-        self.plan = PlanUse()  # the plan use the backend reported last
+        self.plan = PlanUse()
 
     async def _open(self, payload: dict[str, Any], session_id: str | None) -> httpx.Response:
         credentials = await self.auth.credentials()

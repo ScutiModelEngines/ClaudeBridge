@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import CopyButton from "../../ui/CopyButton.vue"
 
-// A read-only text block with a copy icon button in its upper right corner.
 const props = defineProps<{text: string}>()
 </script>
 

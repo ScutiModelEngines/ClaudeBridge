@@ -6,7 +6,6 @@ interface Point {
   leave?: boolean
 }
 
-// Drag and drop reordering of [data-drag-id] children; returns the cleanup.
 export function bindReorder(container: HTMLElement, axis: "x" | "y", drop: Drop) {
   const zone: HTMLElement = axis === "x" ? container.closest<HTMLElement>(".tabs") ?? container : container
   const listeners = new AbortController()

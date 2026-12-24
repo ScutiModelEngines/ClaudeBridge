@@ -39,7 +39,7 @@ def _build_request(
             "search_type": "news" if topic == "news" else "web",
             "time_range": "day" if topic == "news" else "any",
         }
-    else:  # freellmapi
+    else:
         body = {
             "query": query,
             "max_results": max_results,

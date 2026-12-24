@@ -1,4 +1,3 @@
-/* One turn of the chat: your question as a pinned heading, the answer, and the steps beside it. */
 .thread[data-fade-top] { mask-image: none; }
 .thread[data-fade-bottom] { mask-image: linear-gradient(to top, transparent, #000 18px); }
 .turn + .turn { margin-block-start: 28px; }
@@ -26,7 +25,6 @@
 .turn-answer { min-width: 0; }
 .thread[data-wide=true] .turn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px clamp(20px, 4%, 40px); padding-block-start: 16px; }
 .thread[data-wide=true] .turn-body:has(> .turn-work[open]) { grid-template-columns: minmax(0, 1fr) clamp(200px, 34%, 340px); transition: grid-template-columns 200ms cubic-bezier(.2, .8, .2, 1); }
-/* An open step needs room for its output or diff. */
 .thread[data-wide=true] .turn-body:has(.turn-work[open] .card-toggle[aria-expanded=true]) { grid-template-columns: minmax(0, 1fr) 56%; }
 
 .turn-work { min-width: 0; color: var(--muted); }

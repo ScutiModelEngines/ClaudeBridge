@@ -1,5 +1,3 @@
-# Which Claude model each tier uses in Claude (--plain) sessions: claude-models.default.json, overridden by claude-models.json.
-# Returns a hashtable of tier to model id; a missing or broken file is skipped.
 $root = Split-Path $PSScriptRoot
 $pattern = '^claude-[A-Za-z0-9._\[\]-]+$'
 $models = [ordered]@{}

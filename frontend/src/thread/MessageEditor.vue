@@ -24,7 +24,6 @@ function close() {
   thread.ui.editing = null
 }
 
-// Resend rewinds and sends the edited text in the request's place.
 async function submit() {
   const messageId = props.message.message_id
   if (blocked.value || !messageId) return

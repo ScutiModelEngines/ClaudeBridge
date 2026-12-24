@@ -1,0 +1,71 @@
+.live { margin: 14px 0 6px; }
+.live[data-tasks=true] { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.live > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 0; color: var(--muted); list-style: none;
+}
+.live[data-tasks=true] > summary { padding: 8px 13px; border-radius: var(--radius); }
+.live[data-tasks=true][open] > summary { border-end-start-radius: 0; border-end-end-radius: 0; }
+.live[data-tasks=false] > summary:is(:hover, [data-lit]) { background: none; }
+.live-bridge { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.live:not([data-busy=true]) .live-bridge { display: none; }
+.live-bridge-trace {
+  opacity: 0;
+  stroke: var(--text);
+  stroke-dasharray: 9 63;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live[data-busy=true] .live-bridge-trace { animation: live-bridge-trace 1.5s linear 3; }
+}
+@keyframes live-bridge-trace {
+  from { stroke-dashoffset: 72; opacity: 0; }
+  12%, 88% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 0; }
+}
+.live #live-label { min-width: 0; overflow-wrap: anywhere; }
+.live #live-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live #live-time:empty { display: none; }
+.live .chevron { margin-inline-start: auto; }
+.live > #todo {
+  margin: 0;
+  padding: 12px 13px 9px;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.live:not([data-busy=true]) #todo > .row { display: none; } /* the status line already says it */
+.live #todo-heading { font-size: 14px; }
+.live #todo-count { font-variant-numeric: tabular-nums; }
+.live #todo-progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-block: 8px 7px;
+  border: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  accent-color: var(--accent);
+  background: var(--hover);
+}
+.live #todo-progress::-webkit-progress-bar { background: var(--hover); }
+.live #todo-progress::-webkit-progress-value { background: var(--accent); border-radius: var(--radius); }
+.live #todo-progress::-moz-progress-bar { background: var(--accent); border-radius: var(--radius); }
+.live #todo ul { gap: 3px; margin: 0; }
+.live #todo li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 7px 8px;
+  align-items: center;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.live #todo li[data-state=active] { background: var(--hover); font-weight: 600; }
+.live #todo li[data-state=active] .todo-state { color: var(--accent); }
+.live #todo li[data-state=done] .todo-state { color: var(--positive); }
+.live #todo li[data-state=pending] { color: var(--muted); }
+.live #todo li .todo-state { font-weight: 400; }
+@media (max-width: 699px) {
+  .live > summary { padding-inline: 10px; gap: 7px; }
+  .live > #todo { padding-inline: 9px; }
+  .live #todo li { padding-inline: 6px; }
+}

@@ -21,11 +21,11 @@ const KEPT = 50
 interface Timer { left: number; since: number; expiry?: ReturnType<typeof setTimeout>; settle: ReturnType<typeof setTimeout>; onClose?: () => void }
 
 const state = reactive({
-  toasts: [] as Toast[], // oldest first
-  notifications: [] as Notification[], // newest first
+  toasts: [] as Toast[],
+  notifications: [] as Notification[],
   unread: 0,
   arrivals: 0, // each notification shakes the bell once
-  reading: false, // the notification list is open
+  reading: false,
 })
 const timers = new Map<number, Timer>()
 let held = false
@@ -73,7 +73,6 @@ export function closeToast(id: number) {
   timer?.onClose?.()
 }
 
-// While the pointer or the keyboard focus is on the toasts, their time stands still.
 export function holdToasts(on: boolean) {
   if (on === held) return
   held = on

@@ -7,7 +7,6 @@ import {press} from "../ui/usePress"
 
 export interface BridgeStatus {
   text: string
-  // The address that starts a stopped bridge again.
   start?: string
 }
 
@@ -26,7 +25,6 @@ function reloadWithSplash() {
   location.replace(url)
 }
 
-// Stop, restart and update of the bridge itself. `status` replaces the whole app while the bridge is away.
 export function useBridge(transport: Transport) {
   const status = ref<BridgeStatus | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -101,7 +99,6 @@ export function useBridge(transport: Transport) {
     whenNewBridge(old, reloadWithSplash)
   }
 
-  // Ends the bridge and every session, as Ctrl+C in its terminal does.
   async function stop() {
     let old: number | undefined
     let start: string | null | undefined

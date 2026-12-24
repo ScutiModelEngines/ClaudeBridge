@@ -9,7 +9,7 @@ import pytest
 import src.providers
 from src.providers import api_providers
 from src.tiers import load_tiers
-from src.ui.connections import ROUTERS
+from src.ui.providers.connection_rows import ROUTERS
 
 ROOT = Path(__file__).parents[1]
 

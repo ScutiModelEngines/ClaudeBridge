@@ -1,0 +1,39 @@
+.welcome { display: grid; place-items: center; overflow: auto; padding: 24px var(--gutter); }
+.welcome-card { width: min(520px, 100%); display: grid; gap: 10px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.welcome-card h2 { font-size: 22px; line-height: 1.25; }
+.welcome-mark { width: 40px; height: 40px; color: var(--accent); }
+#welcome-form { margin-top: 8px; }
+.welcome [data-close] { display: none; }
+.mode-switch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+.mode-switch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 50%; border-radius: var(--radius); background: var(--pressed-bg); pointer-events: none; transform: translateX(var(--tab-offset, 0%)); transition: transform 180ms ease; }
+.mode-switch:has(> button:last-child[aria-pressed=true]) { --tab-offset: 100%; }
+.mode-switch button, .mode-switch button:is(:hover, [data-lit], :active):not(:disabled) { position: relative; min-height: 36px; padding: 6px 8px; border-radius: var(--radius); border-color: transparent; background: transparent; color: var(--muted); }
+.mode-switch button[aria-pressed=true], .mode-switch button[aria-pressed=true]:is(:hover, [data-lit], :active):not(:disabled) { color: var(--text); font-weight: 700; }
+@media (hover: hover) {
+  .mode-switch:has(> button:first-child:is(:hover, [data-lit])) { --tab-offset: 0%; }
+  .mode-switch:has(> button:last-child:is(:hover, [data-lit])) { --tab-offset: 100%; }
+  .mode-switch button:is(:hover, [data-lit]):not(:disabled) { color: var(--text); }
+}
+form[data-mode=resume] #start-session { visibility: hidden; pointer-events: none; } /* still takes its space: on the start screen it is the only button of the row */
+dialog form[data-mode=resume] #start-session { display: none; }
+form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidden; } /* both keep their space: switching never resizes the form */
+.history { margin-bottom: 12px; }
+#cli-list { flex: 1; min-height: 0; contain: size; overflow: auto; margin-top: 6px; } /* size: the rows never make the form taller */
+/* The list scrolls and clips, so the focus ring sits inside the row instead of outside it. */
+#cli-list :focus-visible { outline-offset: -2px; }
+.history-item { display: flex; align-items: center; gap: 4px; }
+.history-item .history-row { flex: 1; min-width: 0; }
+.history-row { width: 100%; display: grid; gap: 1px; text-align: left; padding: 7px 8px; overflow-wrap: anywhere; }
+.history-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome .dialog-actions { justify-content: stretch; }
+.welcome .dialog-actions .primary { flex: 1; padding-block: 10px; }
+.stop-bridge { color: var(--error); }
+.update-bridge { color: var(--accent); }
+.stop-bridge:is(:hover, [data-lit]) { background: var(--error-soft); }
+.welcome { position: relative; }
+.welcome > .stop-bridge, .welcome > .restart-bridge, .welcome > .update-bridge, .welcome > .welcome-mcp, .welcome > .welcome-providers, .welcome > .theme-button { position: absolute; left: 12px; bottom: 12px; }
+.welcome > .restart-bridge { left: 52px; }
+.welcome > .update-bridge { left: 92px; }
+.welcome > .welcome-mcp { left: 132px; }
+.welcome > .welcome-providers { left: 172px; }
+.welcome > .theme-button { left: 212px; }

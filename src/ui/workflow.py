@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 from src.ui.project import project_context
-from src.ui.queries import CHOICES
+from src.ui.request_fields import CHOICES
 from uuid import uuid4
 
 

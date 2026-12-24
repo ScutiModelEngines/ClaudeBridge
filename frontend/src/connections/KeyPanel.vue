@@ -10,7 +10,6 @@ import ToolButton from "./ToolButton.vue"
 import {NO_CATALOG, PICKERS, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
 import {useTiers} from "./useTiers"
 
-// URL, key and (where the provider has them) tier models of a router, API provider or FreeRouter.
 const props = defineProps<{provider: Connection; host: PanelHost}>()
 const api = inject(TransportKey)!
 const {provider, host} = props // built once: a later row change only moves the badge
@@ -32,7 +31,6 @@ const saveButton = ref<InstanceType<typeof ToolButton>>()
 const urlInput = ref<HTMLInputElement>()
 const secret = ref<InstanceType<typeof SecretField>>()
 
-// Save shows only after a change.
 const saveHidden = computed(() => !(tiers?.dirty || key.value !== ""
   || url.value !== saved.value.url || windowSize.value !== saved.value.window))
 

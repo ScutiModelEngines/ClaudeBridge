@@ -9,7 +9,6 @@ import {useTiers} from "./useTiers"
 
 const LOGIN_POLL_MS = 2000
 
-// The Codex and Claude panels: the account sign-in and the tier models.
 const props = defineProps<{provider: Connection; host: PanelHost}>()
 const api = inject(TransportKey)!
 const {provider, host} = props // built once: a later row change only moves the badge
@@ -66,7 +65,6 @@ const saveWork = () => reported(host, "", async () => {
   return "Saved. New sessions use these models."
 })
 
-// A sign-in that was already running when the panel opened.
 if (codex && provider.signing_in) {
   signingIn.value = true
   reported(host, "", waitForLogin).catch(() => {}).finally(() => { signingIn.value = false })

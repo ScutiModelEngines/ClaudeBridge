@@ -21,7 +21,6 @@ SERVER_NAME = "claudebridge-tts"
 MAX_TEXT = 5000
 TOTAL_TIMEOUT = 90.0
 
-# Content type -> file suffix for the audio a router may reply with.
 _CONTENT_TYPE_SUFFIX = {
     "audio/mpeg": ".mp3",
     "audio/mp3": ".mp3",

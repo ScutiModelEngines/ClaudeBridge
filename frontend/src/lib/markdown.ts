@@ -2,8 +2,7 @@ import MarkdownIt from "markdown-it";
 
 const markdown = new MarkdownIt({html: false});
 
-// Links always open in a new browser tab.
-markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
+markdown.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   tokens[index].attrSet("target", "_blank");
   tokens[index].attrSet("rel", "noopener noreferrer");
   return self.renderToken(tokens, index, options);

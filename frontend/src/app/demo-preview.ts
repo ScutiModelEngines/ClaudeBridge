@@ -4,7 +4,6 @@ import {useDialogs} from "../ui/dialogs"
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
-// Puts the screen into the state the demo switcher asks for (?fake=1 only).
 export function useDemoPreview(panel: ReturnType<typeof useSidePanel>, showSlash: () => void) {
   const dialogs = useDialogs()
   return async function showPreview(name: string) {

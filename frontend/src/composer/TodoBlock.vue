@@ -5,7 +5,6 @@ import {useActiveSession} from "./useActiveSession"
 
 const {session} = useActiveSession()
 const complete = (status: string) => status === "completed" || status === "done"
-// A list with nothing open is not shown.
 const tasks = computed(() => {
   const all = session.value?.todos ?? []
   return all.some((task) => !complete(task.status)) ? all : []

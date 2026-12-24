@@ -23,7 +23,6 @@ ALLOWED_SUFFIXES = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
 MAX_BYTES = 25 * 1024 * 1024
 TOTAL_TIMEOUT = 90.0
 
-# Suffix -> content type for the uploaded file part.
 _CONTENT_TYPE_BY_SUFFIX = {
     ".wav": "audio/wav",
     ".mp3": "audio/mpeg",

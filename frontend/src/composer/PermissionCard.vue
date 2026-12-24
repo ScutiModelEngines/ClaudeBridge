@@ -44,7 +44,6 @@ async function answer(event: MouseEvent, action: "allow" | "always" | "deny") {
   if (!success && activeId.value === id && request.value?.request_id === asked.request_id) void focusAllow()
 }
 
-// The answer shows as a small chip for a few seconds, then goes.
 const result = computed(() => session.value?.permissionResult ?? null)
 const resultGone = ref(false)
 let resultTimer: ReturnType<typeof setTimeout> | undefined

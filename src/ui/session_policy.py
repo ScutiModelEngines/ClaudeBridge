@@ -10,6 +10,7 @@ from src.ui.project import project_context, project_hint
 from src.ui.insights import failure_class, relative_edit
 from src.ui.store import _read, _write
 
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 DEFAULT_COMPACT = 85
 COMPACT_THRESHOLDS = (0, *range(30, 101, 5))
 # Claude Code's own execution deadline, with per-server overrides in the catalog.
@@ -118,7 +119,7 @@ def claude_dir(name: str = "") -> Path:
 
 
 def conversation_path(session_id: str | None, projects: Path | None = None) -> Path | None:
-    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", session_id):
+    if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
         return None
     root = projects or claude_dir("projects")
     return next((path for path in root.glob(f"*/{session_id}.jsonl") if path.is_file()), None)

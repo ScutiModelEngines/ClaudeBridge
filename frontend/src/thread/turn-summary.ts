@@ -11,7 +11,6 @@ export const speedLabel = (speed: Speed): string =>
 export type AnsweredBy = {name: string; full: string; source: string; rate: string};
 export type TurnSummary = {time: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
 
-// The closing line under a turn's last answer.
 export function turnSummary(done: NonNullable<SessionMessage["done"]>, providers: ProviderRow[]): TurnSummary {
   const worked = (Array.isArray(done.worked) ? done.worked : []) as WorkedEntry[];
   const speeds = (Array.isArray(done.speeds) ? done.speeds : []) as Speed[];

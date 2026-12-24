@@ -49,7 +49,6 @@ if (Test-Path $path) {
 }
 if (-not $Edit) { return $models }
 
-# Show the ids Codex last listed for this account, when a list is cached.
 $ids = Get-CodexModels | Where-Object { $_.visibility -eq 'list' -and $_.slug -cmatch $pattern } |
     ForEach-Object { $_.slug }
 if ($ids) {

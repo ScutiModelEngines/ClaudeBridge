@@ -1,0 +1,172 @@
+"""What the user says to a session: requests, queued and steered messages, permission answers and Stop."""
+from __future__ import annotations
+
+import asyncio
+from time import time
+from uuid import uuid4
+
+from src.ui.input_lines import control_allow, control_deny, user_line
+from src.ui.insights import predicted_percent
+from src.ui.sessions.active_session import ActiveSession
+from src.ui.sessions.open_sessions import OpenSessions
+from src.ui.sessions.session_namer import SessionNamer
+from src.ui.sessions.session_process import SessionProcess
+from src.ui.sessions.session_saver import SessionSaver
+
+
+class SessionTurns:
+    def __init__(self, sessions: OpenSessions, process: SessionProcess, saver: SessionSaver, namer: SessionNamer) -> None:
+        self._sessions = sessions
+        self._process = process
+        self._saver = saver
+        self._namer = namer
+
+    async def send(self, session_id: str, text: str, attachments: list[dict] | None = None) -> None:
+        """attachments: [{"name": ..., "block": <Anthropic content block>}]."""
+        active = self._sessions[session_id]
+        if not active.resting:
+            raise ValueError("Session is not idle")
+        if active.refreshing_context:
+            async with active.operations:
+                if active.refreshing_context:
+                    active.queue.append({"id": str(uuid4()), "text": text, "attachments": attachments or []})
+                    active.waiting()
+                    return
+        async with active.operations:
+            self._sessions.check_open(active)
+            if active.process is None and active.session.state in ("stopped", "error"):
+                await self._process.restart(active)
+            if active.session.state != "idle":
+                raise ValueError("Session is not idle")
+            active.begin_turn()
+            estimate = predicted_percent(active.session.checkpoint.get("context", {}), text)
+            if active.session.auto_compact and estimate >= active.session.auto_compact:
+                active.emit({"type": "notice", "level": "info", "text": f"Estimated context after this prompt: {estimate}%; attachments and tool output are not included."})
+            self._namer.name(active, text)
+            await self.ask(active, text, attachments)
+
+    async def ask(self, active: ActiveSession, text: str, attachments: list[dict] | None) -> None:
+        """Write a request that starts a turn. The caller holds active.operations and began the turn."""
+        active.metadata()
+        await self._saver.save(active)
+        active.status("requesting")
+        active.shown(text, attachments)
+        await active.write(user_line(text, [item["block"] for item in attachments or ()]))
+
+    async def add(self, session_id: str, text: str, attachments: list[dict] | None, queue: bool) -> None:
+        """A message typed in the composer. While a turn runs it goes into that turn, where Claude reads it between
+        tool calls, or with `queue` waits for the turn to end. Otherwise it is sent as usual."""
+        active = self._sessions[session_id]
+        if active.resting:
+            try:
+                await self.send(session_id, text, attachments)
+                return
+            except ValueError:
+                pass  # another message started the turn first; join it below
+        async with active.operations:
+            self._sessions.check_open(active)
+            item = {"id": str(uuid4()), "text": text, "attachments": attachments or []}
+            # A slash command inside a turn is never reported back as read, so it waits like a queued message.
+            if queue or text.startswith("/"):
+                active.queue.append(item)
+                active.waiting()
+            else:
+                await self._steer(active, item)
+        if active.session.state == "idle" and not active.refreshing_context:
+            self.drain(active)  # the turn ended while this one was on its way
+
+    def unqueue(self, session_id: str, item_id: str) -> None:
+        active = self._sessions[session_id]
+        active.queue[:] = [item for item in active.queue if item["id"] != item_id]
+        active.waiting()
+
+    async def steer(self, session_id: str, item_id: str) -> None:
+        """Move a queued message into the running turn."""
+        active = self._sessions[session_id]
+        async with active.operations:
+            self._sessions.check_open(active)
+            item = next((entry for entry in active.queue if entry["id"] == item_id), None)
+            if item is None:
+                raise ValueError("That message is no longer queued.")
+            if active.resting or item["text"].startswith("/"):
+                raise ValueError("That message cannot steer into a running turn.")
+            active.queue[:] = [entry for entry in active.queue if entry["id"] != item_id]
+            await self._steer(active, item)
+
+    async def _steer(self, active: ActiveSession, item: dict) -> None:
+        active.steering[item["id"]] = item  # before the write: a turn that ends meanwhile must see it
+        active.waiting()
+        await active.write({**user_line(item["text"], [a["block"] for a in item["attachments"]]), "uuid": item["id"]})
+
+    def drain(self, active: ActiveSession) -> None:
+        """Sends the next queued message. A task, not an await: the reader calls this and a send may wait for it."""
+        if not active.queue or active.steering or (active.draining and not active.draining.done()):
+            return
+
+        async def send_next() -> None:
+            if active.closed or active.session.state != "idle" or not active.queue:
+                return
+            item = active.queue.pop(0)
+            active.waiting()
+            try:
+                await self.send(active.session.id, item["text"], item["attachments"])
+            except (KeyError, ValueError, OSError):
+                active.queue.insert(0, item)
+                active.waiting()
+
+        active.draining = asyncio.create_task(send_next())
+
+    async def stop(self, session_id: str) -> None:
+        active = self._sessions[session_id]
+        async with active.operations:
+            # Stop means stop: nothing that was waiting is sent. The browser puts the text back in the composer.
+            steered = bool(active.steering)
+            if active.queue or steered:
+                active.queue.clear()
+                active.steering.clear()
+                active.waiting()
+            if active.process is None or active.finished.is_set():
+                return
+            active.session.checkpoint.update(at=time(), outcome="interrupted")
+            active.metadata()
+            await self._saver.save(active)
+            if steered:  # Claude Code holds those and would run them after an interrupt
+                await self._process.terminate(active)
+                active.status("stopped")
+                await self._process.restart(active)
+                return
+            interrupt = {"type": "control_request", "request_id": uuid4().hex,
+                         "request": {"subtype": "interrupt"}}
+            try:
+                async with asyncio.timeout(5):
+                    try:
+                        await active.write(interrupt)
+                    except ConnectionError:
+                        pass  # The reader owns the exit status.
+                    await active.finished.wait()
+            except TimeoutError:
+                if active.finished.is_set():
+                    return
+                await self._process.terminate(active)
+                active.status("stopped")
+                await self._process.restart(active)
+
+    async def answer(self, session_id: str, request_id: str, behavior: str, message: str | None = None,
+                     apply_suggestion: bool = False) -> None:
+        active = self._sessions[session_id]
+        async with active.operations:
+            request = active.permissions[request_id]
+            if behavior == "allow":
+                line = control_allow(request_id, request["input"])
+                suggestions = request["suggestions"]
+                if apply_suggestion and suggestions:
+                    line["response"]["response"]["updatedPermissions"] = [suggestions[0]]
+            elif behavior == "deny":
+                line = control_deny(request_id, message or "Denied by the user")
+            else:
+                raise ValueError("Unknown permission behavior")
+            await active.write(line)
+            active.permissions.pop(request_id, None)
+            active.emit({"type": "permission_resolved", "request_id": request_id, "behavior": behavior})
+            if active.session.state == "waiting_permission" and not active.permissions:
+                active.status("streaming")

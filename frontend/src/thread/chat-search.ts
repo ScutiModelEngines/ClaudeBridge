@@ -45,7 +45,6 @@ export function findMatches(history: HTMLElement, query: string): Range[] {
   return matches;
 }
 
-// Opens the folds and cards around a match and scrolls it to the middle of the thread.
 export function revealMatch(range: Range, thread: HTMLElement, history: HTMLElement) {
   const element = range.startContainer.parentElement!;
   for (let parent: HTMLElement | null = element; parent && parent !== history; parent = parent.parentElement) {

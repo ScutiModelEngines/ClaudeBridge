@@ -61,7 +61,6 @@ export function useSlash(cwd: () => string) {
     active.value = next.command
     menu.value?.focus(next.command)
   }
-  // The command that completes what is typed at the end of the box, or null.
   function suggest(text: string, caret: number | null) {
     if (!opened.value || caret === null || caret !== text.length) return null
     let start = text.length

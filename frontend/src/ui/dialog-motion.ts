@@ -1,6 +1,5 @@
 import {computed, shallowReactive} from "vue"
 
-// Open modal dialogs, the top one last.
 const modals = shallowReactive(new Set<HTMLDialogElement>())
 export const topDialog = computed(() => [...modals].pop())
 

@@ -10,7 +10,6 @@ const failed = ref(false)
 const opening = ref<string>()
 const leaving = new Set<string>()
 
-/** The newest saved chats of all folders, and opening one of them again. */
 export function useSavedChats() {
   const store = inject(StoreKey)!
   const api = inject(TransportKey)!

@@ -4,7 +4,6 @@ import {toast} from "../../ui/toasts"
 
 const state = reactive({text: ""})
 
-// Progress shown by TaskToast in the corner.
 export const taskNoteState = readonly(state)
 
 let queued = 0

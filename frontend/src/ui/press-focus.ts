@@ -1,6 +1,6 @@
 const field = "textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=range], [type=file])"
 const moves = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]
-// style.css outlines these also after a press: Enter runs the focused button.
+// base.css outlines these also after a press: Enter runs the focused button.
 const confirming = ":is(#confirm-action, #end-session) .dialog-actions button"
 
 let lit: Element | null = null // the outlined element: styled as hovered through [data-lit]
@@ -34,7 +34,7 @@ function update() {
   light(outlined ? node : null)
 }
 
-// style.css hides the focus outline while <html data-press> is set: from a press until the keyboard moves the focus.
+// base.css hides the focus outline while <html data-press> is set: from a press until the keyboard moves the focus.
 export function trackPressFocus() {
   const root = document.documentElement
   document.addEventListener("pointerdown", () => { root.dataset.press = ""; update() }, true)

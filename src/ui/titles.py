@@ -5,7 +5,7 @@ import asyncio
 import re
 from pathlib import Path
 
-from src.ui.session_support import _kill
+from src.ui.child_process import kill
 
 TITLE_LIMIT = 100
 _SHORT = 60
@@ -74,7 +74,7 @@ class TitleWriter:
                 async with asyncio.timeout(60):
                     stdout, _ = await process.communicate(("<request>\n" + request[:4000] + "\n</request>").encode("utf-8"))
             finally:
-                _kill(process)
+                kill(process)
         except (OSError, ValueError, TimeoutError):
             return None
         return written_title(stdout.decode("utf-8", "replace")) if process.returncode == 0 else None

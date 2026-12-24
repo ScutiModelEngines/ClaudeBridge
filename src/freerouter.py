@@ -20,7 +20,7 @@ from src.errors import BridgeError
 from src.freemodels_choices import SESSION_ID, TIER_IDS
 from src.mcp_servers.router_settings import Router, load
 
-PROVIDER = "freemodels"  # its entry in routers.json
+PROVIDER = "freemodels"
 MAX_BODY = 64 * 1024 * 1024
 MAX_SESSIONS = 256  # sessions whose last announced route is remembered
 KEPT_HEADERS = ("content-type", "retry-after", "x-should-retry", "cache-control")
@@ -148,7 +148,6 @@ class FreeRouter:
         except ValueError:
             raise BridgeError(502, f"FreeRouter answered HTTP {answer.status_code}.") from None
 
-    # ----- Messages ---------------------------------------------------
 
     async def messages(self, request: Request) -> Response:
         return await self._relay(request, "/v1/messages")
@@ -233,7 +232,6 @@ class FreeRouter:
         if held:
             yield held
 
-    # ----- Live route -------------------------------------------------
 
     async def _view(self, session: str) -> dict:
         """The session's route and answers; empty when FreeRouter does not say."""
@@ -288,7 +286,6 @@ class FreeRouter:
         view = await self._view(session) if SESSION_ID.fullmatch(session) else NO_ROUTE
         return JSONResponse(view, headers=NO_STORE)
 
-    # ----- Choices ----------------------------------------------------
 
     async def models(self) -> list[dict]:
         """The tiers and named models, in FreeRouter's order. Raises BridgeError when it cannot be asked."""

@@ -36,7 +36,7 @@ PING: Event = ("ping", {"type": "ping"})
 MAX_BODY = 64 * 1024 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
-LOG_LIMIT = 300  # characters of an error message
+LOG_LIMIT = 300
 log = logging.getLogger("uvicorn.error")  # shown in the bridge window
 
 
@@ -118,7 +118,7 @@ async def _frames(translator: StreamTranslator, opening: Opening, interval: floa
         for event in translator.fail(error):
             yield _frame(event)
     except httpx.HTTPError:
-        pass  # reported below as an early end
+        pass
     for event in translator.end():  # empty when the stream finished properly
         yield _frame(event)
     if translator.error:
@@ -160,7 +160,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
             # A quick failure keeps its HTTP status. A slow call starts the stream, so the client gets pings.
             opening = Opening(client.open(payload, session))
             if await opening.wait(ping_interval):
-                opening.response()  # raises the failure
+                opening.response()
             return RelayResponse(_frames(translator, opening, ping_interval), opening)
         upstream = await client.open(payload, session)
         try:
@@ -221,15 +221,16 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     manager = None
     api = None
     if ui:
-        from src.ui.api import UIApi, saved_history, ui_routes
+        from src.ui.api import UIApi, ui_routes
+        from src.ui.conversations.transcript import saved_history
         from src.ui.past_turns import close_turns
-        from src.ui.runner import SessionManager
+        from src.ui.sessions.session_manager import SessionManager
         from src.ui.store import Store
 
         store = Store(auth_dir / "ui")
         manager = SessionManager(store, history=saved_history, write_titles=True)
         freemodels.route_listeners.append(manager.freemodels_route)
-        manager.close_turns = partial(close_turns, freemodels.answers)
+        manager.conversations.close_turns = partial(close_turns, freemodels.answers)
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
@@ -244,7 +245,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                     await manager.load()
                     if api is not None:
                         await api.repair_models()
-                tray = windows_tray(tray_port, api.stop_soon) if tray_port is not None and api else nullcontext()
+                tray = windows_tray(tray_port, api.bridge.stop_soon) if tray_port is not None and api else nullcontext()
                 async with tray:
                     yield
             finally:

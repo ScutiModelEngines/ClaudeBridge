@@ -3,7 +3,6 @@ import type {Attachment} from "../api/types"
 const limits = {count: 5, image: 5_000_000, text: 200_000}
 const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"]
 
-// Appends what fits to the list and returns the names of the rest.
 export async function addAttachments(list: Attachment[], files: File[]): Promise<string[]> {
   const skipped: string[] = []
   for (const file of files) {

@@ -7,7 +7,6 @@ import {toast} from "../ui/toasts"
 const running = ["requesting", "streaming", "waiting_permission"]
 const bodies = {permission: "Needs your approval", question: "Has a question for you", done: "Finished"} as const
 
-// Desktop notifications for an approval, a question and a finished run, when the user is not looking at that session.
 export function useAlerts(store: Store, fake: boolean) {
   const lastState = new Map<string, string>()
   const announced = new Map<string, string>()

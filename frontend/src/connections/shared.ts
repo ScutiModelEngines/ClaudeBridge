@@ -5,7 +5,6 @@ export type TierId = keyof TierModels
 
 export const TIER_FIELDS: readonly (readonly [TierId, string])[] =
   [["haiku", "Light"], ["sonnet", "Standard"], ["opus", "Heavy"], ["fable", "Extreme"]]
-// API providers whose tier models are picked from their catalog.
 export const PICKERS = ["openai", "anthropic", "deepseek", "minimax"]
 
 export const NO_CATALOG: Record<string, string> = {
@@ -17,7 +16,6 @@ export const NO_CATALOG: Record<string, string> = {
   minimax: "MiniMax publishes no model list: only the shipped models are offered.",
 }
 
-// What a panel needs from the dialog around it.
 export interface PanelHost {
   report: (text: string, error?: boolean) => void
   // A standing note of a panel shows in the footer while that panel is open.
@@ -72,7 +70,6 @@ export function useConnectionTest(api: Transport, provider: Connection, host: Pa
   return {busy, title, work, auto}
 }
 
-// Asks the catalog again (the server drops its cached list) and hands the answer to `apply`.
 export function useCatalogRefresh(api: Transport, provider: Connection, host: PanelHost,
   apply: (data: Awaited<ReturnType<Transport["modelUpdates"]>>) => void) {
   return () => reported(host, "Checking the model catalog…", async () => {

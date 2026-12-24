@@ -71,7 +71,6 @@ function edit(event: Event) {
   }
 }
 
-// Pins are kept in this browser.
 const pinKey = () => "bridge-pins:" + thread.sessionId
 function readPins(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(pinKey()) ?? "[]")) } catch { return new Set() }

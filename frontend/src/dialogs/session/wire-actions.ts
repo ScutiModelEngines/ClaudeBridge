@@ -1,6 +1,5 @@
 import {underline} from "../../shell/underline"
 
-// Buttons side by side in a dialog slide one hover between them.
 function wireRow(container: HTMLElement, edge: "left" | "bottom") {
   const bar = document.createElement("span")
   bar.className = "bar-indicator"
@@ -19,7 +18,6 @@ function wire(root: ParentNode) {
   })
 }
 
-// Wires the dialogs present now and those added later; returns the stop function.
 export function wireActions(): () => void {
   wire(document)
   const observer = new MutationObserver((records) => {

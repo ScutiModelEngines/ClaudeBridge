@@ -19,7 +19,6 @@ export const spoken = (value?: number | null): string => {
 export const clock = (seconds: number | string): string =>
   dateOf(seconds).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
 
-// Today reads as the time, the last six days as the weekday, then the date.
 export const shortDate = (seconds: number, now = new Date()): string => {
   const date = dateOf(seconds);
   if (date.toDateString() === now.toDateString()) return clock(seconds);

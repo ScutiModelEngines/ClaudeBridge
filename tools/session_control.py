@@ -14,7 +14,8 @@ from time import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.ui.events import history_events, parse_context
+from src.ui.context_report import parse_context
+from src.ui.conversations.history_events import history_events
 from src.ui.insights import context_summary, diagnostics, recent_insights, summarize_rows, predicted_chars
 from src.ui.project import project_context
 from src.ui.session_policy import (COMPACT_THRESHOLDS, DEFAULT_COMPACT, begin_checkpoint,

@@ -9,11 +9,12 @@ from math import inf
 from pathlib import Path
 from time import time
 
-from src.ui.events import _prompt_texts
-from src.ui.queries import _ORIGINS, _guess_provider, _infer_provider, _origin
+from src.ui.conversations.records import origin_of, record_turn
+from src.ui.conversations.saved_rows import prompt_texts
+from src.ui.providers.provider_ids import FREEMODELS_MODELS, ORIGINS
+from src.ui.providers.provider_models import guess_provider, infer_provider
 from src.ui.session_policy import claude_dir
-from src.ui.speed import MIN_WAITED_TOKENS
-from src.ui.session_support import FREEMODELS_MODELS, add_answer, record_turn
+from src.ui.speed import MIN_WAITED_TOKENS, add_answer
 
 MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed; used only when there is no longer one
 MIN_SPAN_S = 0.5
@@ -30,7 +31,7 @@ def _at(row: dict) -> float | None:
 def _starts_turn(row: dict) -> bool:
     if row.get("isCompactSummary"):
         return False
-    if _prompt_texts(row):
+    if prompt_texts(row):
         return True
     content = row["message"].get("content")
     if isinstance(content, list) and content and isinstance(content[0], dict):
@@ -98,12 +99,12 @@ def _provider(transcript: Path, uuid: object, model: str, origin: str | None) ->
         name = json.loads((folder / f"{uuid}.json").read_text(encoding="utf-8"))["provider"]
     except (OSError, ValueError, KeyError, TypeError):
         name = None
-    known = _ORIGINS.get(name) if isinstance(name, str) else None
+    known = ORIGINS.get(name) if isinstance(name, str) else None
     if known:
         return known
     # Codex and Claude answers have no record: in a conversation with records, one without came from those two.
-    switched = _guess_provider(model)[0] if any(folder.glob("*.json")) else None
-    return switched or _infer_provider({"model": model, "origin": origin})[0]
+    switched = guess_provider(model)[0] if any(folder.glob("*.json")) else None
+    return switched or infer_provider({"model": model, "origin": origin})[0]
 
 
 def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict] = ()) -> None:
@@ -112,7 +113,7 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
     transcript = next(claude_dir("projects").glob(f"*/{session_id}.jsonl"), None)
     if transcript is None:
         return
-    origin = _origin(transcript)
+    origin = origin_of(transcript)
     routes = [each for each in answered if isinstance(each.get("at"), (int, float)) and each.get("source") and each.get("model")]
     turns = [turn for turn in _turns(rows) if _answers(turn)]
     for index, turn in enumerate(turns):

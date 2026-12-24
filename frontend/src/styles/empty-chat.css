@@ -1,4 +1,3 @@
-/* A chat without messages: title, message box, prompts to start with and the newest chats of the folder, all in the middle of the page. */
 .conversation[data-fresh] { grid-template-rows: auto minmax(0, 1fr) max-content max-content minmax(0, 1fr); overflow-y: auto; } /* a short window scrolls it as one */
 .conversation[data-fresh] > .chat-name-bar { position: sticky; top: 0; z-index: 2; }
 .conversation[data-fresh] > .dock { grid-row: 3; }

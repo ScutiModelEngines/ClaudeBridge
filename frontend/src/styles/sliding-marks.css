@@ -1,0 +1,31 @@
+#providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr) auto; }
+@media (max-width: 699px) { #providers-page .connections-layout { grid-template-rows: auto minmax(0, 1fr) auto; } }
+#providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
+#providers-page .connections-detail { min-height: 0; overflow-y: auto; }
+
+.bar-indicator { position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; background: var(--hover); opacity: 0; pointer-events: none; z-index: 0;
+  transition: transform .16s ease-out, width .16s ease-out, height .16s ease-out, opacity .12s ease-out, background-color .16s ease-out, border-color .16s ease-out; }
+.bar-indicator.visible { opacity: 1; }
+.bar-indicator[data-tone=error] { background: var(--error-soft); }
+/* The sliding node draws the whole hover, so it can stay on the last icon through a gap; the buttons draw none of their own. */
+.welcome > .icon-button { z-index: 1; }
+.welcome > .icon-button.icon-button.icon-button:is(:hover, [data-lit]):not(:disabled):not([aria-pressed=true], [aria-expanded=true]) { background: transparent; }
+
+/* Buttons side by side share one sliding hover node (see underliner): it draws the fill, so it can rest on the last button through a gap. */
+[data-slide] > :is(button:not(.primary, .icon-button)) { position: relative; z-index: 1; }
+[data-slide] > button:not(.primary, .icon-button) { background: transparent !important; } /* also over the red hover fill of .error */
+
+#cli-list { position: relative; }
+#cli-list[data-opening] .history-item { pointer-events: none; }
+#cli-list[data-opening] .history-item:not([data-opening]) { opacity: .5; }
+.history-item[data-opening] .history-delete > .icon { display: none; }
+.history-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-radius: var(--radius); background: var(--hover); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.history-indicator.visible { opacity: 1; }
+.history-item { position: relative; z-index: 1; }
+#cli-list .history-row:is(:hover, [data-lit]):not(:disabled) { background: transparent; }
+.history-model { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.history-model .icon { width: 13px; height: 13px; }
+.history-model span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-model .history-provider { flex: none; }
+.history-model .history-tier { margin-inline-start: auto; text-align: right; }
+.history-item .history-delete:is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: var(--error-soft); }

@@ -97,10 +97,3 @@ export async function press(button: HTMLElement, work: () => unknown, options: P
   }, HOLD_MS)
   return {ok, value, error}
 }
-
-export function setButtonBusy(button: HTMLButtonElement, busy: boolean, disabled = busy) {
-  button.disabled = disabled
-  button.setAttribute("aria-busy", String(busy))
-  const spinner = button.querySelector<HTMLElement>(".spinner")
-  if (spinner) spinner.hidden = !busy
-}

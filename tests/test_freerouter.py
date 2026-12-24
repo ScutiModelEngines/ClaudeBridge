@@ -228,7 +228,8 @@ def test_choices_list_tiers_and_named_models(service, tmp_path):
 def test_manager_shows_a_route_only_on_its_session(tmp_path):
     from collections import deque
 
-    from src.ui.session_support import Session, _ActiveSession
+    from src.ui.sessions.active_session import ActiveSession
+    from src.ui.sessions.session import Session
 
     manager = build_app(tmp_path).state.freemodels.route_listeners[0].__self__
 
@@ -236,7 +237,7 @@ def test_manager_shows_a_route_only_on_its_session(tmp_path):
         session = Session(id=claude_id + "-web", title="", cwd="", provider=provider, model="", effort="",
                           permission_mode="", state="idle", created=0, last_activity=0, cost_usd=0,
                           claude_session_id=claude_id)
-        return _ActiveSession(session=session, ring=deque(maxlen=10))
+        return ActiveSession(session=session, ring=deque(maxlen=10))
 
     mine, other = active("freemodels", "c-1"), active("freemodels", "c-2")
     manager._sessions = {"a": mine, "b": other}

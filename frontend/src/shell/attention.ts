@@ -2,7 +2,6 @@ import {reactive, ref} from "vue"
 import type {SessionRow} from "../api/types"
 import type {StoreState} from "../store/types"
 
-// Finished runs nobody has looked at yet; the app's notification tracking fills this.
 export const unread = reactive(new Set<string>())
 
 export const attentionLabels = {permission: "needs permission", question: "has a question", done: "finished"} as const

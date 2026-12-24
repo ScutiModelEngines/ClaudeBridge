@@ -3,7 +3,6 @@ import type {Attachment} from "../api/types"
 import {toast} from "../ui/toasts"
 import {addAttachments} from "./attachments"
 
-// Attachments wait as tiles above the box, per session, and go with its next message.
 export function useAttachments(activeId: Ref<string | null>, focusBox: () => void) {
   const attachments = reactive(new Map<string, Attachment[]>())
   const files = computed(() => (activeId.value !== null && attachments.get(activeId.value)) || [])

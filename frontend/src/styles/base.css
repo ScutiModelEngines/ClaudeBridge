@@ -1,0 +1,129 @@
+/* The same theme as FreeRouter, with a green accent. light-dark(light, dark) follows color-scheme, which index.html sets from the saved theme (ui/theme.ts). */
+:root {
+  --bg: light-dark(#fafafa, #0f0f0f);
+  --panel: light-dark(#ffffff, #161616);
+  --surface: light-dark(#fafafa, #242424);
+  --hover: light-dark(#f2f2f2, #2e2e2e);
+  --line: light-dark(#0000001a, #ffffff1a);
+  --edge: light-dark(#00000033, #ffffff33);
+  --text: light-dark(#161616, #fafafa);
+  --muted: light-dark(#5c5c5c, #aeaeae);
+  --accent: light-dark(#1b6f5c, #91d8c4);
+  --accent-ink: light-dark(#ffffff, #162923);
+  --positive: light-dark(#1b6b3a, #a8dba6);
+  --error: light-dark(#b3261e, #f0aaa7);
+  --one: light-dark(#1b6f5c, #91d8c4);
+  --two: #5d9c8a;
+  --three: light-dark(#3a3a3a, #dbdbdb);
+  --four: light-dark(#808080, #aeaeae);
+  --five: light-dark(#aeaeae, #5c5c5c);
+  --free: light-dark(#dbdbdb, #3a3a3a);
+  --accent-soft: light-dark(#e4eeeb, #263934);
+  --pressed-bg: light-dark(#eeeeee, #3a3a3a);
+  --disabled-bg: light-dark(#eeeeee, #242424);
+  --code-bg: light-dark(#f2f2f2, #0f0f0f);
+  --primary: light-dark(#161616, #ffffff);
+  --primary-ink: light-dark(#ffffff, #161616);
+  --primary-hover: light-dark(#2e2e2e, #eeeeee);
+  --primary-active: light-dark(#3a3a3a, #dbdbdb);
+  --warn: light-dark(#8a5a00, #e6c07b);
+  --error-soft: color-mix(in srgb, var(--error) 14%, transparent);
+  --radius: 6px;
+  --gutter: clamp(16px, 3.2vw, 48px);
+  --slide: 240ms cubic-bezier(.2, .8, .2, 1);
+  --side: var(--gutter); /* the chat fills the page; a cap would go here */
+  --view-height: 100vh;
+  font: 13px/1.55 "Inter Variable", system-ui, "Segoe UI", sans-serif;
+}
+@supports (height: 100dvh) { :root { --view-height: 100dvh; } }
+*, *::before, *::after { box-sizing: border-box; }
+[data-fade-top] { mask-image: linear-gradient(to bottom, transparent, #000 18px); }
+[data-fade-bottom] { mask-image: linear-gradient(to top, transparent, #000 18px); }
+[data-fade-top][data-fade-bottom] { mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--text); background: var(--bg); overflow: hidden; }
+/* every scroller keeps its gutter, thumb only, no arrow buttons */
+:root { --sb: 10px; --sb-thumb: color-mix(in srgb, var(--muted) 45%, transparent); }
+:is(pre, textarea, .thread, .dock, .welcome, .menu-body, #cli-list, .attachment-preview-body, .mcp-list, .waiting-list, .chat-list, #workflow-dialog > .dialog-body, #workflow-dialog [data-tasks], #workflow-dialog [data-dependencies], #providers-page .connections-list, #providers-page .connections-detail) { scrollbar-gutter: stable; }
+::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); background-clip: padding-box; border: 2px solid transparent; border-radius: var(--radius); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: padding-box; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; } }
+h1, h2, h3, p { margin: 0; }
+h2 { font-size: 15px; }
+h3 { font-size: 14px; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:is(:hover, [data-lit]) { color: var(--text); }
+button, select, input, textarea { font: inherit; color: inherit; }
+button, select, summary { cursor: pointer; }
+/* Every focusable control starts rounded, so its focus ring is rounded too; a rule may change the radius, never drop it to 0. */
+button, select, input, textarea, summary, a, [tabindex], [role=button], [role=tab], [role=menuitem], [role=option] { border-radius: var(--radius); }
+button { background: transparent; border: 1px solid transparent; padding: 6px 10px; transition: background-color .12s, border-color .12s, color .12s, transform 80ms; }
+button:is(:hover, [data-lit]):not(:disabled), summary:is(:hover, [data-lit]) { background: var(--hover); }
+button:active:not(:disabled) { background: var(--pressed-bg); }
+button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(.97); }
+.skeleton:not([hidden]) { display: grid; gap: 10px; }
+.skeleton > i { height: 12px; width: 92%; border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 10%, transparent) 50%, transparent 70%) 0 0 / 200% 100% var(--hover); animation: skeleton-shine 1.2s linear infinite; }
+.skeleton > i:nth-of-type(3n) { width: 78%; }
+#thread-loading { padding-block-start: 14px; }
+#thread-loading > i:nth-of-type(4n + 1) { width: 60%; height: 20px; margin-block: 0 12px; }
+#thread-loading > i:nth-of-type(4n) { margin-block-end: 24px; }
+#cli-list > .skeleton { padding: 8px; }
+#cli-list > .skeleton > i:nth-of-type(even) { width: 45%; margin-bottom: 14px; }
+@keyframes skeleton-shine { to { background-position: -200% 0, 0 0, 0 40px, 0 80px; } }
+button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
+/* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */
+:is(button, input, select, textarea):disabled:not([aria-busy=true]), [aria-disabled=true]:not(.composer, #send, [data-pressing]) { opacity: .5; cursor: not-allowed; }
+.menu button:disabled { cursor: not-allowed; }
+/* A press never leaves a focus outline: press-focus sets data-press until the keyboard moves the focus. */
+:root { --focus: var(--accent); }
+:root[data-press] { --focus: transparent; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Confirmations always show which button Enter presses, also when a mouse press opened them. */
+:is(#confirm-action, #end-session) .dialog-actions button:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
+input, textarea, .composer { transition: background-color .12s; }
+::placeholder { color: var(--muted); }
+:is(input:not([type=checkbox]), .message-edit textarea, #workflow-dialog textarea):focus, .composer:has(textarea:focus) { background: var(--hover); }
+.composer:has(textarea:focus), .connections-secret:focus-within { --hover: var(--pressed-bg); } /* buttons inside still show their hover */
+input::-ms-reveal, input::-ms-clear { display: none; } /* the browser's own show-password and clear buttons draw an unthemed line and focus box inside the field */
+.icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
+a.icon-button { border: 1px solid transparent; transition: background-color .12s, border-color .12s; }
+a.icon-button:is(:hover, [data-lit]) { color: var(--muted); }
+.icon-button[aria-expanded=true], .icon-button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.icon-button:disabled { background: transparent; }
+.modal-close { color: var(--error); }
+.modal-close:is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: var(--error-soft); }
+.icon-button:is(.error, .stop-bridge):is(:hover, [data-lit]):not(:disabled) { color: var(--error); background: var(--error-soft); }
+.icon-button.update-bridge:is(:hover, [data-lit]):not(:disabled) { color: var(--accent); }
+.primary { color: var(--primary-ink); background: var(--primary); border-color: transparent; font-weight: 650; }
+.primary:is(:hover, [data-lit]):not(:disabled) { color: var(--primary-ink); background: var(--primary-hover); }
+.primary:active:not(:disabled) { background: var(--primary-active); }
+.primary:disabled { color: var(--muted); background: var(--disabled-bg); }
+.secondary { border-color: var(--edge); background: var(--surface); }
+.secondary:is(:hover, [data-lit]):not(:disabled) { border-color: var(--muted); background: var(--hover); }
+.secondary:active:not(:disabled) { background: var(--pressed-bg); }
+.secondary:disabled { border-color: var(--line); background: transparent; color: var(--muted); }
+.secondary.error { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
+.secondary.error:is(:hover, [data-lit]):not(:disabled) { color: var(--error); border-color: var(--error); background: var(--error-soft); }
+.primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button) { padding: 5px 12px; min-height: 32px; }
+/* A labelled primary button is a pill; every other button keeps --radius. */
+.primary:not(.icon-button) { border-radius: 999px; }
+button.error:not(.icon-button):not(.secondary) { border-color: color-mix(in srgb, var(--error) 55%, var(--edge)); }
+button.error:not(.icon-button):not(.secondary):is(:hover, [data-lit]):not(:disabled) { color: var(--error); border-color: var(--error); background: var(--error-soft); }
+.icon-button.primary { color: var(--primary-ink); background: var(--primary); }
+.icon-button.primary:is(:hover, [data-lit]):not(:disabled) { color: var(--primary-ink); background: var(--primary-hover); }
+.icon-button.primary:active:not(:disabled) { background: var(--primary-active); }
+.icon-button.primary:disabled { color: var(--muted); background: var(--disabled-bg); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.mono, code, pre { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; }
+.number { font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.spread { justify-content: space-between; }
+.wrap { flex-wrap: wrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }

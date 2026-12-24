@@ -10,7 +10,6 @@ import FooterPicker from "./FooterPicker.vue"
 import StatusBand from "./StatusBand.vue"
 import {useActiveSession} from "./useActiveSession"
 
-// loading: the session list is still on its way.
 const props = defineProps<{loading?: boolean}>()
 const transport = inject(TransportKey)!
 const {store, activeId, session, busy, waiting} = useActiveSession()

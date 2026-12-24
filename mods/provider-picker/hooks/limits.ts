@@ -25,7 +25,6 @@ export const nameOf = (minutes: number): string => {
   return minutes % 1440 === 0 ? `${minutes / 1440} day` : `${Math.round(minutes / 60)} hour`
 }
 
-/** `5d 3h`, `2h 14m` or `14m`, rounded up to the minute. */
 export const span = (seconds: number): string => {
   const minutes = Math.ceil(seconds / 60)
   const days = Math.floor(minutes / 1440)
@@ -102,7 +101,7 @@ async function askRoutes($: EngineInterface): Promise<{ route: unknown; answered
 /** Reads which FreeRouter source and model answer this session. Other providers clear it. */
 async function readRoute($: EngineInterface): Promise<void> {
   const reply = await askRoutes($)
-  if (reply === undefined) return // keep the last reading
+  if (reply === undefined) return
   const next = reply === null ? null : asRoute(reply.route)
   const last = await read($, route)
   if (last?.source !== next?.source || last?.model !== next?.model) await update($, route, () => next)

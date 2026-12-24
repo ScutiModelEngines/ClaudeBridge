@@ -1,0 +1,56 @@
+/* dropdowns: the items slide in one by one from the button's side, and leave back toward it in reverse order.
+   --rank and --count come from positionMenu; the slash menu re-renders its items while typing, so it only fades. */
+.menu { --from: 8px; animation: menu-out calc(110ms + var(--count, 0) * 14ms) linear; }
+.menu[data-side=above] { --from: 10px; }
+.menu[data-side=below] { --from: -10px; }
+.menu:popover-open { animation: menu-in 120ms ease-out backwards; }
+.menu:not(#slash-menu) button { animation: menu-item-out 110ms ease-in both; animation-delay: calc((var(--count, 1) - 1 - var(--rank, 0)) * 14ms); }
+.menu:not(#slash-menu):popover-open button { animation: menu-item-in 170ms cubic-bezier(.2, .7, .3, 1) backwards; animation-delay: calc(var(--rank, 0) * 18ms); }
+@keyframes menu-in { from { opacity: 0; } }
+@keyframes menu-out { 0% { display: block; overlay: auto; } 100% { display: none; overlay: none; } }
+@keyframes menu-item-in { from { opacity: 0; transform: translateY(var(--from)); } }
+@keyframes menu-item-out { to { opacity: 0; transform: translateY(var(--from)); } }
+.dropdown-button { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 8px 12px; text-align: left; background: var(--surface); border: 1px solid var(--edge); }
+.dropdown-button > span:not(.mark) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-button > .icon:last-child { margin-inline-start: auto; width: 13px; height: 13px; }
+.dropdown-button .icon:not(:last-child) { width: 14px; height: 14px; }
+.fields .row .dropdown-button { flex: 1; }
+.dropdown-button { transition: background-color .12s; }
+.mark { display: inline-block; min-width: 14px; text-align: center; font-size: 12px; font-weight: 600; }
+.menu button .mark { margin-inline-end: 8px; }
+.menu hr { height: 8px; margin: 0; border: 0; }
+.bridge-status { align-self: center; justify-self: center; display: grid; justify-items: center; gap: 12px; margin: 16px; }
+dialog h2 { margin-bottom: 8px; }
+#new-heading, #info-title, #end-heading, #settings-heading { font-size: 18px; line-height: 1.3; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dialog-actions button:not(.icon-button) { min-height: 36px; padding: 8px 14px; }
+.fields { display: grid; gap: 8px; }
+.fields :is(label, .field) { display: grid; gap: 3px; }
+.fields input, .fields select { width: 100%; }
+.fields .row input, .fields .row select { flex: 1; min-width: 0; }.fields input, .fields select, #info-link { padding: 8px 12px; }
+.menu { --menu-max: min(300px, 55vh); position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 148px; max-width: calc(100vw - 16px); max-height: var(--menu-max); overflow: hidden; }
+.menu-body { max-height: calc(var(--menu-max) - 10px); overflow: auto; }
+.menu:popover-open:not([data-placed]) { visibility: hidden; }
+.menu button { display: block; text-align: left; width: 100%; }
+.menu button[aria-pressed=true] { color: var(--accent); }
+.menu-body { position: relative; }
+.menu button { position: relative; z-index: 1; }
+.menu:not(#slash-menu) button:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; }
+.menu-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-radius: var(--radius); background: var(--hover); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
+.menu > .menu-indicator { inset-inline: 4px; }
+.menu-indicator.visible { opacity: 1; }
+.menu-group.has-divider { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.menu-label { position: sticky; top: 0; z-index: 1; padding: 5px 10px 3px; background: var(--panel); color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+#slash-menu { width: min(440px, calc(100vw - 16px)); background: var(--surface); border-color: var(--accent); }
+#slash-menu .menu-label { background: var(--surface); }
+#slash-menu .menu-group { display: grid; gap: 2px; }
+#slash-menu button { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 10px; border: 0; border-radius: var(--radius); }
+#slash-menu button:focus-visible { outline: none; }
+#slash-menu button:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; } /* the pointer moves data-active, so only one command is lit */
+#slash-menu button[data-active]:not(:disabled) { background: var(--hover); }
+#slash-menu button[data-active] { box-shadow: inset 2px 0 0 var(--accent); }
+.slash-name { flex: none; font-weight: 650; }
+.slash-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-switcher { position: fixed; z-index: 2; right: 12px; bottom: 12px; border: 1px solid var(--edge); border-radius: var(--radius); padding: 3px 4px 3px 8px; background: var(--panel); display: flex; gap: 7px; align-items: center; font-size: 11px; }
+.demo-switcher select { font: inherit; min-width: 108px; padding: 3px; }
+.result-note { margin-top: 8px; color: var(--muted); }

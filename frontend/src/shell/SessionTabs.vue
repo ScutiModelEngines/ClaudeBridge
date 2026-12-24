@@ -28,7 +28,6 @@ const drop: Drop = (source, target, position, leave) => {
   flip(list.value, () => moveTab(fake, sessions.value, source, target, position, leave))
 }
 
-// Saves the shown order and the focused tab, so a restart reopens the same strip.
 watch(() => [items.value.flatMap(([, tabs]) => tabs.map(({id}) => id)).join(), store.state.activeId], () => {
   if (!store.state.sessions.length) return
   pruneGroups(fake, store.state.sessions)
@@ -42,7 +41,6 @@ watch(() => [items.value.flatMap(([, tabs]) => tabs.map(({id}) => id)).join(), s
   }
 }, {immediate: true})
 
-// The indicator follows the hovered tab, else the keyboard-focused one, else the active one.
 let hovered: Element | null = null
 function placeIndicator() {
   const node = list.value

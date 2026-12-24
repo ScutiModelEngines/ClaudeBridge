@@ -10,7 +10,6 @@ import {narrow} from "../../ui/narrow"
 import Icon from "../../ui/Icon.vue"
 import {queueHistoryDelete} from "./task-note"
 
-// Saved conversations, newest first. Ctrl-click picks one at a time, Ctrl+Shift-click (or Shift-click) a range.
 const props = defineProps<{busy: boolean; opening?: string}>()
 const emit = defineEmits<{resume: [id: string]}>()
 const store = inject(StoreKey) as Store
@@ -55,7 +54,6 @@ function remove(ids: string[]) {
   queueHistoryDelete(api, ids, () => void load())
 }
 
-// As "D and a number" in cli.bat: to the Recycle Bin, after a confirmation.
 function confirmOne(entry: HistoryRow) {
   void askConfirm({title: "Delete conversation?", text: entry.title + " moves to the Recycle Bin.", label: "Delete",
     run: async () => remove([entry.id])})
@@ -79,7 +77,6 @@ function onKeydown(event: KeyboardEvent) {
   for (const {id} of rows.value) picked.add(id)
 }
 
-// One hover highlight slides over the whole row; it rests on the last row through the gaps.
 function onPointerover(event: PointerEvent) {
   if (event.pointerType === "touch" || !(event.target instanceof Element)) return
   const item = event.target.closest<HTMLElement>(".history-item")

@@ -4,7 +4,6 @@ export const folderKey = (path: string) => path.replace(/\//g, "\\").replace(/\\
 
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
-/** Saved chats of one folder, newest first, without those already open in a tab. */
 export function chatsInFolder(rows: readonly HistoryRow[], cwd: string, open: ReadonlySet<string>, limit = 3): HistoryRow[] {
   const folder = folderKey(cwd)
   return rows.filter((row) => folderKey(row.cwd) === folder && !open.has(row.id))

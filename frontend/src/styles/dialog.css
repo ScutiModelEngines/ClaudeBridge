@@ -1,0 +1,33 @@
+dialog, [popover] { color: var(--text); background: var(--panel); border: 1px solid var(--edge); }
+dialog { border-radius: var(--radius); }
+[popover] { border-radius: var(--radius); }
+/* Every modal leaves a margin outside it that is wide enough to press (44px or more) on at least two sides. */
+:root { --modal-gap-x: 48px; --modal-gap-y: 48px; }
+@media (max-width: 699px) { :root { --modal-gap-x: 16px; --modal-gap-y: 56px; } }
+@media (max-height: 499px) { :root { --modal-gap-x: 56px; --modal-gap-y: 12px; } }
+/* Preset sizes, picked with data-size on the dialog. Small fits its content and is for one short page. The others have
+   a fixed height, so changing a page or section never resizes them. */
+dialog { --modal-width: 480px; --modal-room: calc(var(--visual-height, var(--view-height)) - 2 * var(--modal-gap-y)); width: min(var(--modal-width), 100%); max-width: calc(100vw - 2 * var(--modal-gap-x)); max-height: var(--modal-room); padding: 16px; scrollbar-gutter: stable; }
+dialog[data-size=medium] { --modal-width: 640px; height: min(600px, var(--modal-room)); }
+dialog[data-size=large] { --modal-width: 900px; height: min(720px, var(--modal-room)); }
+dialog:is([data-size=large], #mcp-page) { overflow: hidden; scrollbar-gutter: auto; padding-right: 16px; } /* the boxes inside scroll and reserve their own space */
+dialog[open]:is([data-size=medium], [data-size=large]) { display: flex; flex-direction: column; }
+@media (pointer: fine) { dialog { padding-right: calc(16px - var(--sb)); } } /* the reserved scrollbar space is part of the 16px */
+dialog::backdrop { background: #111111b8; }
+/* every modal switches on and off like the welcome card (CRT). dialog-motion.ts keeps a closing dialog open and sets
+   data-closing while modal-off plays, then really closes it */
+dialog { transform-origin: 50% 50%; }
+dialog[open] { animation: vt-crt-on 340ms cubic-bezier(.2, .6, .3, 1) backwards; }
+dialog[open]::backdrop { animation: vt-fade-in 300ms ease-out backwards; }
+dialog[open][data-closing] { animation: modal-off 300ms cubic-bezier(.55, 0, .35, 1) both; pointer-events: none; }
+dialog[open][data-closing]::backdrop { animation: modal-backdrop-off 300ms ease-in both; }
+@keyframes modal-off {
+  0% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+  55% { transform: scale(1, .008); filter: brightness(40); opacity: 1; }
+  85% { transform: scale(.06, .008); filter: brightness(40); opacity: 1; }
+  100% { transform: scale(0, .008); filter: brightness(40); opacity: 0; }
+}
+@keyframes modal-backdrop-off {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}

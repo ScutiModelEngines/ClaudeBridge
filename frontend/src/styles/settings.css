@@ -1,4 +1,3 @@
-/* Settings dialog content; shared dialog headings and busy buttons are in style.css. */
 
 #settings-dialog .fields > * { min-width: 0; }
 .settings-note { margin-block-end: 12px; }

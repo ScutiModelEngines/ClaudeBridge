@@ -24,7 +24,6 @@ const model = ref("")
 const effort = ref("")
 const dependencies = ref<string[]>([])
 
-// Page 2 opens only when page 1 is complete; Back is always open.
 const pageDone = computed(() => [title, prompt, files].every((field) => field.value.trim()))
 const providerOptions = computed(() => [sessionChoice(props.providers, props.sessionProvider), ...providerChoices(props.providers, provider.value)])
 const modelOptions = computed(() => modelChoices(props.providers, provider.value || props.sessionProvider, model.value || undefined))

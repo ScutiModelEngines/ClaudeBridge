@@ -53,6 +53,8 @@ def test_terminal_and_web_delegate_permissions(tmp_path):
         async def workflow(self, key): return [task] if key == "terminal-conversation" else []
 
     class Manager:
+        @property
+        def turns(self): return self
         def get(self, key): return {"web-tab": parent, "child": child}.get(key)
         def list(self): return [parent, child]
         def pending_permissions(self, key): return list(requests)
@@ -62,7 +64,7 @@ def test_terminal_and_web_delegate_permissions(tmp_path):
             answers.append((key, request_id, behavior, apply_suggestion))
             requests.clear()
 
-    api = UIApi(Manager(), Store())
+    api = UIApi(Manager(), Store()).workflow
     terminal = SimpleNamespace(path_params={"id": "conversation"}, body={"action": "permissions", "task_id": "task", "provider": "omniroute"})
     web = SimpleNamespace(path_params={"id": "web-tab"}, body={"action": "permission", "task_id": "task", "request_id": "r1", "behavior": "allow"})
 
@@ -76,7 +78,7 @@ def test_terminal_and_web_delegate_permissions(tmp_path):
     async def cwd(value):
         return value
 
-    with patch("src.ui.api._body", body), patch("src.ui.api.asyncio.to_thread", thread), patch("src.ui.api._cwd", cwd), patch("src.ui.api._resume_info", return_value={"cwd": str(tmp_path)}):
+    with patch.multiple("src.ui.routes.workflow_routes", json_body=body, folder_field=cwd), patch("src.ui.routes.workflow_routes.asyncio.to_thread", thread), patch("src.ui.routes.workflow_routes.resume_info", return_value={"cwd": str(tmp_path)}):
         assert json.loads(immediate(api.terminal_workflow(terminal)).body)["requests"] == requests
         assert json.loads(immediate(api.workflow_change(web)).body) == {"requests": []}
         assert answers == [("child", "r1", "allow", False)]

@@ -4,7 +4,6 @@ import {tabSessions} from "../shell/new-chats"
 import {tabItems} from "../shell/tab-layout"
 import type {Store} from "../store/types"
 
-// Alt+Right opens the next tab, Alt+Left the previous one, in the order shown.
 export function useTabKeys(store: Store, fake: boolean) {
   function onKeydown(event: KeyboardEvent) {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog:modal")) return

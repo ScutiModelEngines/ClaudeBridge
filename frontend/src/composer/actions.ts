@@ -1,7 +1,6 @@
 import {reactive} from "vue"
 import type {Store} from "../store/types"
 
-// Operations in flight per session, shared so every composer part blocks the same buttons.
 const pending = reactive(new Map<string, Set<string>>())
 
 export function actionPending(id: string | null, kind: string): boolean {

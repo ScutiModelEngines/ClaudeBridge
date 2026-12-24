@@ -41,7 +41,6 @@ export function cardsFor(calls: Call[]): CardNode[] {
 const toolKinds: [string[], string, string][] = [
   [["Bash", "PowerShell"], "ran", "command"], [["Edit", "Write"], "edited", "file"], [["Read"], "read", "file"]];
 
-// The one-line summary of a run, such as "Ran 2 commands, edited a file".
 export function runSummary(names: string[]): string {
   const known = toolKinds.map(([tools, verb, noun]): [string, string, number] =>
     [verb, noun, names.filter((name) => tools.includes(name)).length]);

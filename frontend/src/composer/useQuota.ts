@@ -9,7 +9,6 @@ const resetSpan = (seconds: number) => {
   return days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`
 }
 
-// Plan limits of the Codex login; other providers have none.
 export function useQuota(session: Ref<SessionState | undefined>, id: Ref<string | null>) {
   const transport = inject(TransportKey)!
   const windows = ref<Quota["windows"]>([])

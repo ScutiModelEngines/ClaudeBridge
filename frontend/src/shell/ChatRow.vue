@@ -7,7 +7,6 @@ import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import {attention} from "./attention"
 
-// One line for an open chat (`session`) or a closed one (`saved`).
 const props = defineProps<{session?: SessionRow; saved?: HistoryRow; picked?: boolean; selecting?: boolean; opening?: boolean}>()
 const emit = defineEmits<{open: [event: MouseEvent]; menu: [event: MouseEvent]; close: []}>()
 const store = inject(StoreKey)!

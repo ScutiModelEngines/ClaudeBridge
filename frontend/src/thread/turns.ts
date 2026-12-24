@@ -1,7 +1,6 @@
 import type { SessionMessage } from "../store/types";
 import type { CardNode, HistoryItem, MessageNode } from "./types";
 
-/** One question with everything that came after it: the answer, and the steps that led to it. */
 export interface TurnNode {
   kind: "turn";
   key: string;
@@ -20,7 +19,6 @@ function splitMessage(node: MessageNode): {shown: MessageNode; work: HistoryItem
   return {shown: work.length ? {...node, parts: node.parts.filter((part) => part.kind === "text")} : node, work};
 }
 
-// A fold becomes its steps, thinking and notes, in the order they happened.
 function flatten(item: HistoryItem): HistoryItem[] {
   if (item.kind === "fold") return item.children.flatMap(flatten);
   if (item.kind === "activity") return item.cards;

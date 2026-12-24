@@ -22,7 +22,6 @@ const providers = ref<ProviderRow[]>([])
 const tasks = ref<WorkflowTask[]>([])
 const status = ref("")
 const busy = ref(false)
-// view: the task list or the create forms; mode: which create form.
 const view = ref<"list" | "create">("create")
 const mode = ref<"add" | "import">("add")
 const addKey = ref(0)

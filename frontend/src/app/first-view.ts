@@ -6,7 +6,6 @@ const frames = (count: number) => new Promise<void>((done) => {
   requestAnimationFrame(step)
 })
 
-// Arriving from loading.html: once the first screen is laid out, the bridge lines become its outline.
 async function bootIntoView(store: Store, welcome: () => boolean) {
   await frames(3)
   for (let waited = 0; welcome() && !store.state.providers.length && waited < 1500; waited += 50) {

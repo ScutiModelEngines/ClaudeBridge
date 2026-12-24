@@ -4,7 +4,6 @@ import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 
-// Everything that belongs to the bridge and not to one chat.
 const emit = defineEmits<{stop: []; restart: []; update: [progress: HTMLElement]}>()
 const dialogs = useDialogs()
 const menu = ref<InstanceType<typeof MenuPopover>>()

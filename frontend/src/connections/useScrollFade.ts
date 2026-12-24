@@ -1,6 +1,5 @@
 import {onBeforeUnmount, onMounted, type Ref} from "vue"
 
-// Sets data-fade-top / data-fade-bottom while the box has more to scroll to.
 export function useScrollFade(target: Ref<HTMLElement | undefined>) {
   let resize: ResizeObserver | undefined
   let mutations: MutationObserver | undefined

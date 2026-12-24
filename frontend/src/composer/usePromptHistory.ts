@@ -9,7 +9,6 @@ function requestText(message: SessionMessage): string {
     .join("\n\n")
 }
 
-// Arrow up in an empty box walks back through the session's earlier requests.
 export function usePromptHistory(messages: Ref<SessionMessage[] | undefined>) {
   const position = ref<{index: number; draft: string} | null>(null)
   const entries = computed(() => (messages.value ?? []).filter((message) => message.role === "user")

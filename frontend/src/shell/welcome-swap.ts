@@ -2,7 +2,6 @@ import {computed, inject, nextTick, ref, watch, type Ref} from "vue"
 import {StoreKey, type Store} from "../store/types"
 import {useSidePanel} from "./panel-state"
 
-// Resolves when the side panel (or its narrow sheet) has finished sliding away.
 async function collapsed() {
   await nextTick()
   await nextTick() // the sheet closes one tick after its state changes

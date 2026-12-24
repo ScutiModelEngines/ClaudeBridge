@@ -9,7 +9,7 @@ export interface ConfirmOptions {
   title: string
   text: string
   label?: string
-  danger?: boolean // red action
+  danger?: boolean
   run: () => Promise<void> | void
 }
 
