@@ -11,6 +11,7 @@ TITLE_LIMIT = 100
 _SHORT = 60
 _MARKUP = re.compile(r"^[\s`>#*_\-+]+|[\s`*_]+$")
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f]+")
+_TOOL_CALL = re.compile(r"<\||</?tool_call")  # weak models write their call as text
 _ISOLATED = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 _PROMPT = (
     "You name conversations of a coding assistant. The input is the first request of one. Answer with its title only: "
@@ -50,7 +51,8 @@ def written_title(answer: str) -> str | None:
         return None
     title = _MARKUP.sub("", _CONTROL.sub(" ", re.sub(r"^\W*title\W*:\s*", "", lines[0], flags=re.IGNORECASE)))
     title = title.strip("\"'“”‘’ ").rstrip(".")
-    if not re.search(r"[^\W_]", title) or len(title) > TITLE_LIMIT or re.match(r"(api )?error\b.*\d{3}", title, re.IGNORECASE):
+    if (not re.search(r"[^\W_]", title) or len(title) > TITLE_LIMIT or _TOOL_CALL.search(title)
+            or re.match(r"(api )?error\b.*\d{3}", title, re.IGNORECASE)):
         return None
     return title
 

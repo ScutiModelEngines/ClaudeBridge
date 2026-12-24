@@ -30,7 +30,9 @@ def test_names_cut_from_a_prompt_do_not_count():
 
 def test_a_written_title_is_one_clean_line():
     assert written_title('Title: "Port web UI to Vite."\n') == "Port web UI to Vite"
-    for bad in ("", "Sure!\nHere it is", "x" * 101, "API Error: 429 busy"):
+    assert written_title("Style the <select> menu") == "Style the <select> menu"
+    for bad in ("", "Sure!\nHere it is", "x" * 101, "API Error: 429 busy",
+                "<|tool_call_start|>[Read(path='note.txt')]<|tool_call_end|>", "<tool_call>{}</tool_call>"):
         assert written_title(bad) is None
 
 
