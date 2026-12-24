@@ -7,6 +7,11 @@ function Save-Folder([string]$folder) { [IO.File]::WriteAllText($saved, "$folder
 $server = $null
 try {
     Set-Content -Encoding ascii "$stub\uv.cmd" '@echo uv stub reached'
+    # The launcher reads the session policy with the Python of the copy; the policy needs no installed package.
+    New-Item -ItemType Directory "$tool\.venv\Scripts" | Out-Null
+    Copy-Item "$root\.venv\pyvenv.cfg" "$tool\.venv"
+    Copy-Item "$root\.venv\Scripts\python.exe" "$tool\.venv\Scripts"
+    Copy-Item "$root\tools\session_control.py" "$tool\tools"
     $web = (New-Item -ItemType Directory "$base\web").FullName
     [IO.File]::WriteAllText("$web\health", '{"status":"ok","stale":false}', $utf8)
     $server = Start-Process "$root\.venv\Scripts\python.exe" -WindowStyle Hidden -PassThru `
@@ -69,6 +74,7 @@ try {
     }
     $first = '11111111-1111-1111-1111-111111111111'
     Test-Chat 'Enter starts a new conversation' @('', '', '') '--model sonnet'
+    Check 'the shared session policy is read' ($out -notmatch 'session policy unavailable')
     Check 'both questions are asked' ($out -match 'Models \(' -and $out -match 'Conversation \(')
     Check 'Enter means Codex: the bridge settings are passed' ((Get-SessionBridge) -match '^base=http://127\.0\.0\.1:\d+ added=4$')
     Check 'quiet view is on at first, on Codex' ((Get-SessionView) -ceq
@@ -97,7 +103,8 @@ try {
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
     Test-Chat 'another models answer asks again' @('', '9', 'claude', '2', '') ''
-    Check 'the menu names both routers' ($out -match '3 = FreeLLMAPI, 4 = OmniRoute')
+    Check 'the menu names FreeRouter, not the routers behind it' ($out -match 'F = FreeRouter' -and
+        $out -notmatch 'FreeLLMAPI|OmniRoute')
     Check 'no delete is offered on Claude' ($out -notmatch 'also delete')
     Test-Chat 'Codex, new conversation' @('', '1', '') '--model sonnet'
     Check 'a Codex list offers delete' ($out -match 'pick from a list, also delete')
@@ -146,7 +153,7 @@ try {
         '{"type":"ai-title","aiTitle":"Started on Claude"}'
     Save-Conversation '55555555-5555-5555-5555-555555555555' 1 '{"type":"ai-title","aiTitle":"Never answered"}'
     Test-Chat 'list: number 1 is the newest bridge conversation' @($listed, '', 'r', '1') "--model gpt-start --resume $switched"
-    Check 'list shows the last prompt without a title' ($out -match "1  \d{4}-\d\d-\d\d \d\d:\d\d  caf$([char]0x00E9) plan")
+    Check 'list shows the first prompt without a title' ($out -match '1  \d{4}-\d\d-\d\d \d\d:\d\d  say "type":"ai-title"')
     Check 'list shows the given name, without control characters' (
         $out -match '2  .{16}  Renamed \[31mred' -and -not $out.Contains([string][char]27) -and $out -notmatch 'Own title')
     Check 'list leaves out the others' ($out -notmatch 'Started on Claude|Never answered|  3  ')
@@ -211,10 +218,10 @@ try {
         $out -match 'Quiet view is off')
     Test-Chat 'full view, Codex: arguments unchanged' @('') '--model sonnet'
     Check 'full view, Codex: mods, effort and bridge settings' ((Get-SessionBridge) -match ' added=4$' -and
-        (Get-SessionView) -ceq 'settings=bridge-settings.json todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
+        (Get-SessionView) -ceq 'settings=bridge-settings.json todo=1 told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Test-Chat 'full view, Claude: arguments unchanged' @('', '2') ''
     Check 'full view, Claude gets mods and effort, no settings' ((Get-SessionBridge) -ceq 'base= added=3' -and
-        (Get-SessionView) -ceq 'settings= todo= told=False') "$(Get-SessionBridge) $(Get-SessionView)"
+        (Get-SessionView) -ceq 'settings= todo=1 told=False') "$(Get-SessionBridge) $(Get-SessionView)"
     Invoke-Bat 'setup.bat' @('Q')
     Check 'menu shows that quiet view is off' ($out -match 'now off')
     Invoke-Bat 'setup.bat' @('') 'view'
