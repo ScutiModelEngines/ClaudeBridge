@@ -143,7 +143,7 @@ onBeforeUnmount(stopWatching)
     <div ref="body" class="menu-body" @scroll.passive="updateFade">
       <span ref="indicator" class="menu-indicator" aria-hidden="true" />
       <p v-if="narrow && !managedKeyboard && $attrs['aria-label']" class="menu-title" aria-hidden="true">{{ $attrs['aria-label'] }}</p>
-      <slot />
+      <div class="menu-items"><slot /></div>
     </div>
   </div>
 </template>

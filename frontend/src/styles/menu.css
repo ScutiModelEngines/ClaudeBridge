@@ -34,6 +34,8 @@ dialog h2 { margin-bottom: 8px; }
 .menu button { display: block; text-align: left; width: 100%; }
 .menu button[aria-pressed=true] { color: var(--accent); }
 .menu-body { position: relative; }
+/* The slide of the items must not count as content: Chromium keeps a scrollbar for it until the next scroll. */
+.menu-items { overflow-y: clip; }
 .menu button { position: relative; z-index: 1; }
 .menu:not(#slash-menu) button:is(:hover, [data-lit], :active):not(:disabled) { background: transparent; }
 .menu-indicator { position: absolute; inset-inline: 0; top: 0; height: 0; border-radius: var(--radius); background: var(--hover); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
