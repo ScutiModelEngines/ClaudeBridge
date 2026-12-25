@@ -140,6 +140,11 @@ export interface FolderListing {
   folders: { name: string; path: string }[];
 }
 
+export interface SandboxFields { host: string; port: number; sandbox: string }
+export interface SavedSandboxes { host: string; port: number; sandboxes: string[]; detected: string[] }
+/** `key` is the public SSH key to add in Forge. */
+export interface Sandboxes extends SavedSandboxes { key: string }
+
 export interface Transport {
   listSessions: () => Promise<SessionRow[]>;
   createSession: (fields: SessionFields) => Promise<SessionRow>;
@@ -164,6 +169,10 @@ export interface Transport {
   updateLog: () => Promise<{ log: string }>;
   testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
   pickFolder: (start: string, name?: string) => Promise<{ path: string | null; listing?: FolderListing }>;
+  listSandboxes: () => Promise<Sandboxes>;
+  addSandbox: (fields: SandboxFields) => Promise<SavedSandboxes>;
+  removeSandbox: (name: string) => Promise<SavedSandboxes>;
+  setUpSandbox: (name: string) => Promise<{ claude: string }>;
   putSettings: (fields: Partial<Settings>) => Promise<Settings>;
   listMcp: () => Promise<{servers: McpServer[]}>;
   setMcp: (id: string, enabled: boolean) => Promise<{servers: McpServer[]}>;

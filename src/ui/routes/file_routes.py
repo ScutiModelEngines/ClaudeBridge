@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
@@ -12,6 +13,8 @@ from starlette.routing import BaseRoute, Route
 from src.errors import BridgeError
 from src.ui.media_files import MEDIA_TYPES, media_file
 from src.ui.routes.manager_calls import session_of
+from src.ui.sandbox.connection import ask
+from src.ui.sandbox.place import is_sandbox, parse
 
 if TYPE_CHECKING:
     from src.ui.sessions.session_manager import SessionManager
@@ -47,6 +50,8 @@ class FileRoutes:
         if name.startswith("sandbox:"):
             name = name[len("sandbox:"):]
         name = name.removeprefix("/mnt/data/").lstrip("/")
+        if is_sandbox(session.cwd):
+            return await self._sandbox_file(session.cwd, name)
         root = Path(session.cwd).resolve()
         if name and ".." not in Path(name).parts:
             for candidate in (root / name, root / Path(name).name):
@@ -58,3 +63,15 @@ class FileRoutes:
                     return FileResponse(file, filename=file.name, media_type=_SHOWN_TYPES.get(file.suffix[1:].lower()),
                                         headers={"x-content-type-options": "nosniff"})
         raise BridgeError(404, "File not found.")
+
+    @staticmethod
+    async def _sandbox_file(cwd: str, name: str) -> Response:
+        if not name or ".." in Path(name).parts:
+            raise BridgeError(404, "File not found.")
+        found, data = await ask(parse(cwd), "read", name=name)
+        shown = found.get("name")
+        if not isinstance(shown, str):
+            raise BridgeError(404, "File not found.")
+        kind = _SHOWN_TYPES.get(shown.rpartition(".")[2].lower(), "application/octet-stream")
+        return Response(data, media_type=kind, headers={"x-content-type-options": "nosniff",
+                                                        "content-disposition": f"attachment; filename*=UTF-8''{quote(shown)}"})

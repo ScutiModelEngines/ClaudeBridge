@@ -4,16 +4,17 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from dataclasses import asdict, replace
-from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from src.ui.child_process import Launcher, launch_claude
+from src.ui.child_process import Launcher
 from src.ui.conversations.conversation_files import move_conversation
 from src.ui.conversations.history_events import history_events
 from src.ui.providers.provider_environment import provider_environment
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, PROVIDERS
+from src.ui.sandbox.launch import launch
+from src.ui.sandbox.place import canonical, folder_name
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.event_feed import EventFeed
 from src.ui.sessions.open_sessions import OpenSessions
@@ -38,7 +39,7 @@ _PROCESS_FIELDS = {"provider", "model", "effort", "permission_mode", "cwd"}
 class SessionManager:
     def __init__(self, store: Store, launcher: Launcher | None = None, ring_size: int = 2000,
                  history: ReadHistory | None = None, write_titles: bool = False) -> None:
-        launcher = launcher or launch_claude
+        launcher = launcher or launch
         self._store = store
         self._ring_size = ring_size
         self._sessions = OpenSessions()
@@ -67,9 +68,9 @@ class SessionManager:
             raise ValueError("Unknown provider")
         if provider == "freemodels" and model not in FREEMODELS_MODELS:
             raise ValueError("Unknown FreeRouter tier")
-        cwd = str(Path(cwd).resolve())
+        cwd = canonical(str(cwd))
         now = time()
-        session = Session(uuid4().hex, title or Path(cwd).name or cwd, cwd, provider, model, effort,
+        session = Session(uuid4().hex, title or folder_name(cwd) or cwd, cwd, provider, model, effort,
                           permission_mode, "idle", now, now, 0.0, resume)
         transcript, compacted_at = await read_shared_state(session) if resume and not fork else (None, None)
         active = ActiveSession(session, deque(maxlen=self._ring_size), fork=fork and resume is not None,

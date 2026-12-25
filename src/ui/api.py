@@ -18,6 +18,7 @@ from src.ui.routes.connection_routes import ConnectionRoutes
 from src.ui.routes.file_routes import FileRoutes
 from src.ui.routes.history_routes import HistoryRoutes
 from src.ui.routes.provider_routes import ProviderRoutes
+from src.ui.routes.sandbox_routes import sandbox_routes
 from src.ui.routes.session_routes import SessionRoutes
 from src.ui.routes.settings_routes import SettingsRoutes
 from src.ui.routes.tool_routes import tool_routes
@@ -58,7 +59,7 @@ class UIApi:
                     or next((tier for tier in PLAIN_MODELS if tier in session.model), "sonnet")
 
     def routes(self) -> list[BaseRoute]:
-        return [route for group in self._groups for route in group.routes()] + tool_routes()
+        return [route for group in self._groups for route in group.routes()] + tool_routes() + sandbox_routes()
 
 
 def ui_routes(api: UIApi, web_dir: Path) -> list[BaseRoute]:

@@ -4,8 +4,8 @@ import type {SessionPatch} from "../api/types"
 import {AUTO, autoChoice, modelChoices, providerChoices, type Choice} from "../lib/choices"
 import {effortMark, effortOptions, modeLabels, modelLabel, providerLabel, titleCase} from "../lib/labels"
 import {TransportKey} from "../store/types"
-import Icon from "../ui/Icon.vue"
 import {actionPending, runAction} from "./actions"
+import FolderMenu from "./FolderMenu.vue"
 import FooterPicker from "./FooterPicker.vue"
 import StatusBand from "./StatusBand.vue"
 import {useActiveSession} from "./useActiveSession"
@@ -33,8 +33,6 @@ const runLabel = computed(() => {
 const meta = computed(() => session.value?.meta)
 const locked = computed(() => !meta.value || waiting.value || busy.value || Boolean(session.value?.starting)
   || actionPending(activeId.value, "patch"))
-const cwd = computed(() => meta.value?.cwd ?? "")
-const folder = computed(() => cwd.value.split(/[\\/]/).filter(Boolean).pop() ?? cwd.value)
 
 interface Picker {
   name: "provider" | "model" | "effort" | "mode"
@@ -95,7 +93,6 @@ async function pick(picker: Picker, value: string) {
   changing.value = false
   requestAnimationFrame(() => refs.get(picker.name)?.refocus())
 }
-const changeFolder = () => runAction(store, "patch", () => store.actions.setFolder())
 </script>
 
 <template>
@@ -110,9 +107,7 @@ const changeFolder = () => runAction(store, "patch", () => store.actions.setFold
     <div class="row footer-end">
       <StatusBand />
       <span class="run-state row" role="status"><span id="run-label" class="sr-only">{{ runLabel }}</span></span>
-      <button id="folder-button" type="button" :title="cwd ? 'Change folder: ' + cwd : 'Change folder'" :disabled="locked" @click="changeFolder">
-        <Icon name="folder" /><span id="folder-label">{{ cwd ? folder : "No folder" }}</span>
-      </button>
+      <FolderMenu :disabled="locked" />
     </div>
   </footer>
 </template>

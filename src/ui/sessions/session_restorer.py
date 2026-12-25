@@ -7,8 +7,9 @@ from collections import deque
 from typing import TYPE_CHECKING
 
 from src.ui.conversations.records import mark_origin
-from src.ui.project import project_context
 from src.ui.providers.provider_ids import PROVIDERS, RETIRED, in_use
+from src.ui.sandbox.launch import project_of
+from src.ui.sandbox.place import is_sandbox
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.open_sessions import OpenSessions
 from src.ui.sessions.saved_conversations import SavedConversations
@@ -56,7 +57,8 @@ class SessionRestorer:
                 self._sessions[session.id] = await self._reopen(session)
 
     async def _reopen(self, session: Session) -> ActiveSession:
-        session.project = await asyncio.to_thread(project_context, session.cwd)
+        if not is_sandbox(session.cwd):  # its saved project stays until the next start asks the sandbox
+            session.project = await project_of(session.cwd)
         transcript, compacted_at = await read_shared_state(session)
         active = ActiveSession(session, deque(maxlen=self._ring_size), reload_notice=True,
                                history_pending=bool(self._conversations.available and session.claude_session_id),

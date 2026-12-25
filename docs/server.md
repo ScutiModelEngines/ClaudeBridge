@@ -29,6 +29,7 @@ FreeRouter and the API key providers need no sign-in there, only their key under
 Everything is in `/DATA/Apps/ModelEngines/ClaudeBridge`; `sudo ROOT=/other/folder bash install.sh ...` changes it.
 
 - `projects/`: the only project folder the AI sees, as `/projects` in the container. Create or clone projects there.
+- `projects/forge/`: only when you add it, the folders of your Forge sandboxes. See [Forge](forge.md).
 - `data/`: keys, logins, chats and settings. API keys are encrypted with `data/home/.claude-bridge/secret.key`: back both up together. The AI's commands run as the same user as the bridge, so they can read this folder.
 
 Port, bind address and memory limit are `SERVICE_PORT`, `SERVICE_BIND` and `MEMORY` in a `.env` beside `docker-compose.yml`. `ROUTER_HOST` is the name under which FreeRouter runs on the same server.

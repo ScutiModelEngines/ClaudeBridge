@@ -10,11 +10,14 @@ from starlette.routing import BaseRoute, Route
 from src.errors import BridgeError
 from src.mcp_servers.catalog import set_enabled, states_with_descriptors
 from src.ui.request_fields import json_body
+from src.ui.sandbox.place import is_sandbox
 from src.ui.skills import discover_skills
 
 
 async def skills(request: Request) -> Response:
     cwd = request.query_params.get("cwd") or None
+    if cwd and is_sandbox(cwd):
+        return JSONResponse([])  # the skills of this computer are not in the sandbox
     return JSONResponse(await asyncio.to_thread(discover_skills, cwd))
 
 

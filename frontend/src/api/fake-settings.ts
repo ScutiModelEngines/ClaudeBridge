@@ -1,9 +1,10 @@
-import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics } from "./types";
+import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SandboxFields, SavedSandboxes } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
 const deleted = new Set<string>();
 let searchOn = true;
+let sandboxes: SavedSandboxes = {host: "myserver.local", port: 29410, sandboxes: ["projects"], detected: ["projects"]};
 export const currentSettings = { ...settings };
 
 export const demoSettings = {
@@ -81,6 +82,19 @@ export const demoSettings = {
     const names = path === "/projects" ? ["claude-bridge", "notes", "website"] : [];
     return { path: null, listing: { path, parent: path === "/projects" ? null : path.slice(0, path.lastIndexOf("/")),
       folders: names.map((each) => ({ name: each, path: `${path}/${each}` })) } };
+  },
+  async listSandboxes() {
+    return { ...sandboxes, key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo claude-bridge" };
+  },
+  async addSandbox({ host, port, sandbox }: SandboxFields) {
+    return sandboxes = { ...sandboxes, host, port, sandboxes: [...new Set([...sandboxes.sandboxes, sandbox])] };
+  },
+  async removeSandbox(name: string) {
+    return sandboxes = { ...sandboxes, sandboxes: sandboxes.sandboxes.filter((each) => each !== name) };
+  },
+  async setUpSandbox() {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { claude: "2.1.348" };
   },
   async getSettings() {
     return { ...currentSettings };

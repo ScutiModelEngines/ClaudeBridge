@@ -14,7 +14,8 @@ from src.ui.conversations.conversation_files import conversation_path
 from src.ui.conversations.records import mark_origin
 from src.ui.events import map_line
 from src.ui.input_lines import control_allow, control_deny
-from src.ui.project import project_context
+from src.ui.sandbox.launch import project_of
+from src.ui.sandbox.place import is_sandbox
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.context_refresh import ContextRefresh
 from src.ui.sessions.session_saver import SessionSaver
@@ -146,7 +147,8 @@ class StreamReader:
         session.claude_session_id = event["claude_session_id"]
         active.shared_transcript = await asyncio.to_thread(conversation_path, session.claude_session_id)
         # The selected project is fixed for this session; do not overwrite it from a tool or transcript.
-        session.project = await asyncio.to_thread(project_context, session.cwd)
+        if not is_sandbox(session.cwd):  # a sandbox was asked when the process started
+            session.project = await project_of(session.cwd)
         active.model_id = event["model"] or ""  # session.model stays the tier the menu knows
         active.metadata()
         await self._saver.save(active)

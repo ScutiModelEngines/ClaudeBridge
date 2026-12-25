@@ -9,6 +9,7 @@ from src.ui.conversations.records import origin_of
 from src.ui.conversations.transcript import last_message_time, last_model, last_prompt, own_title, read_head, tail_rows
 from src.ui.providers.provider_ids import FREEMODELS_MODELS
 from src.ui.providers.provider_models import infer_provider
+from src.ui.sandbox.place import is_sandbox
 
 
 def _bridge_started(path: Path) -> bool:
@@ -45,7 +46,7 @@ def recent_conversations(known: set[str], limit: int = 30) -> list[dict]:
             cwd, title = read_head(path)
             tail = tail_rows(path)
             title = own_title(tail) or title or last_prompt(tail)
-            if cwd and title and Path(cwd).is_dir() and _bridge_started(path):
+            if cwd and title and (is_sandbox(cwd) or Path(cwd).is_dir()) and _bridge_started(path):
                 provider, tier = infer_provider({"model": last_model(tail), "origin": origin_of(path)})
                 rows.append({"id": path.stem, "cwd": cwd, "title": title, "modified": last_message_time(tail, modified),
                              "provider": provider, "model": tier or last_model(tail)})

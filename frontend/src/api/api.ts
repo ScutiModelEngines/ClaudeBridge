@@ -38,6 +38,11 @@ export const updateLog: Transport["updateLog"] = () => request("update/log");
 export const testRoute: Transport["testRoute"] = (provider: string, model?: string) =>
   request("test", "POST", model ? { provider, model } : { provider });
 export const pickFolder: Transport["pickFolder"] = (start: string, name?: string) => request("folder", "POST", { start, name });
+export const listSandboxes: Transport["listSandboxes"] = () => request("sandboxes");
+export const addSandbox: Transport["addSandbox"] = (fields) => request("sandboxes", "POST", fields);
+export const removeSandbox: Transport["removeSandbox"] = (name: string) => request(`sandboxes/${encodeURIComponent(name)}`, "DELETE");
+export const setUpSandbox: Transport["setUpSandbox"] = (name: string) =>
+  request(`sandboxes/${encodeURIComponent(name)}/setup`, "POST");
 export const putSettings: Transport["putSettings"] = (fields) => request("settings", "PUT", fields);
 export const listMcp: Transport["listMcp"] = () => request("mcp");
 export const setMcp: Transport["setMcp"] = (id: string, enabled: boolean) =>
@@ -100,6 +105,10 @@ export const live: Transport = {
   updateLog,
   testRoute,
   pickFolder,
+  listSandboxes,
+  addSandbox,
+  removeSandbox,
+  setUpSandbox,
   putSettings,
   listMcp,
   setMcp,

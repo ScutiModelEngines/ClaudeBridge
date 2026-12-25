@@ -2,7 +2,9 @@
 import json
 import re
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+from src.ui.sandbox.place import is_sandbox, native_path
 
 
 def failure_class(content: object) -> str:
@@ -23,6 +25,10 @@ def failure_class(content: object) -> str:
 def relative_edit(cwd: str, value: object) -> str | None:
     if not isinstance(value, str) or not value:
         return None
+    if is_sandbox(cwd):
+        root = PurePosixPath(native_path(cwd))
+        path = root / value
+        return str(path.relative_to(root)) if path != root and path.is_relative_to(root) and ".." not in path.parts else None
     root = Path(cwd).resolve()
     try:
         path = (root / value).resolve()

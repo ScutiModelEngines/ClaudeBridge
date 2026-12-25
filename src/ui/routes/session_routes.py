@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import asdict
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from starlette.requests import Request
@@ -23,6 +22,7 @@ from src.ui.request_fields import CHOICES, folder_field, json_body, text_field, 
 from src.ui.routes.event_response import EventResponse
 from src.ui.routes.freemodels_check import check_model
 from src.ui.routes.manager_calls import manager_call, session_of
+from src.ui.sandbox.place import canonical, is_sandbox
 from src.ui.session_policy import COMPACT_THRESHOLDS
 
 if TYPE_CHECKING:
@@ -135,7 +135,10 @@ class SessionRoutes:
             elif field == "title":
                 fields[field] = title_field(value)
             elif field == "cwd":
-                fields[field] = str(Path(await folder_field(value)).resolve())
+                fields[field] = await asyncio.to_thread(canonical, await folder_field(value))
+                if (fields[field] != current.cwd and current.claude_session_id
+                        and (is_sandbox(fields[field]) or is_sandbox(current.cwd))):
+                    raise BridgeError(409, "This conversation is stored with its folder. Start a new session for a Forge sandbox or for another folder in it.")
             else:
                 fields[field] = value if field == "auto" else text_field(field, value)
         provider_changed = "provider" in fields and fields["provider"] != current.provider

@@ -6,7 +6,7 @@ Run the Claude Code CLI on GPT models. ClaudeBridge is a small local server that
 claude  ->  bridge (127.0.0.1:29654)  ->  chatgpt.com/backend-api/codex/responses
 ```
 
-Runs natively on Windows, without Docker or a database. The web UI (`/web`) is served by the bridge itself. To open it from other devices, there is a [server version](docs/server.md) for Docker on Linux.
+Runs natively on Windows, without Docker or a database. The web UI (`/web`) is served by the bridge itself. To open it from other devices, there is a [server version](docs/server.md) for Docker on Linux. Both can run sessions in [Forge sandboxes](docs/forge.md).
 
 ## Warnings
 

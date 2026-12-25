@@ -10,6 +10,7 @@ import SelectMenu from "../../ui/SelectMenu.vue"
 import Icon from "../../ui/Icon.vue"
 import {toast, toastError} from "../../ui/toasts"
 import {chooseFolder} from "../folder/choose-folder"
+import {chooseSandbox} from "../sandbox/choose-sandbox"
 import HistoryList from "./HistoryList.vue"
 import TestButton from "./TestButton.vue"
 import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
@@ -113,6 +114,13 @@ async function browse() {
   }
 }
 
+async function pickSandbox() {
+  const folder = await chooseSandbox(cwd.value)
+  if (folder === null || !alive) return
+  cwd.value = folder || cache.defaults?.default_cwd || ""
+  cwdInvalid.value = false
+}
+
 // A resumed conversation brings its own folder and settings: the server reads them from the conversation.
 async function submit(resume?: string) {
   if (creating.value || (busy.value && !resume)) return // a saved conversation does not wait for the lists of the form
@@ -161,7 +169,8 @@ async function submit(resume?: string) {
       <label class="folder-field">Folder <span class="row"><input ref="cwdInput" v-model="cwd" name="cwd" required autofocus
         :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
         type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined"
-        aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
+        aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button><button
+        type="button" class="icon-button" data-sandbox aria-label="Run in a Forge sandbox" title="Run in a Forge sandbox" @click="pickSandbox"><Icon name="sandbox" /></button></span></label>
       <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
       <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model" /></span></div>
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>

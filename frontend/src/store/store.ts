@@ -262,10 +262,10 @@ export function createStore(transport: Transport): Store {
       notify();
     },
     // The bridge opens the Windows folder dialog or lists its folders; the session restarts in the chosen folder.
-    async setFolder(): Promise<void> {
+    async setFolder(folder?: string): Promise<void> {
       const id = state.activeId;
       if (id === null) return;
-      const path = await chooseFolder(api, state.byId[id].meta.cwd ?? "");
+      const path = folder ?? await chooseFolder(api, state.byId[id].meta.cwd ?? "");
       if (!path) return;
       snapshot(await api.patchSession(id, {cwd: path}));
       notify();

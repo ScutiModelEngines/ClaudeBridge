@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from src.ui.child_process import kill
+from src.ui.sandbox.place import folder_name
 
 TITLE_LIMIT = 100
 _SHORT = 60
@@ -41,7 +42,7 @@ def is_rough(title: str) -> bool:
 
 
 def is_unnamed(title: str, cwd: str) -> bool:
-    return title in ("", "New session", Path(cwd).name, cwd) or is_rough(title)
+    return title in ("", "New session", folder_name(cwd), cwd) or is_rough(title)
 
 
 def written_title(answer: str) -> str | None:

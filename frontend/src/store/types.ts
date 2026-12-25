@@ -80,7 +80,7 @@ export interface Store {
     createSession: (fields: SessionFields) => Promise<SessionRow>;
     closeSession: (id: string) => Promise<void>;
     setPanelOpen: (open: boolean) => void;
-    setFolder: () => Promise<void>;
+    setFolder: (folder?: string) => Promise<void>;
     setAutoCompact: (percent: number) => Promise<void>;
   };
 }

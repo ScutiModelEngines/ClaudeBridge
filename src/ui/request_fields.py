@@ -10,6 +10,7 @@ from src.default_models import DEFAULT
 from src.errors import BridgeError
 from src.request_body import read_json
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, MODELS, PROVIDERS, OpenIds
+from src.ui.sandbox.place import is_sandbox, parse
 from src.ui.titles import TITLE_LIMIT
 
 CHOICES = {
@@ -79,6 +80,11 @@ async def folder_field(value: object, *, allow_empty: bool = False) -> str:
     cwd = text_field("cwd", value)
     if allow_empty and cwd == "":
         return cwd
+    if is_sandbox(cwd):  # whether it exists is seen when the session starts
+        try:
+            return parse(cwd).uri
+        except ValueError as error:
+            raise BridgeError(400, str(error)) from None
     try:
         exists = cwd.strip() and "\0" not in cwd and await asyncio.to_thread(Path(cwd).is_dir)
     except OSError:

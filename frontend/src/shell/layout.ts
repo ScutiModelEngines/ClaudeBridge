@@ -1,4 +1,5 @@
 import {reactive} from "vue"
+import {folderName as nameOfFolder} from "../thread/recent-chats"
 
 export interface Layout {
   tabs: string[]
@@ -53,7 +54,7 @@ export function arranged<T>(items: Iterable<T>, order: readonly string[], key: (
   return [...items].sort((a, b) => (ranks.get(key(a)) ?? ranks.size) - (ranks.get(key(b)) ?? ranks.size))
 }
 
-export const folderName = (cwd: string | undefined) => (cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "No folder"
+export const folderName = (cwd: string | undefined) => cwd ? nameOfFolder(cwd) : "No folder"
 
 export function moveFolder(fake: boolean, order: readonly string[], source: string, target: string, position: string) {
   if (source === target || !order.includes(source) || !order.includes(target)) return

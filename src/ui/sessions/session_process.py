@@ -9,7 +9,8 @@ from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
 from src.ui.events import MapState
-from src.ui.project import project_context
+from src.ui.sandbox.launch import project_of
+from src.ui.sandbox.place import is_sandbox, native_path
 from src.ui.session_policy import RUNTIME_DEFAULTS, SHOW_HINT, session_prompt
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.saved_conversations import SavedConversations
@@ -25,7 +26,7 @@ async def _arguments(active: ActiveSession) -> list[str]:
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
             "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", model, "--effort", settings.effort,
             "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-            "--append-system-prompt", f"{session_prompt(settings.cwd, settings.project)} {SHOW_HINT}"]
+            "--append-system-prompt", f"{session_prompt(native_path(settings.cwd), settings.project)} {SHOW_HINT}"]
     if settings.claude_session_id:
         argv.extend(("--resume", settings.claude_session_id))
         if active.fork:
@@ -34,6 +35,8 @@ async def _arguments(active: ActiveSession) -> list[str]:
         if active.resume_at:
             argv.extend(("--resume-session-at", active.resume_at))
             active.resume_at = None
+    if is_sandbox(settings.cwd):
+        return argv  # the MCP servers and the mod are files of this computer
     try:
         argv.extend(await asyncio.to_thread(claude_args, settings.provider))
     except Exception:  # a session starts without the servers rather than not at all
@@ -54,7 +57,7 @@ class SessionProcess:
     async def start(self, active: ActiveSession) -> None:
         await self._conversations.restore(active)
         settings = active.session
-        settings.project = await asyncio.to_thread(project_context, settings.cwd)
+        settings.project = await project_of(settings.cwd)
         env = await self._environment(settings.provider, settings.model)
         for name, value in RUNTIME_DEFAULTS.items():
             env.setdefault(name, value)

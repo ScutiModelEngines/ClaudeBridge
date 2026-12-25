@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from src.ui.providers.provider_ids import PLAIN_MODELS
 from src.ui.providers.provider_models import is_plain
 from src.ui.request_fields import text_field
+from src.ui.sandbox.place import is_sandbox
 from src.ui.workflow import add_task, check_start, git_workspace_changes, import_plan, ownership_report, task_prompt
 
 if TYPE_CHECKING:
@@ -41,6 +42,8 @@ class WorkflowRunner:
         owner_id = await self.owner_of(parent)
         tasks = await self._store.workflow(owner_id)
         action = body.get("action")
+        if is_sandbox(parent.cwd) and action in ("add", "import", "start"):
+            raise ValueError("Tasks do not work in a Forge sandbox yet.")
         if action == "add":
             tasks.append(add_task(tasks, body, parent.cwd))
         elif action == "import":

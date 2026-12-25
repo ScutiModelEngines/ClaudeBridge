@@ -18,6 +18,8 @@ from src.ui.folder_dialog import pick_folder
 from src.ui.providers.provider_ids import in_use
 from src.ui.request_fields import folder_field, json_body, text_field
 from src.ui.routes.freemodels_check import check_model
+from src.ui.sandbox.folders import listing as sandbox_listing
+from src.ui.sandbox.place import is_sandbox
 from src.ui.store import DEFAULT_SETTINGS
 
 if TYPE_CHECKING:
@@ -83,6 +85,9 @@ class SettingsRoutes:
         body = await json_body(request, {"start", "name"})
         start = body.get("start", "")
         start = start if isinstance(start, str) and "\0" not in start else ""
+        if is_sandbox(start):
+            name = text_field("name", body.get("name", ""))
+            return JSONResponse({"path": None, "listing": await sandbox_listing(start, name)})
         if SERVER:
             name = text_field("name", body.get("name", ""))
             return JSONResponse({"path": None, "listing": await asyncio.to_thread(listing, start, name)})
