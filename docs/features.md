@@ -73,7 +73,7 @@ Everything here is built and working.
 - [x] Permission cards: allow, allow always, deny
 - [x] Right panel with Environment and the Context breakdown (`/context`)
 - [x] Providers FreeRouter, Codex, Claude and API keys; Codex sessions use the real context window
-- [x] Connections modal (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, and a connection test per provider
+- [x] Connections modal (`#providers`): Codex sign-in and tier models, router and API-key setup with model suggestions, a default model per provider, and a connection test per provider
 - [x] Cost is shown for Claude sessions only; the bridge keeps a rotating log in `~/.claude-bridge/log/bridge.log`
 - [x] "This chat" in the side panel: press Change folder to pick another one (Windows folder dialog); the session restarts there and its conversation moves to that folder's Claude Code project
 - [x] Settings dialog, inline rename in the chat header and close session; sessions reload as stopped and resume on the next message

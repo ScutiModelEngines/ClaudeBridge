@@ -5,7 +5,9 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
+from src.default_models import ANY_MODEL_ID
 from src.errors import BridgeError
+from src.freemodels_choices import is_public_model
 from src.tiers import CLAUDE_MODEL_ID, MODEL_ID
 from src.ui.providers.connection_rows import FREEROUTER
 from src.ui.providers.model_catalog import NO_SPACES
@@ -55,9 +57,31 @@ def connection_form(body: dict, provider_id: str, spec: dict) -> ConnectionForm:
             raise BridgeError(400, f"{tier} needs a gpt- model id.")
         if spec.get("auth") == "api_key" and not CLAUDE_MODEL_ID.fullmatch(model):
             raise BridgeError(400, f"{tier} needs a claude- model id.")
-    if "window" in body and (type(body["window"]) is not int or body["window"] <= 0):
+    window = body.get("window")  # null goes back to the default
+    if window is not None and (type(window) is not int or window <= 0):
         raise BridgeError(400, "window must be a positive integer.")
-    return ConnectionForm(url, key, body.get("window"), tiers)
+    return ConnectionForm(url, key, window, tiers)
+
+
+def default_model_field(provider_id: str, auth: str | None, value: object) -> str:
+    """The model new sessions start on, any id the provider can take; empty for none."""
+    if not isinstance(value, str):
+        raise BridgeError(400, "The default model must be a string.")
+    model = value.strip()
+    if not model:
+        return ""
+    if provider_id in FREEROUTER:
+        if not is_public_model(model):
+            raise BridgeError(400, "The default model needs a freemodels- id, for example freemodels-heavy.")
+    elif provider_id == "codex" or auth == "bridge":  # the bridge sends GPT ids only
+        if not MODEL_ID.fullmatch(model):
+            raise BridgeError(400, "The default model needs a gpt- model id.")
+    elif provider_id == "claude" or auth == "api_key":
+        if not CLAUDE_MODEL_ID.fullmatch(model):
+            raise BridgeError(400, "The default model needs a claude- model id.")
+    if not ANY_MODEL_ID.fullmatch(model):
+        raise BridgeError(400, "The default model is not a valid model id.")
+    return model
 
 
 def tier_form(body: dict, model_id: re.Pattern[str], prefix: str) -> dict[str, str]:

@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from src.default_models import model_argument
 from src.ui.child_process import Launcher, kill
 
 
@@ -17,7 +18,8 @@ class ModelProbe:
         """Ask a model for one word through Claude Code on a provider, to see that the route works. Costs a few tokens."""
         try:
             env = await self._environment(provider, model)
-            argv = ["claude", "-p", "--model", model, "--effort", "low", "--output-format", "text",
+            argument = await asyncio.to_thread(model_argument, provider, model)
+            argv = ["claude", "-p", "--model", argument, "--effort", "low", "--output-format", "text",
                     "--no-session-persistence", "--tools", "", "--settings", '{"disableAllHooks":true}']
             process = await self._launcher(argv, env, str(Path.home()))
             try:

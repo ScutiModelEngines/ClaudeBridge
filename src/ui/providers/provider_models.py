@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from src.default_models import DEFAULT, load_default
 from src.mcp_servers.router_settings import bridge_dir
 from src.tiers import load_claude_tiers, load_tiers
 from src.ui.providers.provider_ids import (API_PROVIDERS, API_TABLE, FREEMODELS_BY_TIER, FREEMODELS_LABELS, FREEMODELS_MODELS,
@@ -42,6 +43,15 @@ def router_settings(provider: str) -> dict:
 
 
 def models_and_labels(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
+    """What a session can run on: the provider's own models or tiers, then its default model when one is saved."""
+    models, labels = _models_and_labels(provider)
+    default = load_default(provider)
+    if default and provider != "freemodels":  # FreeRouter's default is one of its own models
+        return (*models, DEFAULT), {**labels, DEFAULT: f"Default · {default}"}
+    return models, labels
+
+
+def _models_and_labels(provider: str) -> tuple[tuple[str, ...], dict[str, str]]:
     """Model ids and their labels. Claude and API providers without tier ids keep their own names;
     the others show the tier and the model behind it."""
     if provider == "claude":  # four tiers, each on the Claude model of claude-models.json
@@ -70,10 +80,15 @@ def guess_provider(model: str | None) -> tuple[str | None, str | None]:
         for tier, known in tier_models(provider).items():
             if known == model:
                 return provider, tier
+        if load_default(provider) == model:
+            return provider, DEFAULT
     codex = load_tiers()
     for tier in MODELS:
         if codex.get(tier) == model:
             return "codex", tier
+    for provider in ("codex", "claude"):
+        if load_default(provider) == model:
+            return provider, DEFAULT
     if model.startswith("gpt-"):
         return "codex", None
     for tier in MODELS:
@@ -96,5 +111,7 @@ def infer_provider(info: dict) -> tuple[str | None, str | None]:
         tier = next((tier for tier in MODELS if tiers.get(tier) == info["model"]), None)
         if tier is None and is_plain(info["origin"]):  # its model ids are Claude's own
             tier = next((name for name in PLAIN_MODELS if name in (info["model"] or "")), None)
+        if tier is None and info["model"] and load_default(info["origin"]) == info["model"]:
+            tier = DEFAULT
         return in_use(info["origin"], tier)
     return guess_provider(info["model"])

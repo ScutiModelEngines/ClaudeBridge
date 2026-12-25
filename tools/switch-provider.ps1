@@ -68,7 +68,10 @@ try {
         }
         $variables = Get-ProviderVariables $url $models $name $auth
         if ($auth -ceq 'token') { $variables['ANTHROPIC_AUTH_TOKEN'] = Get-RouterToken $key }
-        if ($auth -ceq 'api_key') { $variables['ANTHROPIC_API_KEY'] = Get-RouterToken $key }
+        if ($auth -ceq 'api_key') {
+            $variables['ANTHROPIC_API_KEY'] = Get-RouterToken $key
+            $window = $models.window
+        }
         else { $window = Get-ProviderWindow $models 'sonnet' $name $catalog.models }
     }
     $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = if ($window) { "$window" }

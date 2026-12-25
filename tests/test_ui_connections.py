@@ -40,6 +40,9 @@ def test_connections_save_keeps_key_only_for_the_same_address(tmp_path, monkeypa
             assert first.status_code == 200 and first.json()["ready"] and "secret-fixture" not in first.text
             assert second.status_code == 200 and second.json()["ready"] and "other-fixture" not in second.text
             assert first.json()["sonnet"] == "gpt-6.1-sol"
+            lan = {"url": "http://lan.local:2"}
+            for sent, shown in (({"window": 64000}, 64000), ({}, 64000), ({"window": None}, 128000)):  # null: the default
+                assert (await client.put("/web/api/connections/freemodels", json={**lan, **sent})).json()["window"] == shown
             kept = await client.put("/web/api/connections/openai", json={"url": url, "sonnet": "gpt-x"})
             assert (kept.json()["has_key"], kept.json()["sonnet"]) == (True, "gpt-x")
             moved = await client.put("/web/api/connections/openai", json={"url": "http://localhost:3"})
@@ -227,3 +230,39 @@ def test_connections_updates_route_for_minimax_lists_shipped_models_unchecked(tm
     answer = asyncio.run(scenario())
     assert answer["checked"] is False  # MiniMax publishes no model list
     assert "MiniMax-M4" in answer["models"]
+
+
+def test_default_model_is_saved_checked_and_started_on(tmp_path, monkeypatch):
+    from src.default_models import load_default, model_argument
+    from src.ui.providers.provider_models import guess_provider
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    monkeypatch.setattr("src.provider_settings.bridge_dir", lambda: tmp_path)
+    monkeypatch.setattr("src.ui.routes.connection_routes.ROOT", tmp_path)
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=build_app(tmp_path))
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                     headers={"X-Bridge-UI": "1"}) as client:
+            async def put(provider, **body):
+                return await client.put(f"/web/api/connections/{provider}", json=body)
+
+            router = {"url": "https://openrouter.ai/api"}
+            saved = await put("openrouter", **router, key="k", model=" openai/gpt-6.2:free ")
+            assert saved.json()["model"] == "openai/gpt-6.2:free"
+            assert (await put("openrouter", **router)).json()["model"] == "openai/gpt-6.2:free"  # left out: kept
+            assert (await put("freemodels", url="http://lan.local:2", model="freemodels-heavy")).status_code == 200
+            assert (await put("codex", sonnet="gpt-6.1-sol", model="gpt-6-old")).json()["model"] == "gpt-6-old"
+            for provider, body in (("openrouter", {**router, "model": "--flag"}), ("codex", {"sonnet": "gpt-x", "model": "o9"}),
+                                   ("claude", {"sonnet": "claude-s", "model": "gpt-x"}),
+                                   ("freemodels", {"url": "http://lan.local:2", "model": "sonnet"})):
+                assert (await put(provider, **body)).status_code == 400
+            await client.put("/web/api/settings", json={"default_provider": "codex", "default_model": "opus"})
+            assert (await client.get("/web/api/settings")).json()["default_model"] == "default"
+            assert guess_provider("openai/gpt-6.2:free") == ("openrouter", "default")
+            assert model_argument("openrouter", "default") == "openai/gpt-6.2:free"
+            await put("codex", sonnet="gpt-6.1-sol", model="")
+            assert (await client.get("/web/api/settings")).json()["default_model"] == "opus"
+            await client.delete("/web/api/connections/openrouter")
+            assert load_default("openrouter") is None and model_argument("openrouter", "default") == "sonnet"
+
+    asyncio.run(scenario())

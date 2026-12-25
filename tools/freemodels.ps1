@@ -11,7 +11,11 @@ $FreeModelsTierLabels = [ordered]@{
 }
 
 function Get-FreeModelsModels {
+    # The context window saved in Connections; without one Get-ProviderWindow has the default.
+    $folder = if ($env:BRIDGE_AUTH_DIR) { $env:BRIDGE_AUTH_DIR } else { Join-Path $env:USERPROFILE '.claude-bridge' }
+    $window = try { (Get-Content -Raw -Encoding UTF8 (Join-Path $folder 'routers.json') -ErrorAction Stop | ConvertFrom-Json).freemodels.window } catch { $null }
     [pscustomobject]@{
+        window = $window
         opus = 'freemodels-heavy'; sonnet = 'freemodels-standard'
         haiku = 'freemodels-light'; fable = 'freemodels-extreme'
     }

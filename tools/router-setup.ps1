@@ -88,6 +88,7 @@ try {
     $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
     # FreeRouter chooses models itself. Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
     if ($defaults.auth -ceq 'api_key' -or $id -ceq 'freemodels') {
+        if ($saved.window) { $settings.window = [int]$saved.window }  # set in the web UI
         Save-Router $id $settings
         Write-Host "$name settings saved."
         return

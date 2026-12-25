@@ -6,6 +6,7 @@ from pathlib import Path
 
 from starlette.requests import Request
 
+from src.default_models import DEFAULT
 from src.errors import BridgeError
 from src.request_body import read_json
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, MODELS, PROVIDERS, OpenIds
@@ -13,7 +14,7 @@ from src.ui.titles import TITLE_LIMIT
 
 CHOICES = {
     "provider": PROVIDERS,
-    "model": OpenIds((*MODELS, *FREEMODELS_MODELS)),
+    "model": OpenIds((*MODELS, DEFAULT, *FREEMODELS_MODELS)),
     "effort": ("low", "medium", "high", "xhigh", "max"),
     "permission_mode": ("default", "acceptEdits", "plan", "bypassPermissions"),
     "behavior": ("allow", "deny"),

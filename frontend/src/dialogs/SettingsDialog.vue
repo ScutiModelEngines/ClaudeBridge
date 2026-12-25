@@ -20,6 +20,7 @@ const providerOptions = ref<Choice[]>([])
 const modelOptions = ref<Choice[]>([])
 const effortChoicesList = ref<Choice[]>([])
 const modeChoicesList = ref<Choice[]>([])
+const setInConnections = ref(false)
 const cwd = ref("")
 const provider = ref("")
 const model = ref("")
@@ -42,7 +43,11 @@ function onOpenChange(value: boolean) {
 
 function chooseModels(providers: readonly ProviderRow[], providerId: string, selected?: string): string {
   const {options, value} = availableModels(providers, providerId, selected)
-  modelOptions.value = options
+  // A default model set in Connections decides alone.
+  const own = providers.find(({id}) => id === providerId)?.default_model
+  setInConnections.value = Boolean(own)
+  modelOptions.value = own ? options.filter((option) => option.value === own) : options
+  if (own) return own
   return value
 }
 
@@ -146,7 +151,7 @@ watch(open, (value) => {
     <form @submit.prevent="submit">
       <div class="fields settings-grid">
         <div class="field">Default provider <SelectMenu label="Default provider" ref="providerMenu" :autofocus="true" :options="providerOptions" :value="provider" @update:value="onProviderChange" /></div>
-        <div class="field">Default model <SelectMenu label="Default model" :options="modelOptions" :value="model" @update:value="model = $event" /></div>
+        <div class="field">Default model <SelectMenu label="Default model" :options="modelOptions" :value="model" @update:value="model = $event" /><span v-if="setInConnections" class="small muted">Set for this provider in Connections.</span></div>
         <div class="field">Default effort <SelectMenu label="Default effort" :options="effortChoicesList" :value="effort" @update:value="effort = $event" /></div>
         <div class="field">Default permission mode <SelectMenu label="Default permission mode" :options="modeChoicesList" :value="mode" @update:value="mode = $event" /></div>
       </div>

@@ -58,7 +58,7 @@ The settings live in `%USERPROFILE%\.claude-bridge\routers.json`. Windows DPAPI 
 
 OmniRoute and FreeLLMAPI are reached only through FreeRouter. Older conversations made on them open on FreeRouter in the web UI, at the same tier; in `cli.bat`, resume them with `F` or `--freemodels`.
 
-A FreeRouter session starts on Standard unless you pass `--model` or resume a conversation with an earlier request to it. The launcher defaults it to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the session's own model makes safety decisions.
+A FreeRouter session starts on Standard, or on its default model from Connections, unless you pass `--model` or resume a conversation with an earlier request to it. The launcher defaults it to `--permission-mode default` unless you pass a permission option. In Claude Code auto permission mode, the session's own model makes safety decisions.
 
 An unsigned thinking block in saved history may survive a switch to Claude and cause the API to refuse the request. If that happens, resume on the original provider or start a new Claude conversation with a summary.
 
@@ -117,7 +117,7 @@ Check a new id with `uv run python -m tools.probe <model>`. Not every listed mod
 
 A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the model of that tier.
 
-A new session starts on the sonnet tier unless you give `--model`. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). A conversation picked from the bridge's list gets its own model too.
+A new session starts on the sonnet tier unless you give `--model` or set a **Default model** for the provider in the web UI's Connections modal. That field takes any model id of the provider (`gpt-` ids for Codex and the OpenAI API, `claude-` ids for Claude and the Anthropic API, `freemodels-` ids for FreeRouter). It is saved in `%USERPROFILE%\.claude-bridge\default-models.json`, holds for web and `cli.bat` sessions, and goes before the default model in Settings. With one set, `cli.bat` does not ask for a FreeRouter model while that model is available. Without one, a Claude session in `cli.bat` starts on Claude Code's own default. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). A conversation picked from the bridge's list gets its own model too.
 
 ## Mods
 
@@ -224,7 +224,7 @@ Checked live on 2026-11-28 with `gpt-6.1-terra` and `gpt-6.2-sol`: the check req
 
 ## Context window
 
-`claude-bridge.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
+FreeRouter and the API providers use the **Context window** saved in Connections (FreeRouter: 128,000 unless changed; the Anthropic API: Claude Code's own size unless you set one). For Codex, `claude-bridge.ps1` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` from the model list Codex cached (`models_cache.json`): the smallest usable window of the four tier models and the start model. An unknown model leaves it unset. Set the variable yourself to override it. The script also sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`: with a `[1m]` model, Claude Code would assume a million tokens whatever this variable says.
 
 ## Web search and effort
 

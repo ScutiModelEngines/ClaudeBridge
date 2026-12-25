@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 
+from src.default_models import model_argument
 from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
@@ -20,8 +21,9 @@ _GUARD_MOD = ROOT / "mods" / "session-guard"
 async def _arguments(active: ActiveSession) -> list[str]:
     """The command line of the next start. A pending copy or rewind is used up by it."""
     settings = active.session
+    model = await asyncio.to_thread(model_argument, settings.provider, settings.model)
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-            "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", settings.model, "--effort", settings.effort,
+            "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", model, "--effort", settings.effort,
             "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
             "--append-system-prompt", session_prompt(settings.cwd, settings.project)]
     if settings.claude_session_id:

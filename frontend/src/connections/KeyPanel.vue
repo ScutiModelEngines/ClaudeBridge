@@ -5,9 +5,11 @@ import {TransportKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import SecretField from "../ui/SecretField.vue"
 import {toastError} from "../ui/toasts"
+import DefaultModelField from "./DefaultModelField.vue"
 import TierFields from "./TierFields.vue"
 import ToolButton from "./ToolButton.vue"
 import {NO_CATALOG, PICKERS, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
+import {useDefaultModel} from "./useDefaultModel"
 import {useTiers} from "./useTiers"
 
 const props = defineProps<{provider: Connection; host: PanelHost}>()
@@ -17,8 +19,8 @@ const id = useId()
 const freeRouter = provider.kind === "freerouter"
 const picker = PICKERS.includes(provider.id)
 const tiers = provider.tiers ? useTiers(provider) : null
-// Without tier models the provider runs Claude's own models, whose windows Claude Code knows.
-const windowed = Boolean(tiers && (provider.window != null || provider.id === "anthropic"))
+const defaultModel = useDefaultModel(provider)
+const freeModels = ref<string[]>([])
 
 const url = ref("")
 const windowSize = ref("")
@@ -27,12 +29,14 @@ const saved = ref({url: "", window: ""})
 const hasKey = ref(false)
 const modelsNote = ref("")
 const loadingCatalog = ref(false)
-const saveButton = ref<InstanceType<typeof ToolButton>>()
+const modelsSave = ref<InstanceType<typeof ToolButton>>()
+const connectionSave = ref<InstanceType<typeof ToolButton>>()
 const urlInput = ref<HTMLInputElement>()
 const secret = ref<InstanceType<typeof SecretField>>()
 
-const saveHidden = computed(() => !(tiers?.dirty || key.value !== ""
-  || url.value !== saved.value.url || windowSize.value !== saved.value.window))
+// Each section shows its own Save once it is edited; either one saves the whole form.
+const modelsDirty = computed(() => Boolean(tiers?.dirty || defaultModel.dirty))
+const connectionDirty = computed(() => key.value !== "" || url.value !== saved.value.url || windowSize.value !== saved.value.window)
 
 function sync(row: Connection) {
   hasKey.value = Boolean(row.has_key)
@@ -40,6 +44,7 @@ function sync(row: Connection) {
   windowSize.value = String(row.window ?? "")
   saved.value = {url: url.value, window: windowSize.value}
   tiers?.fill(row)
+  defaultModel.fill(row)
 }
 
 function apply(data: ModelUpdates) {
@@ -51,6 +56,11 @@ const test = useConnectionTest(api, provider, host)
 const refresh = useCatalogRefresh(api, provider, host, apply)
 
 async function loadModels(row: Connection) {
+  if (freeRouter) {
+    const list = (await api.listProviders().catch(() => [])).find(({id}) => id === "freemodels")
+    freeModels.value = Object.keys(list?.model_labels ?? {})
+    return
+  }
   if (!tiers) return
   if (picker) {
     loadingCatalog.value = true
@@ -91,27 +101,27 @@ async function changed() {
 }
 
 function save() {
-  if (saveHidden.value) return
+  if (!modelsDirty.value && !connectionDirty.value) return
   if (!urlInput.value?.checkValidity()) {
     host.report("Enter a URL, for example https://api.example.com/endpoint.", true)
     urlInput.value?.focus()
     return
   }
-  void saveButton.value?.run()
+  void (connectionDirty.value ? connectionSave : modelsSave).value?.run()
 }
 
 function saveWork() {
-  const body: ConnectionFields = {url: url.value.trim(), ...(tiers?.values() ?? {})}
+  const body: ConnectionFields = {url: url.value.trim(), model: defaultModel.value.trim(), ...(tiers?.values() ?? {})}
   if (key.value) body.key = key.value // an empty field is never sent, so the saved key stays until replaced
   const size = String(windowSize.value).trim()
-  if (tiers && size) body.window = Number(size)
+  body.window = size ? Number(size) : null // empty: back to the default
   return change(() => api.saveConnection(provider.id, body), "Saved. New sessions use it.")
 }
 
 const removal = {
   title: `Remove the ${provider.name} key?`,
   text: (freeRouter ? "FreeRouter sessions stop working until a key is saved again. " : "")
-    + (provider.tiers ? "The URL, tier models and window go back to the defaults." : "The URL goes back to the default."),
+    + (provider.tiers ? "The URL, tier models, default model and context window go back to the defaults." : "The URL, default model and context window go back to the defaults."),
   label: "Remove key",
 }
 const removeWork = () => change(async () => {
@@ -127,46 +137,49 @@ if (freeRouter && provider.ready) void test.auto()
 <template>
   <form class="connections-card" novalidate @submit.prevent="save">
     <section class="connections-section">
+      <h4>Models</h4>
+      <DefaultModelField v-model="defaultModel.value" :models="tiers?.models ?? freeModels" />
+      <TierFields v-if="tiers" :tiers="tiers" />
+      <p class="connections-hint small muted" :hidden="!modelsNote">{{ modelsNote }}</p>
+      <div class="connections-toolbar">
+        <span class="connections-group">
+          <ToolButton ref="modelsSave" submit class="primary" label="Save" icon="check" :work="saveWork" :hidden="!modelsDirty" @done="changed" />
+        </span>
+        <span class="connections-group">
+          <ToolButton v-if="tiers && picker" class="secondary" label="Refresh models: check the model catalog again" icon="retry"
+            :busy="loadingCatalog" :work="refresh" />
+        </span>
+      </div>
+    </section>
+    <section class="connections-section">
       <h4>Connection</h4>
-      <div class="connections-fields" :class="{pair: picker}">
-        <div class="connections-field">
+      <div class="connections-fields">
+        <div class="connections-field wide">
           <label class="connections-label" :for="`${id}-url`">URL</label>
           <input :id="`${id}-url`" ref="urlInput" v-model="url" type="url" name="url" placeholder="https://" required
-            autocomplete="off" spellcheck="false" :aria-describedby="`${id}-url-hint`">
-          <span :id="`${id}-url-hint`" class="connections-hint small muted">{{ freeRouter
-            ? "The address of your FreeRouter. Plain HTTP sends the key unencrypted."
-            : "Base URL requests are sent to." }}</span>
+            autocomplete="off" spellcheck="false" :aria-describedby="freeRouter ? `${id}-url-hint` : undefined">
+          <span v-if="freeRouter" :id="`${id}-url-hint`" class="connections-hint small muted">Plain HTTP sends the key unencrypted.</span>
         </div>
-        <div v-if="windowed" class="connections-field">
+        <div class="connections-field">
           <label class="connections-label" :for="`${id}-window`">Context window</label>
           <input :id="`${id}-window`" v-model="windowSize" type="text" name="window" inputmode="numeric" autocomplete="off"
             spellcheck="false" :aria-describedby="`${id}-window-hint`">
-          <span :id="`${id}-window-hint`" class="connections-hint small muted">In tokens. Leave blank to keep the default.</span>
+          <span :id="`${id}-window-hint`" class="connections-hint small muted">In tokens. Leave blank for the default.</span>
         </div>
-        <SecretField ref="secret" v-model="key" :class="{wide: picker}" name="key" :label="freeRouter ? 'Client key' : 'API key'"
-          :placeholder="hasKey ? 'Saved — type to replace' : ''" :hint="freeRouter
-            ? 'Create one on FreeRouter\'s Keys page. Stored on this PC and never shown again.'
-            : 'Stored on this PC and never shown again.'" />
+        <SecretField ref="secret" v-model="key" name="key" label="API key" :placeholder="hasKey ? 'Saved — type to replace' : ''"
+          :hint="freeRouter ? 'Create one on FreeRouter\'s Keys page. Stored on this PC only.' : 'Stored on this PC and never shown again.'" />
       </div>
       <div class="connections-toolbar">
         <span class="connections-group">
-          <ToolButton ref="saveButton" submit class="primary" label="Save" icon="check" :work="saveWork" :hidden="saveHidden" @done="changed" />
+          <ToolButton ref="connectionSave" submit class="primary" label="Save" icon="check" :work="saveWork" :hidden="!connectionDirty" @done="changed" />
         </span>
         <span class="connections-group">
           <ToolButton class="secondary" label="Test connection" icon="pulse" :title="test.title" :busy="test.busy.value" :work="test.work" />
           <a v-if="freeRouter" class="secondary icon-button connections-button" :href="saved.url" target="_blank" rel="noopener"
             title="Open FreeRouter in a new tab" aria-label="Open FreeRouter in a new tab"><Icon name="external" /></a>
-          <ToolButton v-if="tiers && picker" class="secondary" label="Refresh models: check the model catalog again" icon="retry"
-            :busy="loadingCatalog" :work="refresh" />
           <ToolButton class="secondary error" label="Remove key" icon="trash" :hidden="!hasKey" :confirm="removal" :work="removeWork" @done="changed" />
         </span>
       </div>
-    </section>
-    <section v-if="tiers" class="connections-section no-rule">
-      <h4>Tier models</h4>
-      <p class="connections-hint small muted">The model each tier uses in {{ provider.id === "openai" ? "bridge" : "Claude" }} sessions.</p>
-      <p class="connections-hint small muted" :hidden="!modelsNote">{{ modelsNote }}</p>
-      <TierFields :tiers="tiers" />
     </section>
   </form>
 </template>

@@ -26,7 +26,12 @@ if ($freeModels) {
     try { $freeState = Get-FreeModelsChoices $url }
     catch { Write-Host "FreeRouter: $($_.Exception.Message)"; exit 1 }
     if ($claudeArgs -ccontains '--pick-freemodels') {
-        $picked = Select-FreeModelsModel $freeState
+        # A default model saved in Connections takes the place of the question while it is available.
+        $picked = & (Join-Path $PSScriptRoot 'tools\default-model.ps1') 'freemodels'
+        if ($picked -and (Test-FreeModelsTierAvailable $freeState $picked)) {
+            Write-Host "Starting on $(Get-FreeModelsTierLabel $picked), your default model. /model changes it."
+        }
+        else { $picked = Select-FreeModelsModel $freeState }
         if (-not $picked) { exit 0 }
         $claudeArgs = @($claudeArgs | Where-Object { $_ -cne '--pick-freemodels' }) + @('--model', $picked)
     }
@@ -118,17 +123,19 @@ if (($freeModels -or ($router -and $routerDefaults[$router].ask_guard)) -and -no
     (Test-Option '--permission-prompts') -or (Test-Option '--permission-prompt-tool'))) {
     $claudeArgs = @('--permission-mode', 'default') + $claudeArgs
 }
+$providerId = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
+$defaultModel = & (Join-Path $PSScriptRoot 'tools\default-model.ps1') $providerId
 $variables = [ordered]@{}  # Claude: Claude Code's own login and models, none of the bridge's variables
 if (-not $plain) {
     if (-not (Test-Option '--model')) {
         # Claude Code resumes on its default model: give it the last model requested from this provider.
-        # Without a known one the session starts on sonnet.
+        # Without a known one the session starts on the provider's default model, or on sonnet.
         $resumed = ($answers | Where-Object { $_.provider -eq $provider } | Select-Object -Last 1).model
         if ($freeLast -and -not $resumed) {
             Write-Host 'The saved FreeRouter tier could not be recovered. Specify a tier with --model.'
             exit 1
         }
-        $claudeArgs = @('--model', $(if ($resumed) { $resumed } else { 'sonnet' })) + $claudeArgs
+        $claudeArgs = @('--model', $(if ($resumed) { $resumed } elseif ($defaultModel) { $defaultModel } else { 'sonnet' })) + $claudeArgs
     }
     $start = ''
     for ($i = 0; $i -lt $claudeArgs.Count; $i++) {
@@ -150,17 +157,25 @@ if (-not $plain) {
     }
     $variables = Get-ProviderVariables $url $models $routerName $auth
     $window = if ($auth -cne 'api_key') { Get-ProviderWindow $models $start $routerName $catalog.models }
+    elseif ($models.window) { [int]$models.window }  # Anthropic's own models: only a window the user saved
     if ($window -and -not $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS) {
         $variables['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] = "$window"
     }
 }
 else {
     $variables['CLAUDE_CODE_BRIDGE_ROUTER'] = $null
+    # A resumed conversation keeps the model Claude Code saved with it.
+    if ($defaultModel -and -not (Test-Option '--model') -and -not ((Test-Option '--continue') -or (Test-Option '-c') -or
+        (Test-Option '--resume') -or (Test-Option '-r'))) {
+        $claudeArgs = @('--model', $defaultModel) + $claudeArgs
+    }
     $claudeTiers = & (Join-Path $PSScriptRoot 'tools\claude-models.ps1')
     foreach ($tier in $claudeTiers.Keys) { $variables["ANTHROPIC_DEFAULT_$($tier.ToUpper())_MODEL"] = $claudeTiers[$tier] }
 }
 # What the provider-picker mod needs to move the running session to another provider.
-$variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = if ($plain) { 'claude' } elseif ($freeModels) { 'freemodels' } elseif ($router) { $router } else { 'codex' }
+$variables['CLAUDE_CODE_BRIDGE_PROVIDER'] = $providerId
+# FreeRouter's context window, for a switch to it: the mod sets its variables without a script.
+$variables['CLAUDE_CODE_BRIDGE_FREE_WINDOW'] = "$(Get-ProviderWindow (Get-FreeModelsModels) 'sonnet' 'FreeModels')"
 $variables['CLAUDE_CODE_BRIDGE_HOME'] = $PSScriptRoot
 # Names these sessions for the person's hooks, which log it as the host.
 $variables['AGENT_HOST'] = 'Bridge'

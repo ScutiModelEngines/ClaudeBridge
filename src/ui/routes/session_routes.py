@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from src.default_models import offered
 from src.errors import BridgeError
 from src.ui.conversations.conversation_files import SESSION_ID
 from src.ui.conversations.transcript import resume_info, saved_history
@@ -72,6 +73,7 @@ class SessionRoutes:
         fields = {field: body.get(field, settings[f"default_{field}"]) for field in CREATE_FIELDS}
         cwd = await folder_field(fields.pop("cwd"))
         fields = {name: text_field(name, value) for name, value in fields.items()}
+        fields["model"] = await asyncio.to_thread(offered, fields["provider"], fields["model"])
         await check_model(request, fields["provider"], fields["model"])
         past = await reading if reading is not None else []
         session = await manager_call(
@@ -149,13 +151,13 @@ class SessionRoutes:
                 raise BridgeError(400, "FreeRouter does not choose its tier automatically.")
             fields["auto"] = False
         if provider_changed or model_changed:
-            model = fields.get("model", current.model)
+            model = await asyncio.to_thread(offered, target_provider, fields.get("model", current.model))
             if is_plain(target_provider):
                 if model not in PLAIN_MODELS:
                     model = "opus"  # tierless API providers have no Extreme tier
             elif target_provider == "freemodels":
                 if provider_changed and "model" not in fields:
-                    model = FREEMODELS_BY_TIER.get(current.model, current.model)
+                    model = FREEMODELS_BY_TIER.get(model, model)
             elif model in FREEMODELS_MODELS:
                 model = FREEMODELS_TIER.get(model, "sonnet")
             await check_model(request, target_provider, model)

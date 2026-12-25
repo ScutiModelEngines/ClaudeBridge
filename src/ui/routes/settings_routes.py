@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from src.default_models import DEFAULT, load_default, offered
 from src.errors import BridgeError
 from src.tiers import ROOT
 from src.ui.folder_dialog import pick_folder
@@ -47,6 +48,13 @@ class SettingsRoutes:
         settings = await self._store.settings()
         settings["default_provider"], settings["default_model"] = in_use(
             settings["default_provider"], settings["default_model"])
+        # A default model saved with the provider (Connections) goes before the general one.
+        provider = settings["default_provider"]
+        default = await asyncio.to_thread(load_default, provider)
+        if default:
+            settings["default_model"] = default if provider == "freemodels" else DEFAULT
+        else:
+            settings["default_model"] = await asyncio.to_thread(offered, provider, settings["default_model"])
         if not settings["default_cwd"]:
             settings["default_cwd"] = await _default_folder()
         return settings

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from src.auth import AuthStore
+from src.default_models import load_default
 from src.model_updates import newer_model, newest_with, sort_models, split_older
 from src.provider_settings import saved
 from src.providers import api_providers
@@ -17,7 +18,7 @@ from src.tiers import MODEL_ID, load_claude_tiers, load_tiers
 from src.ui.providers.provider_ids import MODELS
 
 # FreeRouter chooses the model and its window itself. Its id is older than its name.
-FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659"}}
+FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659", "window": 128000}}
 
 
 def key_providers() -> dict[str, dict]:
@@ -30,7 +31,7 @@ def key_row(provider_id: str, spec: dict, entry: dict) -> dict:
     has_key = bool(entry.get("key"))
     row: dict = {"id": provider_id, "name": spec["name"], "kind": "freerouter" if provider_id in FREEROUTER else "key",
                  "has_key": has_key, "ready": has_key and bool(entry.get("url")),
-                 "tiers": any(tier in spec for tier in MODELS)}
+                 "tiers": any(tier in spec for tier in MODELS), "model": load_default(provider_id)}
     for field in ("url", *MODELS, "window"):
         row[field] = entry.get(field) or spec.get(field)
     return row
@@ -57,7 +58,7 @@ def codex_row(folder: Path, signing_in: bool) -> dict:
     # A hidden id with no version (a placeholder such as gpt-reserve) is not a model to pick.
     old = sort_models(set(replaced) | {model for model in hidden if any(c.isdigit() for c in model)} - set(models))
     return {"id": "codex", "name": "Codex", "kind": "codex", "ready": AuthStore(folder, None).logged_in(),
-            "signing_in": signing_in, "tiers": True, "models": models, "old": old,
+            "signing_in": signing_in, "tiers": True, "model": load_default("codex"), "models": models, "old": old,
             "recommended": {tier: newer_model(model, models) or model for tier, model in shipped.items()}, **load_tiers()}
 
 
@@ -79,5 +80,6 @@ def claude_row(catalog: list[str] | None = None) -> dict:
     models, old = split_older({*(catalog or []), *tiers.values(), *shipped.values()})
     recommended = {tier: newest_with(models, tier) or shipped.get(tier) for tier in MODELS}
     return {"id": "claude", "name": "Claude", "kind": "claude", "ready": True, "tiers": True,
+            "model": load_default("claude"),
             "models": models, "old": old,
             "recommended": {tier: model for tier, model in recommended.items() if model}, **tiers}

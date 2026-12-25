@@ -50,11 +50,13 @@ export function availableModels(providers: readonly ProviderRow[], provider: str
   const row = providers.find(({id}) => id === provider)
   const free = row?.id === "freemodels"
   const preferred = free && !(row?.models ?? []).includes(selected ?? "") ? undefined : selected
+  const start = row?.default_model ?? (free ? "freemodels-standard" : "sonnet") // the one set in Connections, else Standard
   const unavailable = new Set(row?.unavailable_models ?? [])
   const options = modelChoices(providers, provider, preferred).map((option) => unavailable.has(option.value)
     ? {...option, disabled: true, label: option.label + " (Unavailable)"} : option)
-  if (!free) return {options, value: choose(options, preferred ?? (options.some(({value}) => value === "sonnet") ? "sonnet" : undefined))}
+  if (!free) return {options, value: choose(options, preferred ?? (options.some(({value}) => value === start) ? start : undefined))}
   const pick = options.find((option) => option.value === preferred && !option.disabled)
+    ?? options.find((option) => option.value === start && !option.disabled)
     ?? options.find((option) => option.value === "freemodels-standard" && !option.disabled)
     ?? options.find((option) => !option.disabled)
   return {options, value: pick?.value ?? ""}

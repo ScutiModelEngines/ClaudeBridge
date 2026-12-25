@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from src.default_models import DEFAULT, load_default
 from src.mcp_servers.router_settings import bridge_dir
 from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.child_process import NO_WINDOW, kill, powershell
@@ -94,6 +95,9 @@ async def provider_environment(provider: str, model: str | None = None) -> dict[
             if tier in tiers:
                 env[f"ANTHROPIC_DEFAULT_{tier.upper()}_MODEL"] = tiers[tier]
         # Like cli.bat: without it Claude Code assumes a 200k window and compacts at the wrong size.
+        default = await asyncio.to_thread(load_default, "codex")
+        if default:
+            tiers = {**tiers, DEFAULT: default}
         window = os.environ.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") or await asyncio.to_thread(codex_window, tiers)
         if window:
             env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(window)

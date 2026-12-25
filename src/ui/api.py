@@ -10,6 +10,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
+from src.default_models import DEFAULT, offered
 from src.ui.providers.provider_ids import FREEMODELS_BY_TIER, MODELS, PLAIN_MODELS
 from src.ui.providers.provider_models import tier_models
 from src.ui.routes.bridge_routes import BridgeRoutes
@@ -49,7 +50,9 @@ class UIApi:
                 if session.model in FREEMODELS_BY_TIER:
                     session.model = FREEMODELS_BY_TIER[session.model]
                 continue
-            if session.model not in MODELS:
+            if session.model == DEFAULT:
+                session.model = await asyncio.to_thread(offered, session.provider, session.model)
+            if session.model not in (*MODELS, DEFAULT):
                 tiers = await asyncio.to_thread(tier_models, session.provider)
                 session.model = next((tier for tier in ("sonnet", *MODELS) if tiers.get(tier) == session.model), None) \
                     or next((tier for tier in PLAIN_MODELS if tier in session.model), "sonnet")

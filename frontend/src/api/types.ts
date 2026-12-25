@@ -102,6 +102,7 @@ export interface ProviderRow {
   models?: string[];
   model_labels?: Record<string, string>;
   model_groups?: Record<string, number>;
+  default_model?: string;
   unavailable_models?: string[];
 }
 
@@ -119,10 +120,10 @@ export interface McpServer { id: string; name: string; description: string; enab
 export type TierModels = Partial<Record<"haiku" | "sonnet" | "opus" | "fable", string | null>>;
 export interface Connection extends TierModels {
   id: string; name: string; kind: string; ready: boolean; tiers: boolean;
-  signing_in?: boolean; has_key?: boolean; url?: string; window?: number | null;
+  signing_in?: boolean; has_key?: boolean; url?: string; window?: number | null; model?: string | null;
   models?: string[]; old?: string[]; recommended?: TierModels;
 }
-export type ConnectionFields = TierModels & {key?: string; url?: string; window?: number | null};
+export type ConnectionFields = TierModels & {key?: string; url?: string; window?: number | null; model?: string};
 export interface ModelUpdates { checked: boolean; models: string[]; old: string[]; recommended: TierModels; updates: TierModels }
 export interface WorkflowTaskFields { title: string; prompt: string; model: string; provider?: string | null; effort?: string | null; files: string[]; depends_on?: string[] }
 export interface WorkflowResult { confirmed_edits: string[]; outside_ownership: string[]; scope: string; outcome: string }

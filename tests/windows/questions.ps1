@@ -102,10 +102,15 @@ try {
     Test-Chat 'Claude, continue' @('', '2', 'c') '--continue'
     Test-Chat 'Claude, pick from the list' @('', '"2"', 'r') '--resume'
     Test-Chat 'Claude, continue in an empty folder' @($empty, '2', 'c') ''
-    Test-Chat 'another models answer asks again' @('', '9', 'claude', '2', '') ''
+    Test-Chat 'another models answer asks again' @('', '0', 'claude', '2', '') ''
     Check 'the menu names FreeRouter, not the routers behind it' ($out -match 'F = FreeRouter' -and
         $out -notmatch 'FreeLLMAPI|OmniRoute')
     Check 'no delete is offered on Claude' ($out -notmatch 'also delete')
+    Set-Content -Encoding ascii "$base\auth\default-models.json" '{"codex": "gpt-mine", "claude": "claude-mine"}'
+    Test-Chat 'Codex starts on its default model' @('', '1', '') '--model gpt-mine'
+    Test-Chat 'Claude starts on its default model' @('', '2', '') '--model claude-mine'
+    Test-Chat 'a continued Claude conversation keeps its own' @('', '2', 'c') '--continue'
+    Remove-Item "$base\auth\default-models.json"
     Test-Chat 'Codex, new conversation' @('', '1', '') '--model sonnet'
     Check 'a Codex list offers delete' ($out -match 'pick from a list, also delete')
     Set-Content -Encoding ascii "$tool\tools\router-setup.ps1" '"router setup reached"'

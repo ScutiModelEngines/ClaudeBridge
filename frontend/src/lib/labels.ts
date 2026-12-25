@@ -44,6 +44,6 @@ export function modelLabel(providers: readonly ProviderRow[], provider: string, 
 
 // FreeRouter lists its tiers, then the pinned named models, then the unpinned ones, each with the available first (FreeRouter orders them); the number is the group (a gap goes between groups).
 export const modelGroup = (row: ProviderRow | undefined, model: string): number =>
-  row?.id === "freemodels" ? row.model_groups?.[model] ?? 0 : 0;
+  row?.id === "freemodels" ? row.model_groups?.[model] ?? 0 : model === "default" ? 1 : 0;
 export const groupModels = (row: ProviderRow | undefined, models: string[]): string[] => row?.id === "freemodels"
   ? [...models].sort((a, b) => modelGroup(row, a) - modelGroup(row, b)) : models;

@@ -9,7 +9,7 @@ export const demoConnections: Connection[] = [
     has_key: true,
     tiers: false,
     url: "http://router.local:29659",
-    window: null,
+    window: 128000,
   },
   {
     id: "codex",

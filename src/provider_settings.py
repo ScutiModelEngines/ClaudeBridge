@@ -60,7 +60,7 @@ def save(provider_id: str, *, url: str, key: str | None, tiers: dict[str, str],
         new_entry["window"] = window
     data = _routers()
     data[provider_id] = new_entry
-    _write_routers(data)
+    write_json("routers.json", data)
 
 
 def delete(provider_id: str) -> None:
@@ -69,12 +69,12 @@ def delete(provider_id: str) -> None:
     if provider_id not in data:
         return
     del data[provider_id]
-    _write_routers(data)
+    write_json("routers.json", data)
 
 
-def _write_routers(data: dict) -> None:
-    """Write routers.json as temp file plus replace, like Save-Router in routers.ps1."""
-    path = bridge_dir() / "routers.json"
+def write_json(name: str, data: dict) -> None:
+    """Write a file of the bridge folder as temp file plus replace, like Save-Router in routers.ps1."""
+    path = bridge_dir() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
     try:

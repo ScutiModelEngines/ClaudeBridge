@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import {inject, onBeforeUnmount, ref} from "vue"
+import {computed, inject, onBeforeUnmount, ref} from "vue"
 import type {Connection, ModelUpdates} from "../api/types"
 import {TransportKey} from "../store/types"
+import DefaultModelField from "./DefaultModelField.vue"
 import TierFields from "./TierFields.vue"
 import ToolButton from "./ToolButton.vue"
 import {NO_CATALOG, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
+import {useDefaultModel} from "./useDefaultModel"
 import {useTiers} from "./useTiers"
 
 const LOGIN_POLL_MS = 2000
@@ -17,6 +19,8 @@ const signInLabel = !codex || provider.ready ? "Sign in again" : "Sign in with C
 
 const tiers = useTiers(provider)
 tiers.suggest(provider)
+const defaultModel = useDefaultModel(provider)
+const dirty = computed(() => tiers.dirty || defaultModel.dirty)
 const signingIn = ref(false)
 const saveButton = ref<InstanceType<typeof ToolButton>>()
 
@@ -56,14 +60,20 @@ const signIn = () => reported(host, "", async () => {
 })
 
 function save() {
-  if (tiers.dirty) void saveButton.value?.run()
+  if (dirty.value) void saveButton.value?.run()
 }
 const saveWork = () => reported(host, "", async () => {
-  const row = await api.saveConnection(provider.id, tiers.values())
+  const row = await api.saveConnection(provider.id, {...tiers.values(), model: defaultModel.value.trim()})
   tiers.fill(row)
+  defaultModel.fill(row)
   await host.update(row)
   return "Saved. New sessions use these models."
 })
+
+function revert() {
+  tiers.revert()
+  defaultModel.revert()
+}
 
 if (codex && provider.signing_in) {
   signingIn.value = true
@@ -74,14 +84,14 @@ if (codex && provider.signing_in) {
 <template>
   <form class="connections-card" novalidate @submit.prevent="save">
     <section class="connections-section">
-      <h4>Tier models</h4>
-      <p class="connections-hint small muted">The model each tier uses in {{ codex ? "bridge" : "Claude" }} sessions.</p>
+      <h4>Models</h4>
+      <DefaultModelField v-model="defaultModel.value" :models="tiers.models" />
       <TierFields :tiers="tiers" />
       <div class="connections-toolbar">
         <span class="connections-group">
           <ToolButton ref="saveButton" submit label="Save models" icon="check" :class="codex && !provider.ready ? 'secondary' : 'primary'"
-            :work="saveWork" :hidden="!tiers.dirty" />
-          <ToolButton class="secondary" label="Revert the tier models" icon="undo" leaves :hidden="!tiers.dirty" :work="tiers.revert" />
+            :work="saveWork" :hidden="!dirty" />
+          <ToolButton class="secondary" label="Revert the models" icon="undo" leaves :hidden="!dirty" :work="revert" />
         </span>
         <span class="connections-group">
           <ToolButton :class="codex && !provider.ready ? 'primary' : 'secondary'" :label="signInLabel" icon="key"

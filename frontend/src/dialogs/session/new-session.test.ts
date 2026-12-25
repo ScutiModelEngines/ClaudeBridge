@@ -19,6 +19,15 @@ test("From a chat it keeps that chat's provider unless it is unusable", () => {
   expect(startChoice(defaults, rows([], false), chat).provider).toBe("freemodels")
 })
 
+test("A provider's default model from Connections is preselected while it is available", () => {
+  const list = (down: string[]) => [{...free(down), default_model: "freemodels-light"},
+    {id: "openrouter", models: ["haiku", "sonnet", "default"], default_model: "default"}] as ProviderRow[]
+  expect(availableModels(list([]), "openrouter").value).toBe("default")
+  expect(availableModels(list([]), "openrouter", "haiku").value).toBe("haiku")
+  expect(availableModels(list([]), "freemodels").value).toBe("freemodels-light")
+  expect(availableModels(list(["freemodels-light"]), "freemodels").value).toBe("freemodels-standard")
+})
+
 test("An unavailable model is disabled and never preselected on FreeRouter", () => {
   const {options, value} = availableModels(rows(["freemodels-light"]), "freemodels", "freemodels-light")
   expect(options.find((option) => option.value === "freemodels-light")).toMatchObject({disabled: true})

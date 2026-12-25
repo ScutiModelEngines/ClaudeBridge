@@ -94,7 +94,7 @@ async function freeModelsVariables($: EngineInterface): Promise<Variables> {
     CLAUDE_CODE_DISABLE_1M_CONTEXT: '1',
     CLAUDE_CODE_BRIDGE_ROUTER: 'FreeModels', // FreeRouter's name in conversation records
     ANTHROPIC_API_KEY: null,
-    CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: (await $.env.get('CLAUDE_CODE_BRIDGE_FREE_WINDOW')) || '128000',
   }
 }
 

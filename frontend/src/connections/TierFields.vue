@@ -9,7 +9,7 @@ const id = useId()
 </script>
 
 <template>
-  <div class="connections-tiers">
+  <div class="connections-tiers" :data-pick="tiers.pick || undefined">
     <div v-for="[tier, label] in TIER_FIELDS" :key="tier" class="connections-field">
       <label class="connections-label" :for="tiers.pick ? undefined : `${id}-${tier}`">{{ label }}</label>
       <SelectMenu v-if="tiers.pick" v-model:value="tiers.fields[tier]" :label="label" :options="tiers.options(tier)" />

@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from src.default_models import DEFAULT, load_default
 from src.errors import BridgeError
 from src.ui.child_process import launch_claude
 from src.ui.providers.model_probe import ModelProbe
@@ -35,6 +36,7 @@ class ProviderRoutes:
         ready = dict(zip(selectable, await asyncio.gather(*(self._usable.get(provider) for provider in selectable))))
         for provider in PROVIDERS:
             models, labels = await asyncio.to_thread(models_and_labels, provider)
+            default = await asyncio.to_thread(load_default, provider)
             row = {"id": provider, "label": PROVIDER_LABELS[provider], "models": models, "model_labels": labels}
             if provider in ready:
                 row["usable"] = ready[provider]
@@ -44,9 +46,13 @@ class ProviderRoutes:
                     row["models"] = [item["id"] for item in tiers if "id" in item and item.get("group", 0) < 2]
                     row["model_labels"] = {item["id"]: item.get("label", item["id"]) for item in tiers if "id" in item}
                     row["model_groups"] = {item["id"]: item.get("group", 0) for item in tiers if "id" in item}
+                if default and default not in list(row["models"]):  # an unpinned model is not in the short list
+                    row["models"] = [*row["models"], default]
                 available = {item.get("id") for item in tiers if item.get("available")}
                 row["unavailable_models"] = [model for model in row["models"] if model not in available]
                 row["usable"] = bool(available)
+            if default:
+                row["default_model"] = default if provider == "freemodels" else DEFAULT
             rows.append(row)
         return JSONResponse(rows)
 
