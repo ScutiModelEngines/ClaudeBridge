@@ -17,7 +17,7 @@
   .primary:not(.icon-button), .secondary:not(.icon-button), button.error:not(.icon-button), .dialog-actions button:not(.icon-button) { min-height: 44px; }
   .card-toggle, .menu button, .todo-block summary, .this-chat-actions summary { min-height: 44px; }
   textarea, select, input:not([type=checkbox]) { font-size: 16px; }
-  .composer textarea, .prompt-mirror { font-size: 16px; min-height: 34px; }
+  .prompt-wrap textarea, .prompt-mirror { font-size: 16px; min-height: 34px; }
   .sheet-close { display: inline-grid; }
   .demo-switcher { right: 12px; bottom: max(8px, env(safe-area-inset-bottom)); }
   .demo-switcher select { font-size: 16px; padding-block: 0; }

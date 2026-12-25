@@ -5,31 +5,49 @@
 .status-band > span { padding-inline: 6px; font-variant-numeric: tabular-nums; }
 .composer { border-radius: var(--radius); padding: 8px; background: var(--surface); }
 .composer:has(textarea:focus-visible) { outline: 1px solid var(--focus); outline-offset: 0; }
-.composer textarea:focus-visible { outline: none; }
+.prompt-wrap textarea:focus-visible { outline: none; }
 .composer label { display: flex; align-items: baseline; gap: 8px; padding-inline: 6px; color: var(--muted); font-size: 12px; }
 .prompt-history-count { margin-inline-start: auto; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prompt-editor[data-tables] { max-height: calc(var(--view-height) * .38); overflow-y: auto; scrollbar-gutter: stable; }
+.prompt-editor[data-tables] .prompt-wrap > * { max-height: none; scrollbar-gutter: auto; }
+/* An empty line above a table takes room only while the caret is in it. */
+.prompt-wrap[data-slim]:not(:focus-within) { height: 10px; overflow: hidden; }
+.prompt-wrap[data-slim] textarea { overflow: hidden; }
+.prompt-table { position: relative; padding: 2px 20px 20px 6px; }
+.prompt-table-scroll { overflow-x: auto; scrollbar-width: none; }
+.prompt-table table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.prompt-table :is(th, td) { padding: 0; border: 1px solid var(--edge); vertical-align: top; cursor: text; }
+.prompt-table th { background: var(--code-bg); }
+.prompt-table textarea { display: block; width: 100%; field-sizing: content; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 0; overflow: hidden; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.prompt-table th textarea { font-weight: 600; }
+.prompt-table :is(th, td):focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.prompt-table textarea:focus-visible { outline: none; }
+.table-add { position: absolute; display: grid; place-items: center; min-height: 0; padding: 0; color: var(--muted); opacity: 0; }
+.table-add[data-side=right] { inset: 2px 2px 20px auto; width: 16px; }
+.table-add[data-side=bottom] { inset: auto 20px 2px 6px; height: 16px; }
+.table-add .icon { width: 12px; height: 12px; }
+.prompt-table:is(:hover, :focus-within) .table-add { opacity: 1; background: var(--hover); }
+.table-sizes { display: grid; grid-template-columns: repeat(8, minmax(22px, 1fr)); gap: 3px; padding: 6px; }
+#table-menu { --count: 0 !important; }
+#table-menu.menu .table-sizes button[aria-label] { width: 100%; aspect-ratio: 1; min-height: 0; padding: 0; border: 1px solid var(--edge); border-radius: 0; background: transparent; animation: none; }
+#table-menu.menu .table-sizes button[aria-label][data-in] { border-color: var(--accent); background: var(--accent-soft); }
+#table-menu:has(.table-sizes) .menu-indicator { display: none; }
+.table-size { margin: 0; padding: 0 6px 4px; text-align: center; }
 .prompt-wrap { display: grid; }
 .prompt-wrap > * { grid-area: 1 / 1; }
-.composer textarea, .prompt-mirror { display: block; width: 100%; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; padding: 6px; font: inherit; font-size: 15px; line-height: 1.45; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-gutter: stable; }
+.prompt-wrap textarea, .prompt-mirror { display: block; width: 100%; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; padding: 6px; font: inherit; font-size: 15px; line-height: 1.45; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-gutter: stable; }
 .prompt-wrap:has(.tok-fence) > :is(textarea, .prompt-mirror) { padding-inline: 12px; }
-.composer textarea { field-sizing: content; height: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); position: relative; }
-.composer textarea::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.prompt-wrap textarea { field-sizing: content; height: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); position: relative; }
+.prompt-wrap textarea::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .prompt-mirror { overflow: hidden; isolation: isolate; word-break: normal; pointer-events: none; color: var(--text); }
 .prompt-mirror .prompt-suggestion { color: var(--muted); }
 .prompt-mirror .chip { color: var(--accent); }
 .prompt-mirror .mention { color: var(--accent); }
 .prompt-mirror .tok-code { background: var(--code-bg); border-radius: var(--radius); box-shadow: 0 0 0 2px var(--code-bg); color: light-dark(#8a4b12, #f2c9a0); }
-.prompt-wrap:has(.tok-table) > :is(textarea, .prompt-mirror), .message-edit textarea[data-table] { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; }
 .prompt-mirror .tok-number { color: var(--accent); }
-/* Lines and dots are drawn over the Markdown marks, which keep their width. */
-.prompt-mirror :is(.tok-bullet, .tok-bar, .tok-rule) { position: relative; color: transparent; }
+/* The dot is drawn over the Markdown mark, which keeps its width. */
+.prompt-mirror .tok-bullet { position: relative; color: transparent; }
 .prompt-mirror .tok-bullet::before { content: "•"; position: absolute; inset-inline: -4px; text-align: center; color: var(--accent); }
-.prompt-mirror :is(.tok-table, .tok-row) { display: block; }
-.prompt-mirror .tok-table { width: fit-content; clip-path: inset(-1px calc(.5ch - 1px)); } /* ends at the outer bars */
-.prompt-mirror .tok-row { box-shadow: 0 1px var(--edge); }
-.prompt-mirror .tok-row:first-child { background: var(--code-bg); box-shadow: 0 -1px var(--edge); }
-.prompt-mirror .tok-rule { background: var(--code-bg); } /* reads as the lower half of the heading */
-.prompt-mirror .tok-bar::before { content: ""; position: absolute; inset: -5px calc(50% - .5px); background: var(--edge); }
 .prompt-mirror .tok-fence {
   display: block;
   position: relative;
@@ -66,7 +84,7 @@
 .attachment-preview-body img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
 .attachment-preview-body pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, "Liberation Mono", monospace; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .composer[data-drop] { outline: 1px dashed var(--accent); outline-offset: -1px; }
-.composer textarea::placeholder { color: var(--muted); opacity: 1; }
+.prompt-wrap textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-actions { justify-content: flex-end; }
 .waiting-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 30vh; overflow-y: auto; overflow-x: hidden; }
 .waiting-list li { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 32px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

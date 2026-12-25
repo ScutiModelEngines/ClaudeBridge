@@ -25,12 +25,8 @@
 #history .message-heading {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.message-edit textarea {
-  width: 100%; field-sizing: content; min-height: 64px; max-height: calc(var(--view-height) * .38); padding: 10px 14px;
-  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text);
-  font-size: 15px; line-height: 1.5; resize: none;
-}
-.message-edit textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.message-edit .prompt-editor { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.message-edit .prompt-editor:focus-within { outline: 1px solid var(--focus); outline-offset: -1px; background: var(--hover); }
 .message-edit-actions { justify-content: flex-end; gap: 6px; }
 #history .message-markdown > :is(h1, h2, h3) { margin-block-start: 16px; }
 #history .message-markdown :is(ul, ol) { padding-inline-start: 1.6em; }

@@ -1,114 +1,138 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, onUpdated, ref, watch} from "vue"
-import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown} from "../lib/prompt-fences"
-import {MirrorText} from "./mirror"
-import {onFormatInput, onFormatKey, onFormatPaste} from "./textFormatting"
+import {computed, nextTick, ref, shallowRef, watch} from "vue"
+import {isProse} from "../lib/prompt-edit"
+import {copiedCells, emptyTable, toParts, toText, type PromptPart, type Table} from "../lib/prompt-table"
+import PromptTable from "./PromptTable.vue"
+import PromptText from "./PromptText.vue"
+import type {TableAction} from "./tableActions"
+import {formatList} from "./textFormatting"
 
-defineProps<{disabled: boolean; placeholder: string; suffix?: string}>()
-// The editor's own text: fenced code is compact here; toMarkdown() gives what is sent.
+type Part = PromptPart & {key: number}
+
+const props = defineProps<{disabled: boolean; placeholder?: string; suffix?: string; inputId?: string; label?: string}>()
+// Markdown with compact fences (prompt-fences). Tables are shown as cells, the rest as text.
 const text = defineModel<string>({required: true})
-const emit = defineEmits<{
-  // Typed or pasted by the user (or by a range edit), after the fences are tidied.
-  edit: [composing: boolean]
-  caret: []
-}>()
-const el = ref<HTMLTextAreaElement>()
-const mirror = ref<HTMLElement>()
+const emit = defineEmits<{edit: [composing: boolean]; caret: []}>()
 
-function syncScroll() {
-  if (mirror.value && el.value) mirror.value.scrollTop = el.value.scrollTop
+let keys = 0
+const parts = shallowRef<Part[]>([])
+const active = ref<number>() // key of the part that had the focus last
+const texts = new Map<number, InstanceType<typeof PromptText>>()
+const tables = new Map<number, InstanceType<typeof PromptTable>>()
+const hasTables = computed(() => parts.value.length > 1)
+const inTable = computed(() => parts.value.some(({key, kind}) => key === active.value && kind === "table"))
+
+// The same key for the same place, so a text box that stays keeps its focus.
+function read(value: string) {
+  parts.value = toParts(value).map((part, index) =>
+    ({...part, key: parts.value[index]?.kind === part.kind ? parts.value[index].key : ++keys}))
 }
-watch(text, (value) => {
-  if (el.value && el.value.value !== value) el.value.value = value
-}, {flush: "sync"})
-onUpdated(syncScroll)
+watch(text, (value) => { if (value !== toText(parts.value)) read(value) }, {flush: "sync"})
+read(text.value)
 
-function changed(composing = false) {
-  text.value = el.value!.value
+function write(next: Part[], composing = false) {
+  parts.value = next
+  text.value = toText(next)
   emit("edit", composing)
-  emit("caret")
+}
+const indexOf = (key: number) => parts.value.findIndex((part) => part.key === key)
+const replace = (key: number, part: PromptPart) => parts.value.map((old) => old.key === key ? {...part, key} : old)
+
+function keep<T>(map: Map<number, T>, key: number, item: unknown) {
+  if (item) map.set(key, item as T)
+  else map.delete(key)
+}
+// The text box that slash commands, lists and new tables use.
+function currentText(): Part & {kind: "text"} {
+  const all = parts.value.filter((part) => part.kind === "text")
+  return all.find(({key}) => key === active.value) ?? all[all.length - 1]
+}
+const input = () => texts.get(currentText().key)?.el
+async function focusText(key: number, caret: number) {
+  await nextTick()
+  const box = texts.get(key)?.el
+  box?.focus()
+  box?.setSelectionRange(caret, caret)
 }
 
-function promptInsertionCaret(value: string, caret: number): number {
-  if (value[caret] === fenceStart) return caret + 1
-  if (value[caret - 1] === fenceEnd) return caret - 1
-  return caret
+async function insertTable(table: Table) {
+  const target = currentText()
+  const box = input()
+  if (!box || !isProse(target.text, box.selectionStart)) return
+  const before = target.text.slice(0, box.selectionStart).replace(/\n+$/, "")
+  const after = target.text.slice(box.selectionEnd).replace(/^\n+/, "")
+  const key = ++keys
+  write(parts.value.flatMap((part): Part[] => part.key !== target.key ? [part]
+    : [{...target, text: before}, {kind: "table", ...table, key}, {kind: "text", text: after, key: ++keys}]))
+  await nextTick()
+  tables.get(key)?.focusCell(0, 0)
+}
+function removeTable(key: number) {
+  const index = indexOf(key)
+  const [before, after] = [parts.value[index - 1], parts.value[index + 1]] as (Part & {kind: "text"})[]
+  const joined = [before.text, after.text].filter(Boolean).join("\n")
+  write([...parts.value.slice(0, index - 1), {...before, text: joined}, ...parts.value.slice(index + 2)])
+  void focusText(before.key, before.text.length)
+}
+function leaveTable(key: number, step: 1 | -1) {
+  const next = parts.value[indexOf(key) + step]
+  if (next.kind === "text") void focusText(next.key, step === 1 ? 0 : next.text.length)
 }
 
-function onBeforeInput(raw: Event) {
-  const event = raw as InputEvent
-  const box = el.value!
-  const caret = box.selectionStart
-  if (event.isComposing) return
-  if (box.selectionEnd !== caret) return onFormatInput(event)
-  if (event.inputType === "deleteContentBackward") {
-    const start = emptyFenceOffset(box.value, caret)
-    if (start !== -1 && event.cancelable) {
-      event.preventDefault()
-      box.setRangeText("", start, start + 2, "start")
-      changed()
-    } else if (box.value[caret - 1] === fenceEnd) box.setSelectionRange(caret - 1, caret - 1)
-  } else if (event.inputType === "insertText" || event.inputType === "insertFromPaste") {
-    const insertion = promptInsertionCaret(box.value, caret)
-    if (insertion !== caret) box.setSelectionRange(insertion, insertion)
+function onPaste(event: ClipboardEvent, key: number) {
+  const cells = copiedCells(event.clipboardData)
+  if (cells) {
+    event.preventDefault()
+    void insertTable({...emptyTable(cells[0].length, 0), rows: cells})
+  } else if (/^\|.*\|[ \t]*\r?\n\|/m.test(event.clipboardData?.getData("text/plain") ?? "")) {
+    // A pasted Markdown table turns into cells once the browser has put it in.
+    setTimeout(() => {
+      const next = toParts(toText(parts.value))
+      if (next.length === parts.value.length) return
+      read(toText(parts.value))
+      void focusText(parts.value[parts.value.length - 1].key, 0)
+    })
   }
-  onFormatInput(event)
+  active.value = key
 }
-
-function onInput(raw: Event) {
-  const event = raw as InputEvent
-  const box = el.value!
-  if (!event.isComposing) {
-    for (const offset of orphanedFenceOffsets(box.value)) box.setRangeText("", offset, offset + 1, "preserve")
-    const caret = box.selectionStart
-    if (event.inputType === "insertText" && event.data?.includes("`") && box.selectionEnd === caret) {
-      const start = openingFenceOffset(box.value, caret)
-      if (start !== -1) {
-        box.setRangeText(fenceStart + fenceEnd, start, caret, "start")
-        box.setSelectionRange(start + 1, start + 1)
-      }
-    }
-  }
-  changed(event.isComposing)
-}
-
-function onCopy(event: ClipboardEvent) {
-  const box = el.value!
-  const {selectionStart, selectionEnd} = box
-  const selection = box.value.slice(selectionStart, selectionEnd)
-  if (!/[\u2063\u2064]/.test(selection) || !event.clipboardData) return
-  event.clipboardData.setData("text/plain", toMarkdown(selection).replace(/[\u2063\u2064]/g, ""))
+// The caret walks from the text into the table beside it.
+function onTextKey(event: KeyboardEvent, index: number) {
+  if (event.defaultPrevented || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+  const box = event.target as HTMLTextAreaElement
+  if (box.selectionStart !== box.selectionEnd) return
+  const back = ["ArrowUp", "ArrowLeft", "Backspace"].includes(event.key) && box.selectionStart === 0
+  const on = ["ArrowDown", "ArrowRight"].includes(event.key) && box.selectionStart === box.value.length
+  const table = back ? parts.value[index - 1] : on ? parts.value[index + 1] : undefined
+  if (!table) return
   event.preventDefault()
-  if (event.type === "cut" && !box.disabled) {
-    box.setRangeText("", selectionStart, selectionEnd, "start")
-    changed()
-  }
+  if (back) tables.get(table.key)?.focusLast()
+  else tables.get(table.key)?.focusCell(0, 0)
 }
 
-function onSelection() {
-  if (document.activeElement === el.value) emit("caret")
+async function toEnd() {
+  const last = parts.value[parts.value.length - 1]
+  if (last.kind === "text") await focusText(last.key, last.text.length)
 }
-let blurFrame = 0
-function onBlur() {
-  blurFrame = requestAnimationFrame(() => emit("caret"))
-}
-onMounted(() => {
-  el.value!.value = text.value
-  document.addEventListener("selectionchange", onSelection)
+defineExpose({
+  input, inTable, toEnd, insertTable,
+  changed: () => texts.get(currentText().key)?.changed(),
+  list: (numbered: boolean) => { const box = input(); if (box) formatList(box, numbered) },
+  act: (action: TableAction) => { if (active.value !== undefined) tables.get(active.value)?.act(action) },
 })
-onUnmounted(() => {
-  cancelAnimationFrame(blurFrame)
-  document.removeEventListener("selectionchange", onSelection)
-})
-
-defineExpose({el, changed})
 </script>
 
 <template>
-  <div class="prompt-wrap">
-    <div ref="mirror" class="prompt-mirror" id="prompt-mirror" aria-hidden="true"><MirrorText :text="text" :suffix="suffix" /></div>
-    <textarea id="prompt" ref="el" rows="1" aria-controls="slash-menu" :placeholder="placeholder" :disabled="disabled"
-      @keydown="onFormatKey" @paste="onFormatPaste" @beforeinput="onBeforeInput" @input="onInput" @compositionend="emit('edit', false)" @copy="onCopy" @cut="onCopy"
-      @scroll="syncScroll" @focus="emit('caret')" @blur="onBlur" />
+  <div class="prompt-editor" :data-tables="hasTables ? '' : undefined">
+    <template v-for="(part, index) in parts" :key="part.key">
+      <PromptTable v-if="part.kind === 'table'" :ref="(item) => keep(tables, part.key, item)" :table="part" :disabled="disabled"
+        @change="write(replace(part.key, {kind: 'table', ...$event}))" @remove="removeTable(part.key)"
+        @leave="leaveTable(part.key, $event)" @active="active = part.key" />
+      <PromptText v-else :ref="(item) => keep(texts, part.key, item)" :model-value="part.text" :disabled="disabled"
+        :input-id="index === parts.length - 1 ? inputId : undefined" :label="label ?? (index < parts.length - 1 ? 'Text above the table' : undefined)"
+        :placeholder="hasTables ? '' : placeholder" :suffix="hasTables ? undefined : suffix"
+        :data-slim="!part.text && index < parts.length - 1 ? '' : undefined"
+        @update:model-value="write(replace(part.key, {kind: 'text', text: $event}), true)" @edit="emit('edit', $event)"
+        @caret="emit('caret')" @focusin="active = part.key" @keydown="onTextKey($event, index)" @paste="onPaste($event, part.key)" />
+    </template>
   </div>
 </template>

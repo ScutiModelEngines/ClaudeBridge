@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from "vue"
+import {emptyTable} from "../lib/prompt-table"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
@@ -9,7 +10,7 @@ import AttachmentTiles from "./AttachmentTiles.vue"
 import PromptEditor from "./PromptEditor.vue"
 import {reports} from "./reports"
 import SlashMenu from "./SlashMenu.vue"
-import {formatText, type TextFormat} from "./textFormatting"
+import TableMenu from "./TableMenu.vue"
 import {useActiveSession} from "./useActiveSession"
 import {useAttachments} from "./useAttachments"
 import {useMessageText, type Draft} from "./useMessageText"
@@ -18,16 +19,13 @@ import {useSlash} from "./useSlash"
 import WaitingQueue from "./WaitingQueue.vue"
 
 const HINT = "Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach."
-const FORMATS: {format: TextFormat; icon: string; label: string}[] = [
-  {format: "bullets", icon: "list", label: "Bulleted list"},
-  {format: "numbers", icon: "list-numbers", label: "Numbered list"},
-  {format: "table", icon: "table", label: "Table, or a new column"},
-]
 const PHONE_HINT = "Ask or describe a task"
 const {store, activeId, session, busy, waiting, ready} = useActiveSession()
 const editor = ref<InstanceType<typeof PromptEditor>>()
 const form = ref<HTMLFormElement>()
 const addButton = ref<HTMLButtonElement>()
+const tableButton = ref<HTMLButtonElement>()
+const editingTable = ref(false) // as the menu opened, so it does not change while it closes
 const addMenu = ref<InstanceType<typeof MenuPopover>>()
 const fileInput = ref<HTMLInputElement>()
 const caret = ref<number | null>(null)
@@ -36,7 +34,7 @@ let accepting = false
 const history = usePromptHistory(computed(() => session.value?.messages))
 const slash = useSlash(() => session.value?.meta.cwd ?? "")
 const {menu: slashMenu, visible: slashCommands, opened: slashOpened, active: slashActive} = slash
-const input = () => editor.value?.el
+const input = () => editor.value?.input()
 const {attachments, files, dropping, setFiles, removeFile, onFiles, onPaste, onDragOver, onDrop} =
   useAttachments(activeId, () => input()?.focus())
 const {text, markdown, setText, read, fill: fillDraft, take} = useMessageText(store, activeId, {attachments, setFiles})
@@ -64,9 +62,10 @@ function refreshCaret() {
   if (box && focus === box) caret.value = box.selectionStart === box.selectionEnd ? box.selectionStart : null
   else caret.value = focus?.closest("#slash-menu") ? text.value.length : null
 }
-function toEnd(value: string) {
+async function toEnd(value: string) {
   setText(value)
-  input()?.setSelectionRange(text.value.length, text.value.length)
+  await nextTick()
+  await editor.value?.toEnd()
   refreshCaret()
 }
 function focus() {
@@ -132,7 +131,9 @@ function onSlashKey(event: KeyboardEvent) {
   }
 }
 function onKeydown(event: KeyboardEvent) {
-  if (event.target !== input() || event.isComposing || event.keyCode === 229) return
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  const cell = (event.target as HTMLElement).matches("[data-cell]") && event.key === "Enter"
+  if (event.target !== input() && !cell) return
   if (suggestion.value && accepts(event)) {
     event.preventDefault()
     accept()
@@ -147,7 +148,7 @@ function onKeydown(event: KeyboardEvent) {
     const step = history.walk(event.key, markdown())
     if (!step) return
     event.preventDefault()
-    if (step.text !== null) toEnd(step.text)
+    if (step.text !== null) void toEnd(step.text)
   } else if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault()
     if (busy.value) void sendText(markdown(), event.ctrlKey || event.metaKey)
@@ -211,15 +212,19 @@ defineExpose({read, fill, focus, showSlash})
       :hidden="!history.indicator.value" :title="history.indicator.value?.title"
       :aria-label="history.indicator.value?.label">{{ history.indicator.value?.text }}</span></label>
     <AttachmentTiles :files="files" @remove="removeFile" />
-    <PromptEditor ref="editor" v-model="text" :disabled="locked" :placeholder="suggestion?.suffix ? '' : placeholder" :suffix="suggestion?.suffix"
+    <PromptEditor ref="editor" v-model="text" input-id="prompt" :disabled="locked" :placeholder="suggestion?.suffix ? '' : placeholder" :suffix="suggestion?.suffix"
       @edit="onEdit" @caret="refreshCaret" />
     <input id="file-input" ref="fileInput" type="file" multiple hidden @change="onFiles">
     <div class="row composer-actions">
       <div class="row composer-tools">
         <button id="add-button" ref="addButton" type="button" class="icon-button" aria-label="Add to message" title="Add to message"
           popovertarget="add-menu" :disabled="locked" @keydown="onAddKey"><Icon name="plus" /></button>
-        <button v-for="{format, icon, label} in FORMATS" :key="format" type="button" class="icon-button" :data-format="format"
-          :aria-label="label" :title="label" :disabled="locked" @mousedown.prevent @click="formatText(input()!, format)"><Icon :name="icon" /></button>
+        <button type="button" class="icon-button" aria-label="Bulleted list" title="Bulleted list" :disabled="locked"
+          @mousedown.prevent @click="editor?.list(false)"><Icon name="list" /></button>
+        <button type="button" class="icon-button" aria-label="Numbered list" title="Numbered list" :disabled="locked"
+          @mousedown.prevent @click="editor?.list(true)"><Icon name="list-numbers" /></button>
+        <button id="table-button" ref="tableButton" type="button" class="icon-button" aria-label="Table" title="Table" :disabled="locked"
+          popovertarget="table-menu" @click="editingTable = editor?.inTable ?? false"><Icon name="table" /></button>
       </div>
       <button id="mic" type="button" class="icon-button" aria-label="Microphone" title="Microphone" :disabled="locked"><Icon name="mic" /></button>
       <button id="send" class="icon-button primary" type="submit" :aria-label="sendName" :title="sendName" :disabled="sendDisabled"
@@ -234,6 +239,8 @@ defineExpose({read, fill, focus, showSlash})
     <button id="show-slash" type="button" @click="showSlash">Slash commands</button>
     <button v-for="[kind, label] in reports" :key="kind" type="button" class="add-report" @click="openReport(kind)">{{ label }}</button>
   </MenuPopover>
+  <TableMenu :anchor="tableButton" :editing="editingTable" @insert="(columns, rows) => editor?.insertTable(emptyTable(columns, rows))"
+    @act="editor?.act($event)" />
   <SlashMenu ref="slashMenu" :anchor="form" :commands="slashCommands" :active="slashActive" @pick="pickCommand"
     @activate="slashActive = $event; refreshCaret()" @key="onSlashKey" @toggle="onSlashToggle" />
 </template>

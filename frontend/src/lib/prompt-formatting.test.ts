@@ -2,7 +2,7 @@ import {expect, test} from "vitest"
 import type {PromptEdit} from "./prompt-edit"
 import {fenceEnd, fenceStart} from "./prompt-fences"
 import {continueList, moveListItems, toggleList} from "./prompt-lists"
-import {addColumn, addRow, deleteInTable, insertTable, moveInTable, pastedRows, typeInTable} from "./prompt-table"
+import {copiedCells, emptyTable, fillCells, toParts, toText} from "./prompt-table"
 
 // "¦" marks the caret; two of them mark a selection.
 type Change = (text: string, from: number, to: number) => PromptEdit | null
@@ -14,8 +14,6 @@ function run(marked: string, change: Change): string | null {
   const next = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
   return next.slice(0, edit.caret) + "¦" + next.slice(edit.caret)
 }
-const type = (typed: string): Change => (text, from, to) => typeInTable(text, from, to, typed)
-const tab = (step: 1 | -1): Change => (text, from) => moveInTable(text, from, step)
 
 test("A new line continues a list, numbers the items after it and ends the list from an empty item", () => {
   expect(run("- one¦", continueList)).toBe("- one\n- ¦")
@@ -44,39 +42,20 @@ test("The list buttons turn lines into items and back", () => {
   expect(run("¦- a\n- b¦", bullets)).toBe("a\nb¦")
 })
 
-test("Typing in a cell keeps the columns aligned", () => {
-  const table = "| a¦   |     |\n| --- | --- |\n|     |     |"
-  expect(run(table, type("b"))).toBe("| ab¦  |     |\n| --- | --- |\n|     |     |")
-  expect(run("| abc¦ |\n| --- |\n| x   |", type("d"))).toBe("| abcd¦ |\n| ---- |\n| x    |")
-  expect(run("| new ¦ |\n| ---- |", type("y"))).toBe("| new y¦ |\n| ----- |")
-  expect(run("| a\\¦ |\n| --- |", type("|"))).toBe("| a\\|¦ |\n| --- |")
-  expect(run("| a¦ |\n| :-: |\n| b |", type("|"))).toBe("| a   | ¦    |\n| :-: | --- |\n| b   |     |")
-  expect(run("| ¦ab¦ |\n| --- |", type("c"))).toBe("| c¦   |\n| --- |")
-  expect(run("| a¦ |\n| not a rule |", type("b"))).toBe(null)
-  expect(run("| ¦a | b¦ |\n| --- | --- |", type("c"))).toBe(null)
+test("Text splits at its tables and joins to the same Markdown", () => {
+  const text = "Intro\n\n| a | b\\|c |\n| --- | :-: |\n| 1 |  |\n\nAfter"
+  expect(toParts(text)).toEqual([{kind: "text", text: "Intro"},
+    {kind: "table", rows: [["a", "b|c"], ["1", ""]], rules: ["---", ":-:"]}, {kind: "text", text: "After"}])
+  expect(toText(toParts(text))).toBe(text)
+  expect(toParts("| a |\n| --- |").map(({kind}) => kind)).toEqual(["text", "table", "text"])
+  const plain = ["", "a\n\n", "| a |\n| b |", "```\n| a |\n| --- |\n```", `${fenceStart}x\n| a |\n| --- |${fenceEnd}`]
+  for (const each of plain) expect(toParts(each)).toEqual([{kind: "text", text: each}])
 })
 
-test("Tab walks the cells and adds a row; a new line in an empty last row leaves the table", () => {
-  expect(run("| a¦   | b   |\n| --- | --- |", tab(1))).toBe("| a   | b¦   |\n| --- | --- |")
-  expect(run("| a   | b¦   |\n| --- | --- |", tab(1))).toBe("| a   | b   |\n| --- | --- |\n| ¦    |     |")
-  expect(run("| a¦   |\n| --- |", tab(-1))).toBe(null)
-  expect(run("| a   |\n| --- |\n| ¦    |", (text, from) => addRow(text, from))).toBe("| a   |\n| --- |\n\n¦")
-  expect(run("| a¦   |\n| --- |\n| b   |", (text, from) => addRow(text, from))).toBe("| a   |\n| --- |\n| ¦    |\n| b   |")
-})
-
-test("Backspace deletes in the cell, then empty rows, columns and tables", () => {
-  expect(run("| ab¦  |\n| --- |", deleteInTable)).toBe("| a¦   |\n| --- |")
-  expect(run("| a   |\n| --- |\n| ¦    |", deleteInTable)).toBe("| a¦   |\n| --- |")
-  expect(run("| a   | ¦    |\n| --- | --- |\n| b   |     |", deleteInTable)).toBe("| a¦   |\n| --- |\n| b   |")
-  expect(run("| ¦    |     |\n| --- | --- |\n|     |     |", deleteInTable)).toBe("¦")
-  expect(run("| a   | ¦b   |\n| --- | --- |", deleteInTable)).toBe("| a¦   | b   |\n| --- | --- |")
-})
-
-test("A table is set apart from the text around it, and copied cells become one", () => {
-  expect(run("before¦\nafter", (text, from, to) => insertTable(text, from, to)))
-    .toBe("before\n\n| ¦    |     |\n| --- | --- |\n|     |     |\n\nafter")
-  expect(run("| a¦   |\n| --- |", (text, from) => addColumn(text, from))).toBe("| a   | ¦    |\n| --- | --- |")
-  expect(pastedRows("<table>", "a\tb\r\n1\tx|y\r\n")).toEqual([["a", "b"], ["1", "x\\|y"]])
-  expect(pastedRows("<p>", "a\tb\n1\t2")).toBe(null)
-  expect(pastedRows("<table>", "just text")).toBe(null)
+test("Copied cells fill the table from a cell on and make it grow", () => {
+  expect(fillCells(emptyTable(2, 1), 0, 1, [["a", "b"], ["c", "d"]]).rows).toEqual([["", "a", "b"], ["", "c", "d"]])
+  const data = (html: string, plain: string) => ({getData: (type: string) => type === "text/html" ? html : plain}) as DataTransfer
+  expect(copiedCells(data("<table>", "a\tb\r\n1\tx|y\r\n"))).toEqual([["a", "b"], ["1", "x|y"]])
+  expect(copiedCells(data("<p>", "a\tb\n1\t2"))).toBe(null)
+  expect(copiedCells(data("<table>", "one cell"))).toBe(null)
 })

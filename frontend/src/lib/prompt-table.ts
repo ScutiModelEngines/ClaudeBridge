@@ -1,178 +1,96 @@
-import {isProse, linesAround, type PromptEdit} from "./prompt-edit"
+import {fenceEnd, fenceStart} from "./prompt-fences"
 
-// shortcut: columns line up by character count, so double-width letters (CJK, emoji) shift them. Measure text when that matters.
-interface Table {start: number; end: number; head: string[]; rules: string[]; body: string[][]; row: number; column: number}
-interface Place {row: number; column: number; offset: number}
+/** Rows of cell text, the heading first. `rules` keeps the alignment marks of the columns. */
+export interface Table {rows: string[][]; rules: string[]}
+export type PromptPart = {kind: "text"; text: string} | ({kind: "table"} & Table)
 
-const ruleCell = /^\s*:?-+:?\s*$/
 const isRow = (line: string) => /^\|.*\|[ \t]*$/.test(line)
 
-// The text between the bars; `\|` is part of a cell.
-function split(line: string): string[] {
-  const parts = [""]
-  for (const part of line.match(/\\[^]|[^\\|]+|[\\|]/g) ?? []) {
-    if (part === "|") parts.push("")
-    else parts[parts.length - 1] += part
+// A bar after a backslash is part of its cell.
+function cellsOf(line: string): string[] {
+  const cells: string[] = []
+  let open = false
+  for (const part of line.trim().slice(1, -1).split("|")) {
+    if (open) cells[cells.length - 1] += "|" + part
+    else cells.push(part)
+    open = part.endsWith("\\")
   }
+  return cells.map((cell) => cell.trim().replace(/\\\|/g, "|"))
+}
+
+function startsTable(first: string, second: string | undefined): boolean {
+  if (second === undefined || !isRow(first) || !isRow(second)) return false
+  const rules = cellsOf(second)
+  return rules.length === cellsOf(first).length && rules.every((cell) => /^:?-+:?$/.test(cell))
+}
+
+/** Splits the text at its tables. There is text, maybe empty, before and after every table. */
+export function toParts(text: string): PromptPart[] {
+  const lines = text.split("\n")
+  const parts: PromptPart[] = []
+  let plain: string[] = []
+  let fenced = false
+  const flush = (last: boolean) => {
+    // The blank lines beside a table belong to the Markdown, not to the text.
+    if (parts.length && plain.length > 0 && plain[0] === "") plain.shift()
+    if (!last && plain.length > 0 && plain[plain.length - 1] === "") plain.pop()
+    parts.push({kind: "text", text: plain.join("\n")})
+    plain = []
+  }
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]
+    if (fenced || !startsTable(line, lines[at + 1])) {
+      if (line.startsWith("```")) fenced = !fenced
+      if (line.includes(fenceStart)) fenced = true
+      if (line.includes(fenceEnd)) fenced = false
+      plain.push(line)
+      continue
+    }
+    flush(false)
+    const rules = cellsOf(lines[++at])
+    const rows = [cellsOf(line)]
+    while (at + 1 < lines.length && isRow(lines[at + 1])) {
+      const cells = cellsOf(lines[++at])
+      rows.push(rules.map((_, column) => cells[column] ?? ""))
+    }
+    parts.push({kind: "table", rows, rules})
+  }
+  flush(true)
   return parts
 }
-const cellsOf = (line: string) => split(line.trimEnd()).slice(1, -1)
 
-/** Whether these lines start with a table: a heading row, then a rule row with as many cells. */
-export function startsTable(lines: string[]): boolean {
-  if (lines.length < 2 || !isRow(lines[0]) || !isRow(lines[1])) return false
-  const rules = cellsOf(lines[1])
-  return rules.length > 0 && rules.length === cellsOf(lines[0]).length && rules.every((cell) => ruleCell.test(cell))
-}
-
-/** Columns only line up in a font with one letter width. */
-export const hasTable = (text: string) => text.split("\n").some((_, at, lines) => startsTable(lines.slice(at, at + 2)))
-
-function tableAt(text: string, caret: number): Table | null {
-  const line = linesAround(text, caret, caret)
-  if (!isRow(text.slice(line.start, line.end)) || !isProse(text, caret)) return null
-  let {start, end} = line
-  while (start > 0) {
-    const above = linesAround(text, start - 1, start - 1)
-    if (!isRow(text.slice(above.start, above.end))) break
-    start = above.start
-  }
-  while (end < text.length) {
-    const below = linesAround(text, end + 1, end + 1)
-    if (!isRow(text.slice(below.start, below.end))) break
-    end = below.end
-  }
-  const lines = text.slice(start, end).split("\n")
-  if (!startsTable(lines)) return null
-  const [head, rules, ...body] = lines.map(cellsOf)
-  const at = text.slice(start, line.start).split("\n").length - 1
-  if (at === 1) return null // the rule row is edited as plain text
-  const column = Math.min(split(text.slice(line.start, caret)).length - 2, head.length - 1)
-  return {start, end, head, rules, body, row: at ? at - 1 : 0, column: Math.max(0, column)}
-}
-
-const rowsOf = (table: Table) => [table.head, ...table.body]
-const padded = (cell: string, width: number) => cell + " ".repeat(Math.max(0, width - cell.length))
-
-// `rows` holds the text of the cells; the cell of the caret may keep a space at its end while it is typed.
-function layOut(table: Table, rows: string[][], rules: string[], place: Place): PromptEdit {
-  const grid = rows.map((row) => rules.map((_, column) => row[column] ?? ""))
-  const widths = rules.map((_, column) => Math.max(3, ...grid.map((row) => row[column].length)))
+export function toText(parts: PromptPart[]): string {
   const line = (cells: string[]) => "| " + cells.join(" | ") + " |"
-  const lines = grid.map((row) => line(row.map((cell, column) => padded(cell, widths[column]))))
-  lines.splice(1, 0, line(rules.map((rule, column) => {
-    const [left, right] = [rule.trim().startsWith(":") ? ":" : "", rule.trim().endsWith(":") ? ":" : ""]
-    return left + "-".repeat(widths[column] - left.length - right.length) + right
-  })))
-  const above = place.row ? place.row + 1 : 0
-  const caret = table.start + above * (lines[0].length + 1) + 2
-    + widths.slice(0, place.column).reduce((sum, width) => sum + width + 3, 0) + place.offset
-  return {start: table.start, end: table.end, text: lines.join("\n"), caret}
+  return parts.map((part) => part.kind === "text" ? part.text
+    : [part.rows[0], part.rules, ...part.rows.slice(1)]
+      .map((cells, at) => line(at === 1 ? cells : cells.map((cell) => cell.trim().replace(/\|/g, "\\|")))).join("\n"))
+    .filter(Boolean).join("\n\n")
 }
 
-const trimmed = (table: Table) => rowsOf(table).map((row) => row.map((cell) => cell.trim()))
+const insertAt = <T>(list: T[], at: number, item: T) => [...list.slice(0, at), item, ...list.slice(at)]
+const without = <T>(list: T[], at: number) => list.filter((_, index) => index !== at)
 
-// The text of the caret's cell on both sides of the selection; null when the selection leaves the cell.
-function cellParts(text: string, table: Table, from: number, to: number): {left: string; right: string} | null {
-  const line = linesAround(text, from, to)
-  const before = split(text.slice(line.start, from))
-  const tail = split(text.slice(to, line.end))
-  if (split(text.slice(from, to)).length > 1 || text.slice(from, to).includes("\n") || before.length < 2 || tail.length < 2) return null
-  const left = before[before.length - 1].trimStart()
-  const right = tail[0].trimEnd()
-  // One space at the end is being typed; more is the padding of the column.
-  return {left: right || !/ {2}$/.test(left) ? left : left.trimEnd() + (left.trim() ? " " : ""), right: left ? right : right.trimStart()}
+export const emptyTable = (columns: number, rows: number): Table =>
+  ({rows: Array.from({length: rows}, () => Array<string>(columns).fill("")), rules: Array<string>(columns).fill("---")})
+export const addRow = ({rows, rules}: Table, at: number): Table => ({rows: insertAt(rows, at, rules.map(() => "")), rules})
+export const addColumn = ({rows, rules}: Table, at: number): Table =>
+  ({rows: rows.map((row) => insertAt(row, at, "")), rules: insertAt(rules, at, "---")})
+export const deleteRow = ({rows, rules}: Table, at: number): Table => ({rows: without(rows, at), rules})
+export const deleteColumn = ({rows, rules}: Table, at: number): Table =>
+  ({rows: rows.map((row) => without(row, at)), rules: without(rules, at)})
+
+/** Writes copied cells from (row, column) on; the table grows to hold them. */
+export function fillCells(table: Table, row: number, column: number, cells: string[][]): Table {
+  let next = table
+  while (next.rows.length < row + cells.length) next = addRow(next, next.rows.length)
+  while (next.rules.length < column + cells[0].length) next = addColumn(next, next.rules.length)
+  return {...next, rows: next.rows.map((old, at) => old.map((cell, index) => cells[at - row]?.[index - column] ?? cell))}
 }
 
-function replaceCell(table: Table, left: string, right: string): PromptEdit {
-  const rows = trimmed(table)
-  rows[table.row][table.column] = left + right
-  return layOut(table, rows, table.rules, {row: table.row, column: table.column, offset: left.length})
-}
-
-/** Types into a cell; `|` starts a new column and `\|` is a plain bar. Null outside a table. */
-export function typeInTable(text: string, from: number, to: number, typed: string): PromptEdit | null {
-  const table = tableAt(text, from)
-  const parts = table && cellParts(text, table, from, to)
-  if (!table || !parts) return null
-  if (typed === "|" && !parts.left.endsWith("\\")) return addColumn(text, from)
-  return replaceCell(table, parts.left + typed, parts.right)
-}
-
-/** Backspace: deletes in the cell, then an empty row, column or table, else goes back one cell. */
-export function deleteInTable(text: string, from: number, to: number): PromptEdit | null {
-  const table = tableAt(text, from)
-  const parts = table && cellParts(text, table, from, to)
-  if (!table || !parts) return null
-  if (from !== to) return replaceCell(table, parts.left, parts.right)
-  if (parts.left) return replaceCell(table, [...parts.left].slice(0, -1).join(""), parts.right)
-  const {row, column} = table
-  const rows = trimmed(table)
-  if (rows.flat().every((cell) => !cell)) return {start: table.start, end: table.end, text: "", caret: table.start}
-  if (row && rows[row].every((cell) => !cell)) {
-    rows.splice(row, 1)
-    const last = table.rules.length - 1
-    return layOut(table, rows, table.rules, {row: row - 1, column: last, offset: rows[row - 1][last]?.length ?? 0})
-  }
-  if (table.rules.length > 1 && rows.every((cells) => !cells[column])) {
-    const keep = (_: string, index: number) => index !== column
-    const next = rows.map((cells) => cells.filter(keep))
-    const target = Math.max(0, column - 1)
-    return layOut(table, next, table.rules.filter(keep), {row, column: target, offset: next[row][target]?.length ?? 0})
-  }
-  return moveInTable(text, from, -1) ?? layOut(table, rows, table.rules, {row, column, offset: 0})
-}
-
-/** Tab: the next cell (a new row after the last), or the one before. Null outside a table and before the first cell. */
-export function moveInTable(text: string, caret: number, step: 1 | -1): PromptEdit | null {
-  const table = tableAt(text, caret)
-  if (!table) return null
-  const rows = trimmed(table)
-  const columns = table.rules.length
-  const next = table.row * columns + table.column + step
-  if (next < 0) return null
-  const [row, column] = [Math.floor(next / columns), next % columns]
-  if (row === rows.length) rows.push([])
-  return layOut(table, rows, table.rules, {row, column, offset: rows[row][column]?.length ?? 0})
-}
-
-/** A new line in a table adds a row below; in an empty last row it leaves the table. */
-export function addRow(text: string, caret: number): PromptEdit | null {
-  const table = tableAt(text, caret)
-  if (!table) return null
-  const rows = trimmed(table)
-  if (table.row && table.row === rows.length - 1 && rows[table.row].every((cell) => !cell)) {
-    rows.pop()
-    const edit = layOut(table, rows, table.rules, {row: 0, column: 0, offset: 0})
-    return {...edit, text: edit.text + "\n\n", caret: edit.start + edit.text.length + 2}
-  }
-  rows.splice(table.row + 1, 0, [])
-  return layOut(table, rows, table.rules, {row: table.row + 1, column: 0, offset: 0})
-}
-
-export function addColumn(text: string, caret: number): PromptEdit | null {
-  const table = tableAt(text, caret)
-  if (!table) return null
-  const at = table.column + 1
-  const insert = (cells: string[], cell: string) => [...cells.slice(0, at), cell, ...cells.slice(at)]
-  return layOut(table, trimmed(table).map((row) => insert(row, "")), insert(table.rules, "-"),
-    {row: table.row, column: at, offset: 0})
-}
-
-/** Puts a table on its own lines at the selection, with the caret in its first cell. */
-export function insertTable(text: string, from: number, to: number, rows: string[][] = [["", ""], ["", ""]]): PromptEdit | null {
-  if (!isProse(text, from)) return null
-  const lead = from === 0 || text.slice(0, from).endsWith("\n\n") ? "" : text[from - 1] === "\n" ? "\n" : "\n\n"
-  const tail = to === text.length || text.startsWith("\n\n", to) ? "" : text[to] === "\n" ? "\n" : "\n\n"
-  const rules = Array.from({length: Math.max(...rows.map((row) => row.length))}, () => "-")
-  const {text: table, caret} = layOut({start: from + lead.length} as Table, rows, rules, {row: 0, column: 0, offset: 0})
-  return {start: from, end: to, text: lead + table + tail, caret}
-}
-
-/** The rows of cells copied from a spreadsheet or a web table, else null. */
-export function pastedRows(html: string, plain: string): string[][] | null {
-  if (!/<table[\s>]/i.test(html)) return null
-  const rows = plain.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n")
-    .map((row) => row.split("\t").map((cell) => cell.trim().replace(/\|/g, "\\|")))
-  return rows.length > 1 && rows[0].length > 1 && rows.every((row) => row.length === rows[0].length) ? rows : null
+/** The cells copied from a spreadsheet or a web table, else null. */
+export function copiedCells(data: DataTransfer | null): string[][] | null {
+  if (!data || !/<table[\s>]/i.test(data.getData("text/html"))) return null
+  const rows = data.getData("text/plain").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n")
+    .map((row) => row.split("\t").map((cell) => cell.trim()))
+  return rows.length * rows[0].length > 1 && rows.every((row) => row.length === rows[0].length) ? rows : null
 }
