@@ -7,7 +7,7 @@ export function useViewport(narrow: Ref<boolean>) {
 
   function apply() {
     frame = 0
-    const focused = document.activeElement?.matches("textarea, input:not([type=checkbox])")
+    const focused = document.activeElement?.matches("textarea, prompt-field, input:not([type=checkbox])")
     const root = document.documentElement
     if (!focused && initial - height() < 120) initial = innerHeight
     const keyboard = narrow.value && focused && initial - height() > 120 && (window.visualViewport?.scale ?? 1) === 1

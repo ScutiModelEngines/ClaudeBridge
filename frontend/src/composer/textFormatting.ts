@@ -1,31 +1,34 @@
 import type {PromptEdit} from "../lib/prompt-edit"
-import {continueList, moveListItems, toggleList} from "../lib/prompt-lists"
+import {beforeItem, continueList, moveListItems, removeMark, toggleList} from "../lib/prompt-lists"
+import type {PromptField} from "./prompt-field"
 
-// execCommand is the only way to change a textarea that keeps the browser's undo.
-function apply(box: HTMLTextAreaElement, edit: PromptEdit | null): boolean {
+function apply(box: PromptField, edit: PromptEdit | null): boolean {
   if (!edit) return false
-  box.setSelectionRange(edit.start, edit.end)
-  const done = edit.text ? document.execCommand?.("insertText", false, edit.text)
-    : edit.start === edit.end || document.execCommand?.("delete")
-  if (!done) {
-    box.setRangeText(edit.text, edit.start, edit.end, "end")
-    box.dispatchEvent(new InputEvent("input", {bubbles: true}))
-  }
+  box.setRangeText(edit.text, edit.start, edit.end, "end")
   box.setSelectionRange(edit.caret, edit.caret)
+  box.dispatchEvent(new InputEvent("input", {bubbles: true}))
   return true
 }
 
-export function formatList(box: HTMLTextAreaElement, numbered: boolean) {
+export function formatList(box: PromptField, numbered: boolean) {
   box.focus()
   apply(box, toggleList(box.value, box.selectionStart, box.selectionEnd, numbered))
 }
 
-/** Tab and Shift+Enter in a list. */
+/** Tab, Shift+Enter, Backspace and Arrow Left in a list. */
 export function onListKey(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
-  const box = event.target as HTMLTextAreaElement
+  if (event.defaultPrevented || event.isComposing || event.metaKey || event.altKey) return
+  const box = event.target as PromptField
   const {value, selectionStart: from, selectionEnd: to} = box
+  if (event.key === "ArrowLeft" && !event.shiftKey && from === to) {
+    const caret = beforeItem(value, from)
+    if (caret === null) return
+    event.preventDefault()
+    box.setSelectionRange(caret, caret)
+  }
+  if (event.ctrlKey) return
   const edit = event.key === "Tab" ? moveListItems(value, from, to, event.shiftKey ? -1 : 1)
-    : event.key === "Enter" && event.shiftKey ? continueList(value, from, to) : null
+    : event.key === "Enter" && event.shiftKey ? continueList(value, from, to)
+    : event.key === "Backspace" && from === to ? removeMark(value, from) : null
   if (apply(box, edit)) event.preventDefault()
 }

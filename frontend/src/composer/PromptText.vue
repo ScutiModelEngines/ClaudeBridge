@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, onUpdated, ref, watch} from "vue"
+import {onMounted, onUnmounted, ref, watch} from "vue"
 import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown} from "../lib/prompt-fences"
-import {MirrorText} from "./mirror"
+import type {PromptField} from "./prompt-field"
+import "./prompt-field"
 import {onListKey} from "./textFormatting"
 
 defineProps<{disabled: boolean; placeholder?: string; suffix?: string; inputId?: string; label?: string}>()
@@ -12,16 +13,11 @@ const emit = defineEmits<{
   edit: [composing: boolean]
   caret: []
 }>()
-const el = ref<HTMLTextAreaElement>()
-const mirror = ref<HTMLElement>()
+const el = ref<PromptField>()
 
-function syncScroll() {
-  if (mirror.value && el.value) mirror.value.scrollTop = el.value.scrollTop
-}
 watch(text, (value) => {
   if (el.value && el.value.value !== value) el.value.value = value
 }, {flush: "sync"})
-onUpdated(syncScroll)
 
 function changed(composing = false) {
   text.value = el.value!.value
@@ -56,7 +52,7 @@ function onBeforeInput(raw: Event) {
 function onInput(raw: Event) {
   const event = raw as InputEvent
   const box = el.value!
-  if (!event.isComposing) {
+  if (!event.isComposing && !event.inputType.startsWith("history")) {
     for (const offset of orphanedFenceOffsets(box.value)) box.setRangeText("", offset, offset + 1, "preserve")
     const caret = box.selectionStart
     if (event.inputType === "insertText" && event.data?.includes("`") && box.selectionEnd === caret) {
@@ -74,7 +70,7 @@ function onCopy(event: ClipboardEvent) {
   const box = el.value!
   const {selectionStart, selectionEnd} = box
   const selection = box.value.slice(selectionStart, selectionEnd)
-  if (!/[\u2063\u2064]/.test(selection) || !event.clipboardData) return
+  if (!selection || !event.clipboardData) return
   event.clipboardData.setData("text/plain", toMarkdown(selection).replace(/[\u2063\u2064]/g, ""))
   event.preventDefault()
   if (event.type === "cut" && !box.disabled) {
@@ -103,10 +99,8 @@ defineExpose({el, changed})
 </script>
 
 <template>
-  <div class="prompt-wrap">
-    <div ref="mirror" class="prompt-mirror" aria-hidden="true"><MirrorText :text="text" :suffix="suffix" /></div>
-    <textarea :id="inputId" ref="el" rows="1" :aria-label="label" :aria-controls="inputId ? 'slash-menu' : undefined" :placeholder="placeholder" :disabled="disabled"
-      @keydown="onListKey" @beforeinput="onBeforeInput" @input="onInput" @compositionend="emit('edit', false)" @copy="onCopy" @cut="onCopy"
-      @scroll="syncScroll" @focus="emit('caret')" @blur="onBlur" />
-  </div>
+  <prompt-field :id="inputId" ref="el" class="prompt-text" :aria-label="label ?? 'Message'" :aria-controls="inputId ? 'slash-menu' : undefined"
+    :data-placeholder="placeholder" :aria-placeholder="placeholder" :disabled="disabled" :style="{'--suffix': suffix ? JSON.stringify(suffix) : undefined}"
+    @keydown="onListKey" @beforeinput="onBeforeInput" @input="onInput" @compositionend="emit('edit', false)" @copy="onCopy" @cut="onCopy"
+    @focus="emit('caret')" @blur="onBlur" />
 </template>

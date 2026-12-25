@@ -19,16 +19,27 @@
 }
 .message-markdown hr { border: 0; border-block-start: 1px solid var(--line); margin-block: 12px; }
 .markdown-table { max-inline-size: 100%; overflow-x: scroll; } /* scroll: a gutter only reserves space for vertical scrollbars */
-.markdown-table table { min-inline-size: 100%; border-collapse: collapse; overflow-wrap: normal; }
-.markdown-table :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: start; }
-.markdown-table th { background: var(--surface); }
+.markdown-table table { min-inline-size: 100%; overflow-wrap: normal; font-size: 14px; line-height: 1.45; }
+.markdown-table :is(th, td) { padding: 8px 14px; text-align: start; }
+.markdown-table td { font-weight: 400; }
+.markdown-table tbody tr:hover td { background: var(--hover); }
+
+/* The look of every table, in an answer and in the message box. */
+:is(.markdown-table, .prompt-table) table { border: 1px solid var(--edge); border-radius: var(--radius); border-collapse: separate; border-spacing: 0; background: var(--panel); }
+:is(.markdown-table, .prompt-table) :is(th, td) { vertical-align: top; }
+:is(.markdown-table, .prompt-table) th { background: color-mix(in srgb, var(--text) 6%, var(--panel)); font-weight: 600; }
+:is(.markdown-table, .prompt-table) td { border-block-start: 1px solid var(--line); }
+:is(.markdown-table, .prompt-table) tr:first-child > th:first-child { border-start-start-radius: calc(var(--radius) - 1px); }
+:is(.markdown-table, .prompt-table) tr:first-child > th:last-child { border-start-end-radius: calc(var(--radius) - 1px); }
+:is(.markdown-table, .prompt-table) :is(tbody, table > tr):last-child tr:last-child > :first-child { border-end-start-radius: calc(var(--radius) - 1px); }
+:is(.markdown-table, .prompt-table) :is(tbody, table > tr):last-child tr:last-child > :last-child { border-end-end-radius: calc(var(--radius) - 1px); }
 .markdown-code { position: relative; border-radius: var(--radius); background: var(--code-bg); }
 .copy-corner { position: absolute; top: 4px; right: 4px; }
 .icon-button.copy-corner { width: 28px; height: 28px; }
 .copy-corner::before { content: ""; position: absolute; inset: -4px 0 -4px -12px; }
-.message .markdown-code pre { margin: 0; padding: 12px 40px 12px 14px; background: transparent; border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+.message .markdown-code pre { margin: 0; padding: 12px 40px 12px 14px; background: transparent; border-radius: var(--radius); font-size: var(--code-size); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 :is(p, li, .message-markdown) code:not(pre code) {
-  background: var(--code-bg); border-radius: var(--radius); padding: 2px 7px; font-size: .9em;
+  background: var(--code-bg); border-radius: var(--radius); padding: 2px 6px; font-size: .87em;
 }
 .activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-block: 12px 20px; }
 .tool-card, .diff-card, .permission-card, .todo-block {
@@ -54,7 +65,7 @@
 pre { padding: 8px 10px; background: var(--bg); border-radius: var(--radius); margin: 0; overflow: auto; font-size: 12px; }
 pre + p { margin-top: 8px; }
 .diff-scroll { overflow: clip; background: var(--bg); border-radius: var(--radius); padding-block: 4px; }
-.diff-row { display: grid; grid-template-columns: 4ch 4ch minmax(0, 1fr); font: 12px/1.75 ui-monospace, Consolas, monospace; }
+.diff-row { display: grid; grid-template-columns: 4ch 4ch minmax(0, 1fr); font: 12px/1.75 var(--code-font); }
 .diff-row > span { color: var(--muted); text-align: right; padding-inline-end: 1ch; }
 .diff-row code, .card-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-row > code { padding-inline: 3ch 1ch; text-indent: -2ch; color: inherit; background: transparent; }

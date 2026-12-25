@@ -29,6 +29,8 @@
   --warn: light-dark(#8a5a00, #e6c07b);
   --error-soft: color-mix(in srgb, var(--error) 14%, transparent);
   --radius: 6px;
+  --code-font: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, "Liberation Mono", monospace;
+  --code-size: 13px; /* the chat text is 15px */
   --gutter: clamp(16px, 3.2vw, 48px);
   --slide: 240ms cubic-bezier(.2, .8, .2, 1);
   --side: var(--gutter); /* the chat fills the page; a cap would go here */
@@ -86,8 +88,8 @@ button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 select, input:not([type=checkbox]) { background: var(--surface); border: 1px solid var(--edge); padding: 6px 9px; }
 input, textarea, .composer { transition: background-color .12s; }
 ::placeholder { color: var(--muted); }
-:is(input:not([type=checkbox]), #workflow-dialog textarea):focus, .composer:has(textarea:focus) { background: var(--hover); }
-.composer:has(textarea:focus), .field-with-button:focus-within { --hover: var(--pressed-bg); } /* buttons inside still show their hover */
+:is(input:not([type=checkbox]), #workflow-dialog textarea):focus, .composer:has(:is(textarea, prompt-field):focus) { background: var(--hover); }
+.composer:has(:is(textarea, prompt-field):focus), .field-with-button:focus-within { --hover: var(--pressed-bg); } /* buttons inside still show their hover */
 input::-ms-reveal, input::-ms-clear { display: none; } /* the browser's own show-password and clear buttons draw an unthemed line and focus box inside the field */
 .icon { display: block; width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; flex: none; color: var(--muted); }
@@ -125,7 +127,7 @@ button.error:not(.icon-button):not(.secondary):is(:hover, [data-lit]):not(:disab
 .icon-button.primary:disabled { color: var(--muted); background: var(--disabled-bg); }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
-.mono, code, pre { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; }
+.mono, code, pre { font-family: var(--code-font); font-variant-ligatures: none; }
 .number { font-variant-numeric: tabular-nums; }
 .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .spread { justify-content: space-between; }

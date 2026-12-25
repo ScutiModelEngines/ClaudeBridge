@@ -5,6 +5,30 @@ interface Block {start: number; end: number; items: Item[]; first: number; last:
 
 const itemLine = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/
 const isItem = (line: string) => itemLine.test(line + (/(?:[-*+]|\d[.)])$/.test(line) ? " " : ""))
+const lead = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]/
+
+/** The indent and the mark of a list item, "" for any other line. */
+export const itemLead = (line: string) => lead.exec(line)?.[0] ?? ""
+export const itemLevels = (lines: string[]) => readItems(lines).map(({level}) => level)
+
+/** Where the text of the line at `offset` starts, after a list mark. */
+export function bodyStart(text: string, offset: number): number {
+  const {start, end} = linesAround(text, offset, offset)
+  const mark = itemLead(text.slice(start, end))
+  return mark && isProse(text, offset) ? start + mark.length : start
+}
+/** The end of the line above, when the caret is at the start of a list item that has one. */
+export function beforeItem(text: string, caret: number): number | null {
+  const {start} = linesAround(text, caret, caret)
+  return start > 0 && caret > start && caret === bodyStart(text, caret) ? start - 1 : null
+}
+/** Backspace at the start of an item: one level out, then plain text. */
+export function removeMark(text: string, caret: number): PromptEdit | null {
+  const {start} = linesAround(text, caret, caret)
+  if (caret === start || caret !== bodyStart(text, caret)) return null
+  return moveListItems(text, caret, caret, -1) ?? {start, end: caret, text: "", caret: start}
+}
+
 const ordered = (mark: string) => /\d/.test(mark)
 
 function readItems(lines: string[]): Item[] {
@@ -110,7 +134,7 @@ export function toggleList(text: string, from: number, to: number, numbered: boo
     const plain = items.map((item) => item!.body).join("\n")
     return {start, end, text: plain, caret: start + plain.length}
   }
-  const levels = items.every(Boolean) ? readItems(lines).map(({level}) => level) : lines.map(() => 0)
+  const levels = items.every(Boolean) ? itemLevels(lines) : lines.map(() => 0)
   const next = lines.flatMap((line, index) => !line.trim() && lines.length > 1 ? []
     : [{level: levels[index], mark: numbered ? "1." : "-", body: items[index]?.body ?? line.trim()}])
   if (!next.length) return null

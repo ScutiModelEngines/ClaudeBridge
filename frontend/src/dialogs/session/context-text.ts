@@ -1,7 +1,8 @@
 import {fenceEnd, fenceStart, toMarkdown, toPromptText} from "../../lib/prompt-fences"
+import type {PromptField} from "../../composer/prompt-field"
 import type {Command} from "./menu-item"
 
-type Field = HTMLInputElement | HTMLTextAreaElement
+type Field = HTMLInputElement | HTMLTextAreaElement | PromptField
 
 export const copy = (text: string) => navigator.clipboard.writeText(text)
 const editable = (node: Field) => !node.disabled && !node.readOnly
@@ -14,7 +15,7 @@ function insertionCaret(text: string, caret: number): number {
   return caret
 }
 
-export function promptCommands(prompt: HTMLTextAreaElement, stillSame: () => boolean): Command[] {
+export function promptCommands(prompt: PromptField, stillSame: () => boolean): Command[] {
   const start = prompt.selectionStart
   const end = prompt.selectionEnd
   const draft = prompt.value
@@ -62,7 +63,7 @@ export function fieldCommands(field: Field): Command[] {
   ]
 }
 
-export async function pasteIntoPrompt(prompt: HTMLTextAreaElement) {
+export async function pasteIntoPrompt(prompt: PromptField) {
   const text = await navigator.clipboard.readText()
   if (!text || prompt.disabled) return
   prompt.focus()

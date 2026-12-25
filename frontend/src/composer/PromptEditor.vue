@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, shallowRef, watch} from "vue"
 import {isProse} from "../lib/prompt-edit"
+import {bodyStart} from "../lib/prompt-lists"
 import {copiedCells, emptyTable, toParts, toText, type PromptPart, type Table} from "../lib/prompt-table"
+import type {PromptField} from "./prompt-field"
 import PromptTable from "./PromptTable.vue"
 import PromptText from "./PromptText.vue"
 import type {TableAction} from "./tableActions"
@@ -22,15 +24,24 @@ const tables = new Map<number, InstanceType<typeof PromptTable>>()
 const hasTables = computed(() => parts.value.length > 1)
 const inTable = computed(() => parts.value.some(({key, kind}) => key === active.value && kind === "table"))
 
+// Changes to the shape of the tables. A cell undoes its own text, and text above and below does too.
+let reshaped: {before: string; after: string}[] = []
+const shape = (list: PromptPart[]) => list.map((part) => part.kind === "table" ? [part.rows.length, part.rules.length] : "").join(";")
+
 // The same key for the same place, so a text box that stays keeps its focus.
 function read(value: string) {
   parts.value = toParts(value).map((part, index) =>
     ({...part, key: parts.value[index]?.kind === part.kind ? parts.value[index].key : ++keys}))
 }
-watch(text, (value) => { if (value !== toText(parts.value)) read(value) }, {flush: "sync"})
+watch(text, (value) => {
+  if (value === toText(parts.value)) return
+  reshaped = []
+  read(value)
+}, {flush: "sync"})
 read(text.value)
 
 function write(next: Part[], composing = false) {
+  if (shape(next) !== shape(parts.value)) reshaped.push({before: toText(parts.value), after: toText(next)})
   parts.value = next
   text.value = toText(next)
   emit("edit", composing)
@@ -98,15 +109,30 @@ function onPaste(event: ClipboardEvent, key: number) {
 // The caret walks from the text into the table beside it.
 function onTextKey(event: KeyboardEvent, index: number) {
   if (event.defaultPrevented || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
-  const box = event.target as HTMLTextAreaElement
+  const box = event.target as PromptField
   if (box.selectionStart !== box.selectionEnd) return
-  const back = ["ArrowUp", "ArrowLeft", "Backspace"].includes(event.key) && box.selectionStart === 0
+  const back = ["ArrowUp", "ArrowLeft", "Backspace"].includes(event.key) && box.selectionStart <= bodyStart(box.value, 0)
   const on = ["ArrowDown", "ArrowRight"].includes(event.key) && box.selectionStart === box.value.length
   const table = back ? parts.value[index - 1] : on ? parts.value[index + 1] : undefined
   if (!table) return
   event.preventDefault()
   if (back) tables.get(table.key)?.focusLast()
   else tables.get(table.key)?.focusCell(0, 0)
+}
+
+async function undoShape(event: KeyboardEvent) {
+  const last = reshaped[reshaped.length - 1]
+  if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || last?.after !== text.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  reshaped.pop()
+  read(last.before)
+  text.value = last.before
+  emit("edit", false)
+  await nextTick()
+  const table = tables.get(active.value ?? -1)
+  if (table) table.focusCell(0, 0)
+  else input()?.focus()
 }
 
 async function toEnd() {
@@ -122,7 +148,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="prompt-editor" :data-tables="hasTables ? '' : undefined">
+  <div class="prompt-editor" :data-tables="hasTables ? '' : undefined" @keydown.capture="undoShape">
     <template v-for="(part, index) in parts" :key="part.key">
       <PromptTable v-if="part.kind === 'table'" :ref="(item) => keep(tables, part.key, item)" :table="part" :disabled="disabled"
         @change="write(replace(part.key, {kind: 'table', ...$event}))" @remove="removeTable(part.key)"

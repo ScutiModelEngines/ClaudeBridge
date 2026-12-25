@@ -1,10 +1,12 @@
-import {flushPromises, mount} from "@vue/test-utils"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
+import {nextTick} from "vue"
 import {beforeAll, beforeEach, expect, test, vi} from "vitest"
 import type {SessionRow, Transport} from "../api/types"
 import {createStore} from "../store/store"
 import {FakeKey, StoreKey, TransportKey} from "../store/types"
 import {runAction} from "./actions"
 import Composer from "./Composer.vue"
+import type {PromptField} from "./prompt-field"
 import PermissionCard from "./PermissionCard.vue"
 
 // jsdom has no popovers.
@@ -27,10 +29,19 @@ function setup(component: object, overrides: Partial<Transport>) {
   return {store, wrapper}
 }
 
+function promptOf(wrapper: VueWrapper) {
+  const box = wrapper.find<PromptField>("#prompt")
+  return Object.assign(box, {type: async (text: string) => {
+    box.element.setRangeText(text, 0, box.element.value.length, "end")
+    box.element.dispatchEvent(new InputEvent("input", {bubbles: true}))
+    await nextTick()
+  }})
+}
+
 test("Each session keeps its own draft", async () => {
   const {store, wrapper} = setup(Composer, {})
-  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
-  await box.setValue("for a")
+  const box = promptOf(wrapper)
+  await box.type("for a")
   store.actions.select("b")
   await flushPromises()
   expect(box.element.value).toBe("")
@@ -42,8 +53,8 @@ test("Each session keeps its own draft", async () => {
 
 test("A failed send puts the text back and shows the error", async () => {
   const {store, wrapper} = setup(Composer, {sendMessage: async () => { throw new Error("offline") }})
-  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
-  await box.setValue("hello")
+  const box = promptOf(wrapper)
+  await box.type("hello")
   await box.trigger("keydown", {key: "Enter"})
   await flushPromises()
   expect(box.element.value).toBe("hello")
@@ -56,8 +67,8 @@ test("Nothing is sent while a retry is still rewinding", async () => {
   const {store, wrapper} = setup(Composer, {sendMessage})
   let finish = () => {}
   const retry = runAction(store, "retry", () => new Promise<void>((resolve) => { finish = resolve }))
-  const box = wrapper.find<HTMLTextAreaElement>("#prompt")
-  await box.setValue("hello")
+  const box = promptOf(wrapper)
+  await box.type("hello")
   await box.trigger("keydown", {key: "Enter"})
   await flushPromises()
   expect(sendMessage).not.toHaveBeenCalled()

@@ -14,7 +14,6 @@
 .history-item:is([data-selected], [data-opening]) .history-row { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .history-row { user-select: none; }
 .task-toast { bottom: 58px; }
-.composer textarea:disabled { color: transparent; }
 .msg-action { min-height: 0; }
 .msg-action .icon { width: 15px; height: 15px; }
 .msg-time { margin-inline: 6px; }
@@ -29,9 +28,9 @@
 .message-edit .prompt-editor:focus-within { outline: 1px solid var(--focus); outline-offset: -1px; background: var(--hover); }
 .message-edit-actions { justify-content: flex-end; gap: 6px; }
 #history .message-markdown > :is(h1, h2, h3) { margin-block-start: 16px; }
-#history .message-markdown :is(ul, ol) { padding-inline-start: 1.6em; }
-#history .message-markdown li + li { margin-block-start: 4px; }
-#history .message-markdown tr:nth-child(even) { background: var(--surface); }
+#history .message-markdown :is(ul, ol) { padding-inline-start: 2.2em; line-height: 1.4; }
+#history .message-markdown li + li, #history .message-markdown li > :is(ul, ol) { margin-block: 3px 0; }
+#history .message-markdown li > :is(ul, ol) { padding-inline-start: 1.6em; }
 #history .message-markdown :is(th, td, a) { overflow-wrap: anywhere; }
 #history .message-markdown blockquote > * + * { margin-block-start: 8px; }
 #history .markdown-code { border: 1px solid var(--line); }

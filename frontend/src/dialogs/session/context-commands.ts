@@ -3,6 +3,7 @@ import {isNewChatId} from "../../shell/new-chats"
 import type {Store} from "../../store/types"
 import {useDialogs} from "../../ui/dialogs"
 import {copy, fieldCommands, pasteIntoPrompt, promptCommands} from "./context-text"
+import type {PromptField} from "../../composer/prompt-field"
 import type {Command} from "./menu-item"
 
 // Fallback commands by where the click landed. They drive the other areas through their ids and classes.
@@ -15,7 +16,7 @@ const TARGETS = [
   ".mcp-row", "#mcp-page", ".connections-item", ".connections-card", "#providers-page",
   "#welcome", ".welcome-card", ".tab-list", ".tabs",
   "dialog[open]", "#thread", "#history", ".dock", ".conversation", ".topbar",
-  "#side-panel", ".menu", ".app", "input, textarea",
+  "#side-panel", ".menu", ".app", "input, textarea, prompt-field",
 ].join(", ")
 
 const find = <T extends HTMLElement = HTMLButtonElement>(selector: string, root: ParentNode = document) =>
@@ -63,8 +64,8 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
   let commands: Command[]
   if (is("#prompt")) {
     const id = store.state.activeId
-    commands = promptCommands(anchor as HTMLTextAreaElement, () => store.state.activeId === id)
-  } else if (is("input, textarea")) {
+    commands = promptCommands(anchor as PromptField, () => store.state.activeId === id)
+  } else if (is("input, textarea, prompt-field")) {
     commands = fieldCommands(anchor as HTMLInputElement)
   } else if (is(".tab-list, .tabs")) {
     commands = [...newTab(), search(), ...panelViews()]
@@ -96,7 +97,7 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
     commands = ["provider", "model", "effort", "mode"].map((name) =>
       press((name === "mode" ? "Permission mode" : name[0].toUpperCase() + name.slice(1)) + " options", `#${name}-button`))
   } else if (is(".composer")) {
-    const prompt = find<HTMLTextAreaElement>("#prompt")
+    const prompt = find<PromptField>("#prompt")
     commands = [["Focus message", () => prompt?.focus()], ["Attach file", () => click("#file-input")],
       ["Slash commands", () => click("#show-slash")],
       ["Paste into message", () => prompt ? pasteIntoPrompt(prompt) : undefined, !prompt || prompt.disabled]]
@@ -122,7 +123,7 @@ export function contextCommands(target: Element, store: Store): {anchor: HTMLEle
       ["Collapse tool calls", () => document.querySelectorAll<HTMLButtonElement>("#history .card-toggle[aria-expanded=true]").forEach((toggle) => toggle.click())],
       ...newTab()]
   } else if (is(".dock")) {
-    commands = [["Focus message", () => find<HTMLTextAreaElement>("#prompt")?.focus()], search(),
+    commands = [["Focus message", () => find<PromptField>("#prompt")?.focus()], search(),
       ["Analytics", report("analytics")], ...newTab(), closeTab()]
   } else if (is(".topbar")) {
     commands = [...newTab(), search(), ...panelViews(), settings]

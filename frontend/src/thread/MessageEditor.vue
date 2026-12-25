@@ -35,7 +35,7 @@ async function submit() {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || !(event.target as HTMLElement).matches("textarea") || event.isComposing || event.keyCode === 229) return
+  if (event.defaultPrevented || !(event.target as HTMLElement).matches("textarea, prompt-field") || event.isComposing || event.keyCode === 229) return
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault()
     submit()

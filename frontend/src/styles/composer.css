@@ -1,70 +1,66 @@
 .dock { grid-row: 3; display: grid; gap: 6px; padding: 8px var(--side) max(8px, env(safe-area-inset-bottom)); overflow: hidden; background: transparent; }
 .status-band { gap: 0; color: var(--muted); }
 .composer[aria-disabled=true] { border-color: var(--line); }
-.composer[aria-disabled=true] textarea::placeholder { color: var(--muted); }
 .status-band > span { padding-inline: 6px; font-variant-numeric: tabular-nums; }
 .composer { border-radius: var(--radius); padding: 8px; background: var(--surface); }
-.composer:has(textarea:focus-visible) { outline: 1px solid var(--focus); outline-offset: 0; }
-.prompt-wrap textarea:focus-visible { outline: none; }
+.composer:has(:is(textarea, prompt-field):focus-visible) { outline: 1px solid var(--focus); outline-offset: 0; }
 .composer label { display: flex; align-items: baseline; gap: 8px; padding-inline: 6px; color: var(--muted); font-size: 12px; }
 .prompt-history-count { margin-inline-start: auto; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prompt-editor { font-weight: 400; }
 .prompt-editor[data-tables] { max-height: calc(var(--view-height) * .38); overflow-y: auto; scrollbar-gutter: stable; }
-.prompt-editor[data-tables] .prompt-wrap > * { max-height: none; scrollbar-gutter: auto; }
+.prompt-editor[data-tables] .prompt-text { max-height: none; scrollbar-gutter: auto; }
 /* An empty line above a table takes room only while the caret is in it. */
-.prompt-wrap[data-slim]:not(:focus-within) { height: 10px; overflow: hidden; }
-.prompt-wrap[data-slim] textarea { overflow: hidden; }
-.prompt-table { position: relative; padding: 2px 20px 20px 6px; }
-.prompt-table-scroll { overflow-x: auto; scrollbar-width: none; }
-.prompt-table table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.prompt-table :is(th, td) { padding: 0; border: 1px solid var(--edge); vertical-align: top; cursor: text; }
-.prompt-table th { background: var(--code-bg); }
-.prompt-table textarea { display: block; width: 100%; field-sizing: content; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 0; overflow: hidden; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-.prompt-table th textarea { font-weight: 600; }
-.prompt-table :is(th, td):focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.prompt-text[data-slim]:not(:focus) { height: 8px; min-height: 0; padding-block: 0; overflow: hidden; }
+.prompt-table { position: relative; padding: 0 24px 24px 0; }
+/* The padding holds the delete buttons, which sit on the edge of the table. */
+.prompt-table-scroll { padding: 10px 1px 0 10px; overflow-x: auto; scrollbar-width: none; }
+.prompt-table table { width: 100%; table-layout: fixed; }
+.prompt-table :is(th, td) { position: relative; padding: 0; cursor: text; }
+.prompt-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--line); }
+.prompt-table textarea { display: block; width: 100%; field-sizing: content; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 0; overflow: hidden; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.prompt-table :is(th, td):focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.prompt-table [data-doomed] { background: linear-gradient(var(--error-soft) 0 0), var(--panel); }
 .prompt-table textarea:focus-visible { outline: none; }
-.table-add { position: absolute; display: grid; place-items: center; min-height: 0; padding: 0; color: var(--muted); opacity: 0; }
-.table-add[data-side=right] { inset: 2px 2px 20px auto; width: 16px; }
-.table-add[data-side=bottom] { inset: auto 20px 2px 6px; height: 16px; }
+.table-cut { position: absolute; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 1px var(--edge); color: var(--muted); opacity: 0; pointer-events: none; }
+.table-cut[data-near] { opacity: 1; pointer-events: auto; }
+.table-cut::before { content: ""; position: absolute; inset: -5px; }
+.table-cut[data-axis=column] { top: -10px; left: calc(50% - 9px); }
+.table-cut[data-axis=row] { left: -10px; top: calc(50% - 9px); }
+.table-cut:is(:hover, :active):not(:disabled) { background: var(--error); color: var(--accent-ink); }
+.table-cut .icon { width: 11px; height: 11px; stroke-width: 2.4; }
+.table-add { position: absolute; display: grid; place-items: center; min-height: 0; padding: 0; border: 0; color: var(--muted); opacity: 0; }
+.table-add[data-side=right] { inset: 10px 2px 24px auto; width: 18px; }
+.table-add[data-side=bottom] { inset: auto 25px 2px 10px; height: 18px; }
 .table-add .icon { width: 12px; height: 12px; }
-.prompt-table:is(:hover, :focus-within) .table-add { opacity: 1; background: var(--hover); }
+.prompt-table:is(:hover, :focus-within) .table-add { opacity: 1; }
+.table-add:is(:hover, :active):not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+@media (pointer: coarse) {
+  .table-cut::before { inset: -11px; }
+}
 .table-sizes { display: grid; grid-template-columns: repeat(8, minmax(22px, 1fr)); gap: 3px; padding: 6px; }
 #table-menu { --count: 0 !important; }
 #table-menu.menu .table-sizes button[aria-label] { width: 100%; aspect-ratio: 1; min-height: 0; padding: 0; border: 1px solid var(--edge); border-radius: 0; background: transparent; animation: none; }
 #table-menu.menu .table-sizes button[aria-label][data-in] { border-color: var(--accent); background: var(--accent-soft); }
 #table-menu:has(.table-sizes) .menu-indicator { display: none; }
 .table-size { margin: 0; padding: 0 6px 4px; text-align: center; }
-.prompt-wrap { display: grid; }
-.prompt-wrap > * { grid-area: 1 / 1; }
-.prompt-wrap textarea, .prompt-mirror { display: block; width: 100%; min-height: 38px; max-height: calc(var(--view-height) * .38); border: 0; padding: 6px; font: inherit; font-size: 15px; line-height: 1.45; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-gutter: stable; }
-.prompt-wrap:has(.tok-fence) > :is(textarea, .prompt-mirror) { padding-inline: 12px; }
-.prompt-wrap textarea { field-sizing: content; height: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); position: relative; }
-.prompt-wrap textarea::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.prompt-mirror { overflow: hidden; isolation: isolate; word-break: normal; pointer-events: none; color: var(--text); }
-.prompt-mirror .prompt-suggestion { color: var(--muted); }
-.prompt-mirror .chip { color: var(--accent); }
-.prompt-mirror .mention { color: var(--accent); }
-.prompt-mirror .tok-code { background: var(--code-bg); border-radius: var(--radius); box-shadow: 0 0 0 2px var(--code-bg); color: light-dark(#8a4b12, #f2c9a0); }
-.prompt-mirror .tok-number { color: var(--accent); }
-/* The dot is drawn over the Markdown mark, which keeps its width. */
-.prompt-mirror .tok-bullet { position: relative; color: transparent; }
-.prompt-mirror .tok-bullet::before { content: "•"; position: absolute; inset-inline: -4px; text-align: center; color: var(--accent); }
-.prompt-mirror .tok-fence {
-  display: block;
-  position: relative;
-  color: var(--text);
-}
-/* Extend the panel without adding rows or shifting the mirrored text away from the caret. */
-.prompt-mirror .tok-fence::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -5px -9px;
-  border-radius: var(--radius);
-  background: var(--code-bg);
-}
-.prompt-mirror .fence-mark { visibility: hidden; }
-.prompt-mirror .tok-bold { color: var(--text); text-shadow: 0 0 .6px currentColor; }
-.prompt-mirror .tok-italic { color: light-dark(#3a4152, #cfd6e4); text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.prompt-text { display: block; position: relative; min-height: 38px; max-height: calc(var(--view-height) * .38); padding: 6px; overflow-y: auto; scrollbar-gutter: stable; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--text); cursor: text; }
+.prompt-text:focus-visible { outline: none; }
+.prompt-text::selection, .prompt-text ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.prompt-text[data-empty]::before { content: attr(data-placeholder); position: absolute; inset-inline: 6px; color: var(--muted); pointer-events: none; }
+.prompt-text > :last-child::after { content: var(--suffix, none); color: var(--muted); }
+.prompt-text .chip { color: var(--accent); }
+.prompt-text .tok-code { padding: 2px 0; border-radius: var(--radius); background: var(--code-bg); box-shadow: 0 0 0 2px var(--code-bg); color: light-dark(#8a4b12, #f2c9a0); font-family: var(--code-font); font-size: .87em; font-variant-ligatures: none; }
+.prompt-text .tok-bold { font-weight: 650; }
+.prompt-text .tok-italic { font-style: italic; }
+.prompt-item { --step: 1.6em; position: relative; margin-block: 2px; padding-inline-start: calc((var(--level) + 1) * var(--step) + .6em); line-height: 1.3; }
+/* The mark hangs in the indent, so every line of an item starts at the same place. */
+.item-lead { position: absolute; inset-inline-start: calc(var(--level) * var(--step)); width: calc(var(--step) + .6em); padding-inline-end: .1em; text-align: end; white-space: pre; color: var(--accent); }
+.item-space { font-size: 0; }
+.item-number { font-variant-numeric: tabular-nums; }
+.item-bullet { position: relative; color: transparent; }
+.item-bullet::before { content: "•"; position: absolute; inset-inline: -4px; text-align: center; color: var(--accent); }
+.prompt-code { margin-block: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); font-family: var(--code-font); font-size: var(--code-size); font-variant-ligatures: none; line-height: 1.5; tab-size: 4; }
+.prompt-code .fence-mark { color: var(--muted); }
 .tiles { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 4px 0 6px; padding: 0 6px; }
 .tile { position: relative; display: flex; align-items: center; height: 44px; max-width: 220px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); font-size: 12px; }
 .tile-preview { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 30px 0 10px; border: 0; border-radius: inherit; text-align: left; }
@@ -82,9 +78,8 @@
 .attachment-preview-body { min-width: 0; overflow: auto; }
 .attachment-preview-body:has(> img) { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; }
 .attachment-preview-body img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
-.attachment-preview-body pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, "Liberation Mono", monospace; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.attachment-preview-body pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--code-size)/1.5 var(--code-font); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .composer[data-drop] { outline: 1px dashed var(--accent); outline-offset: -1px; }
-.prompt-wrap textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-actions { justify-content: flex-end; }
 .waiting-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 30vh; overflow-y: auto; overflow-x: hidden; }
 .waiting-list li { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 32px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

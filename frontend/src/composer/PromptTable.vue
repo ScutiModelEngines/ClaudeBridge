@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {nextTick, ref} from "vue"
+import {computed, nextTick, ref} from "vue"
 import {addColumn, addRow, copiedCells, deleteColumn, deleteRow, fillCells, type Table} from "../lib/prompt-table"
 import Icon from "../ui/Icon.vue"
 import type {TableAction} from "./tableActions"
@@ -14,6 +14,10 @@ const emit = defineEmits<{
 }>()
 const root = ref<HTMLElement>()
 let at = {row: 0, column: 0} // the cell the table menu acts on
+const focused = ref<{row: number; column: number}>()
+const hovered = ref<{row: number; column: number}>()
+const near = computed(() => hovered.value ?? focused.value) // its row and column show their delete button
+const doomed = ref<{row?: number; column?: number}>({}) // what the delete button under the pointer would take
 
 function focusCell(row: number, column: number, end = true) {
   const cell = root.value?.querySelector<HTMLTextAreaElement>(`[data-cell="${row}-${column}"]`)
@@ -27,7 +31,7 @@ async function change(table: Table, row: number, column: number) {
   focusCell(Math.min(row, table.rows.length - 1), Math.min(column, table.rules.length - 1))
 }
 function onFocus(row: number, column: number) {
-  at = {row, column}
+  at = focused.value = {row, column}
   emit("active")
 }
 
@@ -41,6 +45,13 @@ function act(action: TableAction) {
   else if (action === "delete-row" && table.rows.length > 1) void change(deleteRow(table, row), row, column)
   else if (action === "delete-column" && table.rules.length > 1) void change(deleteColumn(table, column), row, column)
   else emit("remove")
+}
+
+function cut(action: "delete-row" | "delete-column", row: number, column: number) {
+  doomed.value = {}
+  hovered.value = undefined
+  at = {row, column}
+  act(action)
 }
 
 function onInput(event: Event, row: number, column: number) {
@@ -97,15 +108,23 @@ defineExpose({act, focusCell, focusLast: () => focusCell(props.table.rows.length
 </script>
 
 <template>
-  <div ref="root" class="prompt-table">
+  <div ref="root" class="prompt-table" @pointerleave="hovered = undefined" @focusout="focused = undefined">
     <div class="prompt-table-scroll">
       <table :style="{minWidth: table.rules.length * 88 + 'px'}">
         <tr v-for="(cells, row) in table.rows" :key="row">
-          <component :is="row ? 'td' : 'th'" v-for="(cell, column) in cells" :key="column" @mousedown.self.prevent="focusCell(row, column)">
+          <component :is="row ? 'td' : 'th'" v-for="(cell, column) in cells" :key="column"
+            :data-doomed="doomed.row === row || doomed.column === column ? '' : undefined"
+            @pointerenter="hovered = {row, column}" @mousedown.self.prevent="focusCell(row, column)">
             <textarea rows="1" :data-cell="row + '-' + column" :value="cell" :disabled="disabled"
               :aria-label="`${row ? 'Row ' + row : 'Heading'}, column ${column + 1}`"
               @input="onInput($event, row, column)" @focus="onFocus(row, column)" @paste="onPaste($event, row, column)"
               @keydown="onKeydown($event, row, column)" />
+            <button v-if="!row" type="button" class="table-cut" data-axis="column" tabindex="-1" :data-near="near?.column === column ? '' : undefined"
+              :aria-label="`Delete column ${column + 1}`" title="Delete column" :disabled="disabled" @mousedown.prevent
+              @pointerenter="doomed = {column}" @pointerleave="doomed = {}" @click="cut('delete-column', 0, column)"><Icon name="close" /></button>
+            <button v-if="!column" type="button" class="table-cut" data-axis="row" tabindex="-1" :data-near="near?.row === row ? '' : undefined"
+              :aria-label="row ? `Delete row ${row}` : 'Delete heading row'" title="Delete row" :disabled="disabled" @mousedown.prevent
+              @pointerenter="doomed = {row}" @pointerleave="doomed = {}" @click="cut('delete-row', row, 0)"><Icon name="close" /></button>
           </component>
         </tr>
       </table>

@@ -51,3 +51,46 @@ test("Text set from outside keeps the focused text box, and a new line in an emp
   expect(document.activeElement?.id).toBe("prompt")
   wrapper.unmount()
 })
+
+test("The delete buttons of a table remove their column or row, and Ctrl+Z brings it back", async () => {
+  const {wrapper, text} = setup("| a | b |\n| --- | --- |\n| c | d |")
+  await wrapper.find("[aria-label='Delete column 1']").trigger("click")
+  await flushPromises()
+  expect(text()).toBe("| b |\n| --- |\n| d |")
+  await wrapper.find("[aria-label='Delete row 1']").trigger("click")
+  await flushPromises()
+  expect(text()).toBe("| b |\n| --- |")
+  for (const before of ["| b |\n| --- |\n| d |", "| a | b |\n| --- | --- |\n| c | d |"]) {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}))
+    await flushPromises()
+    expect(text()).toBe(before)
+  }
+  wrapper.unmount()
+})
+
+test("The text field draws lists and code by line, keeps offsets, and undoes its edits", async () => {
+  const value = "hi **you**\n- one\n  - two\n\u2063code\n\u2064\n"
+  const {wrapper, text, key} = setup(value)
+  const box = wrapper.vm.input()!
+  expect([...box.children].map((node) => node.className)).toEqual(["prompt-line", "prompt-item", "prompt-item", "prompt-code", "prompt-line"])
+  expect([...box.children].map((node) => node.textContent).join("\n")).toBe(value)
+  expect((box.children[2] as HTMLElement).style.getPropertyValue("--level")).toBe("1")
+  box.focus()
+  for (const at of [0, 5, 13, 22, 28, value.length]) {
+    box.setSelectionRange(at, at)
+    expect(box.selectionStart).toBe(at)
+  }
+  box.setSelectionRange(21, 21)
+  key("Backspace")
+  await flushPromises()
+  expect(text()).toContain("- one\n- two\n")
+  key("Backspace")
+  await flushPromises()
+  expect(text()).toContain("- one\ntwo\n")
+  for (const back of ["- one\n- two\n", "- one\n  - two\n"]) {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}))
+    await flushPromises()
+    expect(text()).toContain(back)
+  }
+  wrapper.unmount()
+})
