@@ -2,8 +2,7 @@
 import {computed, inject, onBeforeUnmount, ref} from "vue"
 import type {Connection, ModelUpdates} from "../api/types"
 import {TransportKey} from "../store/types"
-import DefaultModelField from "./DefaultModelField.vue"
-import TierFields from "./TierFields.vue"
+import ModelsSection from "./ModelsSection.vue"
 import ToolButton from "./ToolButton.vue"
 import {NO_CATALOG, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
 import {useDefaultModel} from "./useDefaultModel"
@@ -83,25 +82,20 @@ if (codex && provider.signing_in) {
 
 <template>
   <form class="connections-card" novalidate @submit.prevent="save">
-    <section class="connections-section">
-      <h4>Models</h4>
-      <DefaultModelField v-model="defaultModel.value" :models="tiers.models" />
-      <TierFields :tiers="tiers" />
-      <div class="connections-toolbar">
-        <span class="connections-group">
-          <ToolButton ref="saveButton" submit label="Save models" icon="check" :class="codex && !provider.ready ? 'secondary' : 'primary'"
-            :work="saveWork" :hidden="!dirty" />
-          <ToolButton class="secondary" label="Revert the models" icon="undo" leaves :hidden="!dirty" :work="revert" />
-        </span>
-        <span class="connections-group">
-          <ToolButton :class="codex && !provider.ready ? 'primary' : 'secondary'" :label="signInLabel" icon="key"
-            :title="codex ? undefined : 'Opens a terminal tab that runs claude /login.'" :busy="signingIn" :work="signIn" />
-          <ToolButton class="secondary" label="Test connection" icon="pulse" :title="test.title" :busy="test.busy.value" :work="test.work" />
-        </span>
-        <span class="connections-group">
-          <ToolButton class="secondary" label="Refresh models: check the model catalog again" icon="retry" :work="refresh" />
-        </span>
-      </div>
-    </section>
+    <ModelsSection :tiers="tiers" :default-model="defaultModel">
+      <span class="connections-group">
+        <ToolButton ref="saveButton" submit label="Save models" icon="check" :class="codex && !provider.ready ? 'secondary' : 'primary'"
+          :work="saveWork" :hidden="!dirty" />
+        <ToolButton class="secondary" label="Revert the models" icon="undo" leaves :hidden="!dirty" :work="revert" />
+      </span>
+      <span class="connections-group">
+        <ToolButton :class="codex && !provider.ready ? 'primary' : 'secondary'" :label="signInLabel" icon="key"
+          :title="codex ? undefined : 'Opens a terminal tab that runs claude /login.'" :busy="signingIn" :work="signIn" />
+        <ToolButton class="secondary" label="Test connection" icon="pulse" :title="test.title" :busy="test.busy.value" :work="test.work" />
+      </span>
+      <span class="connections-group">
+        <ToolButton class="secondary" label="Refresh models: check the model catalog again" icon="retry" :work="refresh" />
+      </span>
+    </ModelsSection>
   </form>
 </template>

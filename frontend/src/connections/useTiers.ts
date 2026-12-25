@@ -1,6 +1,6 @@
 import {reactive} from "vue"
 import type {Connection, TierModels} from "../api/types"
-import {PICKERS, TIER_FIELDS, type TierId} from "./shared"
+import {TIER_FIELDS, type TierId} from "./shared"
 
 const DISMISSED = "connections-dismissed-updates"
 function readDismissed(): string[] {
@@ -8,10 +8,9 @@ function readDismissed(): string[] {
 }
 
 export interface Catalog { models?: string[]; old?: string[]; recommended?: TierModels }
-export interface TierOption { label: string; value: string; group: number }
+export interface ModelOption { label: string; value: string; group: number }
 
 export function useTiers(provider: Connection) {
-  // Codex and Claude pick from the models of their catalog; the other providers take any id.
   const own = provider.kind === "codex" || provider.kind === "claude"
   const state = reactive({
     fields: {haiku: "", sonnet: "", opus: "", fable: ""} as Record<TierId, string>,
@@ -35,19 +34,17 @@ export function useTiers(provider: Connection) {
   fill(provider)
 
   return reactive({
-    pick: own || PICKERS.includes(provider.id),
     fields: state.fields,
     fill,
     values,
     get dirty() { return snapshot() !== state.base },
-    get models() { return [...(state.catalog.models ?? []), ...(state.catalog.old ?? [])] },
-    options(id: TierId): TierOption[] {
-      const current = state.fields[id]
+    // What a menu offers beside its current model; for a tier, the recommended one is marked.
+    options(current: string, tier?: TierId): ModelOption[] {
       const older = new Set(own ? [] : state.catalog.old ?? []) // Codex and Claude list current models only
       const now = new Set([...(current && !older.has(current) ? [current] : []), ...(state.catalog.models ?? [])])
-      const option = (group: number) => (model: string): TierOption => ({
+      const option = (group: number) => (model: string): ModelOption => ({
         value: model, group,
-        label: state.catalog.recommended?.[id] === model ? model + " (recommended)" : model,
+        label: tier && state.catalog.recommended?.[tier] === model ? model + " (recommended)" : model,
       })
       return [...[...now].map(option(0)), ...[...older].filter((model) => !now.has(model)).map(option(1))]
     },

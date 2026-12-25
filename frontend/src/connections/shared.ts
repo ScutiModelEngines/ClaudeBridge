@@ -13,6 +13,7 @@ export const NO_CATALOG: Record<string, string> = {
   anthropic: "No model list: save the API key first.",
   openai: "No model list: save the API key first.",
   deepseek: "No model list: save the API key first.",
+  openrouter: "No model list: save the API key first.",
   minimax: "MiniMax publishes no model list: only the shipped models are offered.",
 }
 

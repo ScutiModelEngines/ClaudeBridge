@@ -37,25 +37,25 @@
 .connections-section { position: relative; display: grid; gap: 10px; min-width: 0; }
 .connections-section + .connections-section { padding-block-start: 16px; border-top: 1px solid var(--line); }
 .connections-card h4 { font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: .02em; }
-.connections-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.connections-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; align-items: start; }
 .connections-fields .wide { grid-column: 1 / -1; }
 .connections-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
-.connections-section > .connections-field { margin-block-end: 8px; }
 .connections-label { font-size: 12px; font-weight: 600; color: var(--text); }
 .connections-field input, .connections-field select { width: 100%; min-width: 0; padding: 8px 12px; }
 .connections-hint { margin: 0; line-height: 1.45; }
 .connections-section > h4:first-child { margin-block-start: 0; }
-.connections-section > h4:has(+ .connections-hint) { margin-block-end: -8px; }
-.connections-section > h4 + .connections-hint { margin-block-end: 16px; }
-.connections-update { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); text-align: start; cursor: pointer; }
-/* room for the offer of a newer version */
-.connections-tiers[data-pick] .connections-field { grid-template-rows: auto auto minmax(20px, auto); }
-.connections-tiers .connections-update { min-height: 0; line-height: 1.4; align-self: start; }
-.connections-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-inline: -6px; }
-.connections-offer .connections-update { padding: 2px 6px; border-radius: var(--radius); }
-.connections-offer .connections-update:nth-child(2) { margin-inline-start: auto; }
-.connections-offer .connections-update:nth-child(3) { color: var(--muted); }
-.connections-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.connections-label-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.connections-update { padding: 0; border: 0; background: none; color: var(--accent); text-align: start; cursor: pointer; }
+/* The offer of a newer version sits in the label's line: a field with one is as tall as the others. */
+.connections-offer { display: flex; align-items: center; min-width: 0; margin-block: -4px; margin-inline-start: auto; }
+.connections-offer .connections-update { min-height: 0; padding: 2px 6px; border-radius: var(--radius); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connections-offer .connections-update:last-child { flex: none; color: var(--muted); }
+.connections-offer .icon { display: block; width: 12px; height: 16px; }
+.model-menu .model-search { position: sticky; top: 0; z-index: 2; display: block; width: 100%; margin-block-end: 4px; padding: 8px 10px; }
+.model-menu .model-search:focus-visible { outline-offset: -2px; }
+.model-menu .menu-body[data-fade-top] { mask-image: none; } /* the search field stays readable while the list scrolls */
+.model-menu button { overflow-wrap: anywhere; }
+.model-more { margin: 0; padding: 6px 10px; }
 .connections-toolbar { position: absolute; top: -8px; inset-inline-end: -6px; display: flex; gap: 14px; }
 .connections-section + .connections-section .connections-toolbar { top: 8px; } /* below the rule and its padding */
 .connections-card > .connections-toolbar { position: static; justify-content: flex-end; margin-block-start: -8px; }

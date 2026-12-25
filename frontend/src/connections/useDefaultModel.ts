@@ -11,3 +11,5 @@ export function useDefaultModel(provider: Connection) {
   fill(provider)
   return reactive({value, dirty, fill, revert})
 }
+
+export type DefaultModel = ReturnType<typeof useDefaultModel>
