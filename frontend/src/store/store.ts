@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import type { Attachment, Event, ProviderRow, SessionFields, SessionRow, Transport } from "../api/types";
+import { chooseFolder } from "../dialogs/folder/choose-folder";
 import type { SessionState, Store, StoreState } from "./types";
 import { canSend, dispatchEvent, eventStart, type PermissionRequest, type SessionMessage, type StoreCtx } from "./store-events";
 
@@ -260,11 +261,11 @@ export function createStore(transport: Transport): Store {
       state.panelOpen = open;
       notify();
     },
-    // The bridge opens the Windows folder dialog; the session restarts in the chosen folder.
+    // The bridge opens the Windows folder dialog or lists its folders; the session restarts in the chosen folder.
     async setFolder(): Promise<void> {
       const id = state.activeId;
       if (id === null) return;
-      const {path} = await api.pickFolder(state.byId[id].meta.cwd ?? "");
+      const path = await chooseFolder(api, state.byId[id].meta.cwd ?? "");
       if (!path) return;
       snapshot(await api.patchSession(id, {cwd: path}));
       notify();

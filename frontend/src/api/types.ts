@@ -133,6 +133,13 @@ export interface ModelUsage { messages: number; input_tokens: number; output_tok
 export interface Insights { scope: string; sessions: {origin: string; models: Record<string, ModelUsage>; tool_calls: number; tool_errors: Record<string, number>}[] }
 export interface Diagnostics { claude_cli: boolean; python: boolean; session_guard: boolean; transcript_directory: boolean; mcp_catalog: boolean; router_model_capabilities: string; network_probes: string }
 
+/** The folders inside `path`, from the server version. */
+export interface FolderListing {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+}
+
 export interface Transport {
   listSessions: () => Promise<SessionRow[]>;
   createSession: (fields: SessionFields) => Promise<SessionRow>;
@@ -156,7 +163,7 @@ export interface Transport {
   applyUpdate: () => Promise<void>;
   updateLog: () => Promise<{ log: string }>;
   testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
-  pickFolder: (start: string) => Promise<{ path: string | null }>;
+  pickFolder: (start: string, name?: string) => Promise<{ path: string | null; listing?: FolderListing }>;
   putSettings: (fields: Partial<Settings>) => Promise<Settings>;
   listMcp: () => Promise<{servers: McpServer[]}>;
   setMcp: (id: string, enabled: boolean) => Promise<{servers: McpServer[]}>;

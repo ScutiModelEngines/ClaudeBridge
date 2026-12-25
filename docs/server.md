@@ -35,7 +35,7 @@ Port, bind address and memory limit are `SERVICE_PORT`, `SERVICE_BIND` and `MEMO
 
 ## Differences from the Windows version
 
-- Folders are typed, there is no folder window.
+- The folder button lists the folders in `projects/` and can make a new one.
 - Restart works; stop and update do not. Update by installing again.
 - A deleted chat goes to `data/home/.claude-bridge/trash`.
 - Only the web UI: no `cli.bat`, no tray icon.

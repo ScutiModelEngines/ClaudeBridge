@@ -5,15 +5,12 @@ import asyncio
 import os
 
 from src.errors import BridgeError
-from src.server.mode import SERVER
 from src.tiers import ROOT
 from src.ui.child_process import NO_WINDOW
 
 
 async def pick_folder(start: str) -> str | None:
     """Ask Windows for a folder. The bridge runs on the same machine as the browser. None when cancelled."""
-    if SERVER:
-        raise BridgeError(409, "Type the folder path, for example /projects/my-app. The server has no folder window.")
     try:
         process = await asyncio.create_subprocess_exec(
             "powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "pick-folder.ps1"),

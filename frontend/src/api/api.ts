@@ -37,7 +37,7 @@ export const applyUpdate: Transport["applyUpdate"] = () => request("update", "PO
 export const updateLog: Transport["updateLog"] = () => request("update/log");
 export const testRoute: Transport["testRoute"] = (provider: string, model?: string) =>
   request("test", "POST", model ? { provider, model } : { provider });
-export const pickFolder: Transport["pickFolder"] = (start: string) => request("folder", "POST", { start });
+export const pickFolder: Transport["pickFolder"] = (start: string, name?: string) => request("folder", "POST", { start, name });
 export const putSettings: Transport["putSettings"] = (fields) => request("settings", "PUT", fields);
 export const listMcp: Transport["listMcp"] = () => request("mcp");
 export const setMcp: Transport["setMcp"] = (id: string, enabled: boolean) =>

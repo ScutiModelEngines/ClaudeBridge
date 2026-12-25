@@ -76,8 +76,11 @@ export const demoSettings = {
   async testRoute() {
     return { ok: true, message: "Demo data." };
   },
-  async pickFolder() {
-    return { path: "D:\\Work\\ClaudeBridge" };
+  async pickFolder(start: string, name?: string) {
+    const path = name ? `${start}/${name}` : start.startsWith("/projects") ? start : "/projects";
+    const names = path === "/projects" ? ["claude-bridge", "notes", "website"] : [];
+    return { path: null, listing: { path, parent: path === "/projects" ? null : path.slice(0, path.lastIndexOf("/")),
+      folders: names.map((each) => ({ name: each, path: `${path}/${each}` })) } };
   },
   async getSettings() {
     return { ...currentSettings };

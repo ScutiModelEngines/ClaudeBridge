@@ -21,6 +21,7 @@ import ConnectionsDialog from "./connections/ConnectionsDialog.vue"
 import AttachmentPreview from "./dialogs/AttachmentPreview.vue"
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue"
 import EndSessionDialog from "./dialogs/EndSessionDialog.vue"
+import FolderDialog from "./dialogs/folder/FolderDialog.vue"
 import McpDialog from "./dialogs/McpDialog.vue"
 import InfoDialog from "./dialogs/session/InfoDialog.vue"
 import NewSessionDialog from "./dialogs/session/NewSessionDialog.vue"
@@ -187,6 +188,7 @@ defineExpose({chat: {ready, showPreview}})
   <ConnectionsDialog />
   <McpDialog />
   <SettingsDialog />
+  <FolderDialog />
   <EndSessionDialog />
   <ConfirmDialog />
   <AttachmentPreview />

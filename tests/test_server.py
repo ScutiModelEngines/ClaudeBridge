@@ -10,9 +10,11 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 from src import key_file
+from src.errors import BridgeError
 from src.server import accounts as accounts_module
 from src.server.access import COOKIE, ServerAccess
 from src.server.accounts import Accounts
+from src.server.folders import listing
 from tools import server_data
 
 HOST = "http://server.local:29654"
@@ -116,3 +118,20 @@ def test_moved_keys_are_locked_again_and_only_known_providers_go(tmp_path, monke
     assert "sk-plain" not in json.dumps(routers)
     assert key_file.unprotect(routers["freemodels"].pop("key"), tmp_path) == "sk-plain"
     assert routers == {"freemodels": {"url": "http://server.local:29659", "window": 5}, "deepseek": {}}
+
+
+def test_the_folder_picker_stays_inside_the_projects_folder(tmp_path):
+    root = tmp_path / "projects"
+    (root / "app" / "src").mkdir(parents=True)
+    (root / ".hidden").mkdir()
+    (tmp_path / "other").mkdir()
+    top = listing("", root=root)
+    assert top["parent"] is None and [folder["name"] for folder in top["folders"]] == ["app"]
+    assert listing(str(root / "app"), root=root)["parent"] == top["path"]
+    for outside in (str(tmp_path / "other"), str(root / ".." / "other"), str(root / "missing")):
+        assert listing(outside, root=root) == top
+    assert listing("", "new", root=root)["path"] == f"{top['path']}/new"
+    for name, status in (("new", 409), ("../other2", 400), ("a\\b", 400), (".git", 400)):
+        with pytest.raises(BridgeError) as refused:
+            listing("", name, root=root)
+        assert refused.value.status == status

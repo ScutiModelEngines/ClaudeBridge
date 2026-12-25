@@ -9,6 +9,7 @@ import {useDialogs} from "../../ui/dialogs"
 import SelectMenu from "../../ui/SelectMenu.vue"
 import Icon from "../../ui/Icon.vue"
 import {toast, toastError} from "../../ui/toasts"
+import {chooseFolder} from "../folder/choose-folder"
 import HistoryList from "./HistoryList.vue"
 import TestButton from "./TestButton.vue"
 import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
@@ -95,12 +96,12 @@ async function load() {
 onMounted(load)
 onBeforeUnmount(() => { alive = false })
 
-// The browser cannot read a folder path, so the bridge opens the Windows folder dialog.
+// The browser cannot read a folder path, so the bridge opens the Windows folder dialog or lists its folders.
 async function browse() {
   if (browseBusy.value) return
   browseBusy.value = true
   try {
-    const {path} = await api.pickFolder(cwd.value)
+    const path = await chooseFolder(api, cwd.value)
     if (path && alive) {
       cwd.value = path
       cwdInvalid.value = false

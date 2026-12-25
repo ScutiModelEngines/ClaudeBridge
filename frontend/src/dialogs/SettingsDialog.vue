@@ -10,6 +10,7 @@ import AppDialog from "../ui/AppDialog.vue"
 import SelectMenu from "../ui/SelectMenu.vue"
 import Icon from "../ui/Icon.vue"
 import {toastError} from "../ui/toasts"
+import {chooseFolder} from "./folder/choose-folder"
 
 const store = inject(StoreKey) as Store
 const api = inject(TransportKey) as Transport
@@ -124,13 +125,13 @@ async function submit() {
   }
 }
 
-// The browser cannot read a folder path, so the bridge opens the Windows folder dialog.
+// The browser cannot read a folder path, so the bridge opens the Windows folder dialog or lists its folders.
 async function browse() {
   if (browseBusy.value) return
   const version = opening
   browseBusy.value = true
   try {
-    const {path} = await api.pickFolder(cwd.value)
+    const path = await chooseFolder(api, cwd.value)
     if (path && open.value && version === opening) cwd.value = path
   } catch (failure) {
     if (open.value && version === opening) toastError(failure)

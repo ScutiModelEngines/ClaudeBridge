@@ -11,6 +11,8 @@ from starlette.routing import BaseRoute, Route
 
 from src.default_models import DEFAULT, load_default, offered
 from src.errors import BridgeError
+from src.server.folders import listing
+from src.server.mode import SERVER
 from src.tiers import ROOT
 from src.ui.folder_dialog import pick_folder
 from src.ui.providers.provider_ids import in_use
@@ -78,7 +80,11 @@ class SettingsRoutes:
         return await self.settings(request)
 
     async def folder(self, request: Request) -> Response:
-        body = await json_body(request, {"start"})
+        body = await json_body(request, {"start", "name"})
         start = body.get("start", "")
-        path = await pick_folder(start if isinstance(start, str) and "\0" not in start else "")
+        start = start if isinstance(start, str) and "\0" not in start else ""
+        if SERVER:
+            name = text_field("name", body.get("name", ""))
+            return JSONResponse({"path": None, "listing": await asyncio.to_thread(listing, start, name)})
+        path = await pick_folder(start)
         return JSONResponse({"path": path})

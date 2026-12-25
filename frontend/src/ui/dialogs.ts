@@ -3,7 +3,7 @@ import { reactive } from "vue"
 export type DialogName =
   | "new-session" | "settings" | "end-session" | "confirm"
   | "attachment-preview" | "info" | "share" | "mcp"
-  | "connections" | "workflow" | "environment"
+  | "connections" | "workflow" | "environment" | "folder"
 
 export interface ConfirmOptions {
   title: string
