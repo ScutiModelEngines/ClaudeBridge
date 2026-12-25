@@ -1,6 +1,7 @@
 #providers-page .connections-layout { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr) auto; }
 @media (max-width: 699px) { #providers-page .connections-layout { grid-template-rows: auto minmax(0, 1fr) auto; } }
-#providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; }
+/* will-change: Chromium leaves pieces of a mark that slides inside a rounded scroll box, unless the box has its own layer. */
+#providers-page .connections-list { position: relative; align-self: start; max-height: 100%; overflow-y: auto; will-change: transform; }
 #providers-page .connections-detail { min-height: 0; overflow-y: auto; }
 
 .bar-indicator { position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; background: var(--hover); opacity: 0; pointer-events: none; z-index: 0;
