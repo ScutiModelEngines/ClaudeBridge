@@ -1,7 +1,7 @@
 """The providers of the web UI, their tiers and their names."""
 from __future__ import annotations
 
-from src.freemodels_choices import PUBLIC_MODELS, is_public_model
+from src.freemodels_choices import BY_TIER as FREEMODELS_BY_TIER, PUBLIC_MODELS, is_public_model
 from src.providers import api_providers
 
 # Providers of their own until FreeRouter took them over: saved conversations still name them.
@@ -17,8 +17,6 @@ class OpenIds(tuple):
 
 FREEMODELS_MODELS = OpenIds(PUBLIC_MODELS)
 FREEMODELS_LABELS = dict(PUBLIC_MODELS)
-FREEMODELS_BY_TIER = {"haiku": "freemodels-light", "sonnet": "freemodels-standard",
-                      "opus": "freemodels-heavy", "fable": "freemodels-extreme"}
 FREEMODELS_TIER = {model: tier for tier, model in FREEMODELS_BY_TIER.items()}
 # API key providers of providers.json: ids in file order, with the table entries that name them.
 API_TABLE = api_providers()

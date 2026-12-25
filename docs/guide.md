@@ -117,6 +117,8 @@ Check a new id with `uv run python -m tools.probe <model>`. Not every listed mod
 
 A plugin or agent that names a full Claude id (`claude-sonnet-5-5`) gets the model of that tier.
 
+FreeRouter picks the model of each tier itself. To run a tier on one model instead, put its `freemodels-` id in that tier's field under Connections > FreeRouter. It holds for web and `cli.bat` sessions from the next request, open ones included. The tier's own id (`freemodels-light`, `freemodels-standard`, `freemodels-heavy`, `freemodels-extreme`) gives the choice back to FreeRouter.
+
 A new session starts on the sonnet tier unless you give `--model` or set a **Default model** for the provider in the web UI's Connections modal. That field takes any model id of the provider (`gpt-` ids for Codex and the OpenAI API, `claude-` ids for Claude and the Anthropic API, `freemodels-` ids for FreeRouter). It is saved in `%USERPROFILE%\.claude-bridge\default-models.json`, holds for web and `cli.bat` sessions, and goes before the default model in Settings. With one set, `cli.bat` does not ask for a FreeRouter model while that model is available. Without one, a Claude session in `cli.bat` starts on Claude Code's own default. With `--continue` or `--resume <id>`, the session gets its own last model again (Claude Code alone would use its default). A conversation picked from the bridge's list gets its own model too.
 
 ## Mods

@@ -225,6 +225,32 @@ def test_choices_list_tiers_and_named_models(service, tmp_path):
     run(service, tmp_path, check)
 
 
+def test_a_tier_runs_on_the_model_set_for_it(service, tmp_path, bridge_home):
+    def tiers(**entry):
+        (bridge_home / "routers.json").write_text(json.dumps({"freemodels": entry}))
+
+    async def check(client, relay):
+        tiers(haiku="freemodels-qwen4", sonnet="freemodels-standard", opus="not a model")
+        await ask(client)
+        assert json.loads(service.asked[-1].content) == {**BODY, "model": "freemodels-qwen4"}
+        for model in ("freemodels-standard", "freemodels-heavy", "freemodels-other"):
+            await ask(client, model=model)
+            assert json.loads(service.asked[-1].content)["model"] == model
+        await client.post("/freemodels/v1/messages/count_tokens", json=BODY)
+        assert json.loads(service.asked[-1].content)["model"] == "freemodels-qwen4"
+        light = (await client.get("/web/api/freemodels/choices")).json()["tiers"][0]
+        assert (light["id"], light["label"], light["available"]) == ("freemodels-light", "Light · Qwen4", False)
+        both = {"id": "freemodels-heavy", "display_name": "Heavy", "available": False}
+        service.models = lambda: httpx.Response(200, json={"data": [*MODELS["data"], both]})
+        tiers(haiku="freemodels-qwen4", opus="freemodels-light")  # one swap only, as in the relay
+        heavy = (await client.get("/web/api/freemodels/choices")).json()["tiers"][1]
+        assert (heavy["label"], heavy["available"]) == ("Heavy · Light", True)
+        tiers(haiku="freemodels-gone")
+        light = (await client.get("/web/api/freemodels/choices")).json()["tiers"][0]
+        assert (light["label"], light["available"]) == ("Light · freemodels-gone", False)
+    run(service, tmp_path, check)
+
+
 def test_manager_shows_a_route_only_on_its_session(tmp_path):
     from collections import deque
 

@@ -15,10 +15,11 @@ from src.model_updates import newer_model, newest_with, sort_models, split_older
 from src.provider_settings import saved
 from src.providers import api_providers
 from src.tiers import MODEL_ID, load_claude_tiers, load_tiers
-from src.ui.providers.provider_ids import MODELS
+from src.ui.providers.provider_ids import FREEMODELS_BY_TIER, MODELS
 
-# FreeRouter chooses the model and its window itself. Its id is older than its name.
-FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659", "window": 128000}}
+# FreeRouter chooses the model of a tier itself, unless another one is set for the tier. Its id is older than its name.
+FREEROUTER = {"freemodels": {"name": "FreeRouter", "url": "http://scutiserver1.local:29659", "window": 128000,
+                             **FREEMODELS_BY_TIER}}
 
 
 def key_providers() -> dict[str, dict]:

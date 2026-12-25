@@ -86,9 +86,9 @@ try {
     $catalog = Get-ProviderCatalog $id $url $key
     if ($catalog.error) { Write-Host "${name}: $($catalog.error). Settings were kept."; exit 1 }
     $settings = @{ url = $url; key = (ConvertFrom-SecureString $key) }
-    # FreeRouter chooses models itself. Anthropic has no window to choose; its tier models are set in the web UI (providers.json has the defaults).
+    # The tier models and window of FreeRouter and Anthropic are set in the web UI.
     if ($defaults.auth -ceq 'api_key' -or $id -ceq 'freemodels') {
-        if ($saved.window) { $settings.window = [int]$saved.window }  # set in the web UI
+        foreach ($field in $routerTiers + 'window') { if ($saved.$field) { $settings[$field] = $saved.$field } }
         Save-Router $id $settings
         Write-Host "$name settings saved."
         return

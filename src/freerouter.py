@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from src.errors import BridgeError
-from src.freemodels_choices import SESSION_ID, TIER_IDS
+from src.freemodels_choices import SESSION_ID, TIER_IDS, tier_overrides, with_tier_model
 from src.freerouter_client import FreeRouterClient, refused
 from src.request_body import read_body
 from src.route_news import NO_ROUTE, RouteNews, RouteWatch
@@ -80,7 +80,7 @@ class FreeRouter:
         return await self._relay(request, "/v1/messages/count_tokens")
 
     async def _relay(self, request: Request, path: str) -> Response:
-        body = await read_body(request, final=True)
+        body = await asyncio.to_thread(with_tier_model, await read_body(request, final=True))
         session = request.headers.get("x-claude-code-session-id", "")
         headers = {"content-type": "application/json", "accept-encoding": "identity", "user-agent": "claude-bridge"}
         watch = RouteWatch(None, self._poll_interval)
@@ -160,11 +160,19 @@ class FreeRouter:
         """The tiers and named models, in FreeRouter's order. Raises BridgeError when it cannot be asked."""
         answer = await self._client.get("/v1/models", STATUS_TIMEOUT)
         try:
-            return [{"id": row["id"], "label": row["display_name"], "available": row["available"] is True,
+            rows = [{"id": row["id"], "label": row["display_name"], "available": row["available"] is True,
                      "tier": row.get("tier"), "group": row.get("group", 0), "pinned": row.get("pinned", False)}
                     for row in answer["data"]]
         except (KeyError, TypeError, AttributeError):
             raise BridgeError(502, "FreeRouter sent an unusable model list.") from None
+        named = {row["id"]: row for row in rows}
+        shown = dict(named)
+        for tier, model in (await asyncio.to_thread(tier_overrides)).items():
+            if tier in named:
+                target = named.get(model, {"label": model, "available": False})
+                shown[tier] = {**named[tier], "label": f"{named[tier]['label']} · {target['label']}",
+                               "available": target["available"]}
+        return [shown[row["id"]] for row in rows]
 
     async def ui_choices(self, request: Request) -> Response:
         models = await self.models()

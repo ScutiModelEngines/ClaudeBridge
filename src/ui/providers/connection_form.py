@@ -53,6 +53,8 @@ def connection_form(body: dict, provider_id: str, spec: dict) -> ConnectionForm:
     for tier, model in tiers.items():
         if not isinstance(model, str) or not NO_SPACES.match(model):
             raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
+        if provider_id in FREEROUTER and not is_public_model(model):
+            raise BridgeError(400, f"{tier} needs a freemodels- id, for example freemodels-heavy.")
         if spec.get("auth") == "bridge" and not MODEL_ID.fullmatch(model):  # the bridge sends GPT ids only
             raise BridgeError(400, f"{tier} needs a gpt- model id.")
         if spec.get("auth") == "api_key" and not CLAUDE_MODEL_ID.fullmatch(model):

@@ -251,6 +251,9 @@ def test_default_model_is_saved_checked_and_started_on(tmp_path, monkeypatch):
             assert saved.json()["model"] == "openai/gpt-6.2:free"
             assert (await put("openrouter", **router)).json()["model"] == "openai/gpt-6.2:free"  # left out: kept
             assert (await put("freemodels", url="http://lan.local:2", model="freemodels-heavy")).status_code == 200
+            row = (await put("freemodels", url="http://lan.local:2", opus="freemodels-qwen4")).json()
+            assert row["tiers"] and (row["haiku"], row["opus"]) == ("freemodels-light", "freemodels-qwen4")
+            assert (await put("freemodels", url="http://lan.local:2", opus="gpt-6.2-sol")).status_code == 400
             assert (await put("codex", sonnet="gpt-6.1-sol", model="gpt-6-old")).json()["model"] == "gpt-6-old"
             for provider, body in (("openrouter", {**router, "model": "--flag"}), ("codex", {"sonnet": "gpt-x", "model": "o9"}),
                                    ("claude", {"sonnet": "claude-s", "model": "gpt-x"}),

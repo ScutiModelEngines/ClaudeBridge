@@ -20,7 +20,6 @@ const freeRouter = provider.kind === "freerouter"
 const picker = PICKERS.includes(provider.id)
 const tiers = provider.tiers ? useTiers(provider) : null
 const defaultModel = useDefaultModel(provider)
-const freeModels = ref<string[]>([])
 
 const url = ref("")
 const windowSize = ref("")
@@ -58,7 +57,7 @@ const refresh = useCatalogRefresh(api, provider, host, apply)
 async function loadModels(row: Connection) {
   if (freeRouter) {
     const list = (await api.listProviders().catch(() => [])).find(({id}) => id === "freemodels")
-    freeModels.value = Object.keys(list?.model_labels ?? {})
+    tiers?.suggest(Object.keys(list?.model_labels ?? {}))
     return
   }
   if (!tiers) return
@@ -138,7 +137,7 @@ if (freeRouter && provider.ready) void test.auto()
   <form class="connections-card" novalidate @submit.prevent="save">
     <section class="connections-section">
       <h4>Models</h4>
-      <DefaultModelField v-model="defaultModel.value" :models="tiers?.models ?? freeModels" />
+      <DefaultModelField v-model="defaultModel.value" :models="tiers?.models ?? []" />
       <TierFields v-if="tiers" :tiers="tiers" />
       <p class="connections-hint small muted" :hidden="!modelsNote">{{ modelsNote }}</p>
       <div class="connections-toolbar">
