@@ -48,6 +48,21 @@ test("Model text cannot add HTML, and local links go to the session file API", (
     expect.stringMatching(/sessions\/s%201\/file\?path=out%2Fr%20%22x\.txt$/), "https://example.com"])
 })
 
+test("Artifacts and files of the session get a place in the answer; other pictures are never fetched", () => {
+  const text = "```svg artifact A \"map\"\n<svg onload=x()></svg>\n```\n```html\n<b>code</b>\n```\n"
+    + "![Chart](out/chart.png) ![Web](https://example.com/a.png) ![Data](notes.csv)"
+  const body = document.createElement("div")
+  body.innerHTML = markdownHtml(text, "s1", false)
+  const [artifact, chart, ...rest] = [...body.querySelectorAll<HTMLElement>(".show-slot")].map(({dataset}) => ({...dataset}))
+  expect(artifact).toEqual({code: "<svg onload=x()></svg>\n", title: 'A "map"'})
+  expect(chart).toMatchObject({title: "Chart", path: "out/chart.png", href: expect.stringMatching(/sessions\/s1\/file\?path=out%2Fchart\.png$/)})
+  expect(rest).toEqual([])
+  expect(body.querySelector("svg, img")).toBe(null)
+  expect(body.textContent).toContain("<b>code</b>")
+  expect(body.textContent).toContain("Web Data")
+  expect(markdownHtml(text, "s1", true)).not.toContain("show-slot") // still streaming
+})
+
 test("The closing line names each routed model by its short name and gives one model's speed inline", () => {
   const base = {duration_s: 56, provider: "freemodels", model: "sonnet"}
   const routed = turnSummary({...base, speeds: [{model: "x", tokens_per_s: 9}], worked: [

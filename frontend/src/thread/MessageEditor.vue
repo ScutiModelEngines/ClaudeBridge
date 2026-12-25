@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, inject, onMounted, ref} from "vue"
+import {onFormatInput, onFormatKey, onFormatPaste} from "../composer/textFormatting"
 import {StoreKey, type SessionMessage} from "../store/types"
+import {hasTable} from "../lib/prompt-table"
 import {filesOf} from "./message-text"
 import {ThreadKey} from "./types"
 
@@ -38,6 +40,7 @@ async function submit() {
 }
 
 function keydown(event: KeyboardEvent) {
+  onFormatKey(event)
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault()
@@ -51,7 +54,8 @@ function keydown(event: KeyboardEvent) {
 
 <template>
   <form class="message-edit" @submit.prevent="submit">
-    <textarea ref="input" v-model="text" rows="2" aria-label="Edit message" @keydown="keydown"></textarea>
+    <textarea ref="input" v-model="text" rows="2" aria-label="Edit message"
+      :data-table="hasTable(text) || undefined" @keydown="keydown" @beforeinput="onFormatInput($event as InputEvent)" @paste="onFormatPaste"></textarea>
     <div class="message-edit-actions row">
       <button type="button" class="secondary" @click="close">Cancel</button>
       <button type="submit" class="primary" :disabled="blocked">Resend</button>

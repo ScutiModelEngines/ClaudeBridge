@@ -32,7 +32,7 @@ export function useAttachments(activeId: Ref<string | null>, focusBox: () => voi
   }
   function onPaste(event: ClipboardEvent) {
     const pasted = [...(event.clipboardData?.files ?? [])]
-    if (!pasted.length) return
+    if (!pasted.length || event.defaultPrevented) return
     event.preventDefault()
     void addFiles(pasted)
   }

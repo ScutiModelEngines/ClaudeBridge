@@ -131,7 +131,7 @@ function closeDialog() {
         <Icon name="close" />
       </button>
     </div>
-    <p class="mcp-note small muted">For FreeRouter sessions. Changes apply to new ones.</p>
+    <p class="mcp-note small muted">Speech, images and video work in every session, the others in FreeRouter sessions. All go through FreeRouter. Changes apply to new sessions.</p>
     <p class="small muted" role="status">{{ status }}</p>
     <ul class="mcp-list">
       <li v-for="server in rows ?? []" :key="server.id" class="mcp-row row spread" :data-id="server.id">

@@ -84,7 +84,7 @@ The web UI has an **MCP servers** window (in the ClaudeBridge menu at the bottom
 
 **Web search** gives FreeRouter sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` on FreeRouter, with the address and key saved in Connections. This needs a FreeRouter that has the call; an older one gives an error that says to update it. Codex, Claude and API key sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
 
-The other servers, all for FreeRouter sessions:
+The other servers. Text to speech, images and video work in the sessions of every provider; the rest only in FreeRouter sessions. All of them send their input to FreeRouter:
 
 | Server | Tool | What it does |
 |---|---|---|
@@ -97,6 +97,8 @@ The other servers, all for FreeRouter sessions:
 | Video | `generate_video` | Saves a generated video |
 
 Saved files go to `~/.claude-bridge/media/`. The web UI shows images and plays audio and video under the tool call. Nothing deletes these files.
+
+The web chat also shows what an answer holds: `svg artifact` and `html artifact` code blocks run as small pages, and `![title](relative/path)` shows an image, audio, video or HTML file of the project folder. The pages run in a sandbox: they cannot reach the network, the bridge or the chat. Web sessions tell the model about this; `cli.bat` sessions do not, because a terminal cannot draw them.
 
 FreeRouter picks the model of each tool and tries the next free one when it fails. Choose another model on its **Media** page; embeddings always need a choice there. An error of a tool repeats what FreeRouter said.
 

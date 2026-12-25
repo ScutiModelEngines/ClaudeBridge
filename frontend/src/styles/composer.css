@@ -19,6 +19,17 @@
 .prompt-mirror .chip { color: var(--accent); }
 .prompt-mirror .mention { color: var(--accent); }
 .prompt-mirror .tok-code { background: var(--code-bg); border-radius: var(--radius); box-shadow: 0 0 0 2px var(--code-bg); color: light-dark(#8a4b12, #f2c9a0); }
+.prompt-wrap:has(.tok-table) > :is(textarea, .prompt-mirror), .message-edit textarea[data-table] { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; }
+.prompt-mirror .tok-number { color: var(--accent); }
+/* Lines and dots are drawn over the Markdown marks, which keep their width. */
+.prompt-mirror :is(.tok-bullet, .tok-bar, .tok-rule) { position: relative; color: transparent; }
+.prompt-mirror .tok-bullet::before { content: "•"; position: absolute; inset-inline: -4px; text-align: center; color: var(--accent); }
+.prompt-mirror :is(.tok-table, .tok-row) { display: block; }
+.prompt-mirror .tok-table { width: fit-content; clip-path: inset(-1px calc(.5ch - 1px)); } /* ends at the outer bars */
+.prompt-mirror .tok-row { box-shadow: 0 1px var(--edge); }
+.prompt-mirror .tok-row:first-child { background: var(--code-bg); box-shadow: 0 -1px var(--edge); }
+.prompt-mirror .tok-rule { background: var(--code-bg); } /* reads as the lower half of the heading */
+.prompt-mirror .tok-bar::before { content: ""; position: absolute; inset: -5px calc(50% - .5px); background: var(--edge); }
 .prompt-mirror .tok-fence {
   display: block;
   position: relative;
@@ -63,6 +74,7 @@
 .waiting-list .small { flex: none; }
 .waiting-list .msg-action { width: 28px; height: 28px; }
 .composer-actions > :first-child { margin-inline-end: auto; }
+.composer-tools { gap: 2px; }
 #send { color: var(--primary-ink); }
 #send:disabled { color: var(--muted); }
 #send[data-stops] svg { display: none; }

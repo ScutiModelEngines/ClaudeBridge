@@ -1,5 +1,6 @@
 import { API_BASE } from "../api/http";
 import { renderMarkdown } from "../lib/markdown";
+import { mediaTag } from "./media-tag";
 
 const unescape = (text: string): string =>
   text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -20,9 +21,14 @@ function localFileHref(href: string, sessionId: string | null): string | null {
   return API_BASE + "sessions/" + encodeURIComponent(sessionId) + "/file?path=" + encodeURIComponent(path);
 }
 
+// Only what the chat can draw; any other file keeps its description.
+const shownFile = (path: string, sessionId: string | null): string | null =>
+  mediaTag(path) || /\.html?$/i.test(path) ? localFileHref(path, sessionId) : null;
+
 // The renderer escapes model HTML (html: false), so every tag matched here is one markdown-it wrote.
 export function markdownHtml(text: string, sessionId: string | null, caret: boolean): string {
-  let html = renderMarkdown(text)
+  // Each delta draws a streaming answer again, so pictures and artifacts wait for its end.
+  let html = renderMarkdown(text, caret ? {} : {fileHref: (path) => shownFile(path, sessionId)})
     .replace(/<a href="([^"]*)"/g, (match, raw: string) => {
       const href = localFileHref(unescape(raw), sessionId);
       return href ? `<a href="${escape(href)}"` : match;

@@ -19,6 +19,13 @@ TASK_HINT = ("For every request that needs more than one tool call, create the t
 LIFECYCLE_HINT = ("Never restart or stop ClaudeBridge from a tool call: it ends this session mid-task. "
                   "If the bridge must restart, tell the user to use the Restart bridge button in the web UI.")
 
+# Web chat only: a terminal cannot draw these.
+SHOW_HINT = ("This chat can show pictures and small pages. When a chart, diagram, drawing or interactive page helps or is "
+             "asked for, put it in the answer as a fenced code block with the info string `svg artifact <title>` or "
+             "`html artifact <title>`: self-contained, with inline CSS and JavaScript and no network access, on a white page. "
+             "To show an image, audio, video or HTML file that is in the working directory, write "
+             "![title](<relative/path>) in the answer. Use a normal code block for code the user should only read.")
+
 
 def session_prompt(cwd: str, project: dict | None = None) -> str:
     return (f"{PARALLEL_TOOL_HINT} {TASK_HINT} {LIFECYCLE_HINT} "

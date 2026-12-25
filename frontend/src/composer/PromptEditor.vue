@@ -2,6 +2,7 @@
 import {onMounted, onUnmounted, onUpdated, ref, watch} from "vue"
 import {emptyFenceOffset, fenceEnd, fenceStart, openingFenceOffset, orphanedFenceOffsets, toMarkdown} from "../lib/prompt-fences"
 import {MirrorText} from "./mirror"
+import {onFormatInput, onFormatKey, onFormatPaste} from "./textFormatting"
 
 defineProps<{disabled: boolean; placeholder: string; suffix?: string}>()
 // The editor's own text: fenced code is compact here; toMarkdown() gives what is sent.
@@ -38,7 +39,8 @@ function onBeforeInput(raw: Event) {
   const event = raw as InputEvent
   const box = el.value!
   const caret = box.selectionStart
-  if (event.isComposing || box.selectionEnd !== caret) return
+  if (event.isComposing) return
+  if (box.selectionEnd !== caret) return onFormatInput(event)
   if (event.inputType === "deleteContentBackward") {
     const start = emptyFenceOffset(box.value, caret)
     if (start !== -1 && event.cancelable) {
@@ -50,6 +52,7 @@ function onBeforeInput(raw: Event) {
     const insertion = promptInsertionCaret(box.value, caret)
     if (insertion !== caret) box.setSelectionRange(insertion, insertion)
   }
+  onFormatInput(event)
 }
 
 function onInput(raw: Event) {
@@ -105,7 +108,7 @@ defineExpose({el, changed})
   <div class="prompt-wrap">
     <div ref="mirror" class="prompt-mirror" id="prompt-mirror" aria-hidden="true"><MirrorText :text="text" :suffix="suffix" /></div>
     <textarea id="prompt" ref="el" rows="1" aria-controls="slash-menu" :placeholder="placeholder" :disabled="disabled"
-      @beforeinput="onBeforeInput" @input="onInput" @compositionend="emit('edit', false)" @copy="onCopy" @cut="onCopy"
+      @keydown="onFormatKey" @paste="onFormatPaste" @beforeinput="onBeforeInput" @input="onInput" @compositionend="emit('edit', false)" @copy="onCopy" @cut="onCopy"
       @scroll="syncScroll" @focus="emit('caret')" @blur="onBlur" />
   </div>
 </template>

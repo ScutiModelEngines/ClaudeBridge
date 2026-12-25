@@ -95,6 +95,16 @@
   width: 480px; aspect-ratio: 16 / 9; max-height: 40vh; object-fit: contain;
   border: 1px solid var(--line); background: var(--panel);
 }
+.show-slot { display: block; }
+.artifact-card { margin: 8px 0 14px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+.artifact-card figcaption { gap: 8px; padding: 4px 4px 4px 12px; border-block-end: 1px solid var(--line); }
+.artifact-card figcaption > .row { flex: none; gap: 2px; }
+.artifact-card .copy-corner { position: static; }
+.artifact-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.artifact-note { margin: 0; padding: 12px; gap: 8px; }
+/* Pages are written for white, in both themes. */
+.artifact-card iframe { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; }
+.artifact-card pre { margin: 0; max-height: 640px; padding: 10px 14px; overflow: auto; scrollbar-gutter: stable; }
 .media-preview:is(audio) { width: 320px; height: 54px; }
 @media (max-width: 699px), (pointer: coarse) {
   #history .msg-action { width: 44px; height: 44px; }

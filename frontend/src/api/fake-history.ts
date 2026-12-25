@@ -1,5 +1,5 @@
 import type { Event } from "./types";
-import { rows, demoImage, demoImageTool, filePath, permissionInput, usage, context, todos } from "./fake-data";
+import { rows, demoArtifact, demoImage, demoImageTool, filePath, permissionInput, usage, context, todos } from "./fake-data";
 import { now, turn, tool, result, status } from "./fake-events";
 
 export function scriptedHistory(preview: string) {
@@ -51,7 +51,7 @@ export function scriptedHistory(preview: string) {
   });
   events.push(
     turn("user-2", "user", "When it wraps, keep the model and effort together.", "9:44 AM"),
-    turn("assistant-2", "assistant", "Updated the footer to keep **model and effort** together. Provider and last cost can wrap to the next row.", "9:44 AM"),
+    turn("assistant-2", "assistant", "Updated the footer to keep **model and effort** together. Provider and last cost can wrap to the next row.\n\n" + demoArtifact, "9:44 AM"),
     { type: "usage", ...usage },
     { type: "context", ...context, compacted_at: now() - 12 * 60 },
     status("idle")

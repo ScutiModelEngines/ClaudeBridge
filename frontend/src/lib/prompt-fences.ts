@@ -15,13 +15,17 @@ export function toMarkdown(text: string): string {
   return text.replace(compactFence, (_, code: string) => "```\n" + code + "\n```");
 }
 
+export function insideFence(text: string, offset: number): boolean {
+  const preceding = text.slice(0, offset).replace(compactFence, "");
+  return preceding.lastIndexOf(fenceStart) > preceding.lastIndexOf(fenceEnd)
+    || (preceding.match(/^```/gm) ?? []).length % 2 !== 0;
+}
+
 export function openingFenceOffset(text: string, caret: number): number {
   const start = caret - 3;
   if (start < 0 || text.slice(start, caret) !== "```" || (start > 0 && text[start - 1] !== "\n")
       || (caret < text.length && text[caret] !== "\n")) return -1;
-  const preceding = text.slice(0, start).replace(compactFence, "");
-  if (preceding.lastIndexOf(fenceStart) > preceding.lastIndexOf(fenceEnd)) return -1;
-  return (preceding.match(/^```/gm) ?? []).length % 2 === 0 ? start : -1;
+  return insideFence(text, start) ? -1 : start;
 }
 
 export function emptyFenceOffset(text: string, caret: number): number {

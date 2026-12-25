@@ -12,6 +12,17 @@ export const demoImageUrlValue =
     '<path fill="#293b4b" d="M0 245 90 160l66 54 179-84 145 91v49H0z"/></svg>'
   );
 
+export const demoArtifact = [
+  "```html artifact Requests by provider",
+  '<h3 style="margin:0 0 12px">Requests by provider</h3>',
+  '<div id="bars"></div>',
+  "<script>",
+  "for (const [name, count] of [['Codex', 42], ['Claude', 31], ['FreeRouter', 18]])",
+  "  bars.innerHTML += `<p style='margin:6px 0'>${name} <span style='display:inline-block;height:12px;width:${count * 6}px;background:#1f8a5b'></span> ${count}</p>`",
+  "</script>",
+  "```",
+].join("\n");
+
 export const demoMediaUrl = (file: string): string | null =>
   file === demoImage ? demoImageUrlValue : null;
 

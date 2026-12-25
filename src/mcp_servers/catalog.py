@@ -18,7 +18,7 @@ from .router_settings import bridge_dir, configured
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
-PROVIDER = "freemodels"  # the only sessions that load these servers
+PROVIDER = "freemodels"  # sessions that load every server; the others load those marked `everywhere`
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class Server:
     replaces: tuple[str, ...]
     default_on: bool = True
     timeout_ms: int = 90000
+    everywhere: bool = False
 
 
 SERVERS: tuple[Server, ...] = (
@@ -47,16 +48,16 @@ SERVERS: tuple[Server, ...] = (
            "src.mcp_servers.embeddings", (), False),
     Server("tts", "Text to speech",
            "Speak text aloud as audio.",
-           "src.mcp_servers.tts", (), False, 120000),
+           "src.mcp_servers.tts", (), False, 120000, True),
     Server("stt", "Speech to text",
            "Transcribe audio into text.",
            "src.mcp_servers.stt", (), False, 120000),
     Server("image", "Generate images",
            "Create an image from a text description.",
-           "src.mcp_servers.image", (), False, 210000),
+           "src.mcp_servers.image", (), False, 210000, True),
     Server("video", "Generate video",
            "Create a video from a text description.",
-           "src.mcp_servers.video", (), False, 630000),
+           "src.mcp_servers.video", (), False, 630000, True),
 )
 
 
@@ -174,14 +175,14 @@ def _write_mcp_config(provider: str, servers: list[Server], replaces: list[str])
 def claude_args(provider: str) -> list[str]:
     """Claude Code arguments for one provider.
 
-    For FreeRouter, writes ~/.claude-bridge/mcp-<provider>.json with every
-    enabled server, and returns the --mcp-config (and, when
+    Writes ~/.claude-bridge/mcp-<provider>.json with every
+    enabled server of that provider, and returns the --mcp-config (and, when
     something is replaced, --disallowedTools) arguments. Empty when no server
     applies.
     """
-    if provider != PROVIDER or not configured():
+    if not configured():
         return []
-    applicable = [server for server in SERVERS if _server_enabled(server)]
+    applicable = [server for server in SERVERS if (provider == PROVIDER or server.everywhere) and _server_enabled(server)]
     if not applicable:
         return []
 

@@ -62,6 +62,7 @@ def test_session_file_download(tmp_path):
     cwd = tmp_path / "work"
     (cwd / "nested").mkdir(parents=True)
     (cwd / "output.docx").write_bytes(b"docx")
+    (cwd / "chart.svg").write_bytes(b"<svg/>")
     (cwd / "nested" / "notes.txt").write_bytes(b"notes")
     (tmp_path / "secret.txt").write_bytes(b"secret")
     session = Session("s1", "t", str(cwd), "claude", "sonnet", "medium", "default", "idle", 0, 0, 0.0, None)
@@ -77,6 +78,9 @@ def test_session_file_download(tmp_path):
             drive = await client.get(base + "sandbox%3A%2FC%3A%2Felsewhere%2Foutput.docx")
             bad = [(await client.get(base + query)).status_code for query in
                    ("..%2Fsecret.txt", "missing.docx", "")]
+            picture = await client.get(base + "chart.svg")
+            assert picture.headers["content-type"].startswith("image/svg+xml")
+            assert "attachment" in picture.headers["content-disposition"]  # opened as a page, its scripts would run as ours
             missing_session = await client.get("/web/api/sessions/nope/file?path=output.docx")
         return direct, sandbox, drive, bad, missing_session
 

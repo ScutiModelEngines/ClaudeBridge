@@ -78,6 +78,9 @@ def test_switch_decides_the_claude_arguments(bridge_home):
     assert catalog.claude_args("codex") == []
     catalog.set_enabled("search", False)
     assert catalog.claude_args("freemodels") == [] and catalog.states()[0]["enabled"] is False
+    catalog.set_enabled("image", True)
+    assert catalog.claude_args("codex") == [f"--mcp-config={bridge_home / 'mcp-codex.json'}"]
+    assert list(json.loads((bridge_home / "mcp-codex.json").read_text())["mcpServers"]) == ["claudebridge-image"]
     with pytest.raises(KeyError):
         catalog.set_enabled("nope", True)
 

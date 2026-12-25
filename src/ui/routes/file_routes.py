@@ -16,6 +16,9 @@ from src.ui.routes.manager_calls import session_of
 if TYPE_CHECKING:
     from src.ui.sessions.session_manager import SessionManager
 
+# Windows can name other types in its registry, and nosniff would then hide a picture.
+_SHOWN_TYPES = {**MEDIA_TYPES, "svg": "image/svg+xml"}
+
 
 class FileRoutes:
     def __init__(self, manager: SessionManager) -> None:
@@ -52,5 +55,6 @@ class FileRoutes:
                 except (OSError, ValueError):
                     continue
                 if file.is_relative_to(root) and await asyncio.to_thread(file.is_file):
-                    return FileResponse(file, filename=file.name, headers={"x-content-type-options": "nosniff"})
+                    return FileResponse(file, filename=file.name, media_type=_SHOWN_TYPES.get(file.suffix[1:].lower()),
+                                        headers={"x-content-type-options": "nosniff"})
         raise BridgeError(404, "File not found.")

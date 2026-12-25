@@ -9,6 +9,7 @@ import AttachmentTiles from "./AttachmentTiles.vue"
 import PromptEditor from "./PromptEditor.vue"
 import {reports} from "./reports"
 import SlashMenu from "./SlashMenu.vue"
+import {formatText, type TextFormat} from "./textFormatting"
 import {useActiveSession} from "./useActiveSession"
 import {useAttachments} from "./useAttachments"
 import {useMessageText, type Draft} from "./useMessageText"
@@ -17,6 +18,11 @@ import {useSlash} from "./useSlash"
 import WaitingQueue from "./WaitingQueue.vue"
 
 const HINT = "Ask or describe a task. Enter sends, Shift+Enter adds a line, / opens commands, drop files to attach."
+const FORMATS: {format: TextFormat; icon: string; label: string}[] = [
+  {format: "bullets", icon: "list", label: "Bulleted list"},
+  {format: "numbers", icon: "list-numbers", label: "Numbered list"},
+  {format: "table", icon: "table", label: "Table, or a new column"},
+]
 const PHONE_HINT = "Ask or describe a task"
 const {store, activeId, session, busy, waiting, ready} = useActiveSession()
 const editor = ref<InstanceType<typeof PromptEditor>>()
@@ -209,8 +215,12 @@ defineExpose({read, fill, focus, showSlash})
       @edit="onEdit" @caret="refreshCaret" />
     <input id="file-input" ref="fileInput" type="file" multiple hidden @change="onFiles">
     <div class="row composer-actions">
-      <button id="add-button" ref="addButton" type="button" class="icon-button" aria-label="Add to message" title="Add to message"
-        popovertarget="add-menu" :disabled="locked" @keydown="onAddKey"><Icon name="plus" /></button>
+      <div class="row composer-tools">
+        <button id="add-button" ref="addButton" type="button" class="icon-button" aria-label="Add to message" title="Add to message"
+          popovertarget="add-menu" :disabled="locked" @keydown="onAddKey"><Icon name="plus" /></button>
+        <button v-for="{format, icon, label} in FORMATS" :key="format" type="button" class="icon-button" :data-format="format"
+          :aria-label="label" :title="label" :disabled="locked" @mousedown.prevent @click="formatText(input()!, format)"><Icon :name="icon" /></button>
+      </div>
       <button id="mic" type="button" class="icon-button" aria-label="Microphone" title="Microphone" :disabled="locked"><Icon name="mic" /></button>
       <button id="send" class="icon-button primary" type="submit" :aria-label="sendName" :title="sendName" :disabled="sendDisabled"
         :aria-disabled="sendBlocked" v-bind="busyAttr" :data-stops="stops && !spinner ? '' : undefined">

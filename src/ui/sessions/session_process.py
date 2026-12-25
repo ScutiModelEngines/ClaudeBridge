@@ -10,7 +10,7 @@ from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
 from src.ui.events import MapState
 from src.ui.project import project_context
-from src.ui.session_policy import RUNTIME_DEFAULTS, session_prompt
+from src.ui.session_policy import RUNTIME_DEFAULTS, SHOW_HINT, session_prompt
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.saved_conversations import SavedConversations
 from src.ui.sessions.stream_reader import StreamReader
@@ -25,7 +25,7 @@ async def _arguments(active: ActiveSession) -> list[str]:
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
             "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", model, "--effort", settings.effort,
             "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-            "--append-system-prompt", session_prompt(settings.cwd, settings.project)]
+            "--append-system-prompt", f"{session_prompt(settings.cwd, settings.project)} {SHOW_HINT}"]
     if settings.claude_session_id:
         argv.extend(("--resume", settings.claude_session_id))
         if active.fork:
