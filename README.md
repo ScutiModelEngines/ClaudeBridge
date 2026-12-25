@@ -94,7 +94,7 @@ The web UI's **MCP servers** window switches ClaudeBridge's own MCP servers on o
 
 ## Safety
 
-- The bridge listens on `127.0.0.1` only and refuses foreign `Origin` and `Host` headers.
+- The bridge listens on `127.0.0.1` only and refuses foreign `Origin` and `Host` headers. The [server version](docs/server.md) is reached from other devices and asks for a password instead.
 - It never logs tokens, headers or request bodies. The bridge tab prints one line per request: status, model, token counts and plan use.
 - Login data lives in `%USERPROFILE%\.claude-bridge` (`BRIDGE_AUTH_DIR` changes it).
 

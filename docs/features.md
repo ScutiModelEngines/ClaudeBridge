@@ -17,6 +17,7 @@ Everything here is built and working.
 - [x] `count_tokens` route with a local estimate, and PDF documents given by URL downloaded and sent as files
 - [x] Short retry (up to 3 attempts) for transient 5xx and 429 responses on Codex before the stream starts
 - [x] Local-only guard: loopback bind, foreign `Origin` and `Host` refused
+- [x] Server version in Docker with a password, reached from other devices ([server.md](server.md))
 - [x] Logs status, model, token counts and plan use only, never tokens or bodies
 - [x] `GET /health` (tells whether the running bridge is stale) and `GET /quota` (plan limits)
 
