@@ -15,7 +15,7 @@ export function providerLabel(id: string, providers: readonly ProviderRow[]): st
 }
 
 // Provider order with a gap between groups; a provider not listed goes last.
-const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax"]];
+const providerGroups = [["freemodels"], ["claude", "codex"], ["anthropic", "openai"], ["deepseek", "minimax", "openrouter"]];
 export const providerGroup = (id: string): number => {
   const group = providerGroups.findIndex((ids) => ids.includes(id));
   return group < 0 ? providerGroups.length : group;

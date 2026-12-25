@@ -8,7 +8,7 @@ const current = atom({ plugin: 'provider-picker', key: 'current' } as const, nul
 const waiting = atom({ plugin: 'provider-picker', key: 'waiting' } as const, null)
 
 export const PROVIDERS: readonly Provider[] = [
-  'freemodels', 'codex', 'claude', 'minimax', 'deepseek', 'openai', 'anthropic',
+  'freemodels', 'codex', 'claude', 'minimax', 'deepseek', 'openai', 'anthropic', 'openrouter',
 ]
 export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: 'Codex',
@@ -18,10 +18,11 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
   deepseek: 'DeepSeek API',
   openai: 'OpenAI API',
   anthropic: 'Anthropic API',
+  openrouter: 'OpenRouter API',
 }
 
 /** The providers that auto mode must not decide for. */
-const GUARD_PROVIDERS: readonly Provider[] = ['freemodels', 'minimax', 'deepseek']
+const GUARD_PROVIDERS: readonly Provider[] = ['freemodels', 'minimax', 'deepseek', 'openrouter']
 
 /**
  * Nothing listens here. The address points at it while the other variables change, so no request can take one

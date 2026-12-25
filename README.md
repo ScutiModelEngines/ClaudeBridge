@@ -28,7 +28,7 @@ Run `cli.bat` for terminal sessions, or `web.bat` for the web UI (a `.bat` alway
 While the bridge runs, right-click its Windows tray icon and choose **Open ClaudeBridge** or **Stop ClaudeBridge**. Double-click the icon to open the web UI. Windows may show the icon under the taskbar's hidden-icons arrow.
 
 1. Pick the project folder (Enter takes the default).
-2. Pick the models: **F** FreeRouter, **1** Codex (default), **2** Claude, **5** MiniMax API, **6** DeepSeek API, **7** OpenAI API, **8** Anthropic API.
+2. Pick the models: **F** FreeRouter, **1** Codex (default), **2** Claude, **5** MiniMax API, **6** DeepSeek API, **7** OpenAI API, **8** Anthropic API, **9** OpenRouter API.
 3. Pick the conversation: Enter for a new one, `C` to continue the last one, `R` to choose from a list.
 
 FreeRouter, Codex and OpenAI API need the local bridge. Plain `claude` is unchanged. Close the bridge tab to stop the bridge.
@@ -72,11 +72,12 @@ On every provider, while a turn runs, the web UI's live line and the `cli.bat` p
 
 ## API keys
 
-`providers.json` lists API providers: MiniMax API, DeepSeek API, OpenAI API and Anthropic API. Set the key with `setup.bat` option **6** or the web UI's Connections modal, which also sets up FreeRouter and Codex. It is stored like FreeRouter's key, and the URL must use HTTPS (plain HTTP only on localhost). **Every request on these is billed to the API account**, not to a subscription.
+`providers.json` lists API providers: MiniMax API, DeepSeek API, OpenAI API, Anthropic API and OpenRouter API. Set the key with `setup.bat` option **6** or the web UI's Connections modal, which also sets up FreeRouter and Codex. It is stored like FreeRouter's key, and the URL must use HTTPS (plain HTTP only on localhost). **Every request on these is billed to the API account**, not to a subscription.
 
 - **OpenAI API:** Claude Code talks to the bridge (`/openai/v1/messages`), which adds the key and calls the public Responses API. The key never enters Claude Code. Tier models must be `gpt-` ids.
 - **Anthropic API:** Claude Code talks to Anthropic directly, with the key as `ANTHROPIC_API_KEY` and Claude's own models. An interactive session may ask you to approve the key; if you decline, Claude Code uses your subscription login.
 - **MiniMax and DeepSeek:** Claude Code talks to their Anthropic-style endpoints directly.
+- **OpenRouter:** Claude Code talks to its Anthropic-style endpoint directly. The tiers start on Claude models; any OpenRouter id works in their place, such as `openai/gpt-6.2-sol`. Pick models that support tools, and set the context window to the smallest one of the four. OpenRouter itself promises full Claude Code support only for Claude models served by Anthropic.
 
 ## What the bridge adds
 

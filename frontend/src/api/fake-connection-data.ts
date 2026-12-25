@@ -111,4 +111,18 @@ export const demoConnections: Connection[] = [
     haiku: "claude-haiku-5-5",
     fable: "claude-fable-5-2",
   },
+  {
+    id: "openrouter",
+    name: "OpenRouter API",
+    kind: "key",
+    ready: false,
+    has_key: false,
+    tiers: true,
+    url: "https://openrouter.ai/api",
+    window: 1000000,
+    opus: "anthropic/claude-opus-5.6",
+    sonnet: "anthropic/claude-sonnet-5.6",
+    haiku: "anthropic/claude-haiku-5.5",
+    fable: "anthropic/claude-fable-5.2",
+  },
 ];

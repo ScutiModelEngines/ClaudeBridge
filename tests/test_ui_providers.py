@@ -113,6 +113,13 @@ def test_api_providers_table_is_complete():
             assert entry["window"] > 0 and all(entry[tier] for tier in ("haiku", "sonnet", "opus", "fable"))
 
 
+def test_openrouter_claude_ids_stay_with_openrouter(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))
+    assert api_providers()["openrouter"]["models_url"].endswith("/models/user")  # the public list accepts any key
+    assert guess_provider(tier_models("openrouter")["opus"]) == ("openrouter", "opus")
+    assert guess_provider("claude-opus-5-6") == ("claude", "opus")
+
+
 def test_openai_and_anthropic_do_not_take_over_other_conversations(tmp_path, monkeypatch):
 
     monkeypatch.setenv("BRIDGE_AUTH_DIR", str(tmp_path))

@@ -23,7 +23,7 @@ Needs `uv`, the Codex CLI and Claude Code 2.1.302 or newer (the oldest version t
 
 1. For Codex, log in once with `setup.bat login`. For FreeRouter, enter its URL and client key in **Connections → FreeRouter**, or choose **Connections** in `setup.bat` (option 6). Claude uses your existing Claude Code login.
 2. Start `cli.bat` (`web.bat` is the web UI, see below; double-click, or call it by its full path). A Windows Terminal tab asks for the project folder; Enter takes the default project folder. The bridge starts if needed, and the tab becomes the Claude Code session, named after the folder. Arguments go to `claude`; with arguments, the `cli.bat` window asks for the folder and the session opens in a new tab.
-3. `F` selects FreeRouter, Enter or `1` Codex, `2` Claude, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API and `8` Anthropic API. With arguments, put `--plain` or `--<provider>` (such as `--freemodels` or `--openai`) first to select a provider. FreeRouter, Codex and OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
+3. `F` selects FreeRouter, Enter or `1` Codex, `2` Claude, `5` MiniMax API, `6` DeepSeek API, `7` OpenAI API, `8` Anthropic API and `9` OpenRouter API. With arguments, put `--plain` or `--<provider>` (such as `--freemodels` or `--openai`) first to select a provider. FreeRouter, Codex and OpenAI API need the local bridge. [Quiet view](#quiet-view) applies to all.
 4. Enter starts a new conversation, `C` continues the last one, and `R` opens the list. Every choice but Claude filters both shortcuts to conversations that started on the bridge, on any of its providers. Claude uses Claude Code's own conversation list. `C` starts a new conversation when the list is empty.
 
 A running session can move to another provider with the [provider row](#provider-row). To switch at the start instead, leave the session with `/exit` and supply the session ID to the target launcher, for example `cli.bat --freemodels --resume <id>` or `cli.bat --resume <id>` for Codex. The launcher names the provider that gave the last answer when it can resolve the session before launch. Claude Code handles interactive `/resume` and its own picker. Codex and Claude switching was checked live on 2026-11-28 with `gpt-6.1-terra` and `claude-sonnet-5-5`.
@@ -68,12 +68,13 @@ The providers of `providers.json` are set up with `setup.bat routers` or the web
 
 | Provider | Where Claude Code connects | Where the key goes | Models |
 |---|---|---|---|
-| MiniMax API, DeepSeek API | The provider | Claude Code, as a bearer token | Four tier ids |
+| MiniMax API, DeepSeek API, OpenRouter API | The provider | Claude Code, as a bearer token | Four tier ids |
 | OpenAI API | The bridge, `/openai/v1/messages` | The bridge only | Four `gpt-` tier ids |
 | Anthropic API | Anthropic | Claude Code, as `ANTHROPIC_API_KEY` | Claude's own |
 
 - The OpenAI route translates like the Codex one and calls `<URL>/v1/responses`. When the API refuses reasoning summaries (they need a verified organisation) or effort `max` for a model, the bridge sends the request once more without the summary or with `xhigh`.
 - The default OpenAI tier ids match the Codex ones. If your API account does not offer them, pick others in setup.
+- OpenRouter model ids name their vendor (`anthropic/claude-opus-5.6`). The list comes from `/v1/models/user`, because the public `/v1/models` answers without checking the key.
 - An interactive Anthropic API session may ask you to approve the key. If you decline, Claude Code uses your subscription login.
 - The API providers were checked with a fake server, not with the real services.
 
@@ -151,7 +152,7 @@ Type `/bridge` in any session that `cli.bat` started to open one more, as if you
 `mods/provider-picker` moves a running session to another provider and keeps the conversation:
 
 ```
-[ FreeRouter ] [ * Codex ] [ Claude ] [ MiniMax API ] [ DeepSeek API ] [ OpenAI API ] [ Anthropic API ] [ Close ]
+[ FreeRouter ] [ * Codex ] [ Claude ] [ MiniMax API ] [ DeepSeek API ] [ OpenAI API ] [ Anthropic API ] [ OpenRouter API ] [ Close ]
 ```
 
 Open the current provider, then pick one, or type `/provider freemodels`. The next message goes there, on the same tier (opus, sonnet, haiku or fable) with that provider's model. A click while an answer runs waits for its end. Reopen Provider and pick the current provider to cancel a queued switch. After an incomplete switch the band shows **Switch stopped** and **model unknown**. Pick a provider again to recover.

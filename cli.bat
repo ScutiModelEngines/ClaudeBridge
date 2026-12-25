@@ -52,7 +52,7 @@ if not "%~1"=="" goto bridge
 
 :askmodels
 set "CHOICE="
-set /p "CHOICE=Models (F = FreeRouter, Enter or 1 = Codex, 2 = Claude, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API): "
+set /p "CHOICE=Models (F = FreeRouter, Enter or 1 = Codex, 2 = Claude, 5 = MiniMax API, 6 = DeepSeek API, 7 = OpenAI API, 8 = Anthropic API, 9 = OpenRouter API): "
 if not defined CHOICE goto askchat
 set "CHOICE=%CHOICE:"=%"
 if /i "%CHOICE%"=="f" (set "PROVIDER=--freemodels" & set "HIDDENBRIDGE=1" & goto askchat)
@@ -64,7 +64,8 @@ if "%CHOICE%"=="5" (set "PROVIDER=--minimax" & goto askchat)
 if "%CHOICE%"=="6" (set "PROVIDER=--deepseek" & goto askchat)
 if "%CHOICE%"=="7" (set "PROVIDER=--openai" & goto askchat)
 if "%CHOICE%"=="8" (set "PROVIDER=--anthropic" & goto askchat)
-echo Type F, 1, 2, 5 to 8, or press Enter.
+if "%CHOICE%"=="9" (set "PROVIDER=--openrouter" & goto askchat)
+echo Type F, 1, 2, 5 to 9, or press Enter.
 goto askmodels
 
 :askchat
@@ -96,6 +97,7 @@ if "%~1"=="--plain" goto session
 if "%~1"=="--minimax" goto session
 if "%~1"=="--deepseek" goto session
 if "%~1"=="--anthropic" goto session
+if "%~1"=="--openrouter" goto session
 if "%~1"=="--freemodels" (set "HIDDENBRIDGE=1" & goto needbridge)
 :needbridge
 call :healthy || goto startbridge

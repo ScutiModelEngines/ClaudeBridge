@@ -1,5 +1,5 @@
 /** Where a session's requests go. */
-export type Provider = 'codex' | 'claude' | 'freemodels' | 'minimax' | 'deepseek' | 'openai' | 'anthropic'
+export type Provider = 'codex' | 'claude' | 'freemodels' | 'minimax' | 'deepseek' | 'openai' | 'anthropic' | 'openrouter'
 
 export type Panel = 'provider' | 'model' | 'effort' | 'limits'
 export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'
