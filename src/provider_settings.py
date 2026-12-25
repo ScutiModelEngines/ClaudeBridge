@@ -1,6 +1,6 @@
 """What the user saved for an API key provider: its entry in routers.json, beside the routers.
 
-An entry holds the url, tier ids, window and the key protected with DPAPI. Every function is blocking; the web UI
+An entry holds the url, tier ids, window and the key, protected by src/protected_keys.py. Every function is blocking; the web UI
 moves them to a thread.
 """
 from __future__ import annotations
@@ -9,8 +9,8 @@ import json
 import os
 import tempfile
 
-from src.dpapi import protect, unprotect
 from src.mcp_servers.router_settings import bridge_dir
+from src.protected_keys import protect, unprotect
 
 
 def _routers() -> dict:
@@ -40,7 +40,7 @@ def save(provider_id: str, *, url: str, key: str | None, tiers: dict[str, str],
 
     With no key given, the saved key stays only when the url is unchanged; a
     changed url raises ValueError, asking for a new key. A given key is plain
-    text and is protected with DPAPI first; an unprotectable key raises OSError.
+    text and is protected first; an unprotectable key raises OSError.
     """
     entry = saved(provider_id)
     if key is None:

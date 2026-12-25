@@ -1,23 +1,18 @@
 """FreeRouter's address and key, from the routers.json that Connections and `setup.bat routers` save.
 
-The key is protected with DPAPI (src/dpapi.py).
+The key is protected (src/protected_keys.py).
 """
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-from src.dpapi import unprotect
+from src.bridge_folder import bridge_dir
+from src.protected_keys import unprotect
 
 _ENTRY = "freemodels"  # FreeRouter's former name
-
-
-def bridge_dir() -> Path:
-    """The bridge's per-user folder, the same one the web UI reads."""
-    return Path(os.environ.get("BRIDGE_AUTH_DIR") or Path.home() / ".claude-bridge")
 
 
 @dataclass(frozen=True)

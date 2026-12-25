@@ -28,8 +28,10 @@ from src.version import fingerprint
 
 
 def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15,
-              ui: bool = True, web_dir: Path | None = None, *, tray_port: int | None = None) -> Starlette:
-    """Create the application. `transport` replaces the network in tests."""
+              ui: bool = True, web_dir: Path | None = None, *, tray_port: int | None = None,
+              access: Middleware | None = None) -> Starlette:
+    """Create the application. `transport` replaces the network in tests; `access` replaces
+    the rule that only this machine may call (src/server/access.py)."""
     # The backend withholds response headers until the first output, so the read timeout is long.
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, read=600, write=60))
     codex = CodexClient(AuthStore(auth_dir, http), http)
@@ -99,6 +101,6 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
                     await manager.shutdown()
 
     app = Starlette(routes=routes,
-                    middleware=[Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)
+                    middleware=[access or Middleware(LocalOnly)], exception_handlers={BridgeError: failure}, lifespan=lifespan)
     app.state.freemodels = freemodels
     return app

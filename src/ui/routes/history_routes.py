@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from src.bridge_folder import bridge_dir
 from src.errors import BridgeError
 from src.tiers import ROOT
 from src.ui.child_process import NO_WINDOW, powershell
@@ -18,6 +22,15 @@ from src.ui.insights import diagnostics, recent_insights
 
 if TYPE_CHECKING:
     from src.ui.sessions.session_manager import SessionManager
+
+
+def _to_trash(transcript: Path) -> None:
+    """Where there is no Recycle Bin. As in tools/recycle.ps1, the folder beside the transcript goes first. Blocking."""
+    trash = bridge_dir() / "trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    for path in (transcript.with_suffix(""), transcript):
+        if path.exists():
+            shutil.move(path, trash / path.name)
 
 
 class HistoryRoutes:
@@ -48,6 +61,12 @@ class HistoryRoutes:
             raise BridgeError(404, "Conversation not found.")
         if await asyncio.to_thread(is_open, session_id):
             raise BridgeError(409, "Not deleted: it is open in a running session. Close that one first.")
+        if os.name != "nt":
+            try:
+                await asyncio.to_thread(_to_trash, found)
+            except OSError:
+                raise BridgeError(503, "Unable to move the conversation to the trash.") from None
+            return Response(status_code=204)
         try:
             process = await asyncio.create_subprocess_exec(
                 *powershell(ROOT / "tools" / "recycle.ps1", "-Transcript", str(found)),

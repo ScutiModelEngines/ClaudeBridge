@@ -12,11 +12,14 @@ from src.mcp_servers.router_settings import bridge_dir
 from src.tiers import ROOT, load_claude_tiers, load_tiers
 from src.ui.child_process import NO_WINDOW, kill, powershell
 from src.ui.providers.provider_ids import API_PROVIDERS, MODELS
+from src.ui.providers.provider_variables import provider_variables
 
 _SWITCH_PROVIDER = ROOT / "tools" / "switch-provider.ps1"
 
 
 async def _script_variables(provider: str, model: str | None = None) -> dict[str, str | None]:
+    if os.name != "nt":
+        return await asyncio.to_thread(provider_variables, provider)
     if not await asyncio.to_thread(_SWITCH_PROVIDER.is_file):
         raise ValueError("Router provider script is missing.")
     args = ["-Provider", provider]

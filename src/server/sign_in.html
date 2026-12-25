@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Sign in - ClaudeBridge</title>
+<style>
+  /* The colours of frontend/src/styles/base.css. */
+  :root {
+    color-scheme: light dark; --bg: light-dark(#fafafa, #0f0f0f); --panel: light-dark(#ffffff, #161616); --field: light-dark(#fafafa, #242424);
+    --line: light-dark(#0000001a, #ffffff1a); --edge: light-dark(#00000033, #ffffff33); --text: light-dark(#161616, #fafafa);
+    --muted: light-dark(#5c5c5c, #aeaeae); --accent: light-dark(#1b6f5c, #91d8c4); --error: light-dark(#b3261e, #f0aaa7);
+    --primary: light-dark(#161616, #ffffff); --primary-ink: light-dark(#ffffff, #161616); --hover: light-dark(#f2f2f2, #2e2e2e); --radius: 6px;
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; place-items: center; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  .art { width: min(40vw, 384px); color: var(--accent); fill: none; stroke: currentColor; stroke-width: .8; stroke-linecap: round; animation: float 6s ease-in-out infinite; }
+  @keyframes float { 50% { translate: 0 -8px; } }
+  form { z-index: 1; width: min(384px, calc(100vw - 32px)); display: grid; gap: 16px; padding: 32px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+  small { font-size: 12px; font-style: italic; }
+  .field { position: relative; display: block; }
+  input { width: 100%; height: 44px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--field); color: var(--text); font: inherit; }
+  .field input { padding-inline-end: 72px; }
+  input::-ms-reveal, input::-ms-clear { display: none; }
+  .field button { position: absolute; inset: 4px 4px 4px auto; padding: 0 12px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+  .field button:hover { background: var(--hover); color: var(--text); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #submit { height: 44px; margin-top: 8px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 650; cursor: pointer; }
+  #submit:active { scale: .98; }
+  #submit[aria-busy=true] { opacity: .6; }
+  #error { min-height: 24px; margin: 0; color: var(--error); font-size: 14px; }
+  body:not([data-first]) .first { display: none; }
+  @media (max-width: 767px) {
+    body { grid-template-columns: 1fr; }
+    form, .art { grid-area: 1 / 1; }
+    .art { width: calc(100vw - 32px); opacity: .3; }
+    form { padding: 24px; }
+  }
+  @media (max-height: 560px) { .art { display: none; } body { grid-template-columns: 1fr; } form { padding: 16px 24px; gap: 8px; } h1 { font-size: 24px; } }
+</style>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("ccb.theme") || "system" } catch {}</script>
+</head>
+<body>
+<form id="form">
+  <h1>ClaudeBridge</h1>
+  <label class="first">Setup code
+    <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="10 letters and digits">
+    <small>The deploy script prints it. It is in the log of the container too.</small>
+  </label>
+  <label><span id="name">Password</span>
+    <span class="field"><input id="password" type="password" autocomplete="current-password" placeholder="Your password" aria-describedby="error" required><button id="show" type="button" aria-label="Show password">Show</button></span>
+    <small class="first">10 characters or more. Whoever knows it can run commands on this server.</small>
+  </label>
+  <p id="error" role="alert"></p>
+  <button id="submit">Sign in</button>
+</form>
+<svg class="art" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M5 20V6m14 14V6M5 9c4 0 3 5 7 5s3-5 7-5M9 13v3m6-3v3"/></svg>
+<script>
+  const $ = (id) => document.getElementById(id)
+  const first = document.body.hasAttribute("data-first")
+  if (first) {
+    $("name").textContent = "New password"
+    $("password").autocomplete = "new-password"
+    $("submit").textContent = "Set password"
+    $("code").required = true
+  }
+  (first ? $("code") : $("password")).focus()
+  $("show").onclick = () => {
+    const show = $("password").type === "password"
+    $("password").type = show ? "text" : "password"
+    $("show").textContent = show ? "Hide" : "Show"
+    $("show").ariaLabel = show ? "Hide password" : "Show password"
+  }
+  let busy = false
+  $("form").onsubmit = async (event) => {
+    event.preventDefault()
+    if (busy) return
+    busy = true
+    $("submit").ariaBusy = "true"
+    $("error").textContent = ""
+    try {
+      const response = await fetch("sign-in", {method: "POST", headers: {"Content-Type": "application/json", "X-Bridge-UI": "1"},
+        body: JSON.stringify({password: $("password").value, ...first && {code: $("code").value}})})
+      if (response.ok) return location.replace("./")
+      const failure = await response.json().catch(() => null)
+      $("error").textContent = failure?.error?.message || "Sign-in failed. Try again."
+    } catch { $("error").textContent = "The server does not answer. Try again." }
+    busy = false
+    $("submit").ariaBusy = "false"
+    $("password").focus()
+  }
+</script>
+</body>
+</html>

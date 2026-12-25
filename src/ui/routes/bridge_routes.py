@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from src.errors import BridgeError
+from src.server.mode import SERVER
 from src.tiers import ROOT
 from src.ui.child_process import NO_WINDOW, powershell
 from src.ui.launch import register_start_link
@@ -64,6 +65,8 @@ class BridgeRoutes:
     async def stop_bridge(self, request: Request) -> Response:
         """Stop the whole bridge, as Ctrl+C in its terminal does. Answers the link that starts it again, or null."""
         self._require_browser(request)
+        if SERVER:
+            raise BridgeError(409, "Docker starts the bridge again at once. Stop its container on the server instead.")
         self._ensure_idle()
         link = await asyncio.to_thread(register_start_link, request.url.port or 29654)
         await self.stop_soon()
@@ -78,6 +81,8 @@ class BridgeRoutes:
 
     async def update_status(self, request: Request) -> Response:
         """Whether a newer release exists, asked of tools/update.ps1 so that the download rules stay in one place."""
+        if SERVER:
+            return JSONResponse({"available": False, "message": "The server version is updated by deploying it again."})
         try:
             process = await asyncio.create_subprocess_exec(
                 *powershell(ROOT / "tools" / "update.ps1", "-Check"), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=NO_WINDOW)
@@ -93,12 +98,17 @@ class BridgeRoutes:
     async def update_apply(self, request: Request) -> Response:
         """Update and start again."""
         self._require_browser(request)
+        if SERVER:
+            raise BridgeError(409, "The server version is updated by deploying it again.")
         self._ensure_idle()
         await self._relaunch(request.url.port or 29654, "Unable to start the update.")
         return Response(status_code=204)
 
     async def _relaunch(self, port: int, failure: str, *switches: str) -> None:
-        """A detached script waits for this process to end, so it survives it, then starts the bridge again."""
+        """A detached script waits for this process to end, so it survives it, then starts the bridge again.
+        In the container, Docker does it."""
+        if SERVER:
+            return await self.stop_soon()
         script = ROOT / "tools" / "apply-update.ps1"
         flags = 0x00000200 | NO_WINDOW if os.name == "nt" else 0  # a process group of its own
         try:

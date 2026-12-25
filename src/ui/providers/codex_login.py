@@ -8,6 +8,7 @@ import subprocess
 
 from src.errors import BridgeError
 from src.mcp_servers.router_settings import bridge_dir
+from src.server.mode import SERVER, sign_in_hint
 from src.ui.child_process import NO_WINDOW
 
 _LOGIN_SECONDS = 300
@@ -25,6 +26,8 @@ class CodexLogin:
 
     async def start(self) -> None:
         """Runs `codex login` for the bridge's own auth folder; it opens the browser. The page polls the list."""
+        if SERVER:
+            raise BridgeError(409, sign_in_hint("codex login --device-auth"))
         async with self._starting:
             if not self.running:
                 program = shutil.which("codex")

@@ -9,6 +9,7 @@ import pytest
 import src.providers
 from src.providers import api_providers
 from src.tiers import load_tiers
+from src.ui.providers.provider_variables import session_variables
 
 ROOT = Path(__file__).parents[1]
 
@@ -102,3 +103,12 @@ def test_claude_models_ps1_and_tiers_py_read_the_same_files(tmp_path):
             path.write_text(saved, encoding="utf-8")
         ps_map = json.loads(ps(f"$m = & '{quoted}'; $m | ConvertTo-Json -Compress"))
         assert ps_map == load_claude_tiers(tmp_path)
+
+
+@pytest.mark.parametrize(("name", "auth"), [("FreeModels", "bridge"), ("DeepSeek API", "token"), ("Anthropic API", "api_key")])
+def test_provider_env_ps1_and_py_give_the_same_variables(name, auth):
+    tiers = {"opus": "o", "sonnet": "s", "haiku": "h", "fable": "f"}
+    script = str(ROOT / "tools" / "provider-env.ps1").replace("'", "''")
+    given = json.loads(ps(f". '{script}'; $m = '{json.dumps(tiers)}' | ConvertFrom-Json; "
+                          f"Get-ProviderVariables 'https://x' $m '{name}' '{auth}' | ConvertTo-Json -Compress"))
+    assert given == session_variables("https://x", tiers, name, auth)

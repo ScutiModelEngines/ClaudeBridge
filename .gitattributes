@@ -2,3 +2,6 @@
 # The build writes LF and copies the line endings of its sources; with CRLF, CI would see built files as changed.
 frontend/** text=auto eol=lf
 web/** text=auto eol=lf
+# These run on Linux.
+server/** text eol=lf
+Dockerfile text eol=lf

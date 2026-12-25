@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!providers.json
+!models.default.json
+!claude-models.default.json
+!src
+!mods/session-guard
+!web
+**/__pycache__

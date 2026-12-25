@@ -1,0 +1,22 @@
+# The server version. server/install.sh starts it; see docs/server.md.
+services:
+  claudebridge:
+    build: .
+    container_name: claudebridge
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    ports:
+      - "${SERVICE_BIND:-0.0.0.0}:${SERVICE_PORT:-29654}:29654"
+    # The container does not know .local names, so FreeRouter's usual address is given here.
+    extra_hosts: ["host.docker.internal:host-gateway", "${ROUTER_HOST:-scutiserver1.local}:host-gateway"]
+    environment:
+      TZ: ${TZ:-Asia/Manila}
+    volumes:
+      - ./data:/data
+      - ./projects:/projects
+    # The AI runs commands here: only these two folders, and no extra rights.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${MEMORY:-4g}
+    pids_limit: 1024
