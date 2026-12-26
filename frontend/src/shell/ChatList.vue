@@ -9,7 +9,7 @@ import {useSavedChats} from "../thread/saved-chats"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {renameRequest} from "./attention"
-import {chatFolders, matchingFolders, removalText} from "./chat-list"
+import {chatFolders, isFork, matchingFolders, removalText} from "./chat-list"
 import ChatRow from "./ChatRow.vue"
 import {flip} from "./flip"
 import {folderName, moveFolder, toggleFolder, useLayout} from "./layout"
@@ -178,11 +178,7 @@ defineExpose({picked, deletes, clear, removePicked})
       <div class="fold" :data-shut="folder.shut">
         <div :inert="folder.shut">
           <ChatRow v-for="session in folder.open" :key="session.id" :session="session" :picked="picked.has(session.id)" :selecting="selecting"
-            :thread="!!folder.threads.get(session.id)?.length" @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
-          <template v-for="[parentId, children] in folder.threads" :key="parentId">
-            <ChatRow v-for="session in children" :key="session.id" :session="session" :thread="true" :picked="picked.has(session.id)" :selecting="selecting"
-              @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
-          </template>
+            :thread="isFork(session, folder.open)" @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
           <ChatRow v-for="chat in folder.saved" :key="chat.id" :saved="chat" :opening="opening === chat.id" :picked="picked.has(chat.id)" :selecting="selecting"
             @open="onOpen($event, chat.id, () => openSaved(chat))" @menu="savedMenu($event, chat)" />
           <button v-if="folder.older" type="button" class="chat-more" @click="expanded.add(folder.cwd)">{{ folder.older }} older</button>
