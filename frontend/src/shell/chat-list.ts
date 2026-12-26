@@ -32,6 +32,23 @@ export function chatFolders(open: readonly SessionRow[], saved: readonly History
   return arranged(folders.values(), order.map(folderKey), ({cwd}) => folderKey(cwd))
 }
 
+/** What a folder showed last time, for its placeholders while the closed chats load. */
+export interface FolderShape { cwd: string; saved: number; older: number }
+
+export const shapesOf = (folders: readonly ChatFolder[], limit: number): FolderShape[] => folders.map(({cwd, saved}) =>
+  ({cwd, saved: Math.min(saved.length, limit), older: Math.max(0, saved.length - limit)}))
+
+/** The folders of last time in their old places with the chats that are open now, then the folders that are new. */
+export function awaitedFolders(known: readonly ChatFolder[], shapes: readonly FolderShape[]): (ChatFolder & {awaited: number; older: number})[] {
+  const left = new Map(known.map((folder) => [folderKey(folder.cwd), folder]))
+  const old = shapes.flatMap(({cwd, saved, older}) => {
+    const open = left.get(folderKey(cwd))?.open ?? []
+    left.delete(folderKey(cwd))
+    return open.length || saved ? [{cwd, open, saved: [], awaited: saved, older}] : []
+  })
+  return [...old, ...[...left.values()].map((folder) => ({...folder, awaited: 0, older: 0}))]
+}
+
 export function removalText(open: number, saved: number): {title: string; text: string; label: string} {
   if (!saved) return {title: open === 1 ? "Close chat?" : `Close ${open} chats?`, text: "Their conversations stay saved on this PC.", label: "Close"}
   const moved = saved === 1 ? "It moves to the Recycle Bin." : "They move to the Recycle Bin."

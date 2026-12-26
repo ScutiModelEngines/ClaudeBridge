@@ -1,4 +1,5 @@
 import {reactive} from "vue"
+import type {FolderShape} from "./chat-list"
 import {folderName as nameOfFolder} from "../thread/recent-chats"
 
 export interface Layout {
@@ -37,6 +38,13 @@ export function useLayout(fake: boolean): Layout {
   }
   return layout
 }
+
+const shapeKey = (fake: boolean) => fake ? "bridge-demo-chat-shape" : "bridge-ui-chat-shape"
+export function readShapes(fake: boolean): FolderShape[] {
+  const saved = read(shapeKey(fake))
+  return Array.isArray(saved) ? saved as FolderShape[] : []
+}
+export const saveShapes = (fake: boolean, shapes: readonly FolderShape[]) => write(shapeKey(fake), shapes)
 
 export function saveLayout(fake: boolean) {
   const {tabs, folders, groups} = useLayout(fake)

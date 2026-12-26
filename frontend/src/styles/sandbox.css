@@ -4,7 +4,7 @@
 .sandbox-body { flex: 1; min-height: 0; display: grid; align-content: start; gap: 16px; padding-right: 4px; overflow-y: auto; scrollbar-gutter: stable; }
 .sandbox-list { margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); }
 .sandbox-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px; }
-.sandbox-loading { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; }
+.sandbox-name .skeleton-value { width: 9em; }
 .sandbox-key { position: relative; padding: 10px 48px 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .sandbox-key code { overflow-wrap: anywhere; }
 .sandbox-name { display: grid; min-width: 0; }

@@ -68,3 +68,8 @@
   .turn-ask-more { width: 44px; height: 44px; margin-block: -10px; }
   .turn-work > summary, .turn-earlier { min-height: 44px; align-items: center; }
 }
+#thread-loading .turn-ask { position: static; }
+#thread-loading .turn-answer { display: grid; }
+#thread-loading .turn-ask-bubble { width: min(360px, 60%); }
+.turn-answer > .skeleton-value { width: 92%; }
+.turn-answer > .skeleton-value:nth-child(3n) { width: 64%; }

@@ -76,3 +76,7 @@ export function useCatalogRefresh(api: Transport, provider: Connection, host: Pa
     return "Model catalog checked."
   })
 }
+
+export const connectionHints = (kind: string) => kind === "freerouter"
+  ? {urlHint: "Plain HTTP sends the key unencrypted.", keyHint: "Create one on FreeRouter's Keys page. Stored on this PC only."}
+  : {keyHint: "Stored on this PC and never shown again."}

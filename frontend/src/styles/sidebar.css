@@ -73,7 +73,8 @@
 .chat-more { width: 100%; height: 32px; padding: 0 10px 0 36px; color: var(--muted); font-size: 12px; text-align: left; }
 .chat-none { padding: 8px 10px; }
 .chat-retry { padding: 2px 6px; color: var(--accent); }
-.side-panel .chat-skeleton { padding: 12px 10px; }
+.chat-row[aria-hidden] { pointer-events: none; }
+.chat-mark > .skeleton-value { width: 100%; height: 100%; margin: 0; }
 
 .this-chat { margin: 0 8px; padding: 4px 0 10px; border-top: 1px solid var(--line); min-width: 0; }
 .this-chat-head { width: 100%; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }

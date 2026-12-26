@@ -9,6 +9,7 @@ import {toast, toastError} from "../ui/toasts"
 import AccountPanel from "./AccountPanel.vue"
 import ConnectionList from "./ConnectionList.vue"
 import KeyPanel from "./KeyPanel.vue"
+import LoadingPanel from "./LoadingPanel.vue"
 import {infoText, statusText, type PanelHost} from "./shared"
 import {useScrollFade} from "./useScrollFade"
 
@@ -20,7 +21,8 @@ const open = computed(() => dialogs.state.connections?.open === true)
 const providers = ref<Connection[]>([])
 const selected = ref("")
 const collapsed = ref(true)
-const loading = ref("")
+const loading = ref(false)
+const problem = ref("")
 const message = ref("")
 const generation = ref(0)
 const visited = ref<string[]>([])
@@ -30,8 +32,12 @@ const list = ref<InstanceType<typeof ConnectionList>>()
 const standing: Record<string, string> = {}
 useScrollFade(detail)
 
-const current = computed(() => providers.value.find(({id}) => id === selected.value)
-  ?? providers.value.find(({kind}) => kind === "freerouter") ?? providers.value[0])
+// Until the answer is here, the providers the app already knows stand in the list.
+const kinds: Record<string, string> = {freemodels: "freerouter", codex: "codex", claude: "claude"}
+const listed = computed<Connection[]>(() => !loading.value ? providers.value : store.state.providers.map(({id, label}) =>
+  ({id, name: label ?? id, kind: kinds[id] ?? "key", ready: false, tiers: true})))
+const current = computed(() => listed.value.find(({id}) => id === selected.value)
+  ?? listed.value.find(({kind}) => kind === "freerouter") ?? listed.value[0])
 const info = computed(() => current.value ? infoText(current.value) : "")
 // One built panel per provider, so typing survives a look at another one.
 const panels = computed(() => visited.value.flatMap((id) => providers.value.find((row) => row.id === id) ?? []))
@@ -71,20 +77,22 @@ function hostFor(id: string): PanelHost {
 let opening = 0
 async function show() {
   const version = ++opening
-  loading.value = providers.value.length ? "" : "Loading…"
+  loading.value = !providers.value.length
+  problem.value = ""
   try {
     const answer = await api.listConnections()
     if (version !== opening) return
     providers.value = answer.providers
+    loading.value = false
     visited.value = []
     for (const id in standing) delete standing[id]
     generation.value++
   } catch (failure) {
     if (version !== opening) return
-    if (!providers.value.length) loading.value = "Could not load. Close this window and open it again."
+    loading.value = false
+    if (!providers.value.length) problem.value = "Could not load. Close this window and open it again."
     return toastError(failure)
   }
-  loading.value = ""
 }
 
 watch(() => dialogs.state.connections?.payload, (payload) => {
@@ -107,13 +115,14 @@ defineExpose({reload: show})
         <Icon name="close" />
       </button>
     </div>
-    <p class="small muted" role="status" :hidden="!loading">{{ loading }}</p>
+    <p class="small muted" role="status" :hidden="!problem">{{ problem }}</p>
     <div class="connections-layout" :data-collapsed="collapsed ? '' : undefined">
       <div class="connections-side">
-        <ConnectionList ref="list" :providers="providers" :current="current?.id ?? ''"
+        <ConnectionList ref="list" :providers="listed" :current="current?.id ?? ''"
           @select="selected = $event" />
       </div>
-      <div ref="detail" class="connections-detail">
+      <div ref="detail" class="connections-detail" :aria-busy="loading">
+        <LoadingPanel v-if="loading && current" :key="current.id" :provider="current" />
         <template v-for="provider in panels" :key="`${generation}:${provider.id}`">
           <AccountPanel v-if="provider.kind === 'codex' || provider.kind === 'claude'" v-show="provider.id === current?.id"
             :provider="provider" :host="hostFor(provider.id)" />
@@ -134,7 +143,7 @@ defineExpose({reload: show})
             <div id="connections-info-pop" ref="infoPop" class="connections-info-pop small" popover>{{ info }}</div>
           </span>
           <span class="connections-status">
-            <span v-if="current" class="connections-badge small" :data-ready="current.ready ? '' : undefined">{{ statusText(current) }}</span>
+            <span v-if="current" class="connections-badge small" :data-ready="current.ready ? '' : undefined"><span v-if="loading" class="skeleton-value" /><template v-else>{{ statusText(current) }}</template></span>
           </span>
         </div>
       </div>

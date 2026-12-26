@@ -9,10 +9,11 @@ import {useSavedChats} from "../thread/saved-chats"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {renameRequest} from "./attention"
-import {chatFolders, isFork, matchingFolders, removalText} from "./chat-list"
+import {awaitedFolders, chatFolders, isFork, matchingFolders, removalText, shapesOf} from "./chat-list"
 import ChatRow from "./ChatRow.vue"
+import ChatRowSkeleton from "./ChatRowSkeleton.vue"
 import {flip} from "./flip"
-import {folderName, moveFolder, toggleFolder, useLayout} from "./layout"
+import {folderName, moveFolder, readShapes, saveShapes, toggleFolder, useLayout} from "./layout"
 import {useSidePanel} from "./panel-state"
 import {bindReorder} from "./reorder"
 
@@ -37,11 +38,16 @@ const all = computed(() => chatFolders(store.state.sessions, saved.value ?? [], 
 const savedLimit = computed(() => Math.max(SAVED_MIN, Math.floor(SAVED_SHOWN / Math.max(1, all.value.length))))
 const searching = computed(() => props.query.trim() !== "")
 const selecting = computed(() => picked.value.size > 0)
-const folders = computed(() => matchingFolders(all.value, props.query, (id) => providerLabel(id, store.state.providers)).map((folder) => {
+const waiting = computed(() => props.loading || (!saved.value && !failed.value))
+const shapes = readShapes(fake)
+const folders = computed(() => waiting.value && !searching.value ? awaitedFolders(all.value, shapes).map((folder) =>
+  ({...folder, shut: !selecting.value && layout.collapsed.has(folder.cwd)}))
+: matchingFolders(all.value, props.query, (id) => providerLabel(id, store.state.providers)).map((folder) => {
   const shown = searching.value || expanded.value.has(folder.cwd) ? folder.saved : folder.saved.slice(0, savedLimit.value)
   // Matching and selectable rows stay reachable while searching or selecting.
-  return {...folder, saved: shown, older: folder.saved.length - shown.length, shut: !searching.value && !selecting.value && layout.collapsed.has(folder.cwd)}
+  return {...folder, awaited: 0, saved: shown, older: folder.saved.length - shown.length, shut: !searching.value && !selecting.value && layout.collapsed.has(folder.cwd)}
 }))
+watch([all, savedLimit, waiting], () => { if (!waiting.value && saved.value) saveShapes(fake, shapesOf(all.value, savedLimit.value)) })
 const rowIds = computed(() => folders.value.flatMap(({open, saved}) => [...open, ...saved].map(({id}) => id)))
 const isOpen = (id: string) => store.state.sessions.some((session) => session.id === id)
 const deletes = computed(() => [...picked.value].some((id) => !isOpen(id)))
@@ -181,11 +187,15 @@ defineExpose({picked, deletes, clear, removePicked})
             :thread="isFork(session, folder.open)" @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
           <ChatRow v-for="chat in folder.saved" :key="chat.id" :saved="chat" :opening="opening === chat.id" :picked="picked.has(chat.id)" :selecting="selecting"
             @open="onOpen($event, chat.id, () => openSaved(chat))" @menu="savedMenu($event, chat)" />
+          <ChatRowSkeleton v-for="n in folder.awaited" :key="n" />
           <button v-if="folder.older" type="button" class="chat-more" @click="expanded.add(folder.cwd)">{{ folder.older }} older</button>
         </div>
       </div>
     </section>
-    <div v-if="loading || (!saved && !failed)" class="skeleton chat-skeleton" role="status"><span class="sr-only">Loading chats…</span><i v-for="n in 3" :key="n"></i></div>
+    <template v-if="waiting">
+      <span class="sr-only" role="status">Loading chats…</span>
+      <template v-if="!folders.some(({awaited}) => awaited)"><ChatRowSkeleton v-for="n in 3" :key="n" /></template>
+    </template>
     <p v-else-if="failed" class="muted chat-none">Could not load closed chats. <button type="button" class="chat-retry" @click="load">Try again</button></p>
     <p v-else-if="!folders.length" class="muted chat-none" role="status">{{ error || (searching ? "No matching chats." : "No chats yet.") }}</p>
   </nav>

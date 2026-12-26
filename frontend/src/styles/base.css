@@ -66,14 +66,12 @@ button { background: transparent; border: 1px solid transparent; padding: 6px 10
 button:is(:hover, [data-lit]):not(:disabled), summary:is(:hover, [data-lit]) { background: var(--hover); }
 button:active:not(:disabled) { background: var(--pressed-bg); }
 button:not(.chat-metric, .icon-button):active:not(:disabled) { transform: scale(.97); }
-.skeleton:not([hidden]) { display: grid; gap: 10px; }
-.skeleton > i { height: 12px; width: 92%; border-radius: var(--radius); background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 10%, transparent) 50%, transparent 70%) 0 0 / 200% 100% var(--hover); animation: skeleton-shine 1.2s linear infinite; }
-.skeleton > i:nth-of-type(3n) { width: 78%; }
-#thread-loading { padding-block-start: 14px; }
-#thread-loading > i:nth-of-type(4n + 1) { width: 60%; height: 20px; margin-block: 0 12px; }
-#thread-loading > i:nth-of-type(4n) { margin-block-end: 24px; }
-#cli-list > .skeleton { padding: 8px; }
-#cli-list > .skeleton > i:nth-of-type(even) { width: 45%; margin-bottom: 14px; }
+/* A placeholder is the real markup with .skeleton-value in place of a value: one line high, so nothing moves when the value arrives. */
+.skeleton-value { display: block; width: 60%; height: .75em; margin-block: calc((1lh - .75em) / 2); border-radius: var(--radius); }
+.skeleton-value, .loading-form :is(input, .dropdown-button) { background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 10%, transparent) 50%, transparent 70%) 0 0 / 200% 100% var(--hover); animation: skeleton-shine 1.2s linear infinite; }
+.loading-form :is(input, .dropdown-button), .loading-form ::placeholder { color: transparent; }
+.loading-form .icon { visibility: hidden; }
+.loading-form .dropdown-button > span::before { content: "\200b"; }
 @keyframes skeleton-shine { to { background-position: -200% 0, 0 0, 0 40px, 0 80px; } }
 button:disabled, textarea:disabled { cursor: default; color: var(--muted); }
 /* Disabled controls (also while a run is busy) are clearly dimmed. A busy button keeps full strength: its spinner shows the work. */

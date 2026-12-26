@@ -106,7 +106,13 @@ defineExpose({
       <TurnItem v-for="turn in model.turns" :key="sessionId + turn.key" :node="turn" />
     </div>
     <LiveRun :session="session"><slot name="todo" /></LiveRun>
-    <div id="thread-loading" class="skeleton" role="status" v-if="opening"><span class="sr-only">Loading conversation…</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div v-if="opening" id="thread-loading" role="status">
+      <span class="sr-only">Loading conversation…</span>
+      <div v-for="turn in 2" :key="turn" class="turn" aria-hidden="true">
+        <div class="turn-ask"><div class="turn-ask-bubble"><div class="turn-ask-text"><span class="skeleton-value" /></div></div></div>
+        <div class="turn-body"><div class="turn-answer"><span v-for="line in 6" :key="line" class="skeleton-value" /></div></div>
+      </div>
+    </div>
     <div id="new-history" class="message" :hidden="!model.empty || waiting || opening">
       <EmptyChat v-if="session && fresh" :key="sessionId!" :session="session" />
       <p v-else-if="!session" class="muted">Start a new session to begin.</p>

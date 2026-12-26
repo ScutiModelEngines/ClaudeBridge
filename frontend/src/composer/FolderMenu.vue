@@ -2,6 +2,7 @@
 import {computed, inject, ref, watch} from "vue"
 import {chooseFolder} from "../dialogs/folder/choose-folder"
 import {chooseSandbox, isSandbox, sandboxOf, workspaceOf} from "../dialogs/sandbox/choose-sandbox"
+import {useLastCount} from "../lib/last-count"
 import {TransportKey} from "../store/types"
 import {folderName} from "../thread/recent-chats"
 import {useDialogs} from "../ui/dialogs"
@@ -19,6 +20,7 @@ const {store, session} = useActiveSession()
 const button = ref<HTMLButtonElement>()
 const menu = ref<InstanceType<typeof MenuPopover>>()
 const sandboxes = ref<string[]>()
+const expected = useLastCount("ssh", () => sandboxes.value?.length, 1)
 const working = ref(false)
 const settingUp = ref("")
 const cwd = computed(() => session.value?.meta.cwd ?? "")
@@ -85,10 +87,10 @@ function onKey(event: KeyboardEvent) {
       <button v-if="inSandbox" type="button" @click="change(() => chooseFolder(api, cwd))"><Icon name="folder" />Browse {{ sandboxOf(cwd) }}</button>
       <button type="button" @click="change(() => chooseFolder(api, inSandbox ? '' : cwd))"><Icon name="folder" />Browse this computer</button>
       <hr>
-      <button v-if="!sandboxes" type="button" disabled><span class="spinner" aria-hidden="true" />Loading SSH connections</button>
+      <template v-if="!sandboxes"><button v-for="n in expected" :key="n" type="button" disabled aria-label="Loading SSH connections"><Icon name="sandbox" /><span class="skeleton-value" /></button></template>
       <button v-for="sandbox in sandboxes" :key="sandbox" type="button" :aria-pressed="cwd === workspaceOf(sandbox)"
         @click="change(async () => workspaceOf(sandbox))"><Icon name="sandbox" />{{ sandbox }}</button>
-      <button type="button" @click="change(() => chooseSandbox(cwd))"><Icon name="plus" />{{ sandboxes?.length ? "SSH connections" : "Add an SSH connection" }}</button>
+      <button type="button" @click="change(() => chooseSandbox(cwd))"><Icon name="plus" />{{ (sandboxes?.length ?? expected) ? "SSH connections" : "Add an SSH connection" }}</button>
     </MenuPopover>
   </Teleport>
 </template>

@@ -3,6 +3,7 @@ import {computed, inject, ref, watch} from "vue"
 import type {ProviderRow, Transport, WorkflowChange, WorkflowTask} from "../../api/types"
 import type {Store} from "../../store/types"
 import {StoreKey, TransportKey} from "../../store/types"
+import {useLastCount} from "../../lib/last-count"
 import {useDialogs} from "../../ui/dialogs"
 import AppDialog from "../../ui/AppDialog.vue"
 import Icon from "../../ui/Icon.vue"
@@ -26,6 +27,8 @@ const view = ref<"list" | "create">("create")
 const mode = ref<"add" | "import">("add")
 const addKey = ref(0)
 const importKey = ref(0)
+const loading = ref(false)
+const expected = useLastCount("tasks", () => loading.value || !parentId.value ? undefined : tasks.value.length, 0)
 let requestId = 0
 
 const listing = computed(() => view.value === "list")
@@ -67,11 +70,13 @@ async function openDialog() {
     tasks.value = []
     providers.value = []
     addKey.value++
+    loading.value = true
+    view.value = expected.value ? "list" : "create"
   }
   parentId.value = id
   sessionProvider.value = store.state.byId[id]?.meta.provider ?? ""
   const stamp = ++requestId
-  status.value = "Loading…"
+  status.value = ""
   busy.value = true
   try {
     if (!providers.value.length) {
@@ -80,11 +85,14 @@ async function openDialog() {
     const next = await api.getWorkflow(id)
     if (stamp === requestId) {
       tasks.value = next
+      loading.value = false
       status.value = ""
       view.value = next.length ? "list" : "create"
     }
   } catch (failure) {
     if (stamp === requestId) {
+      if (loading.value) parentId.value = null // the next opening starts over
+      loading.value = false
       status.value = "Could not load. Close this window and open it again."
       toastError(failure)
     }
@@ -117,7 +125,7 @@ watch(open, (value) => {
         </div>
       </div>
       <p role="status" class="small muted" data-status>{{ status }}</p>
-      <WorkflowTaskList v-show="listing" :tasks="tasks" :busy="busy" :change="change" @create="view = 'create'" />
+      <WorkflowTaskList v-show="listing" :tasks="tasks" :busy="busy" :awaited="loading ? expected : 0" :change="change" @create="view = 'create'" />
       <WorkflowAddForm v-show="!listing && mode === 'add'" :key="addKey" :tasks="tasks" :providers="providers" :session-provider="sessionProvider" :busy="busy" @add="change" />
       <WorkflowImportForm v-show="!listing && mode === 'import'" :key="importKey" :busy="busy" @import="(plan) => change({action: 'import', plan})" @invalid="toast('error', 'Enter a valid JSON array.')" />
     </div>

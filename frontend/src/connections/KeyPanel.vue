@@ -7,7 +7,7 @@ import {toastError} from "../ui/toasts"
 import ConnectionSection from "./ConnectionSection.vue"
 import ModelsSection from "./ModelsSection.vue"
 import ToolButton from "./ToolButton.vue"
-import {NO_CATALOG, PICKERS, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
+import {NO_CATALOG, PICKERS, connectionHints, reported, useCatalogRefresh, useConnectionTest, type PanelHost} from "./shared"
 import {useDefaultModel} from "./useDefaultModel"
 import {useTiers} from "./useTiers"
 
@@ -140,8 +140,7 @@ if (freeRouter && provider.ready) void test.auto()
       </span>
     </ModelsSection>
     <ConnectionSection ref="connection" v-model:url="url" v-model:window="windowSize" v-model:api-key="key" :has-key="hasKey"
-      :url-hint="freeRouter ? 'Plain HTTP sends the key unencrypted.' : undefined"
-      :key-hint="freeRouter ? 'Create one on FreeRouter\'s Keys page. Stored on this PC only.' : 'Stored on this PC and never shown again.'">
+      v-bind="connectionHints(provider.kind)">
       <span class="connections-group">
         <ToolButton ref="connectionSave" submit class="primary" label="Save" icon="check" :work="saveWork" :hidden="!connectionDirty" @done="changed" />
       </span>

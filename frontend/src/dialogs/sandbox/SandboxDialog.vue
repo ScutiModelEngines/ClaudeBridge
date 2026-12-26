@@ -2,6 +2,7 @@
 import {computed, inject, ref, watch} from "vue"
 import type {SshConnection, SshFields, Transport} from "../../api/types"
 import {TransportKey} from "../../store/types"
+import {useLastCount} from "../../lib/last-count"
 import AppDialog from "../../ui/AppDialog.vue"
 import {askConfirm, useDialogs} from "../../ui/dialogs"
 import Icon from "../../ui/Icon.vue"
@@ -16,6 +17,7 @@ const open = computed(() => dialogs.state.sandbox?.open === true)
 const choosing = computed(() => typeof dialogs.state.sandbox?.payload === "string")
 const current = computed(() => String(dialogs.state.sandbox?.payload ?? ""))
 const {saved, working, status, saving, load, check, setUp, remove, forget, save} = useSandboxes(api)
+const expected = useLastCount("ssh", () => saved.value?.connections.length, 1)
 
 const view = ref<"list" | "add" | "edit">("list")
 const name = ref("")
@@ -63,7 +65,15 @@ function confirmForget() {
         <li v-if="isSandbox(current)">
           <button type="button" class="folder-row" @click="answerSandbox('')"><Icon name="undo" /><span>This computer</span></button>
         </li>
-        <li v-if="!saved" class="sandbox-loading"><span class="spinner" aria-hidden="true"></span><span class="small muted">Loading connections</span></li>
+        <template v-if="!saved">
+          <li class="sr-only" role="status">Loading connections</li>
+          <li v-for="n in expected" :key="n" class="sandbox-row" aria-hidden="true">
+            <span class="folder-row"><Icon name="terminal" /><span class="sandbox-name"><span class="skeleton-value" /><span class="small"><span class="skeleton-value" /></span></span></span>
+            <button type="button" class="icon-button" disabled><Icon name="pulse" /></button>
+            <button type="button" class="icon-button" disabled><Icon name="gear" /></button>
+          </li>
+          <li v-if="!expected" class="small folder-empty" aria-hidden="true"><span class="skeleton-value" /></li>
+        </template>
         <li v-for="each in saved?.connections" :key="each.name" class="sandbox-row">
           <button type="button" class="folder-row" :disabled="choosing && working.has(each.name)"
             @click="choosing ? answerSandbox(workspaceOf(each.name)) : edit(each.name)">
@@ -76,7 +86,7 @@ function confirmForget() {
         </li>
         <li v-if="saved && !saved.connections.length" class="small muted folder-empty">No connections yet.</li>
       </ul>
-      <button v-if="saved" type="button" class="primary sandbox-new" @click="view = 'add'">Add a connection</button>
+      <button type="button" class="primary sandbox-new" :disabled="!saved" @click="view = 'add'">Add a connection</button>
     </div>
     <div v-else-if="saved" class="sandbox-body">
       <div v-if="view === 'edit' && entry" class="ssh-tools">

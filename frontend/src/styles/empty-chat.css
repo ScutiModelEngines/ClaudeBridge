@@ -20,5 +20,6 @@
 .empty-note { padding-block: 8px; }
 .empty-link { padding: 2px 6px; color: var(--accent); }
 .empty-head > .empty-link { margin-inline-end: -6px; font-size: 13px; }
-.empty-chat .skeleton { gap: 24px; padding-block: 12px; }
+.empty-row > .skeleton-value { flex: none; width: 15px; height: 15px; margin: 0; }
+.empty-title > .skeleton-value { width: 45%; }
 .conversation[data-fresh] > .jump-latest { display: none; }

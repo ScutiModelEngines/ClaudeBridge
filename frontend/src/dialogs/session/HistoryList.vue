@@ -3,6 +3,7 @@ import {computed, inject, onMounted, reactive, watch} from "vue"
 import type {HistoryRow} from "../../api/types"
 import type {Store} from "../../store/types"
 import {StoreKey} from "../../store/types"
+import {useLastCount} from "../../lib/last-count"
 import {modelLabel, providerLabel} from "../../lib/labels"
 import {pickListItem} from "../../lib/list-selection"
 import {useSavedChats} from "../../thread/saved-chats"
@@ -16,6 +17,8 @@ const store = inject(StoreKey) as Store
 
 const {rows: saved, failed, load, remove} = useSavedChats()
 const rows = computed(() => saved.value ?? [])
+const loading = computed(() => !saved.value && !failed.value)
+const expected = useLastCount("history", () => saved.value?.length, 8)
 const picked = reactive(new Set<string>())
 let anchor: string | undefined
 const slide = reactive({visible: false, instant: false, top: 0, height: 0})
@@ -74,13 +77,18 @@ function onPointerover(event: PointerEvent) {
 <template>
   <section class="history" aria-label="Earlier conversations">
     <p class="small muted">Pick a conversation saved by the terminal. It continues with the folder, provider and model it used; if that provider is down, Codex or Claude takes over. Close its terminal tab first: two sessions on one conversation overwrite each other.</p>
-    <div class="history-bar row" id="cli-bar" :hidden="!rows.length">
+    <div class="history-bar row" id="cli-bar" :hidden="!rows.length && !(loading && expected)">
       <span class="small muted" id="cli-hint">{{ opening ? "Opening the conversation…" : picked.size ? picked.size + (picked.size === 1 ? " conversation selected" : " conversations selected") : narrow ? "" : "Ctrl-click picks several, Ctrl+Shift-click a range." }}</span>
-      <button type="button" id="cli-all" @click="toggleAll">{{ picked.size === rows.length ? "Select none" : "Select all" }}</button>
+      <button type="button" id="cli-all" :disabled="loading" @click="toggleAll">{{ rows.length && picked.size === rows.length ? "Select none" : "Select all" }}</button>
       <button type="button" class="error" id="cli-delete" :hidden="!picked.size" @click="confirmPicked">Delete {{ picked.size }}</button>
     </div>
     <div id="cli-list" :data-selecting="picked.size ? '' : undefined" :data-opening="opening ? '' : undefined" @keydown="onKeydown" @pointerover="onPointerover" @pointerleave="slide.visible = false">
-      <div v-if="!saved && !failed" class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <template v-if="loading">
+        <span class="sr-only" role="status">Loading conversations…</span>
+        <div v-for="n in Math.min(8, Math.max(1, expected))" :key="n" class="history-row" aria-hidden="true">
+          <span><span class="skeleton-value" /></span><span class="small"><span class="skeleton-value" /></span><span class="small mono"><span class="skeleton-value" /></span>
+        </div>
+      </template>
       <span class="history-indicator" :class="{visible: slide.visible}" aria-hidden="true"
         :style="{transform: `translateY(${slide.top}px)`, height: slide.height + 'px', transition: slide.instant ? 'none' : undefined}"></span>
       <div v-for="entry in rows" :key="entry.id" class="history-item" :data-selected="picked.has(entry.id) ? '' : undefined" :data-opening="opening === entry.id ? '' : undefined">

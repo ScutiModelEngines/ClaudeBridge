@@ -6,6 +6,7 @@ import WorkflowTaskRow from "./WorkflowTaskRow.vue"
 const props = defineProps<{
   tasks: readonly WorkflowTask[]
   busy: boolean
+  awaited?: number // placeholders while the tasks load
   change: (payload: WorkflowChange) => Promise<boolean>
 }>()
 defineEmits<{create: []}>()
@@ -19,7 +20,14 @@ const waves = computed(() => {
 
 <template>
   <div data-tasks>
-    <div v-if="!tasks.length" class="workflow-empty">
+    <template v-if="awaited">
+      <span class="sr-only" role="status">Loading tasks…</span>
+      <section v-for="n in awaited" :key="n" aria-hidden="true">
+        <strong><span class="skeleton-value" /></strong><p class="small"><span class="skeleton-value" /></p>
+        <div class="row wrap"><button type="button" class="secondary" disabled><span class="skeleton-value workflow-loading" /></button></div>
+      </section>
+    </template>
+    <div v-else-if="!tasks.length" class="workflow-empty">
       <svg viewBox="0 0 160 124" width="176" aria-hidden="true">
         <path class="rail" d="M22 24v78" /><circle class="dot" cx="22" cy="24" r="4" /><circle class="dot" cx="22" cy="62" r="4" /><circle class="dot" cx="22" cy="100" r="4" />
         <g class="card c1"><rect x="40" y="8" width="108" height="32" rx="7" /><circle cx="56" cy="24" r="5" /><path d="M68 20h54M68 28h34" /></g>

@@ -49,8 +49,7 @@ async function show() {
   status.value = ""
   if (cached) paint(cached)
   else {
-    status.value = "Loading…"
-    rows.value = []
+    rows.value = null
     rendered = ""
   }
   try {
@@ -64,6 +63,7 @@ async function show() {
       if (cached) {
         return toast("warning", "Could not refresh the MCP servers; showing the last saved list.")
       }
+      rows.value = []
       status.value = "Could not load. Close this window and open it again."
       return toastError(failure)
     }
@@ -132,8 +132,14 @@ function closeDialog() {
       </button>
     </div>
     <p class="mcp-note small muted">Speech, images and video work in every session, the others in FreeRouter sessions. All go through FreeRouter. Changes apply to new sessions.</p>
-    <p class="small muted" role="status">{{ status }}</p>
+    <p class="small muted" role="status">{{ status }}<span v-if="!rows" class="sr-only">Loading servers…</span></p>
     <ul class="mcp-list">
+      <template v-if="!rows">
+        <li v-for="n in 4" :key="n" class="mcp-row row spread" aria-hidden="true">
+          <div class="mcp-info"><strong class="mcp-name"><span class="skeleton-value" /></strong><p class="small"><span class="skeleton-value" /></p></div>
+          <span class="mcp-switch"><span class="mcp-switch-thumb"></span></span>
+        </li>
+      </template>
       <li v-for="server in rows ?? []" :key="server.id" class="mcp-row row spread" :data-id="server.id">
         <div class="mcp-info">
           <strong class="mcp-name">{{ server.name }}</strong>

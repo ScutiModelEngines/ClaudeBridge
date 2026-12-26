@@ -1,6 +1,6 @@
 import {expect, it} from "vitest"
 import type {HistoryRow, SessionRow} from "../api/types"
-import {chatFolders, isFork, matchingFolders, removalText} from "./chat-list"
+import {awaitedFolders, chatFolders, isFork, matchingFolders, removalText} from "./chat-list"
 
 const open = (id: string, cwd: string, claude: string | null = null) => ({id, cwd, title: id, provider: "codex", claude_session_id: claude}) as SessionRow
 const saved = (id: string, cwd: string, modified: number): HistoryRow => ({id, cwd, modified, title: id, provider: "claude", model: "sonnet"})
@@ -39,4 +39,11 @@ it("finds chats by title, folder and provider, and drops empty folders", () => {
   expect(find("other")).toEqual([["D:\\Other", [], ["far"]]])
   expect(find("CODEX").map(([cwd]) => cwd)).toEqual(["D:\\Work\\App", "D:\\Work\\Hub"])
   expect(find("nothing")).toEqual([])
+})
+
+it("keeps the places of last time while the closed chats load", () => {
+  const known = chatFolders([{id: "a", cwd: "C:\\New"}, {id: "b", cwd: "C:\\Old"}] as SessionRow[], [], [])
+  const shapes = [{cwd: "C:\\Gone", saved: 0, older: 0}, {cwd: "C:\\Closed", saved: 2, older: 5}, {cwd: "c:/old", saved: 1, older: 0}]
+  expect(awaitedFolders(known, shapes).map(({cwd, open, awaited, older}) => [cwd, open.length, awaited, older]))
+    .toEqual([["C:\\Closed", 0, 2, 5], ["c:/old", 1, 1, 0], ["C:\\New", 1, 0, 0]])
 })

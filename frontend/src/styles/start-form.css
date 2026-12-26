@@ -24,6 +24,7 @@ form[data-mode=new] .history, form[data-mode=resume] .fields { visibility: hidde
 .history-item { display: flex; align-items: center; gap: 4px; }
 .history-item .history-row { flex: 1; min-width: 0; }
 .history-row { width: 100%; display: grid; gap: 1px; text-align: left; padding: 7px 8px; overflow-wrap: anywhere; }
+.history-row[aria-hidden] { border: 1px solid transparent; }
 .history-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .welcome .dialog-actions { justify-content: stretch; }
 .welcome .dialog-actions .primary { flex: 1; padding-block: 10px; }

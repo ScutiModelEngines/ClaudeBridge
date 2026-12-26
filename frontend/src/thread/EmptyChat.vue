@@ -2,6 +2,7 @@
 import {computed, inject, onMounted} from "vue"
 import type {HistoryRow} from "../api/types"
 import {shortDate} from "../lib/format"
+import {useLastCount} from "../lib/last-count"
 import {modelLabel, providerLabel} from "../lib/labels"
 import {StoreKey, type SessionState} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
@@ -28,6 +29,7 @@ const chats = computed(() => {
   const open = new Set(store.state.sessions.flatMap(({claude_session_id: id}) => id ? [id] : []))
   return chatsInFolder(saved.value ?? [], cwd.value, open)
 })
+const expected = useLastCount("recent", () => saved.value && chats.value.length)
 
 onMounted(load)
 
@@ -55,7 +57,10 @@ const hint = ({title, provider, model}: HistoryRow) => [title,
         <h3 id="empty-recent">Recent chats</h3>
         <button type="button" class="empty-link" aria-haspopup="dialog" title="Show all saved conversations" @click="dialogs.open('new-session', {resume: true})">Show more</button>
       </div>
-      <div v-if="!saved && !failed" class="skeleton" role="status"><span class="sr-only">Loading recent chats…</span><i v-for="n in 3" :key="n"></i></div>
+      <template v-if="!saved && !failed">
+        <span class="sr-only" role="status">Loading recent chats…</span>
+        <div v-for="n in Math.max(1, expected)" :key="n" class="empty-row" aria-hidden="true"><span class="skeleton-value" /><span class="empty-title"><span class="skeleton-value" /></span></div>
+      </template>
       <button v-for="chat in chats" :key="chat.id" type="button" class="empty-row" :title="hint(chat)" :aria-busy="opening === chat.id || undefined"
         :disabled="!!opening && opening !== chat.id" @click="resume(chat.id)">
         <span v-if="opening === chat.id" class="spinner" aria-hidden="true"></span><Icon v-else name="clock" />

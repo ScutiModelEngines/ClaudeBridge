@@ -43,6 +43,7 @@
 #workflow-dialog fieldset { display: flex; flex-direction: column; }
 #workflow-dialog [data-dependencies] { flex: 1; min-height: 0; contain: size; overflow: auto; }
 #workflow-dialog [data-dependencies]:empty::before { content: "No tasks to wait for yet."; color: var(--muted); font-size: 12px; }
+.workflow-loading { width: 4em; }
 .workflow-empty { display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--muted); max-width: 22rem; margin-inline: auto; }
 .workflow-empty svg { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; }
 .workflow-empty .rail { stroke-dasharray: 3 5; }
