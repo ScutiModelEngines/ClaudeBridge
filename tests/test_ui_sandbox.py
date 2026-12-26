@@ -10,7 +10,7 @@ import pytest
 from src.errors import BridgeError
 from src.ui.conversations.transcript import read_head, saved_history
 from src.ui.sandbox import connection, forge_settings
-from src.ui.sandbox.connection import _entry, _failure, _ssh_arguments, agent_command, ask
+from src.ui.sandbox.connection import _entry, _failure, _said, _ssh_arguments, agent_command, ask
 from src.ui.sandbox.forge_settings import Connection, native_path
 from src.ui.sandbox.frames import BODY, END, HEAD, read_frame
 from src.ui.sandbox.launch import _sandbox_environment, launch, project_of
@@ -50,6 +50,7 @@ def test_the_ssh_command_uses_only_the_bridge_key(monkeypatch):
     forge_settings.add(**LAB)
     assert _ssh_arguments(Place("lab", "/workspace"))[-5:] == ["-p", "22", "-l", "me", "lab.local"]
     assert "IdentitiesOnly=yes" in arguments and "none" in arguments
+    assert "UserKnownHostsFile=forge_known_hosts" in arguments and not any('"' in each for each in arguments)
     assert forge_settings.key_path().read_bytes().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
     assert '"' not in agent_command()
 
@@ -125,6 +126,18 @@ def test_refused_connections_say_what_to_do():
     assert "does not answer" in _failure(Connection(**FORGE), "ssh: connect to host x port 29410: Connection refused").message
     assert "authorized_keys of me" in _failure(Connection(**LAB), "me@x: Permission denied (publickey).").message
     assert "Forget server identity" in _failure(Connection(**LAB), "Host key verification failed.").message
+    assert "ssh said: bad option" in _failure(Connection(**LAB), "first\r\nbad option\r\n").message
+
+
+def test_the_reason_is_read_when_ssh_writes_it_in_pieces():
+    async def run():
+        errors = asyncio.StreamReader()
+        errors.feed_data(b"\r\n")
+        asyncio.get_running_loop().call_later(0.01, errors.feed_data, b"Connection refused")
+        asyncio.get_running_loop().call_later(0.02, errors.feed_eof)
+        return await _said(errors)
+
+    assert "refused" in asyncio.run(run())
 
 
 def test_no_key_goes_into_a_sandbox():

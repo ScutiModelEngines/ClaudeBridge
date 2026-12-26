@@ -48,7 +48,7 @@ def _ssh_arguments(place: Place) -> list[str]:
     forge_settings.public_key()
     options = {"BatchMode": "yes", "ConnectTimeout": "10", "ServerAliveInterval": "15", "ServerAliveCountMax": "3",
                "IdentitiesOnly": "yes", "IdentityAgent": "none", "StrictHostKeyChecking": "accept-new",
-               "UserKnownHostsFile": f'"{forge_settings.known_hosts_path().as_posix()}"', "LogLevel": "ERROR"}
+               "UserKnownHostsFile": forge_settings.known_hosts_path().name, "LogLevel": "INFO"}  # with ERROR, ssh of Windows hides a refused connection
     return [program, "-T", "-F", "none", "-i", str(forge_settings.key_path()),
             *(part for name, value in options.items() for part in ("-o", f"{name}={value}")),
             "-p", str(entry.port), "-l", entry.user, entry.host]
@@ -58,14 +58,15 @@ def _own_config_arguments(program: str, alias: str) -> list[str]:
     """The person's own entry and key, without lending the sandbox their agent or their forwards."""
     options = {"BatchMode": "yes", "ConnectTimeout": "10", "ServerAliveInterval": "15", "ServerAliveCountMax": "3",
                "StrictHostKeyChecking": "accept-new", "ClearAllForwardings": "yes", "ForwardAgent": "no",
-               "ForwardX11": "no", "RemoteCommand": "none", "LogLevel": "ERROR"}
+               "ForwardX11": "no", "RemoteCommand": "none", "LogLevel": "INFO"}
     return [program, "-T", *(part for name, value in options.items() for part in ("-o", f"{name}={value}")), alias]
 
 
 async def ssh(place: Place, command: str) -> asyncio.subprocess.Process:
     arguments = await asyncio.to_thread(_ssh_arguments, place)
     return await asyncio.create_subprocess_exec(
-        *arguments, command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        *arguments, command, cwd=forge_settings.known_hosts_path().parent,  # some ssh builds for Windows refuse a quoted path
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE, creationflags=NO_WINDOW)
 
 
@@ -91,8 +92,23 @@ def _failure(entry: Connection, said: str) -> BridgeError:
     elif "python3" in text and "not found" in text:
         message = f"{entry.name} has no python3, which ClaudeBridge needs there."
     else:
+        lines = said.strip().splitlines()
         message = f"The connection to {entry.name} ended. Check its settings under SSH connections."
+        if lines:
+            message += f" ssh said: {lines[-1].strip()[:200]}"
     return BridgeError(502, message)
+
+
+async def _said(errors: asyncio.StreamReader) -> str:
+    """All that ssh wrote; it can come in pieces."""
+    text = b""
+    try:
+        async with asyncio.timeout(3):
+            while len(text) < 65536 and (piece := await errors.read(4096)):
+                text += piece
+    except TimeoutError:
+        pass
+    return text.decode("utf-8", "replace")
 
 
 async def open_agent(place: Place, start: dict, wait: float = 40) -> tuple[asyncio.subprocess.Process, dict, bytes]:
@@ -108,8 +124,7 @@ async def open_agent(place: Place, start: dict, wait: float = 40) -> tuple[async
             except (OSError, ValueError):
                 frame = None
             if frame is None:
-                said = (await process.stderr.read(4096)).decode("utf-8", "replace")
-                raise _failure(entry, said)
+                raise _failure(entry, await _said(process.stderr))
         kind, _, payload = frame
         if kind == ERROR:
             raise BridgeError(409, payload.decode("utf-8", "replace")[:500])
