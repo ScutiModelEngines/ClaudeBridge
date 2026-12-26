@@ -95,6 +95,7 @@
 .artifact-card figcaption { gap: 8px; padding: 4px 4px 4px 12px; border-block-end: 1px solid var(--line); }
 .artifact-card figcaption > .row { flex: none; gap: 2px; }
 .artifact-card .copy-corner { position: static; }
+.artifact-card .copy-corner::before { content: none; } /* it would cover the whole chat */
 .artifact-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .artifact-note { margin: 0; padding: 12px; gap: 8px; }
 /* Pages are written for white, in both themes. */

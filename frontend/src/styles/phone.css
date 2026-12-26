@@ -40,7 +40,7 @@
   .composer .prompt-text { min-height: 44px; padding-block: 10px; }
   .composer-actions { display: contents; }
   .composer-tools { grid-area: 3 / 1; }
-  #send { grid-area: 3 / 3; border-radius: 50%; width: 36px; height: 36px; margin: 4px; }
+  #send { position: relative; grid-area: 3 / 3; border-radius: 50%; width: 36px; height: 36px; margin: 4px; }
   #send::before { content: ""; position: absolute; inset: -4px; }
   .footer-line { flex-wrap: nowrap; gap: 0; }
   .footer-choices { min-width: 0; }
