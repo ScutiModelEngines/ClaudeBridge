@@ -1,9 +1,13 @@
+import asyncio
 import json
 from unittest.mock import patch
 
 from src.ui.checkpoint import begin_checkpoint, checkpoint_event, finish_checkpoint
 from src.ui.session_policy import compact_due, session_prompt
+from src.ui.sessions.session_manager import SessionManager
+from src.ui.store import Store
 from tools.session_control import native_event, transcript_path, workflow_request
+from tests.ui_fakes import FakeProcess
 
 
 def test_shared_policy(tmp_path):
@@ -20,6 +24,13 @@ def test_shared_policy(tmp_path):
     assert not compact_due(85, 100, 100, 90)
     assert not compact_due(85, 100, 100, None, busy=True)
     assert "Session working directory" in session_prompt(str(tmp_path))
+
+
+def test_subagent_hint_only_on_freerouter(tmp_path):
+    from src.ui.session_policy import SUBAGENT_HINT
+    assert SUBAGENT_HINT in session_prompt(str(tmp_path), provider="freemodels")
+    assert SUBAGENT_HINT not in session_prompt(str(tmp_path), provider="codex")
+    assert SUBAGENT_HINT not in session_prompt(str(tmp_path))
 
 
 def test_native_checkpoint_and_threshold(tmp_path):
@@ -76,3 +87,26 @@ def test_move_conversation_follows_the_new_folder(tmp_path):
     assert moved == tmp_path / "D--new-dir" / "abc-1.jsonl"
     assert (moved.with_suffix("") / "ccb-session.json").is_file() and not old.joinpath("abc-1.jsonl").exists()
     move_conversation("missing", "D:\\x", tmp_path)
+
+
+def test_created_session_carries_parent_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-leak")
+
+    async def run():
+        launched = []
+
+        async def launcher(argv, env, cwd):
+            launched.append((argv, env, cwd))
+            return FakeProcess()
+
+        manager = SessionManager(Store(tmp_path / "ui"), launcher)
+        parent = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        child = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default",
+                                     parent_id=parent.id)
+        plain = await manager.create(str(tmp_path), "codex", "sonnet", "medium", "default")
+        assert child.parent_id == parent.id
+        assert parent.parent_id is None
+        assert plain.parent_id is None
+        await manager.shutdown()
+
+    asyncio.run(run())

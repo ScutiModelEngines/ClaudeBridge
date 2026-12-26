@@ -63,7 +63,7 @@ class SessionManager:
 
     async def create(self, cwd, provider, model, effort, permission_mode, resume: str | None = None,
                      history: list[dict] | None = None, fork: bool = False, title: str | None = None,
-                     auto_title: bool = False) -> Session:
+                     auto_title: bool = False, parent_id: str | None = None) -> Session:
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
         if provider == "freemodels" and model not in FREEMODELS_MODELS:
@@ -71,7 +71,7 @@ class SessionManager:
         cwd = canonical(str(cwd))
         now = time()
         session = Session(uuid4().hex, title or folder_name(cwd) or cwd, cwd, provider, model, effort,
-                          permission_mode, "idle", now, now, 0.0, resume)
+                          permission_mode, "idle", now, now, 0.0, resume, parent_id=parent_id)
         transcript, compacted_at = await read_shared_state(session) if resume and not fork else (None, None)
         active = ActiveSession(session, deque(maxlen=self._ring_size), fork=fork and resume is not None,
                                fork_of=resume if fork else None,

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
 UPDATE_FIELDS = {"cwd", "title", "provider", "model", "effort", "permission_mode", "auto", "auto_compact"}
+CREATE_OPTIONAL = {"resume", "fork", "parent_id"}
 
 
 class SessionRoutes:
@@ -56,7 +57,7 @@ class SessionRoutes:
                              for session in self._manager.list()])
 
     async def create(self, request: Request) -> Response:
-        body = await json_body(request, CREATE_FIELDS | {"resume", "fork"})
+        body = await json_body(request, CREATE_FIELDS | CREATE_OPTIONAL)
         settings = await self._settings.current()
         resume = body.get("resume")
         if resume is not None and not SESSION_ID.fullmatch(text_field("resume", resume)):
@@ -77,8 +78,9 @@ class SessionRoutes:
         await check_model(request, fields["provider"], fields["model"])
         past = await reading if reading is not None else []
         session = await manager_call(
-            self._manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True, title=title,
-                                auto_title=auto_title), show_message=True)
+            self._manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True,
+                                 parent_id=body.get("parent_id"), title=title, auto_title=auto_title),
+            show_message=True)
         if notice:
             self._manager.notify(session.id, notice)
         return JSONResponse(asdict(session), status_code=201)

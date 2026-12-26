@@ -21,6 +21,7 @@ export interface SessionRow {
   project?: ProjectInfo;
   metrics?: SessionMetrics;
   checkpoint?: Checkpoint;
+  parent_id?: string;
 }
 
 export interface Attachment {
@@ -30,7 +31,7 @@ export interface Attachment {
   text?: string;
 }
 
-export type SessionFields = Partial<Pick<SessionRow, "cwd" | "provider" | "model" | "effort" | "permission_mode">> & {resume?: string; fork?: boolean};
+export type SessionFields = Partial<Pick<SessionRow, "cwd" | "provider" | "model" | "effort" | "permission_mode">> & {resume?: string; fork?: boolean; parent_id?: string};
 export type SessionPatch = Partial<Pick<SessionRow, "cwd" | "title" | "provider" | "model" | "effort" | "permission_mode" | "auto" | "auto_compact">>;
 export interface ProjectInfo { root?: string; git_root?: string | null; instructions?: string[]; markers?: string[] }
 export type SessionMetrics = Record<string, number>;

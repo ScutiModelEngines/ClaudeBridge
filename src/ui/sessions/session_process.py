@@ -28,7 +28,7 @@ async def _arguments(active: ActiveSession) -> list[str]:
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
             "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", model, "--effort", settings.effort,
             "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-            "--append-system-prompt", f"{session_prompt(cwd, settings.project)} {SHOW_HINT}"]
+            "--append-system-prompt", f"{session_prompt(cwd, settings.project, settings.provider)} {SHOW_HINT}"]
     if settings.claude_session_id:
         argv.extend(("--resume", settings.claude_session_id))
         if active.fork:

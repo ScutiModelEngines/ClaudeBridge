@@ -178,7 +178,11 @@ defineExpose({picked, deletes, clear, removePicked})
       <div class="fold" :data-shut="folder.shut">
         <div :inert="folder.shut">
           <ChatRow v-for="session in folder.open" :key="session.id" :session="session" :picked="picked.has(session.id)" :selecting="selecting"
-            @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
+            :thread="!!folder.threads.get(session.id)?.length" @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
+          <template v-for="(children, parentId) in folder.threads" :key="parentId">
+            <ChatRow v-for="session in children" :key="session.id" :session="session" :thread="true" :picked="picked.has(session.id)" :selecting="selecting"
+              @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
+          </template>
           <ChatRow v-for="chat in folder.saved" :key="chat.id" :saved="chat" :opening="opening === chat.id" :picked="picked.has(chat.id)" :selecting="selecting"
             @open="onOpen($event, chat.id, () => openSaved(chat))" @menu="savedMenu($event, chat)" />
           <button v-if="folder.older" type="button" class="chat-more" @click="expanded.add(folder.cwd)">{{ folder.older }} older</button>

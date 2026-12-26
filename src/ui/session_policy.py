@@ -16,6 +16,11 @@ TASK_HINT = ("For every request that needs more than one tool call, create the t
               "If you cannot retrieve the result, report that work as pending.")
 
 
+# FreeRouter only: its providers are slow on a single long stream, so parallel subagents win time.
+SUBAGENT_HINT = ("When using FreeRouter, summoning subagents is highly recommended for big tasks to make them faster, "
+                 "especially if needed. If the task is small and does not need them, do not summon subagents.")
+
+
 LIFECYCLE_HINT = ("Never restart or stop ClaudeBridge from a tool call: it ends this session mid-task. "
                   "If the bridge must restart, tell the user to use the Restart bridge button in the web UI.")
 
@@ -27,8 +32,9 @@ SHOW_HINT = ("This chat can show pictures and small pages. When a chart, diagram
              "![title](<relative/path>) in the answer. Use a normal code block for code the user should only read.")
 
 
-def session_prompt(cwd: str, project: dict | None = None) -> str:
-    return (f"{PARALLEL_TOOL_HINT} {TASK_HINT} {LIFECYCLE_HINT} "
+def session_prompt(cwd: str, project: dict | None = None, provider: str | None = None) -> str:
+    hint = f"{SUBAGENT_HINT} " if provider == "freemodels" else ""
+    return (f"{PARALLEL_TOOL_HINT} {hint}{TASK_HINT} {LIFECYCLE_HINT} "
             f"{project_hint(cwd, project if project is not None else project_context(cwd))}")
 
 

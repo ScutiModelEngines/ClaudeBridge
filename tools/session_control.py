@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import http.client
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -137,7 +138,8 @@ def main():
     if args.action == "launch":
         cwd = args.payload
         project = project_context(cwd)
-        result = {"project": project, "prompt": session_prompt(cwd, project), "environment_defaults": RUNTIME_DEFAULTS}
+        result = {"project": project, "prompt": session_prompt(cwd, project, os.environ.get("CLAUDE_CODE_BRIDGE_PROVIDER")),
+                  "environment_defaults": RUNTIME_DEFAULTS}
     elif args.action == "analytics":
         result = recent_insights(PROJECTS)
     elif args.action == "diagnostics":

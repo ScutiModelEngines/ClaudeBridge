@@ -7,7 +7,7 @@ import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import {attention} from "./attention"
 
-const props = defineProps<{session?: SessionRow; saved?: HistoryRow; picked?: boolean; selecting?: boolean; opening?: boolean}>()
+const props = defineProps<{session?: SessionRow; saved?: HistoryRow; picked?: boolean; selecting?: boolean; opening?: boolean; thread?: boolean}>()
 const emit = defineEmits<{open: [event: MouseEvent]; menu: [event: MouseEvent]; close: []}>()
 const store = inject(StoreKey)!
 
@@ -29,7 +29,7 @@ const hint = computed(() => [title.value, row.value.cwd, providerLabel(row.value
 </script>
 
 <template>
-  <div class="chat-row" :data-selecting="selecting || undefined" :data-saved="saved ? '' : undefined" :data-picked="picked || undefined" :data-current="current || undefined">
+  <div class="chat-row" :data-selecting="selecting || undefined" :data-saved="saved ? '' : undefined" :data-picked="picked || undefined" :data-current="current || undefined" :data-thread="thread || undefined">
     <button type="button" class="chat-open" :title="hint" :data-chat="row.id" :aria-current="current ? 'true' : undefined"
       :aria-pressed="selecting ? picked : undefined" :aria-busy="opening || undefined"
       @click="emit('open', $event)" @contextmenu.prevent.stop="emit('menu', $event)">

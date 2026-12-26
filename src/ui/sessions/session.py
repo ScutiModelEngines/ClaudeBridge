@@ -25,3 +25,4 @@ class Session:
     project: dict = field(default_factory=dict)
     metrics: dict = field(default_factory=dict)
     checkpoint: dict = field(default_factory=dict)
+    parent_id: str | None = None  # the session this one was forked from, for thread nesting
