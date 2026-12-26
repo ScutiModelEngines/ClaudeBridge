@@ -67,7 +67,7 @@ export interface Store {
   dispatch: (event: Event) => void;
   actions: {
     send: (text: string, files?: Attachment[]) => Promise<boolean>;
-    add: (text: string, files?: Attachment[], queue?: boolean) => Promise<void>;
+    add: (text: string, files?: Attachment[], queue?: boolean, id?: string | null) => Promise<void>;
     unqueue: (itemId: string) => ReturnType<Transport["unqueue"]> | undefined;
     steer: (itemId: string) => ReturnType<Transport["steer"]> | undefined;
     retry: (messageId: string) => Promise<Awaited<ReturnType<Transport["rewindMessage"]>> | null>;

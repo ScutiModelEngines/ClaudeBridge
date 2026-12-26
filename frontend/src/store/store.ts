@@ -149,8 +149,7 @@ export function createStore(transport: Transport): Store {
       return true;
     },
     // A message typed while a turn runs. The "waiting" and "message" events show it.
-    async add(text: string, files: Attachment[] = [], queue = false): Promise<void> {
-      const id = state.activeId;
+    async add(text: string, files: Attachment[] = [], queue = false, id = state.activeId): Promise<void> {
       if (id === null || !text.trim()) return;
       // No `sending` guard: a message typed while another send is on its way must not be lost.
       await api.sendMessage(id, text, attachmentPayload(files), queue);

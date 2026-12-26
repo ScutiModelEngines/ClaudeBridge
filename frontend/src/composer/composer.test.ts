@@ -62,23 +62,33 @@ test("A failed send puts the text back and shows the error", async () => {
   wrapper.unmount()
 })
 
-test("Nothing is sent while a retry is still rewinding", async () => {
-  const sendMessage = vi.fn(async () => {})
-  const {store, wrapper} = setup(Composer, {sendMessage})
-  let finish = () => {}
-  const retry = runAction(store, "retry", () => new Promise<void>((resolve) => { finish = resolve }))
-  const box = promptOf(wrapper)
-  await box.type("hello")
-  await box.trigger("keydown", {key: "Enter"})
-  await flushPromises()
-  expect(sendMessage).not.toHaveBeenCalled()
-  expect(box.element.value).toBe("hello")
-  finish()
-  await retry
-  await box.trigger("keydown", {key: "Enter"})
-  await flushPromises()
-  expect(sendMessage).toHaveBeenCalledOnce()
-  wrapper.unmount()
+test("A message sent while a retry is still rewinding goes out after it, to its own chat", async () => {
+  for (const [other, fails] of [[false, false], [true, false], [false, true]]) {
+    const sendMessage = vi.fn(async () => {})
+    const {store, wrapper} = setup(Composer, {sendMessage})
+    let finish = () => {}
+    const retry = runAction(store, "retry", () => new Promise<void>((resolve, reject) => { finish = () => fails ? reject(new Error("no rewind")) : resolve() }))
+    const box = promptOf(wrapper)
+    await box.type("hello")
+    await box.trigger("keydown", {key: "Enter"})
+    await flushPromises()
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(box.element.value).toBe("")
+    if (other) store.actions.select("b")
+    finish()
+    await retry
+    await flushPromises()
+    if (fails) {
+      expect(sendMessage).not.toHaveBeenCalled()
+      expect(box.element.value).toBe("hello")
+      expect(store.state.byId.a.notice?.text).toBe("no rewind")
+    } else {
+      expect(sendMessage).toHaveBeenCalledOnce()
+      expect((sendMessage.mock.calls as unknown[][])[0]!.slice(0, 2)).toEqual(["a", "hello"])
+    }
+    wrapper.unmount()
+    sessionStorage.clear()
+  }
 })
 
 test("A permission request focuses Allow, and each button sends its own answer", async () => {

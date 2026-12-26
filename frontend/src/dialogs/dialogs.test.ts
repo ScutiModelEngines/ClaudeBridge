@@ -6,6 +6,7 @@ import {StoreKey, TransportKey} from "../store/types"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import {toastState} from "../ui/toasts"
 import ConfirmDialog from "./ConfirmDialog.vue"
+import HistoryList from "./session/HistoryList.vue"
 import WorkflowDialog from "./workflow/WorkflowDialog.vue"
 
 // jsdom has no modal dialogs.
@@ -66,4 +67,35 @@ test("The workflow dialog adds a task with the session's provider and shows the 
   expect(changeWorkflow).toHaveBeenCalledWith("s", {action: "add", title: "T", prompt: "Do it", provider: "", model: "sonnet", effort: "", files: ["a.py", "b.py"], depends_on: []})
   expect(wrapper.find("[data-tasks] section").text()).toContain("T · pending")
   wrapper.unmount()
+})
+
+test("Chats still being deleted stay out of the Continue list when it is opened again", async () => {
+  const left = new Set(["one", "two", "three"])
+  let recycle = () => {}
+  const transport = {
+    openEvents: () => () => {},
+    listHistory: async () => [...left].map((id) => ({id, title: id, cwd: "D:/x", modified: 1, provider: "codex", model: "sonnet"})),
+    deleteHistory: (id: string) => new Promise<void>((resolve) => { recycle = () => { left.delete(id); resolve() } }),
+  } as unknown as Transport
+  const open = () => mount(HistoryList, {props: {busy: false}, attachTo: document.body, global: {provide: {[StoreKey as symbol]: createStore(transport), [TransportKey as symbol]: transport}}})
+  const confirm = mount(ConfirmDialog, {attachTo: document.body})
+  const titles = (list: ReturnType<typeof open>) => list.findAll(".history-row > span:first-child").map((row) => row.text())
+  const first = open()
+  await flushPromises()
+  await first.findAll(".history-row")[0]!.trigger("click", {ctrlKey: true})
+  await first.findAll(".history-row")[1]!.trigger("click", {ctrlKey: true})
+  await first.find("#cli-delete").trigger("click")
+  await flushPromises()
+  await confirm.find("form").trigger("submit")
+  await flushPromises()
+  expect(titles(first)).toEqual(["three"])
+  first.unmount()
+  const again = open()
+  await flushPromises()
+  expect(titles(again)).toEqual(["three"])
+  for (let step = 0; step < 2; step++) { recycle(); await flushPromises() }
+  expect([...left]).toEqual(["three"])
+  expect(titles(again)).toEqual(["three"])
+  again.unmount()
+  confirm.unmount()
 })

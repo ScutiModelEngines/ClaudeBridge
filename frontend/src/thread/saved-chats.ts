@@ -4,22 +4,25 @@ import {queueHistoryDelete} from "../dialogs/session/task-note"
 import {StoreKey, TransportKey} from "../store/types"
 import {toastError} from "../ui/toasts"
 
-// Shared by the side panel and the new chat page, so the second one shows its list at once.
+// Shared by the side panel, the new chat page and the Continue list: a chat deleted in one leaves all of them.
 const rows = ref<HistoryRow[]>()
 const failed = ref(false)
 const opening = ref<string>()
 const leaving = new Set<string>()
+let loads = 0
 
 export function useSavedChats() {
   const store = inject(StoreKey)!
   const api = inject(TransportKey)!
 
   async function load() {
+    const mine = ++loads
     failed.value = false
     try {
-      rows.value = (await api.listHistory()).filter(({id}) => !leaving.has(id))
+      const list = await api.listHistory()
+      if (mine === loads) rows.value = list.filter(({id}) => !leaving.has(id)) // an older answer can still hold deleted chats
     } catch {
-      failed.value = !rows.value
+      if (mine === loads) failed.value = !rows.value
     }
   }
 

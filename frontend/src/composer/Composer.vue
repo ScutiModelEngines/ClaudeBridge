@@ -5,7 +5,7 @@ import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 import {narrow} from "../ui/narrow"
-import {actionPending, runAction} from "./actions"
+import {actionPending, rewindDone, runAction} from "./actions"
 import AttachmentTiles from "./AttachmentTiles.vue"
 import PromptEditor from "./PromptEditor.vue"
 import {reports} from "./reports"
@@ -77,15 +77,14 @@ async function sendText(value: string, queue = false) {
   const id = activeId.value
   const target = session.value
   if (!copy || id === null || !target) return
-  // A retry or an edit is still rewinding the conversation: keep the text in the box until it has finished.
-  if (actionPending(id, "retry") || actionPending(id, "edit")) return
-  // Not ready for a new turn yet: join the running turn.
-  const running = !ready.value || Boolean(target.starting) || actionPending(id, "send")
+  const joining = actionPending(id, "send")
   slash.close()
   const {files: sentFiles, settle} = take(id, value)
   history.reset()
-  const success = await runAction(store, actionPending(id, "send") ? "add" : "send", async () => {
-    if (running) return store.actions.add(copy, sentFiles, queue)
+  const success = await runAction(store, joining ? "add" : "send", async () => {
+    await rewindDone(id)
+    // Not ready for a new turn, or another chat was opened while the rewind ran: the server takes it from here.
+    if (joining || activeId.value !== id || !ready.value || target.starting) return store.actions.add(copy, sentFiles, queue, id)
     if (await store.actions.send(copy, sentFiles) === false) throw new Error("The message could not be sent yet. Try again.")
   })
   settle(success)

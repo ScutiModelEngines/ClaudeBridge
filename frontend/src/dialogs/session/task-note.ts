@@ -12,7 +12,7 @@ let chain = Promise.resolve()
 const progress = () => "Deleting " + queued + (queued === 1 ? " conversation…" : " conversations…")
 
 // Rows leave the list at once; the Recycle Bin work queues here, so it goes on after the dialog closes.
-export function queueHistoryDelete(api: Transport, ids: readonly string[], refused?: () => void): Promise<void> {
+export function queueHistoryDelete(api: Transport, ids: readonly string[]): Promise<void> {
   queued += ids.length
   state.text = progress()
   chain = chain.then(async () => {
@@ -24,7 +24,6 @@ export function queueHistoryDelete(api: Transport, ids: readonly string[], refus
     }
     if (failed) {
       toast("error", failed + (failed === 1 ? " conversation was" : " conversations were") + " not deleted (open in a session, or the Recycle Bin refused).")
-      refused?.()
     }
   })
   return chain

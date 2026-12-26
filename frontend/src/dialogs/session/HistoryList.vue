@@ -1,40 +1,31 @@
 <script setup lang="ts">
-import {inject, onMounted, reactive, ref} from "vue"
-import type {HistoryRow, Transport} from "../../api/types"
+import {computed, inject, onMounted, reactive, watch} from "vue"
+import type {HistoryRow} from "../../api/types"
 import type {Store} from "../../store/types"
-import {StoreKey, TransportKey} from "../../store/types"
+import {StoreKey} from "../../store/types"
 import {modelLabel, providerLabel} from "../../lib/labels"
 import {pickListItem} from "../../lib/list-selection"
+import {useSavedChats} from "../../thread/saved-chats"
 import {askConfirm} from "../../ui/dialogs"
 import {narrow} from "../../ui/narrow"
 import Icon from "../../ui/Icon.vue"
-import {queueHistoryDelete} from "./task-note"
 
 const props = defineProps<{busy: boolean; opening?: string}>()
 const emit = defineEmits<{resume: [id: string]}>()
 const store = inject(StoreKey) as Store
-const api = inject(TransportKey) as Transport
 
-const rows = ref<HistoryRow[]>([])
-const loaded = ref(false)
-const failed = ref(false)
+const {rows: saved, failed, load, remove} = useSavedChats()
+const rows = computed(() => saved.value ?? [])
 const picked = reactive(new Set<string>())
 let anchor: string | undefined
 const slide = reactive({visible: false, instant: false, top: 0, height: 0})
 
-async function load() {
-  failed.value = false
-  try {
-    const list = await api.listHistory()
-    picked.clear()
-    anchor = undefined
-    rows.value = [...list].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
-    loaded.value = true
-  } catch {
-    failed.value = !loaded.value // the form stays usable without the list
-  }
-}
 onMounted(load)
+watch(rows, (list) => {
+  const left = new Set(list.map(({id}) => id))
+  if (anchor && !left.has(anchor)) anchor = undefined
+  for (const id of picked) if (!left.has(id)) picked.delete(id)
+})
 
 const hasIcon = (provider: string) => !!document.getElementById("i-p-" + provider)
 
@@ -47,16 +38,9 @@ function onRow(event: MouseEvent, entry: HistoryRow) {
   emit("resume", entry.id)
 }
 
-function remove(ids: string[]) {
-  for (const id of ids) picked.delete(id)
-  rows.value = rows.value.filter(({id}) => !ids.includes(id))
-  anchor = undefined
-  queueHistoryDelete(api, ids, () => void load())
-}
-
 function confirmOne(entry: HistoryRow) {
   void askConfirm({title: "Delete conversation?", text: entry.title + " moves to the Recycle Bin.", label: "Delete",
-    run: async () => remove([entry.id])})
+    run: () => { void remove([entry.id]) }})
 }
 function confirmPicked() {
   const ids = [...picked]
@@ -64,7 +48,7 @@ function confirmPicked() {
     title: ids.length === 1 ? "Delete conversation?" : "Delete " + ids.length + " conversations?",
     text: ids.length === 1 ? "It moves to the Recycle Bin." : "They move to the Recycle Bin.",
     label: "Delete",
-    run: async () => remove(ids),
+    run: () => { void remove(ids) },
   })
 }
 function toggleAll() {
@@ -96,7 +80,7 @@ function onPointerover(event: PointerEvent) {
       <button type="button" class="error" id="cli-delete" :hidden="!picked.size" @click="confirmPicked">Delete {{ picked.size }}</button>
     </div>
     <div id="cli-list" :data-selecting="picked.size ? '' : undefined" :data-opening="opening ? '' : undefined" @keydown="onKeydown" @pointerover="onPointerover" @pointerleave="slide.visible = false">
-      <div v-if="!loaded && !failed" class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div v-if="!saved && !failed" class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <span class="history-indicator" :class="{visible: slide.visible}" aria-hidden="true"
         :style="{transform: `translateY(${slide.top}px)`, height: slide.height + 'px', transition: slide.instant ? 'none' : undefined}"></span>
       <div v-for="entry in rows" :key="entry.id" class="history-item" :data-selected="picked.has(entry.id) ? '' : undefined" :data-opening="opening === entry.id ? '' : undefined">
@@ -117,6 +101,6 @@ function onPointerover(event: PointerEvent) {
           @click="confirmOne(entry)"><Icon name="close" /><span v-if="opening === entry.id" class="spinner"></span></button>
       </div>
     </div>
-    <p class="small muted" id="cli-empty" :hidden="!failed && (!loaded || rows.length > 0)">{{ failed ? "Could not load earlier conversations." : "No earlier conversations found." }}</p>
+    <p class="small muted" id="cli-empty" :hidden="!failed && (!saved || rows.length > 0)">{{ failed ? "Could not load earlier conversations." : "No earlier conversations found." }}</p>
   </section>
 </template>

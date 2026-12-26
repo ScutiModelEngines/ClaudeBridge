@@ -53,12 +53,15 @@ async function retry(event: Event) {
   composer?.fill(id, {text: value, files})
   composer?.focus()
   let rewound: {text: string} | null | undefined
-  const ok = await thread.run("retry", async () => { rewound = await store.actions.retry(messageId) })
+  const ok = await thread.run("retry", async () => {
+    rewound = await store.actions.retry(messageId)
+    if (!rewound) throw new Error("Stop the current response before you retry a message.")
+  })
   if (thread.sessionId !== id || !composer) return
   if (!ok || !rewound) {
     // The server may have rewound before the answer failed: then the request is gone, so keep its text in the box.
     const stillShown = thread.session?.messages.some((item) => item.message_id === messageId)
-    if (stillShown && before) composer.fill(id, before)
+    if (stillShown && before && composer.read(id).text === value) composer.fill(id, before)
     return
   }
   if (rewound.text !== undefined && rewound.text !== value && composer.read(id).text === value) {
