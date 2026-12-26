@@ -1,56 +1,72 @@
 import {reactive, ref} from "vue"
-import type {SandboxFields, Sandboxes, Transport} from "../../api/types"
+import type {SshConnections, SshFields, Transport} from "../../api/types"
 import {toastError} from "../../ui/toasts"
 
-/** The saved sandboxes and what is being done with each. */
+/** The saved SSH connections and what is being done with each. */
 export function useSandboxes(api: Transport) {
-  const saved = ref<Sandboxes>()
-  const working = reactive(new Set<string>())
-  const ready = reactive(new Map<string, string>()) // the Claude Code of a sandbox that was just checked
-  const adding = ref(false)
+  const saved = ref<SshConnections>()
+  const working = reactive(new Map<string, string>())
+  const status = reactive(new Map<string, string>()) // what the last check of a connection found
+  const saving = ref(false)
 
   async function load() {
     try { saved.value = await api.listSandboxes() } catch (failure) { toastError(failure) }
   }
 
-  async function setUp(name: string) {
-    if (working.has(name)) return
-    working.add(name)
-    ready.delete(name)
+  async function busy(name: string, label: string, work: () => Promise<void>): Promise<boolean> {
+    if (working.has(name)) return false
+    working.set(name, label)
     try {
-      const {claude} = await api.setUpSandbox(name)
-      ready.set(name, claude)
+      await work()
+      return true
     } catch (failure) {
+      status.delete(name)
       toastError(failure)
+      return false
     } finally {
       working.delete(name)
     }
   }
 
-  async function add(fields: SandboxFields): Promise<boolean> {
-    adding.value = true
+  const check = (name: string) => busy(name, "Connecting", async () => {
+    const {claude, npm} = await api.checkSandbox(name)
+    status.set(name, claude ? `Connected, Claude Code ${claude}`
+      : npm ? "Connected. The first use installs Claude Code" : "Connected, but npm is missing there")
+  })
+
+  const setUp = (name: string) => busy(name, "Setting up", async () => {
+    const {claude} = await api.setUpSandbox(name)
+    status.set(name, `Ready, Claude Code ${claude}`)
+  })
+
+  const remove = (name: string) => busy(name, "Removing", async () => {
+    saved.value = await api.removeSandbox(name)
+    status.delete(name)
+  })
+
+  const forget = (name: string) => busy(name, "Forgetting", async () => {
+    await api.forgetSandbox(name)
+    status.set(name, "Server identity forgotten")
+  })
+
+  /** Adds a connection, or changes the one called `name`, then checks it. */
+  async function save(fields: SshFields, name?: string): Promise<boolean> {
+    if (saving.value) return false
+    saving.value = true
     try {
-      saved.value = {...saved.value!, ...await api.addSandbox(fields)}
+      if (name) {
+        const {name: _, ...rest} = fields
+        saved.value = await api.changeSandbox(name, rest)
+      } else saved.value = await api.addSandbox(fields)
     } catch (failure) {
       toastError(failure)
       return false
     } finally {
-      adding.value = false
+      saving.value = false
     }
-    void setUp(fields.sandbox)
+    void check(fields.name)
     return true
   }
 
-  async function remove(name: string) {
-    working.add(name)
-    try {
-      saved.value = {...saved.value!, ...await api.removeSandbox(name)}
-    } catch (failure) {
-      toastError(failure)
-    } finally {
-      working.delete(name)
-    }
-  }
-
-  return {saved, working, ready, adding, load, setUp, add, remove}
+  return {saved, working, status, saving, load, check, setUp, remove, forget, save}
 }

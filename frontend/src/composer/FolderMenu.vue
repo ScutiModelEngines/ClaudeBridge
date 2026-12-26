@@ -27,7 +27,7 @@ watch(() => props.disabled, (disabled) => { if (disabled) menu.value?.close() })
 
 async function load() {
   try {
-    sandboxes.value = (await api.listSandboxes()).sandboxes
+    sandboxes.value = (await api.listSandboxes()).connections.map(({name}) => name)
   } catch (failure) {
     sandboxes.value ??= []
     toastError(failure)
@@ -44,7 +44,7 @@ async function use(folder: string) {
   }
 }
 
-// Shows a sandbox that cannot be reached before the chat moves there. The first time installs Claude Code.
+// Shows a server that cannot be reached before the chat moves there. The first time installs Claude Code.
 async function setUp(folder: string) {
   const sandbox = sandboxOf(folder)
   settingUp.value = sandbox
@@ -82,13 +82,13 @@ function onKey(event: KeyboardEvent) {
   </button>
   <Teleport to="body">
     <MenuPopover id="folder-menu" ref="menu" :anchor="button" aria-label="Folder options" @toggle="$event && load()">
-      <button v-if="inSandbox" type="button" @click="change(() => chooseFolder(api, cwd))"><Icon name="folder" />Browse this sandbox</button>
+      <button v-if="inSandbox" type="button" @click="change(() => chooseFolder(api, cwd))"><Icon name="folder" />Browse {{ sandboxOf(cwd) }}</button>
       <button type="button" @click="change(() => chooseFolder(api, inSandbox ? '' : cwd))"><Icon name="folder" />Browse this computer</button>
       <hr>
-      <button v-if="!sandboxes" type="button" disabled><span class="spinner" aria-hidden="true" />Loading sandboxes</button>
+      <button v-if="!sandboxes" type="button" disabled><span class="spinner" aria-hidden="true" />Loading SSH connections</button>
       <button v-for="sandbox in sandboxes" :key="sandbox" type="button" :aria-pressed="cwd === workspaceOf(sandbox)"
         @click="change(async () => workspaceOf(sandbox))"><Icon name="sandbox" />{{ sandbox }}</button>
-      <button type="button" @click="change(() => chooseSandbox(cwd))"><Icon name="plus" />{{ sandboxes?.length ? "Manage sandboxes" : "Add a Forge sandbox" }}</button>
+      <button type="button" @click="change(() => chooseSandbox(cwd))"><Icon name="plus" />{{ sandboxes?.length ? "SSH connections" : "Add an SSH connection" }}</button>
     </MenuPopover>
   </Teleport>
 </template>

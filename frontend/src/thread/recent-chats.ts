@@ -2,7 +2,7 @@ import type {HistoryRow} from "../api/types"
 
 export const folderKey = (path: string) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase()
 
-/** The last part of a path; for the whole workspace of a Forge sandbox, the sandbox. */
+/** The last part of a path; for the whole folder of an SSH connection, its name. */
 export const folderName = (path: string) => /^forge:\/\/([^/]+)\/workspace\/?$/.exec(path)?.[1] ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
 export function chatsInFolder(rows: readonly HistoryRow[], cwd: string, open: ReadonlySet<string>, limit = 3): HistoryRow[] {

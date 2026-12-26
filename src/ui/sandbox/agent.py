@@ -1,4 +1,4 @@
-"""Runs inside a Forge sandbox, started over SSH by connection.py. Standard library only, one file.
+"""Runs inside a Forge sandbox or on another server, started over SSH by connection.py. Standard library only, one file.
 
 connection.py puts src/ui/project.py in front of it, which gives `project_context`. Both sides send frames:
 one byte kind, four bytes channel, four bytes length, then the payload.
@@ -47,13 +47,26 @@ def receive():
     return (kind, channel, payload) if len(payload) == length else None
 
 
+def use_root(folder):
+    """The project folder of this connection. Forge says its own."""
+    global ROOT
+    if folder == "/workspace":
+        return
+    real = Path(folder).resolve()
+    if not real.is_dir():
+        raise ValueError("The project folder " + folder + " does not exist on the server.")
+    if str(real) != folder:
+        raise ValueError("The project folder " + folder + " is a link. Enter the folder it leads to: " + str(real))
+    ROOT = real
+
+
 def inside(path):
     """A folder of the workspace; the path starts with /workspace."""
     folder = (ROOT / path.removeprefix("/workspace").lstrip("/")).resolve()
     if folder != ROOT and ROOT not in folder.parents:
-        raise ValueError("The folder is outside /workspace.")
+        raise ValueError("The folder is outside the project folder.")
     if not folder.is_dir():
-        raise ValueError("The folder does not exist in the sandbox.")
+        raise ValueError("The folder does not exist there.")
     return folder
 
 
@@ -69,7 +82,8 @@ def claude_version():
 
 
 def look(start):
-    return {"project": project_context(str(inside(start["path"]))), "claude": claude_version()}, b""  # noqa: F821
+    return {"project": project_context(str(inside(start["path"]))), "claude": claude_version(),  # noqa: F821
+            "npm": shutil.which("npm") is not None}, b""
 
 
 def folders(start):
@@ -93,6 +107,8 @@ def read_file(start):
 
 
 def install(start):
+    if not shutil.which("npm"):
+        raise ValueError("npm is missing there. Install Node.js 18 or newer on the server.")
     TOOLS.mkdir(parents=True, exist_ok=True)
     done = subprocess.run(["npm", "install", "--prefix", str(TOOLS), "--no-audit", "--no-fund",
                            "@anthropic-ai/claude-code@" + start["version"]],
@@ -246,7 +262,7 @@ def pump(process, transcript):
 def run(start):
     folder = inside(start["path"])
     if not CLAUDE.exists():
-        raise ValueError("Claude Code is not installed in this sandbox. Open Forge sandboxes and press Set up.")
+        raise ValueError("Claude Code is not installed there. Open the connection under SSH connections and press Set up.")
     env = {**os.environ, **start["env"]}
     env["PATH"] = str(Path.home() / ".local" / "bin") + os.pathsep + env.get("PATH", "")
     env.pop("CLAUDE_CONFIG_DIR", None)  # Transcript reads the usual folder
@@ -280,6 +296,7 @@ def main():
         return
     start = json.loads(frame[2])
     try:
+        use_root(start["root"])
         if start["op"] == "run":
             run(start)
         else:

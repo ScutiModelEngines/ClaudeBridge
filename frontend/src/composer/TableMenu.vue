@@ -30,6 +30,7 @@ function onKeydown(event: KeyboardEvent) {
   const cells = [...(event.currentTarget as HTMLElement).querySelectorAll("button")]
   cells[cells.indexOf(event.target as HTMLButtonElement) + by]?.focus()
 }
+defineExpose({open: () => popover.value?.open()})
 </script>
 
 <template>

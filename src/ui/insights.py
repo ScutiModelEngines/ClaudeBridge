@@ -4,7 +4,8 @@ import re
 import shutil
 from pathlib import Path, PurePosixPath
 
-from src.ui.sandbox.place import is_sandbox, native_path
+from src.ui.sandbox.forge_settings import native_path
+from src.ui.sandbox.place import is_sandbox
 
 
 def failure_class(content: object) -> str:

@@ -8,8 +8,48 @@
   .connections-label, .connections-card h4, .footer-line, .slash-desc { font-size: 13px; }
   .chat-name { font-size: 15px; }
 
+  /* One bar: chats, the name of this chat, new chat. The chats panel has the tabs. */
+  #phone-title { flex: 1; min-width: 0; }
+  .topbar { background: var(--panel); }
+  .tabs { flex: none; }
+  .tab-list, .bell[data-empty]:not(:has(:popover-open)) { display: none; }
+  #panel-button { position: relative; }
+  #panel-button .dot { position: absolute; top: 9px; right: 7px; width: 9px; height: 9px; border: 2px solid var(--panel); box-sizing: content-box; }
+  .chat-name-bar { position: relative; min-height: 44px; padding: 0; background: none; }
+  .chat-name-bar .chat-name-input { flex: 1; width: 0; min-height: 40px; }
+  .chat-name-bar #chat-save { width: 44px; height: 44px; }
+  /* The name itself is the rename button. */
+  .chat-name-bar #chat-rename { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #chat-rename .icon { display: none; }
+  .chat-metrics { z-index: 1; gap: 0; }
+  .chat-metric { justify-content: center; min-width: 32px; min-height: 44px; }
+  .chat-metric .metric-value, .chat-metric:not(button, .warn, .crit) { display: none; }
+  .conversation { --chat-head: 0px; }
+
   /* The chat reaches the edges of the screen. */
   .conversation { margin: 0; border: 0; border-radius: 0; }
+  .turn-ask { border-block-end: 0; }
+  .turn-ask-end { gap: 0; }
+  .turn-ask-more { margin-inline-end: -14px; color: var(--muted); }
+
+  /* The message box is one line until its text needs more. */
+  .composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 2px; }
+  .composer > label, .composer > .tiles { grid-column: 1 / -1; }
+  .composer > .tiles { margin-block-start: 8px; }
+  .composer > .prompt-editor { grid-area: 3 / 2; }
+  .composer .prompt-text { min-height: 44px; padding-block: 10px; }
+  .composer-actions { display: contents; }
+  .composer-tools { grid-area: 3 / 1; }
+  #send { grid-area: 3 / 3; border-radius: 50%; width: 36px; height: 36px; margin: 4px; }
+  #send::before { content: ""; position: absolute; inset: -4px; }
+  .footer-line { flex-wrap: nowrap; gap: 0; }
+  .footer-choices { min-width: 0; }
+  .footer-line button { min-width: 44px; justify-content: center; }
+  .footer-line #model-button { min-width: 0; }
+  #model-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .footer-line button > .icon, .status-band, #folder-button:not([aria-busy=true]) #folder-label { display: none; }
+  #folder-button > .icon { display: block; width: 15px; height: 15px; }
+
   .empty-starters button, .empty-row, .empty-link { min-height: 44px; }
 
   /* The start screen: the form without a card, then the bridge buttons in a row instead of over it. */
@@ -24,7 +64,7 @@
   .copy-corner::before { inset: -9px -1px -9px -17px; }
   #workflow-dialog input[type=checkbox] { width: 22px; height: 22px; }
   .mode-switch button, .freemodels-tab, .freemodels-tab:is(:hover, [data-lit], :active):not(:disabled) { min-height: 44px; }
-  .mode-switch button { padding-inline: 4px; font-size: 14px; }
+  .mode-switch button { padding-inline: 0; font-size: 14px; white-space: nowrap; }
   .mcp-switch input { inset: -10px 0; width: 100%; height: auto; }
   .mcp-switch-thumb { width: 48px; height: 28px; }
   .mcp-switch-thumb::after { width: 20px; height: 20px; }

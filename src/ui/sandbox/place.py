@@ -1,4 +1,5 @@
-"""The folder of a session: one on this computer, or one in a Forge sandbox written as forge://<sandbox>/workspace/<path>. Pure."""
+"""The folder of a session: one on this computer, or one reached over SSH written as
+forge://<connection>/workspace/<path>, where /workspace stands for the folder of that connection. Pure."""
 from __future__ import annotations
 
 import re
@@ -30,18 +31,13 @@ def parse(cwd: str) -> Place:
     path = PurePosixPath("/" + rest) if slash else WORKSPACE
     if (not is_sandbox(cwd) or not SANDBOX_NAME.fullmatch(name) or not path.is_relative_to(WORKSPACE)
             or ".." in path.parts or "\0" in cwd):
-        raise ValueError("Not a folder of a Forge sandbox.")
+        raise ValueError("Not a folder of an SSH connection.")
     return Place(name, str(path))
 
 
 def canonical(cwd: str) -> str:
     """Blocking for a folder on this computer."""
     return parse(cwd).uri if is_sandbox(cwd) else str(Path(cwd).resolve())
-
-
-def native_path(cwd: str) -> str:
-    """The folder as Claude Code sees it."""
-    return parse(cwd).path if is_sandbox(cwd) else cwd
 
 
 def folder_name(cwd: str) -> str:

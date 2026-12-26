@@ -2,6 +2,7 @@
 import {computed, inject, onMounted, onUnmounted, ref} from "vue"
 import {clock} from "../lib/format"
 import Icon from "../ui/Icon.vue"
+import {narrow} from "../ui/narrow"
 import AttachmentTile from "./AttachmentTile.vue"
 import MarkdownBlock from "./MarkdownBlock.vue"
 import MessageActions from "./MessageActions.vue"
@@ -25,6 +26,8 @@ const head = ref<HTMLElement>()
 const copy = ref<HTMLElement>()
 const open = ref(false)
 const long = ref(false)
+// Phones keep the time and the buttons of a request behind its arrow.
+const moreLabel = computed(() => open.value ? "Show less" : narrow.value ? "Show message options" : "Show the whole message")
 let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(() => {
@@ -48,15 +51,15 @@ onUnmounted(() => observer?.disconnect())
       <MessageEditor v-if="node.editing" :message="node.message" />
       <div v-else class="turn-ask-end row">
         <MessageActions v-if="node.turn && thread.wide" :message="node.message" :turn="node.turn" user />
-        <button v-if="long" type="button" class="icon-button turn-ask-more" :aria-expanded="open"
-          :title="open ? 'Show less' : 'Show the whole message'" :aria-label="open ? 'Show less' : 'Show the whole message'"
+        <button v-if="long || (narrow && node.turn)" type="button" class="icon-button turn-ask-more" :aria-expanded="open"
+          :title="moreLabel" :aria-label="moreLabel"
           @click="open = !open"><Icon name="down" /></button>
-        <time v-if="sent" class="small muted">{{ sent }}</time>
+        <time v-if="sent && (!narrow || open)" class="small muted">{{ sent }}</time>
       </div>
     </div>
     <div v-if="attachments.length" class="message-attachments row wrap">
       <AttachmentTile v-for="(block, index) in attachments" :key="index" :block="block" />
     </div>
-    <MessageActions v-if="node.turn && !thread.wide && !node.editing" :message="node.message" :turn="node.turn" user />
+    <MessageActions v-if="node.turn && !thread.wide && !node.editing && (!narrow || open)" :message="node.message" :turn="node.turn" user />
   </article>
 </template>

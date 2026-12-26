@@ -25,6 +25,7 @@ const editor = ref<InstanceType<typeof PromptEditor>>()
 const form = ref<HTMLFormElement>()
 const addButton = ref<HTMLButtonElement>()
 const tableButton = ref<HTMLButtonElement>()
+const tableMenu = ref<InstanceType<typeof TableMenu>>()
 const editingTable = ref(false) // as the menu opened, so it does not change while it closes
 const addMenu = ref<InstanceType<typeof MenuPopover>>()
 const fileInput = ref<HTMLInputElement>()
@@ -172,6 +173,16 @@ function attach() {
   addMenu.value?.close()
   fileInput.value?.click()
 }
+function list(numbered: boolean) {
+  addMenu.value?.close()
+  input()?.focus()
+  editor.value?.list(numbered)
+}
+function openTable() {
+  editingTable.value = editor.value?.inTable ?? false
+  addMenu.value?.close()
+  tableMenu.value?.open()
+}
 const dialogs = useDialogs()
 function openReport(kind: string) {
   addMenu.value?.close()
@@ -219,14 +230,14 @@ defineExpose({read, fill, focus, showSlash})
       <div class="row composer-tools">
         <button id="add-button" ref="addButton" type="button" class="icon-button" aria-label="Add to message" title="Add to message"
           popovertarget="add-menu" :disabled="locked" @keydown="onAddKey"><Icon name="plus" /></button>
-        <button type="button" class="icon-button" aria-label="Bulleted list" title="Bulleted list" :disabled="locked"
+        <button v-if="!narrow" type="button" class="icon-button" aria-label="Bulleted list" title="Bulleted list" :disabled="locked"
           @mousedown.prevent @click="editor?.list(false)"><Icon name="list" /></button>
-        <button type="button" class="icon-button" aria-label="Numbered list" title="Numbered list" :disabled="locked"
+        <button v-if="!narrow" type="button" class="icon-button" aria-label="Numbered list" title="Numbered list" :disabled="locked"
           @mousedown.prevent @click="editor?.list(true)"><Icon name="list-numbers" /></button>
-        <button id="table-button" ref="tableButton" type="button" class="icon-button" aria-label="Table" title="Table" :disabled="locked"
+        <button v-if="!narrow" id="table-button" ref="tableButton" type="button" class="icon-button" aria-label="Table" title="Table" :disabled="locked"
           popovertarget="table-menu" @click="editingTable = editor?.inTable ?? false"><Icon name="table" /></button>
       </div>
-      <button id="mic" type="button" class="icon-button" aria-label="Microphone" title="Microphone" :disabled="locked"><Icon name="mic" /></button>
+      <button v-if="!narrow" id="mic" type="button" class="icon-button" aria-label="Microphone" title="Microphone" :disabled="locked"><Icon name="mic" /></button>
       <button id="send" class="icon-button primary" type="submit" :aria-label="sendName" :title="sendName" :disabled="sendDisabled"
         :aria-disabled="sendBlocked" v-bind="busyAttr" :data-stops="stops && !spinner ? '' : undefined">
         <svg class="icon" aria-hidden="true" :hidden="spinner ? '' : undefined"><use :href="stops ? '#i-stop' : '#i-send'" /></svg>
@@ -236,10 +247,15 @@ defineExpose({read, fill, focus, showSlash})
   </form>
   <MenuPopover id="add-menu" ref="addMenu" :anchor="addButton" aria-label="Add to message">
     <button id="attach-example" type="button" @click="attach">Attach files</button>
+    <template v-if="narrow">
+      <button type="button" @click="list(false)">Bulleted list</button>
+      <button type="button" @click="list(true)">Numbered list</button>
+      <button type="button" @click="openTable">{{ editor?.inTable ? "Edit table" : "Table" }}</button>
+    </template>
     <button id="show-slash" type="button" @click="showSlash">Slash commands</button>
     <button v-for="[kind, label] in reports" :key="kind" type="button" class="add-report" @click="openReport(kind)">{{ label }}</button>
   </MenuPopover>
-  <TableMenu :anchor="tableButton" :editing="editingTable" @insert="(columns, rows) => editor?.insertTable(emptyTable(columns, rows))"
+  <TableMenu ref="tableMenu" :anchor="tableButton" :editing="editingTable" @insert="(columns, rows) => editor?.insertTable(emptyTable(columns, rows))"
     @act="editor?.act($event)" />
   <SlashMenu ref="slashMenu" :anchor="form" :commands="slashCommands" :active="slashActive" @pick="pickCommand"
     @activate="slashActive = $event; refreshCaret()" @key="onSlashKey" @toggle="onSlashToggle" />

@@ -1,10 +1,17 @@
-import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SandboxFields, SavedSandboxes } from "./types";
+import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
 const deleted = new Set<string>();
 let searchOn = true;
-let sandboxes: SavedSandboxes = {host: "myserver.local", port: 29410, sandboxes: ["projects"], detected: ["projects"]};
+const forgeSandbox = { host: "", port: 29410, user: "", folder: "/workspace" };
+let sandboxes: SshConnections = {
+  connections: [{ ...forgeSandbox, name: "projects", alias: "forge-projects", forge: true, detected: true },
+    { name: "workstation", host: "workstation.local", port: 22, user: "me", folder: "/home/me/projects", alias: "", forge: false, detected: false }],
+  hosts: ["forge-projects", "laptop"],
+  key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo claude-bridge",
+};
+const demoConnection = (fields: SshFields) => ({ ...fields, forge: fields.folder === "/workspace", detected: false });
 export const currentSettings = { ...settings };
 
 export const demoSettings = {
@@ -84,13 +91,21 @@ export const demoSettings = {
       folders: names.map((each) => ({ name: each, path: `${path}/${each}` })) } };
   },
   async listSandboxes() {
-    return { ...sandboxes, key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo claude-bridge" };
+    return sandboxes;
   },
-  async addSandbox({ host, port, sandbox }: SandboxFields) {
-    return sandboxes = { ...sandboxes, host, port, sandboxes: [...new Set([...sandboxes.sandboxes, sandbox])] };
+  async addSandbox(fields: SshFields) {
+    return sandboxes = { ...sandboxes, connections: [...sandboxes.connections, demoConnection(fields)] };
+  },
+  async changeSandbox(name: string, fields: Omit<SshFields, "name">) {
+    return sandboxes = { ...sandboxes, connections: sandboxes.connections.map((each) => each.name === name ? demoConnection({ ...fields, name }) : each) };
+  },
+  async forgetSandbox() {},
+  async checkSandbox() {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return { claude: "2.1.348", npm: true };
   },
   async removeSandbox(name: string) {
-    return sandboxes = { ...sandboxes, sandboxes: sandboxes.sandboxes.filter((each) => each !== name) };
+    return sandboxes = { ...sandboxes, connections: sandboxes.connections.filter((each) => each.name !== name) };
   },
   async setUpSandbox() {
     await new Promise((resolve) => setTimeout(resolve, 1500));

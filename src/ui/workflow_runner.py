@@ -43,7 +43,7 @@ class WorkflowRunner:
         tasks = await self._store.workflow(owner_id)
         action = body.get("action")
         if is_sandbox(parent.cwd) and action in ("add", "import", "start"):
-            raise ValueError("Tasks do not work in a Forge sandbox yet.")
+            raise ValueError("Tasks do not work over an SSH connection yet.")
         if action == "add":
             tasks.append(add_task(tasks, body, parent.cwd))
         elif action == "import":

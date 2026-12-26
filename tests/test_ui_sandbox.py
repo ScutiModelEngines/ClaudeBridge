@@ -10,7 +10,8 @@ import pytest
 from src.errors import BridgeError
 from src.ui.conversations.transcript import read_head, saved_history
 from src.ui.sandbox import connection, forge_settings
-from src.ui.sandbox.connection import _failure, _ssh_arguments, agent_command, ask
+from src.ui.sandbox.connection import _entry, _failure, _ssh_arguments, agent_command, ask
+from src.ui.sandbox.forge_settings import Connection, native_path
 from src.ui.sandbox.frames import BODY, END, HEAD, read_frame
 from src.ui.sandbox.launch import _sandbox_environment, launch, project_of
 from src.ui.sandbox.model_relay import ModelRelay
@@ -20,6 +21,8 @@ from src.ui.sandbox.version import CLAUDE_CODE
 from ui_fakes import ui_request
 
 PLACE = Place("projects", "/workspace")
+FORGE = {"name": "projects", "host": "myserver.local", "port": 29410, "user": "projects", "folder": "/workspace", "alias": ""}
+LAB = {"name": "lab", "host": "lab.local", "port": 22, "user": "me", "folder": "/home/me/code", "alias": ""}
 UI = {"x-bridge-ui": "1"}
 
 
@@ -41,9 +44,11 @@ def test_the_ssh_command_uses_only_the_bridge_key(monkeypatch):
     monkeypatch.setattr(connection.shutil, "which", lambda name: name)
     with pytest.raises(BridgeError):
         _ssh_arguments(PLACE)
-    forge_settings.add("myserver.local", 29410, "projects")
+    forge_settings.add(**FORGE)
     arguments = _ssh_arguments(PLACE)
     assert arguments[-5:] == ["-p", "29410", "-l", "projects", "myserver.local"]
+    forge_settings.add(**LAB)
+    assert _ssh_arguments(Place("lab", "/workspace"))[-5:] == ["-p", "22", "-l", "me", "lab.local"]
     assert "IdentitiesOnly=yes" in arguments and "none" in arguments
     assert forge_settings.key_path().read_bytes().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
     assert '"' not in agent_command()
@@ -55,32 +60,71 @@ def test_sandboxes_of_the_persons_ssh_config_work_without_setup(tmp_path, bridge
         "Host *\n  User everyone\nHost forge-projects\n  HostName server\n  Port 29410\n  User projects\n"
         "Host web\n  User deploy\nhost=lab\n  port = 29410\n  user = \"lab\"\nHost forge-bad\n  User -oProxyCommand=x\n")
     shown = ui_request(tmp_path, "GET", "/web/api/sandboxes").json()
-    assert shown["sandboxes"] == shown["detected"] == ["projects", "lab"]
+    assert [(each["name"], each["detected"]) for each in shown["connections"]] == [("projects", True), ("lab", True)]
+    assert shown["hosts"] == ["forge-projects", "web", "lab", "forge-bad"]
     arguments = _ssh_arguments(PLACE)
     assert arguments[-1] == "forge-projects" and "ForwardAgent=no" in arguments and "-i" not in arguments
-    assert "forge-projects" in _failure(PLACE, "Permission denied (publickey).", "forge-projects").message
-    forge_settings.add("myserver.local", 29410, "projects")
+    assert "forge-projects" in _failure(_entry("projects"), "Permission denied (publickey).").message
+    forge_settings.add(**FORGE)
     assert _ssh_arguments(PLACE)[-1] == "myserver.local"
+    forge_settings.add(name="web", folder="/srv/web", alias="web")
+    assert _ssh_arguments(Place("web", "/workspace"))[-1] == "web"
 
 
 def test_settings_refuse_values_that_ssh_would_read_as_options():
-    for host, name in (("-oProxyCommand=x", "projects"), ("a b", "projects"), ("server", "-x")):
+    for bad in ({"host": "-oProxyCommand=x"}, {"host": "a b"}, {"name": "-x"}, {"user": "-x"}, {"user": "a b"}, {"port": "22"},
+                {"alias": "-oProxyCommand=x"}, {"folder": "code"}, {"folder": "/"}, {"folder": "/home/../etc"}, {"folder": "//x"}):
         with pytest.raises(ValueError):
-            forge_settings.add(host, 29410, name)
+            forge_settings.add(**{**LAB, **bad})
+    assert forge_settings.load() == []
+
+
+def test_connections_saved_by_older_versions_still_work(bridge_home):
+    (bridge_home / "forge.json").write_text(json.dumps({"host": "myserver.local", "port": 29410, "sandboxes": ["projects", "-x"]}))
+    assert forge_settings.load() == [Connection(**FORGE)]
+    forge_settings.add(**LAB)
+    assert [entry.name for entry in forge_settings.load()] == ["projects", "lab"]
+
+
+def test_the_folder_of_a_connection_stands_behind_workspace(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    forge_settings.add(**LAB)
+    assert native_path("forge://lab/workspace/app") == "/home/me/code/app" and native_path(PLACE.uri) == "/workspace"
+    copy = TranscriptCopy(Place("lab", "/workspace"), forge_settings.root_of("lab"))
+    for name, folder in (("c1", "/home/me/code/app"), ("c2", "/etc")):
+        row = json.dumps({"type": "user", "cwd": folder, "message": {"content": "hello"}}).encode() + b"\n"
+        copy.add({"id": name, "start": 0, "end": len(row)}, row)
+    heads = [read_head(next((tmp_path / "projects").glob(f"*/{name}.jsonl")))[0] for name in ("c1", "c2")]
+    assert heads == ["forge://lab/workspace/app", "forge://lab/workspace"]
+
+
+def test_only_the_identity_of_that_server_is_forgotten():
+    path = forge_settings.known_hosts_path()
+    path.write_text("[myserver.local]:29410 ssh-ed25519 A\nmyserver.local ssh-ed25519 B\nlab.local,10.0.0.2 ssh-ed25519 C\n")
+    forge_settings.forget_identity(Connection(**FORGE))
+    forge_settings.forget_identity(Connection(**LAB))
+    assert path.read_text() == "myserver.local ssh-ed25519 B\n"
 
 
 def test_the_page_lists_adds_and_removes_sandboxes(tmp_path):
-    body = {"host": "myserver.local", "port": 29410, "sandbox": "projects"}
-    assert ui_request(tmp_path, "POST", "/web/api/sandboxes", json=body, headers=UI).json()["sandboxes"] == ["projects"]
+    added = ui_request(tmp_path, "POST", "/web/api/sandboxes", json=FORGE, headers=UI).json()["connections"]
+    assert added == [{**FORGE, "forge": True, "detected": False}]
+    assert ui_request(tmp_path, "POST", "/web/api/sandboxes", json=FORGE, headers=UI).status_code == 400
+    moved = {**{key: value for key, value in FORGE.items() if key != "name"}, "host": "other.local"}
+    changed = ui_request(tmp_path, "PUT", "/web/api/sandboxes/projects", json=moved, headers=UI).json()["connections"]
+    assert [(each["name"], each["host"]) for each in changed] == [("projects", "other.local")]
+    assert ui_request(tmp_path, "DELETE", "/web/api/sandboxes/projects/identity", headers=UI).status_code == 204
     shown = ui_request(tmp_path, "GET", "/web/api/sandboxes").json()
     assert shown["key"].startswith("ssh-ed25519 ") and "PRIVATE" not in json.dumps(shown)
-    assert ui_request(tmp_path, "DELETE", "/web/api/sandboxes/projects", headers=UI).json()["sandboxes"] == []
+    assert ui_request(tmp_path, "DELETE", "/web/api/sandboxes/projects", headers=UI).json()["connections"] == []
     assert ui_request(tmp_path, "POST", "/web/api/sandboxes/projects/setup", headers=UI).status_code == 404
 
 
 def test_refused_connections_say_what_to_do():
-    assert "add ClaudeBridge's key" in _failure(PLACE, "projects@x: Permission denied (publickey).").message
-    assert "does not answer" in _failure(PLACE, "ssh: connect to host x port 29410: Connection refused").message
+    assert "add ClaudeBridge's key" in _failure(Connection(**FORGE), "projects@x: Permission denied (publickey).").message
+    assert "does not answer" in _failure(Connection(**FORGE), "ssh: connect to host x port 29410: Connection refused").message
+    assert "authorized_keys of me" in _failure(Connection(**LAB), "me@x: Permission denied (publickey).").message
+    assert "Forget server identity" in _failure(Connection(**LAB), "Host key verification failed.").message
 
 
 def test_no_key_goes_into_a_sandbox():
@@ -200,6 +244,13 @@ def test_a_whole_turn_in_a_sandbox(tmp_path, monkeypatch):
         assert (await ask(PLACE, "folders"))[0] == {"path": "/workspace", "parent": None, "folders": ["app"]}
         assert await ask(PLACE, "read", name="a.txt") == ({"name": "a.txt"}, b"text")
         assert (await ask(PLACE, "read", name="../secret"))[0] == {"name": None}
+        (work / "app/b.txt").write_text("b")
+        forge_settings.add(**{**LAB, "folder": str((work / "app").resolve())})
+        assert await ask(Place("lab", "/workspace"), "read", name="b.txt") == ({"name": "b.txt"}, b"b")
+        (tmp_path / "link").symlink_to(work)
+        forge_settings.change(**{**LAB, "folder": str(tmp_path.resolve() / "link")})
+        with pytest.raises(BridgeError, match="is a link"):
+            await ask(Place("lab", "/workspace"), "look")
         with pytest.raises(BridgeError, match="does not exist"):
             await project_of("forge://projects/workspace/none")
         process = await launch(["claude", "--model", "opus"], {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}"}, PLACE.uri)

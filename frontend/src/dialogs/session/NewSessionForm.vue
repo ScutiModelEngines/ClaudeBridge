@@ -170,7 +170,7 @@ async function submit(resume?: string) {
         :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
         type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined"
         aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button><button
-        type="button" class="icon-button" data-sandbox aria-label="Run in a Forge sandbox" title="Run in a Forge sandbox" @click="pickSandbox"><Icon name="sandbox" /></button></span></label>
+        type="button" class="icon-button" data-sandbox aria-label="Run over SSH" title="Run on a Forge sandbox or another server over SSH" @click="pickSandbox"><Icon name="sandbox" /></button></span></label>
       <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
       <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model" /></span></div>
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>

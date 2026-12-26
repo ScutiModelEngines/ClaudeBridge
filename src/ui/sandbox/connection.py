@@ -1,4 +1,4 @@
-"""Starts agent.py in a Forge sandbox over SSH and talks to it in frames."""
+"""Starts agent.py in a Forge sandbox or on another server over SSH and talks to it in frames."""
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +13,7 @@ from pathlib import Path
 from src.errors import BridgeError
 from src.ui.child_process import NO_WINDOW, kill
 from src.ui.sandbox import forge_settings, ssh_config
+from src.ui.sandbox.forge_settings import Connection
 from src.ui.sandbox.frames import ANSWER, ERROR, START, pack, read_frame, split
 from src.ui.sandbox.place import Place
 
@@ -28,21 +29,29 @@ def agent_command() -> str:
     return ("exec python3 -u -c 'import base64,sys,zlib;exec(zlib.decompress(base64.b64decode(sys.argv[1])))' " + code)
 
 
+def _entry(name: str) -> Connection | None:
+    """A saved connection, or a Forge sandbox of the person's SSH config. Blocking."""
+    if entry := forge_settings.find(name):
+        return entry
+    alias = ssh_config.detected().get(name)
+    return Connection(name, alias=alias) if alias else None
+
+
 def _ssh_arguments(place: Place) -> list[str]:
-    program, settings = shutil.which("ssh"), forge_settings.load()
+    program, entry = shutil.which("ssh"), _entry(place.sandbox)
     if program is None:
         raise BridgeError(503, "The OpenSSH client is not installed on this computer.")
-    if place.sandbox not in settings["sandboxes"]:
-        if alias := ssh_config.detected().get(place.sandbox):
-            return _own_config_arguments(program, alias)
-        raise BridgeError(409, f"The Forge sandbox {place.sandbox} is not added here. Add it under Forge sandboxes.")
+    if entry is None:
+        raise BridgeError(409, f"The SSH connection {place.sandbox} is not here. Add it under SSH connections.")
+    if entry.alias:
+        return _own_config_arguments(program, entry.alias)
     forge_settings.public_key()
     options = {"BatchMode": "yes", "ConnectTimeout": "10", "ServerAliveInterval": "15", "ServerAliveCountMax": "3",
                "IdentitiesOnly": "yes", "IdentityAgent": "none", "StrictHostKeyChecking": "accept-new",
                "UserKnownHostsFile": f'"{forge_settings.known_hosts_path().as_posix()}"', "LogLevel": "ERROR"}
     return [program, "-T", "-F", "none", "-i", str(forge_settings.key_path()),
             *(part for name, value in options.items() for part in ("-o", f"{name}={value}")),
-            "-p", str(settings["port"]), "-l", place.sandbox, settings["host"]]
+            "-p", str(entry.port), "-l", entry.user, entry.host]
 
 
 def _own_config_arguments(program: str, alias: str) -> list[str]:
@@ -63,46 +72,44 @@ async def ssh(place: Place, command: str) -> asyncio.subprocess.Process:
 transport: Transport = ssh
 
 
-def _own_alias(place: Place) -> str | None:
-    """Blocking."""
-    return None if place.sandbox in forge_settings.load()["sandboxes"] else ssh_config.detected().get(place.sandbox)
-
-
-def _failure(place: Place, said: str, alias: str | None = None) -> BridgeError:
+def _failure(entry: Connection, said: str) -> BridgeError:
     """What to do about a connection that never reached the agent."""
-    text = said.lower()
+    text, alias = said.lower(), entry.alias
     if "identification has changed" in text or "host key verification failed" in text:
         remedy = (f"run ssh {alias} in a terminal and follow what it says" if alias
-                  else f"delete {forge_settings.known_hosts_path()} and try again")
-        message = f"The server's SSH identity changed. If you reinstalled Forge, {remedy}."
+                  else f"open {entry.name} under SSH connections and press Forget server identity")
+        message = f"The server's SSH identity changed. If you reinstalled the server, {remedy}. If not, do not connect."
     elif "permission denied" in text and alias:
-        message = (f"Forge refused the key of {alias} in your SSH config, or the key has a passphrase. "
+        message = (f"The server refused the key of {alias} in your SSH config, or the key has a passphrase. "
                    f"Check that ssh {alias} connects without asking for anything.")
+    elif "permission denied" in text and entry.forge:
+        message = f"Forge refused the key. In Forge, open SSH keys, add ClaudeBridge's key and allow the sandbox {entry.name}."
     elif "permission denied" in text:
-        message = f"Forge refused the key. In Forge, open SSH keys, add ClaudeBridge's key and allow the sandbox {place.sandbox}."
+        message = f"The server refused the key. Add ClaudeBridge's key to ~/.ssh/authorized_keys of {entry.user} there."
     elif any(sign in text for sign in ("refused", "timed out", "could not resolve", "unreachable", "no route")):
-        message = "Forge does not answer. Check the server address and port, and that Forge is running."
+        message = "The server does not answer. Check its address and port, and that it is running."
     elif "python3" in text and "not found" in text:
-        message = "This sandbox has no python3, which ClaudeBridge needs there."
+        message = f"{entry.name} has no python3, which ClaudeBridge needs there."
     else:
-        message = f"The connection to the sandbox {place.sandbox} ended. Check that it still exists in Forge."
+        message = f"The connection to {entry.name} ended. Check its settings under SSH connections."
     return BridgeError(502, message)
 
 
 async def open_agent(place: Place, start: dict, wait: float = 40) -> tuple[asyncio.subprocess.Process, dict, bytes]:
     """The running connection and the agent's first answer. BridgeError with a message for the person when it fails."""
     process = await transport(place, await asyncio.to_thread(agent_command))
+    entry = await asyncio.to_thread(_entry, place.sandbox) or Connection(place.sandbox)
     try:
         async with asyncio.timeout(wait):
             try:
-                process.stdin.write(pack(START, json.dumps({**start, "path": place.path}).encode()))
+                process.stdin.write(pack(START, json.dumps({**start, "path": place.path, "root": entry.folder}).encode()))
                 await process.stdin.drain()
                 frame = await read_frame(process.stdout)
             except (OSError, ValueError):
                 frame = None
             if frame is None:
                 said = (await process.stderr.read(4096)).decode("utf-8", "replace")
-                raise _failure(place, said, await asyncio.to_thread(_own_alias, place))
+                raise _failure(entry, said)
         kind, _, payload = frame
         if kind == ERROR:
             raise BridgeError(409, payload.decode("utf-8", "replace")[:500])
@@ -114,7 +121,7 @@ async def open_agent(place: Place, start: dict, wait: float = 40) -> tuple[async
             raise BridgeError(502, "Unexpected answer from the sandbox.") from None
     except TimeoutError:
         kill(process)
-        raise BridgeError(504, f"The sandbox {place.sandbox} did not answer in time.") from None
+        raise BridgeError(504, f"{place.sandbox} did not answer in time.") from None
     except BaseException:
         kill(process)
         raise

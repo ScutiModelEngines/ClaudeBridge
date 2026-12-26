@@ -1,15 +1,21 @@
-/* The Forge sandboxes a session can run in. Its rows are the rows of folder.css. */
+/* The SSH connections a session can run on. Its rows are the rows of folder.css. */
 #sandbox-dialog { overflow: hidden; scrollbar-gutter: auto; padding-right: 16px; }
-.sandbox-note { margin: 0 0 12px; }
+.sandbox-note { margin: 0; }
 .sandbox-body { flex: 1; min-height: 0; display: grid; align-content: start; gap: 16px; padding-right: 4px; overflow-y: auto; scrollbar-gutter: stable; }
 .sandbox-list { margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); }
 .sandbox-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px; }
 .sandbox-loading { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; }
-.sandbox-add summary { padding: 8px 0; font-weight: 600; cursor: pointer; }
-.sandbox-add ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding-left: 24px; line-height: 1.5; }
-.sandbox-key { position: relative; margin-top: 8px; padding: 10px 48px 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.sandbox-key { position: relative; padding: 10px 48px 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .sandbox-key code { overflow-wrap: anywhere; }
-.sandbox-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-top: 8px; }
-.sandbox-form label { display: grid; gap: 4px; min-width: 0; }
-.sandbox-form input { width: 100%; box-sizing: border-box; }
-.sandbox-form .primary { justify-self: end; }
+.sandbox-name { display: grid; min-width: 0; }
+.sandbox-new { justify-self: start; }
+.ssh-form, .ssh-tools, .ssh-key-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ssh-key-part { gap: 8px; }
+.ssh-form .mode-switch { margin: 0; }
+.ssh-tools .row { gap: 8px; }
+.ssh-tools button { display: inline-flex; align-items: center; gap: 6px; border-color: var(--line); }
+.ssh-tools .icon { width: 14px; height: 14px; }
+.ssh-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.ssh-fields > * { display: grid; gap: 4px; min-width: 0; }
+.ssh-fields > .wide { grid-column: 1 / -1; }
+.ssh-fields input { width: 100%; }

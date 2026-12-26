@@ -152,7 +152,9 @@ defineExpose({chat: {ready, showPreview}})
       <SidePanel :loading="loading" :error="error" :search-open="searchOpen" @stop-bridge="stop" @restart-bridge="restart"
         @update-bridge="update" @context-menu="openMenu" @search-chat="searchChat" />
       <main class="conversation" :data-fresh="fresh ? '' : undefined" aria-label="Session conversation">
-        <ChatNameBar><ChatMetrics @show-context="panel.revealChat()" /></ChatNameBar>
+        <Teleport to="#phone-title" defer :disabled="!panel.narrow.value">
+          <ChatNameBar><ChatMetrics @show-context="panel.revealChat()" /></ChatNameBar>
+        </Teleport>
         <ThreadView ref="thread" :composer="composer" :loading="loading" @search-toggle="onSearchToggle">
           <template #todo><TodoBlock /></template>
           <template #permission><PermissionCard @cleared="focusComposer" /></template>

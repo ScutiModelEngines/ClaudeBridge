@@ -1,8 +1,9 @@
-# Forge
+# Forge and other SSH servers
 
-[Forge](https://github.com/ScutiToolServices/Forge) runs sandboxes in containers on a server. ClaudeBridge works with them in two ways, on Windows and in the server version:
+[Forge](https://github.com/ScutiToolServices/Forge) runs sandboxes in containers on a server. ClaudeBridge works with them in two ways, on Windows and in the server version. The first also works with any other Linux server you reach over SSH:
 
 - [Sessions in a sandbox](#sessions-in-a-sandbox): Claude Code and its commands run in the sandbox.
+- [Sessions on another server](#sessions-on-another-server): the same, on a server without Forge.
 - [Shared folders](#shared-folders): Claude Code runs where ClaudeBridge runs and changes the sandbox's files.
 
 ## Sessions in a sandbox
@@ -11,8 +12,8 @@
 
 To add a sandbox without an entry there, or in the server version:
 
-1. In the web UI, press the folder button below the message box and choose **Add a Forge sandbox**. **New session** has the same list behind the cube button beside the folder.
-2. Follow the steps under **Add a sandbox**: add the shown key in Forge under **SSH keys**, then enter the server, the SSH port and the sandbox's name. The first use installs Claude Code in the sandbox. It takes up to a few minutes and about 500 MB.
+1. In the web UI, press the folder button below the message box and choose **SSH connections**. The same list is in the ClaudeBridge menu, and in **New session** behind the cube button beside the folder.
+2. Press **Add a connection** and keep **Forge sandbox**. Add the shown key in Forge under **SSH keys**, then enter the sandbox's name, the server and the SSH port. The connection is tested when you press **Add**. The first use installs Claude Code in the sandbox. It takes up to a few minutes and about 500 MB.
 3. Press the sandbox in the list, choose the model and start the session. The folder button now browses the sandbox. A chat that already has messages stays where it is: choosing a sandbox opens a new session there.
 
 The folder of such a session is written as `forge://<sandbox>/workspace/<folder>`, which can also be the default folder in Settings.
@@ -23,12 +24,29 @@ The folder of such a session is written as `forge://<sandbox>/workspace/<folder>
 
 **Conversations.** The sandbox keeps the conversation, and ClaudeBridge keeps a copy for the history. Continuing one needs the sandbox: if you delete the sandbox, you can no longer continue its conversations.
 
+The gear beside a connection opens its settings:
+
+- **Test connection** only connects and says which Claude Code is there.
+- **Set up** installs Claude Code, or updates it to the version ClaudeBridge uses.
+- **Forget server identity** is for a server you installed again. ClaudeBridge refuses a server whose SSH identity changed until you press it. Do not press it when you do not know why the identity changed.
+- **Remove** takes the connection off the list. Its chats go on when you add it again with the same name.
+
 Limits:
 
 - Web UI only, not `cli.bat`.
 - No MCP servers, skills in the slash menu, hooks or `session-guard` of this computer, and no tasks.
 - A session stops when ClaudeBridge or the connection stops. The next message starts it again.
 - Starting or changing the model takes a few seconds longer.
+
+## Sessions on another server
+
+In **Add a connection**, choose **Other server** and enter a name, the server, its SSH port, your user there and the project folder. Sessions start in that folder and can choose the folders inside it. It must be a whole path such as `/home/me/projects`, and not a link.
+
+Add the shown key as a line of `~/.ssh/authorized_keys` of that user. If you already open the server with `ssh <name>`, choose that name under **Connect with** instead: ClaudeBridge then uses the server, user and key of your SSH config.
+
+The server needs Linux with Python 3.9, Node.js 18 and npm, all found by a command run over SSH. Claude Code is installed in `~/.claude-bridge` there.
+
+**There is no sandbox around such a session.** Claude works with all rights of that user, on the whole server. Everything else is as in a sandbox, and the address of the folder has the same form: `forge://<name>/workspace/<folder>`, where `/workspace` stands for the project folder.
 
 ## Shared folders
 

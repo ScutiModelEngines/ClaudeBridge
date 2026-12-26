@@ -19,7 +19,7 @@ onBeforeUnmount(() => { if (open.value) readNotifications(false) })
 </script>
 
 <template>
-  <div class="bell">
+  <div class="bell" :data-empty="toastState.notifications.length ? undefined : ''">
     <button type="button" class="icon-button" :popovertarget="id" :aria-expanded="open" :aria-label="label" title="Notifications" @click="presses++">
       <!-- A new key mounts the icon again, which plays the shake. -->
       <Icon :key="shakes" name="bell" :extra="shakes ? 'bell-shake' : ''" />

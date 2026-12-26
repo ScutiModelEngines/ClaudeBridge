@@ -8,6 +8,7 @@ from src.errors import BridgeError
 from src.ui.child_process import launch_claude
 from src.ui.project import project_context
 from src.ui.sandbox.connection import open_agent
+from src.ui.sandbox.forge_settings import root_of
 from src.ui.sandbox.model_relay import ModelRelay
 from src.ui.sandbox.place import is_sandbox, parse
 from src.ui.sandbox.sandbox_process import SandboxProcess
@@ -38,7 +39,7 @@ def _sandbox_environment(env: dict[str, str]) -> tuple[dict[str, str], str | Non
     base = env.get("ANTHROPIC_BASE_URL")
     bridge = f"http://127.0.0.1:{os.environ.get('BRIDGE_PORT') or '29654'}"
     if env.get("ANTHROPIC_API_KEY") or (base and base != bridge and not base.startswith(bridge + "/")):
-        raise BridgeError(409, "This provider would put its API key in the sandbox. "
+        raise BridgeError(409, "This provider would put its API key on the server. "
                                "Choose FreeRouter, Codex, OpenAI API or Claude there.")
     kept = {name: value for name, value in env.items()
             if name in _PASSED or name.startswith(("ANTHROPIC_DEFAULT_", "CLAUDE_CODE_"))}
@@ -59,7 +60,7 @@ async def launch(argv: list[str], env: dict[str, str], cwd: str):
     relay = ModelRelay(base, send) if base else None
     if relay:
         kept["ANTHROPIC_AUTH_TOKEN"] = relay.token
-    copy = TranscriptCopy(place)
+    copy = TranscriptCopy(place, await asyncio.to_thread(root_of, place.sandbox))
     resumed = argv[argv.index("--resume") + 1] if "--resume" in argv else None
     try:
         connection, _, _ = await open_agent(place, {

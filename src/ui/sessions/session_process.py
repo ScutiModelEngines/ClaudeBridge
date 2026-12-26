@@ -10,7 +10,8 @@ from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
 from src.ui.events import MapState
 from src.ui.sandbox.launch import project_of
-from src.ui.sandbox.place import is_sandbox, native_path
+from src.ui.sandbox.forge_settings import native_path
+from src.ui.sandbox.place import is_sandbox
 from src.ui.session_policy import RUNTIME_DEFAULTS, SHOW_HINT, session_prompt
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.saved_conversations import SavedConversations
@@ -23,10 +24,11 @@ async def _arguments(active: ActiveSession) -> list[str]:
     """The command line of the next start. A pending copy or rewind is used up by it."""
     settings = active.session
     model = await asyncio.to_thread(model_argument, settings.provider, settings.model)
+    cwd = await asyncio.to_thread(native_path, settings.cwd)
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
             "--verbose", "--include-partial-messages", "--replay-user-messages", "--model", model, "--effort", settings.effort,
             "--permission-mode", settings.permission_mode, "--permission-prompt-tool", "stdio",
-            "--append-system-prompt", f"{session_prompt(native_path(settings.cwd), settings.project)} {SHOW_HINT}"]
+            "--append-system-prompt", f"{session_prompt(cwd, settings.project)} {SHOW_HINT}"]
     if settings.claude_session_id:
         argv.extend(("--resume", settings.claude_session_id))
         if active.fork:

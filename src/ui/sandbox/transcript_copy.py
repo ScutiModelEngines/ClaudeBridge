@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from src.ui.conversations.conversation_files import SESSION_ID, claude_dir, conversation_path
-from src.ui.sandbox.place import Place
+from src.ui.sandbox.place import WORKSPACE, Place
 from src.ui.store import _read, _write
 
 
@@ -15,8 +15,9 @@ def _offset_file(transcript: Path) -> Path:
 
 
 class TranscriptCopy:
-    def __init__(self, place: Place) -> None:
+    def __init__(self, place: Place, root: str = str(WORKSPACE)) -> None:
         self._place = place
+        self._root = PurePosixPath(root)
         self._folder = claude_dir("projects") / re.sub(r"[^A-Za-z0-9]", "-", place.uri)
 
     def known(self, session_id: str | None) -> dict:
@@ -53,4 +54,6 @@ class TranscriptCopy:
             return row
         if not isinstance(cwd, str) or not cwd.startswith("/"):
             return row
-        return json.dumps({**value, "cwd": Place(self._place.sandbox, cwd).uri}).encode() + b"\n"
+        path = PurePosixPath(cwd)
+        folder = WORKSPACE / path.relative_to(self._root) if path.is_relative_to(self._root) else WORKSPACE
+        return json.dumps({**value, "cwd": Place(self._place.sandbox, str(folder)).uri}).encode() + b"\n"

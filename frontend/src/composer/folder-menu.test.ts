@@ -13,7 +13,7 @@ function footer(claude: string | null) {
   const setUpSandbox = vi.fn(async () => ({claude: "1"}))
   const setFolder = vi.fn(async () => {})
   const store = {state: reactive({activeId: "a", byId: {a: {meta, status: "idle"}}}), actions: {setFolder}, subscribe: () => () => {}}
-  const api = {listSandboxes: async () => ({host: "s", port: 1, sandboxes: ["projects"], detected: ["projects"], key: "k"}), setUpSandbox, pickFolder: async () => ({path: "D:\\Other"})}
+  const api = {listSandboxes: async () => ({connections: [{name: "projects"}], hosts: [], key: "k"}), setUpSandbox, pickFolder: async () => ({path: "D:\\Other"})}
   const wrapper = mount(FolderMenu, {props: {disabled: false},
     global: {stubs: {teleport: true, MenuPopover: menuStub}, provide: {[StoreKey as symbol]: store, [TransportKey as symbol]: api}}})
   wrapper.getComponent(menuStub).vm.$emit("toggle", true)

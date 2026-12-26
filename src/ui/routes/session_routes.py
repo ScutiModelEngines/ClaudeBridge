@@ -138,7 +138,7 @@ class SessionRoutes:
                 fields[field] = await asyncio.to_thread(canonical, await folder_field(value))
                 if (fields[field] != current.cwd and current.claude_session_id
                         and (is_sandbox(fields[field]) or is_sandbox(current.cwd))):
-                    raise BridgeError(409, "This conversation is stored with its folder. Start a new session for a Forge sandbox or for another folder in it.")
+                    raise BridgeError(409, "This conversation is stored with its folder. Start a new session for an SSH connection or for another folder on it.")
             else:
                 fields[field] = value if field == "auto" else text_field(field, value)
         provider_changed = "provider" in fields and fields["provider"] != current.provider

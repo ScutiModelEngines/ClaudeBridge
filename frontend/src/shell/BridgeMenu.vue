@@ -46,6 +46,7 @@ async function signOut() {
     <button type="button" @click="run(() => dialogs.open('info', 'analytics'))"><Icon name="chart" />Analytics</button>
     <button type="button" @click="run(() => dialogs.open('mcp'))"><Icon name="plug" />MCP servers</button>
     <button type="button" @click="run(() => dialogs.open('connections'))"><Icon name="key" />Connections</button>
+    <button type="button" @click="run(() => dialogs.open('sandbox'))"><Icon name="terminal" />SSH connections</button>
     <button type="button" @click="run(() => dialogs.open('settings'))"><Icon name="gear" />Settings</button>
     <div v-if="server" class="menu-group has-divider">
       <button type="button" @click="run(() => dialogs.open('password'))"><Icon name="edit" />Change password</button>

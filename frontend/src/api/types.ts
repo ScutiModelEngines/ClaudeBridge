@@ -141,10 +141,12 @@ export interface FolderListing {
   folders: { name: string; path: string }[];
 }
 
-export interface SandboxFields { host: string; port: number; sandbox: string }
-export interface SavedSandboxes { host: string; port: number; sandboxes: string[]; detected: string[] }
-/** `key` is the public SSH key to add in Forge. */
-export interface Sandboxes extends SavedSandboxes { key: string }
+/** With `alias`, the user's own SSH config says the server, port, user and key. */
+export interface SshFields { name: string; host: string; port: number; user: string; folder: string; alias: string }
+/** `detected`: it comes only from the user's SSH config. */
+export interface SshConnection extends SshFields { forge: boolean; detected: boolean }
+/** `hosts` are the names in the user's SSH config, `key` the public SSH key to add on a server. */
+export interface SshConnections { connections: SshConnection[]; hosts: string[]; key: string }
 
 export interface Transport {
   listSessions: () => Promise<SessionRow[]>;
@@ -170,9 +172,12 @@ export interface Transport {
   updateLog: () => Promise<{ log: string }>;
   testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
   pickFolder: (start: string, name?: string) => Promise<{ path: string | null; listing?: FolderListing }>;
-  listSandboxes: () => Promise<Sandboxes>;
-  addSandbox: (fields: SandboxFields) => Promise<SavedSandboxes>;
-  removeSandbox: (name: string) => Promise<SavedSandboxes>;
+  listSandboxes: () => Promise<SshConnections>;
+  addSandbox: (fields: SshFields) => Promise<SshConnections>;
+  changeSandbox: (name: string, fields: Omit<SshFields, "name">) => Promise<SshConnections>;
+  removeSandbox: (name: string) => Promise<SshConnections>;
+  forgetSandbox: (name: string) => Promise<void>;
+  checkSandbox: (name: string) => Promise<{ claude: string | null; npm: boolean }>;
   setUpSandbox: (name: string) => Promise<{ claude: string }>;
   putSettings: (fields: Partial<Settings>) => Promise<Settings>;
   signOut: () => Promise<void>;

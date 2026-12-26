@@ -40,6 +40,9 @@ export const testRoute: Transport["testRoute"] = (provider: string, model?: stri
 export const pickFolder: Transport["pickFolder"] = (start: string, name?: string) => request("folder", "POST", { start, name });
 export const listSandboxes: Transport["listSandboxes"] = () => request("sandboxes");
 export const addSandbox: Transport["addSandbox"] = (fields) => request("sandboxes", "POST", fields);
+export const changeSandbox: Transport["changeSandbox"] = (name, fields) => request(`sandboxes/${encodeURIComponent(name)}`, "PUT", fields);
+export const forgetSandbox: Transport["forgetSandbox"] = (name) => request(`sandboxes/${encodeURIComponent(name)}/identity`, "DELETE");
+export const checkSandbox: Transport["checkSandbox"] = (name) => request(`sandboxes/${encodeURIComponent(name)}/check`, "POST");
 export const removeSandbox: Transport["removeSandbox"] = (name: string) => request(`sandboxes/${encodeURIComponent(name)}`, "DELETE");
 export const setUpSandbox: Transport["setUpSandbox"] = (name: string) =>
   request(`sandboxes/${encodeURIComponent(name)}/setup`, "POST");
@@ -109,6 +112,9 @@ export const live: Transport = {
   pickFolder,
   listSandboxes,
   addSandbox,
+  changeSandbox,
+  forgetSandbox,
+  checkSandbox,
   removeSandbox,
   setUpSandbox,
   putSettings,
