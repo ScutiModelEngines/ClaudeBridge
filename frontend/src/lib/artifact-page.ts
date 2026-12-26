@@ -1,7 +1,7 @@
 // The page has an opaque origin (sandbox) and this policy: it can run its own code, but reaches no network and no bridge.
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
   + "font-src data:; media-src data: blob:; form-action 'none'"
-const base = "body{margin:16px;font:15px/1.5 system-ui,sans-serif}svg{max-width:100%;height:auto}"
+const base = "body{margin:16px;font:15px/1.5 system-ui,sans-serif;overflow-wrap:break-word}pre{white-space:pre-wrap}svg{max-width:100%;height:auto}"
 const report = "new ResizeObserver(()=>parent.postMessage({artifactHeight:"
   + "document.documentElement.getBoundingClientRect().height},'*')).observe(document.documentElement)"
 

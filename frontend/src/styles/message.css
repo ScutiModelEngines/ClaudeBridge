@@ -62,12 +62,12 @@
 .dot.done { background: var(--positive); }
 .card-body { border-top: 1px solid var(--line); padding: 10px 12px 12px; }
 .card-body p { margin-bottom: 4px; }
-pre { padding: 8px 10px; background: var(--bg); border-radius: var(--radius); margin: 0; overflow: auto; font-size: 12px; }
+pre { padding: 8px 10px; background: var(--bg); border-radius: var(--radius); margin: 0; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre + p { margin-top: 8px; }
 .diff-scroll { overflow: clip; background: var(--bg); border-radius: var(--radius); padding-block: 4px; }
 .diff-row { display: grid; grid-template-columns: 4ch 4ch minmax(0, 1fr); font: 12px/1.75 var(--code-font); }
 .diff-row > span { color: var(--muted); text-align: right; padding-inline-end: 1ch; }
-.diff-row code, .card-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-row code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-row > code { padding-inline: 3ch 1ch; text-indent: -2ch; color: inherit; background: transparent; }
 .diff-row.diff-add { background: color-mix(in srgb, var(--positive) 16%, transparent); color: var(--positive); }
 .diff-row.diff-del { background: var(--error-soft); color: var(--error); }
