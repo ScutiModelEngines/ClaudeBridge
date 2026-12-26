@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import shutil
 from pathlib import Path
 
 from src.ui.conversations.history_events import history_events
@@ -67,6 +68,10 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
         file.write(chr(10) + json.dumps({"type": "ai-title", "aiTitle": "AI name"}))
         file.write(chr(10) + json.dumps({"type": "custom-title", "customTitle": "My name"}))
     assert recent_conversations(set())[0]["title"] == "My name"
+    for number in range(40):
+        (project / f"more-{number}.jsonl").write_bytes((project / "abc-1.jsonl").read_bytes())
+        shutil.copytree(project / "abc-1", project / f"more-{number}")
+    assert len(recent_conversations(set())) == 41  # "Select all" must reach every one
     assert guess_provider("deepseek-flash")[0] == "deepseek"
     assert guess_provider("gpt-9") == ("codex", None)
     assert guess_provider("claude-opus-9") == ("claude", "opus")

@@ -27,9 +27,9 @@ def _bridge_started(path: Path) -> bool:
     return False
 
 
-def recent_conversations(known: set[str], limit: int = 30) -> list[dict]:
-    """The newest bridge conversations Claude Code saved on disk (cli.bat tabs), minus those the UI already has.
-    Blocking."""
+def recent_conversations(known: set[str]) -> list[dict]:
+    """All bridge conversations Claude Code saved on disk (cli.bat tabs), newest first, minus those the UI already has.
+    Never cut: after a "Select all" and delete, older ones would move up and look undeleted. Blocking."""
     files = []
     for path in claude_dir("projects").glob("*/*.jsonl"):
         try:
@@ -37,9 +37,7 @@ def recent_conversations(known: set[str], limit: int = 30) -> list[dict]:
         except OSError:
             continue
     rows = []
-    for modified, path in sorted(files, key=lambda item: item[0], reverse=True):
-        if len(rows) >= limit * 2:  # newest by file time; the real order is decided below
-            break
+    for modified, path in files:
         if path.stem in known or not SESSION_ID.fullmatch(path.stem):
             continue
         try:
@@ -52,4 +50,4 @@ def recent_conversations(known: set[str], limit: int = 30) -> list[dict]:
                              "provider": provider, "model": tier or last_model(tail)})
         except OSError:
             continue
-    return sorted(rows, key=lambda row: row["modified"], reverse=True)[:limit]
+    return sorted(rows, key=lambda row: row["modified"], reverse=True)
