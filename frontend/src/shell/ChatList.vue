@@ -179,7 +179,7 @@ defineExpose({picked, deletes, clear, removePicked})
         <div :inert="folder.shut">
           <ChatRow v-for="session in folder.open" :key="session.id" :session="session" :picked="picked.has(session.id)" :selecting="selecting"
             :thread="!!folder.threads.get(session.id)?.length" @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
-          <template v-for="(children, parentId) in folder.threads" :key="parentId">
+          <template v-for="[parentId, children] in folder.threads" :key="parentId">
             <ChatRow v-for="session in children" :key="session.id" :session="session" :thread="true" :picked="picked.has(session.id)" :selecting="selecting"
               @open="onOpen($event, session.id, () => open(session.id))" @menu="chatMenu($event, session)" @close="close(session.id)" />
           </template>

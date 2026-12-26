@@ -3,18 +3,19 @@
 .turn + .turn { margin-block-start: 28px; }
 #history .message.user { display: contents; } /* the heading then sticks for the whole turn */
 .turn-ask {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 16px;
-  margin-inline: calc(var(--side) * -1); padding: 12px var(--side); border-block-end: 1px solid var(--line); background: var(--panel);
+  position: sticky; top: 0; z-index: 2; display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 12px;
+  margin-inline: calc(var(--side) * -1); padding: 12px var(--side); background: var(--panel);
 }
+.turn-ask-bubble { min-width: 0; max-width: 85%; padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); }
 .turn-ask[data-open] { position: static; }
-.turn-ask-text { flex: 1; min-width: 0; max-height: calc(3 * 1.5 * 15px); overflow: hidden; font-size: 15px; line-height: 1.5; font-weight: 600; }
+.turn-ask-text { max-height: calc(3 * 1.5 * 15px); overflow: hidden; font-size: 15px; line-height: 1.5; font-weight: 600; }
 .turn-ask-text .message-markdown { line-height: inherit; }
 .turn-ask-text[data-clamped] { mask-image: linear-gradient(to top, transparent, #000 .9em); }
 .turn-ask[data-open] .turn-ask-text { max-height: none; }
-.turn-ask-end { position: relative; flex: none; gap: 4px; min-height: 23px; }
+.turn-ask-end { flex: none; gap: 4px; min-height: 23px; margin-block-start: 8px; }
 .turn-ask-end time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Over the end of the question, so the hidden buttons take no room from it. */
-#history .turn-ask-end .msg-actions { position: absolute; inset: -4px 100% auto auto; margin: 0; flex-wrap: nowrap; background: var(--panel); }
+#history .turn-ask-end .msg-actions { margin-block: -4px; flex-wrap: nowrap; }
+#history .message.user > :is(.message-attachments, .msg-actions) { justify-content: flex-end; }
 #history .message.user > .msg-actions { opacity: 1; }
 .turn-ask-more { width: 30px; height: 30px; margin-block: -4px; }
 .turn-ask-more .icon { width: 14px; height: 14px; }
@@ -62,7 +63,7 @@
 .add-report { display: none; }
 @media (max-width: 699px) {
   .add-report { display: block; }
-  .turn-ask { gap: 10px; }
+  .turn-ask { gap: 4px; }
   .turn-ask-text { max-height: calc(2 * 1.5 * 15px); }
   .turn-ask-more { width: 44px; height: 44px; margin-block: -10px; }
   .turn-work > summary, .turn-earlier { min-height: 44px; align-items: center; }

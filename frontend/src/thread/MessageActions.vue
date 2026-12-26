@@ -36,7 +36,7 @@ function fork(event: Event) {
     if (!meta?.claude_session_id) throw new Error("Send a message first")
     await store.actions.createSession({resume: meta.claude_session_id, fork: true, cwd: meta.cwd,
       provider: meta.provider, model: meta.model, effort: meta.effort, permission_mode: meta.permission_mode,
-      parent_id: meta.id})
+      parent_id: thread.sessionId ?? undefined})
   }, {lazy: true, tip: "Forked"})
 }
 

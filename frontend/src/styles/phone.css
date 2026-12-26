@@ -28,9 +28,8 @@
 
   /* The chat reaches the edges of the screen. */
   .conversation { margin: 0; border: 0; border-radius: 0; }
-  .turn-ask { border-block-end: 0; }
-  .turn-ask-end { gap: 0; }
-  .turn-ask-more { margin-inline-end: -14px; color: var(--muted); }
+  .turn-ask-end { flex-direction: column; align-items: flex-end; gap: 0; }
+  .turn-ask-more { color: var(--muted); }
 
   /* The message box is one line until its text needs more. */
   .composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 2px; }

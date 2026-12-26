@@ -44,9 +44,11 @@ onUnmounted(() => observer?.disconnect())
   <article class="message user">
     <div ref="head" class="turn-ask" :data-open="open || node.editing ? '' : undefined">
       <div class="message-heading">You</div>
-      <div v-show="!node.editing" ref="copy" class="turn-ask-text" :data-clamped="long && !open ? '' : undefined">
-        <MarkdownBlock v-for="part in texts" :key="part.key" :text="part.text" :session-id="thread.sessionId" />
-        <p v-if="!texts.length" class="muted">{{ attachments.length === 1 ? "Attached a file" : `Attached ${attachments.length} files` }}</p>
+      <div v-show="!node.editing" class="turn-ask-bubble">
+        <div ref="copy" class="turn-ask-text" :data-clamped="long && !open ? '' : undefined">
+          <MarkdownBlock v-for="part in texts" :key="part.key" :text="part.text" :session-id="thread.sessionId" />
+          <p v-if="!texts.length" class="muted">{{ attachments.length === 1 ? "Attached a file" : `Attached ${attachments.length} files` }}</p>
+        </div>
       </div>
       <MessageEditor v-if="node.editing" :message="node.message" />
       <div v-else class="turn-ask-end row">
