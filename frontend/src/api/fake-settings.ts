@@ -96,8 +96,10 @@ export const demoSettings = {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     return { claude: "2.1.348" };
   },
+  async signOut() {},
+  async changePassword() {},
   async getSettings() {
-    return { ...currentSettings };
+    return { ...currentSettings, server: true };
   },
   async putSettings(fields: Partial<Settings>) {
     Object.assign(currentSettings, fields);

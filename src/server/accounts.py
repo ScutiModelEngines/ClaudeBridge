@@ -89,11 +89,7 @@ class Accounts:
                 raise BridgeError(409, "A password is already set. Reload the page and sign in.")
             await self._guarded(lambda: hmac.compare_digest(code.strip().lower().encode(), (self.setup_code or "").encode()),
                                 "The setup code is wrong.")
-            if not MIN_PASSWORD <= len(password) <= _MAX_PASSWORD:
-                raise BridgeError(400, f"Use {MIN_PASSWORD} to {_MAX_PASSWORD} characters.")
-            salt = secrets.token_bytes(16)
-            hashed = await asyncio.to_thread(_hash, password, salt)
-            token = await self._add_session({"salt": salt.hex(), "hash": hashed})
+            token = await self._set_password(password)
             self.setup_code = None
             return token
 
@@ -101,18 +97,41 @@ class Accounts:
         async with self._lock:
             if not self.has_password:
                 raise BridgeError(409, "No password is set yet. Reload the page.")
-            await self._guarded(lambda: len(password) <= _MAX_PASSWORD and hmac.compare_digest(
-                _hash(password, bytes.fromhex(self._data["salt"])), self._data["hash"]), "The password is wrong.")
+            await self._guarded(lambda: self._matches(password), "The password is wrong.")
             return await self._add_session(self._data)
+
+    async def change_password(self, current: str, password: str) -> str:
+        """Signs out every browser. The token is for the one that asked."""
+        async with self._lock:
+            await self._guarded(lambda: self._matches(current), "The current password is wrong.")
+            return await self._set_password(password)
+
+    async def sign_out(self, token: str) -> None:
+        async with self._lock:
+            sessions = {key: until for key, until in self._data.get("sessions", {}).items() if key != _digest(token)}
+            await self._save({**self._data, "sessions": sessions})
+
+    def _matches(self, password: str) -> bool:
+        return len(password) <= _MAX_PASSWORD and hmac.compare_digest(
+            _hash(password, bytes.fromhex(self._data["salt"])), self._data["hash"])
+
+    async def _set_password(self, password: str) -> str:
+        if not MIN_PASSWORD <= len(password) <= _MAX_PASSWORD:
+            raise BridgeError(400, f"Use {MIN_PASSWORD} to {_MAX_PASSWORD} characters.")
+        salt = secrets.token_bytes(16)
+        hashed = await asyncio.to_thread(_hash, password, salt)
+        return await self._add_session({"salt": salt.hex(), "hash": hashed})
 
     async def _add_session(self, data: dict) -> str:
         token = secrets.token_urlsafe(32)
         now = time.time()
         live = {key: until for key, until in data.get("sessions", {}).items() if until > now}
-        fresh = {**data, "sessions": {**live, _digest(token): now + SESSION_SECONDS}}
+        await self._save({**data, "sessions": {**live, _digest(token): now + SESSION_SECONDS}})
+        return token
+
+    async def _save(self, fresh: dict) -> None:
         try:
             await asyncio.to_thread(self._write, fresh)
         except OSError:
             raise BridgeError(503, "Unable to save the sign-in.") from None
         self._data = fresh
-        return token

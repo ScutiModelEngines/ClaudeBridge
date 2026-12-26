@@ -44,6 +44,8 @@ export const removeSandbox: Transport["removeSandbox"] = (name: string) => reque
 export const setUpSandbox: Transport["setUpSandbox"] = (name: string) =>
   request(`sandboxes/${encodeURIComponent(name)}/setup`, "POST");
 export const putSettings: Transport["putSettings"] = (fields) => request("settings", "PUT", fields);
+export const signOut: Transport["signOut"] = () => request("sign-out", "POST");
+export const changePassword: Transport["changePassword"] = (current, password) => request("password", "POST", { current, password });
 export const listMcp: Transport["listMcp"] = () => request("mcp");
 export const setMcp: Transport["setMcp"] = (id: string, enabled: boolean) =>
   request(`mcp/${encodeURIComponent(id)}`, "PUT", { enabled });
@@ -110,6 +112,8 @@ export const live: Transport = {
   removeSandbox,
   setUpSandbox,
   putSettings,
+  signOut,
+  changePassword,
   listMcp,
   setMcp,
   listConnections,

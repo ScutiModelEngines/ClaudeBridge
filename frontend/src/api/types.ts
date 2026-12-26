@@ -108,6 +108,7 @@ export interface ProviderRow {
 
 export interface Skill { name: string; description: string }
 export interface Settings {
+  server?: boolean; // the server version, which has a password
   default_cwd: string;
   default_provider: string;
   default_model: string;
@@ -174,6 +175,8 @@ export interface Transport {
   removeSandbox: (name: string) => Promise<SavedSandboxes>;
   setUpSandbox: (name: string) => Promise<{ claude: string }>;
   putSettings: (fields: Partial<Settings>) => Promise<Settings>;
+  signOut: () => Promise<void>;
+  changePassword: (current: string, password: string) => Promise<void>;
   listMcp: () => Promise<{servers: McpServer[]}>;
   setMcp: (id: string, enabled: boolean) => Promise<{servers: McpServer[]}>;
   listConnections: () => Promise<{providers: Connection[]}>;

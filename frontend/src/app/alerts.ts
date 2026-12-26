@@ -57,7 +57,8 @@ export function useAlerts(store: Store, fake: boolean) {
       // No desktop notification allowed: a beep and the tab title still tell you.
       beep()
       markTitle(body + " · " + title)
-      if (!warnedBlocked && "Notification" in window) {
+      // Over plain HTTP the browser has no setting that allows them.
+      if (!warnedBlocked && isSecureContext && "Notification" in window) {
         warnedBlocked = true
         toast("warning", "Desktop notifications are off for this page. Allow them in the browser's site settings.")
       }

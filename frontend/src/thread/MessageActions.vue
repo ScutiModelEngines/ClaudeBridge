@@ -2,6 +2,7 @@
 import {computed, inject, ref} from "vue"
 import {clock} from "../lib/format"
 import {StoreKey, type SessionMessage} from "../store/types"
+import {copyText} from "../ui/clipboard"
 import Icon from "../ui/Icon.vue"
 import {press, pressOnly} from "../ui/usePress"
 import {filesOf, textOf} from "./message-text"
@@ -25,7 +26,7 @@ const button = (event: Event) => event.currentTarget as HTMLButtonElement
 
 function copy(event: Event) {
   const value = text()
-  press(button(event), () => navigator.clipboard.writeText(value), {tip: "Copied", failTip: "Copy failed"})
+  press(button(event), () => copyText(value), {tip: "Copied", failTip: "Copy failed"})
 }
 
 // Fork copies the whole conversation: Claude Code cannot fork at one message.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref} from "vue"
+import {copyText} from "./clipboard"
 import Icon from "./Icon.vue"
 import {press} from "./usePress"
 
@@ -14,7 +15,7 @@ let clear: ReturnType<typeof setTimeout> | undefined
 
 async function handleClick() {
   if (!buttonRef.value) return
-  const result = await press(buttonRef.value, async () => navigator.clipboard.writeText(await props.getText()),
+  const result = await press(buttonRef.value, async () => copyText(await props.getText()),
     {tip: "Copied", failTip: "Copy failed"})
   if (!result) return
   copied.value = result.ok ? "Copied" : "Copy failed"

@@ -1,10 +1,11 @@
 import {fenceEnd, fenceStart, toMarkdown, toPromptText} from "../../lib/prompt-fences"
 import type {PromptField} from "../../composer/prompt-field"
+import {copyText, pastedText} from "../../ui/clipboard"
 import type {Command} from "./menu-item"
 
 type Field = HTMLInputElement | HTMLTextAreaElement | PromptField
 
-export const copy = (text: string) => navigator.clipboard.writeText(text)
+export {copyText as copy}
 const editable = (node: Field) => !node.disabled && !node.readOnly
 const typed = (node: Field, inputType: string, data: string | null) =>
   node.dispatchEvent(new InputEvent("input", {bubbles: true, inputType, data}))
@@ -29,10 +30,10 @@ export function promptCommands(prompt: PromptField, stillSame: () => boolean): C
     typed(prompt, inputType, text || null)
   }
   return [
-    ["Cut", async () => { await copy(selected); replace("", "deleteByCut") }, !editable(prompt) || !selected],
-    ["Copy", () => copy(selected), !selected],
+    ["Cut", async () => { await copyText(selected); replace("", "deleteByCut") }, !editable(prompt) || !selected],
+    ["Copy", () => copyText(selected), !selected],
     ["Paste", async () => {
-      const text = await navigator.clipboard.readText()
+      const text = await pastedText()
       if (text) replace(text.replace(/\r\n?/g, "\n"), "insertFromPaste")
     }, !editable(prompt)],
     ["Select all", () => { prompt.focus(); prompt.select() }],
@@ -46,14 +47,14 @@ export function fieldCommands(field: Field): Command[] {
   const selected = ranged ? field.value.slice(start, end) : ""
   return [
     ["Cut", async () => {
-      await copy(selected)
+      await copyText(selected)
       if (!editable(field)) return
       field.setRangeText("", start, end, "start")
       typed(field, "deleteByCut", null)
     }, !ranged || !editable(field) || !selected],
-    ["Copy", () => copy(selected), !selected],
+    ["Copy", () => copyText(selected), !selected],
     ["Paste", async () => {
-      const text = await navigator.clipboard.readText()
+      const text = await pastedText()
       if (!text || !editable(field)) return
       if (ranged) field.setRangeText(text, start, end, "end")
       else field.value += text
@@ -64,7 +65,7 @@ export function fieldCommands(field: Field): Command[] {
 }
 
 export async function pasteIntoPrompt(prompt: PromptField) {
-  const text = await navigator.clipboard.readText()
+  const text = await pastedText()
   if (!text || prompt.disabled) return
   prompt.focus()
   prompt.setRangeText(toPromptText(text.replace(/\r\n?/g, "\n")), prompt.selectionStart, prompt.selectionEnd, "end")

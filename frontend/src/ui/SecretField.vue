@@ -2,7 +2,8 @@
 import {ref, useId} from "vue"
 import Icon from "./Icon.vue"
 
-defineProps<{modelValue: string; label: string; hint?: string; name?: string; placeholder?: string}>()
+withDefaults(defineProps<{modelValue: string; label: string; hint?: string; name?: string; placeholder?: string; autocomplete?: string}>(),
+  {autocomplete: "off"})
 const emit = defineEmits<{"update:modelValue": [value: string]}>()
 const shown = ref(false)
 const id = useId()
@@ -21,7 +22,7 @@ function onInput(event: Event) {
     <label class="connections-label" :for="id">{{ label }}</label>
     <div class="field-with-button">
       <input :id="id" :type="shown ? 'text' : 'password'" :name="name" :value="modelValue" :placeholder="placeholder"
-        autocomplete="off" spellcheck="false" :aria-describedby="hint ? `${id}-hint` : undefined" @input="onInput">
+        :autocomplete="autocomplete" spellcheck="false" :aria-describedby="hint ? `${id}-hint` : undefined" @input="onInput">
       <button type="button" class="icon-button" :title="`${shown ? 'Hide' : 'Show'} ${label}`"
         :aria-label="`${shown ? 'Hide' : 'Show'} ${label}`" @click="shown = !shown">
         <Icon :name="shown ? 'eye-off' : 'eye'" />

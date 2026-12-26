@@ -6,7 +6,7 @@ import httpx
 import pytest
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, StreamingResponse
 from starlette.routing import Route
 
 from src import key_file
@@ -81,6 +81,62 @@ def test_guessing_is_stopped_and_an_old_session_ends(tmp_path, monkeypatch):
         assert accounts.signed_in(token)
         monkeypatch.setattr(accounts_module.time, "time", lambda: 9e12)
         assert not accounts.signed_in(token)
+    asyncio.run(run())
+
+
+def test_a_new_password_or_a_sign_out_ends_the_other_sign_ins(tmp_path):
+    async def run():
+        accounts, http = client(tmp_path)
+        lost_phone = await accounts.set_first_password(accounts.setup_code, PASSWORD)
+        assert (await post(http, password=PASSWORD)).status_code == 204
+
+        async def change(**body):
+            return (await http.post("/web/api/password", json=body, headers=UI)).status_code
+
+        new = "another long password"
+        assert await change(current="wrong password", password=new) == 401
+        assert await change(current=PASSWORD, password="short") == 400
+        assert accounts.signed_in(lost_phone)
+        assert (await http.post("/web/api/password", json={"current": PASSWORD, "password": new})).status_code == 403
+        assert await change(current=PASSWORD, password=new) == 204
+        assert not accounts.signed_in(lost_phone)
+        assert (await http.get("/web/api/sessions")).text == "reached"
+
+        token = http.cookies[COOKIE]
+        assert (await http.post("/web/api/sign-out")).status_code == 403
+        assert (await http.post("/web/api/sign-out", headers=UI)).status_code == 204
+        assert COOKIE not in http.cookies and not Accounts(tmp_path).signed_in(token)
+        assert await change(current=new, password=PASSWORD) == 401
+        assert (await post(http, password=PASSWORD)).status_code == 401
+        assert (await post(http, password=new)).status_code == 204
+    asyncio.run(run())
+
+
+def test_a_sign_out_ends_an_open_chat(tmp_path):
+    async def run():
+        accounts = Accounts(tmp_path)
+        token = await accounts.set_first_password(accounts.setup_code, PASSWORD)
+        closed = False
+
+        async def events():
+            nonlocal closed
+            try:
+                yield "data: before\n\n"
+                await accounts.sign_out(token)
+                while True:
+                    yield "data: after\n\n"
+                    await asyncio.sleep(0)
+            finally:
+                closed = True
+
+        async def feed(request):
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        app = Starlette(routes=[Route("/web/events", feed)], middleware=[Middleware(ServerAccess, accounts=accounts)])
+        transport = httpx.ASGITransport(app=app, client=("192.168.1.9", 5000))
+        async with httpx.AsyncClient(transport=transport, base_url=HOST, cookies={COOKIE: token}) as http:
+            answer = await asyncio.wait_for(http.get("/web/events"), 5)
+        assert answer.text == "data: before\n\n" and closed
     asyncio.run(run())
 
 

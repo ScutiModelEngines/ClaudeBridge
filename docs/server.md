@@ -41,6 +41,12 @@ Port, bind address and memory limit are `SERVICE_PORT`, `SERVICE_BIND` and `MEMO
 - A deleted chat goes to `data/home/.claude-bridge/trash`.
 - Only the web UI: no `cli.bat`, no tray icon.
 
+- Over plain HTTP the browser allows no desktop notifications (a beep and the tab title tell you instead), and Paste in the right-click menu only says to press Ctrl+V.
+
+## Password and sign-out
+
+Both are in the ClaudeBridge menu at the bottom of the side panel. A sign-in lasts 30 days. **Change password** also signs out every other device: use it when you lose one.
+
 ## Forgotten password
 
 Delete `data/home/.claude-bridge/server-access.json` and restart the container. The log has a new setup code: `sudo docker logs claudebridge`.

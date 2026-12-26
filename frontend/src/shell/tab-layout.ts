@@ -64,7 +64,7 @@ export function moveTab(fake: boolean, sessions: readonly SessionRow[], source: 
   const targetKey = keys.find((key) => key === target || (target.startsWith("tab:") && items.get(key)!.some(({id}) => id === targetId)))
   if (!targetKey || source === targetKey) return
   if (position === "merge" && target.startsWith("tab:")) {
-    const group = layout.groups.get(targetId) ?? crypto.randomUUID()
+    const group = layout.groups.get(targetId) ?? crypto.getRandomValues(new Uint32Array(4)).join("-")
     layout.groups.set(targetId, group)
     for (const {id} of moving) layout.groups.set(id, group)
   } else if (source.startsWith("tab:") && (leave || targetKey !== sourceKey)) {

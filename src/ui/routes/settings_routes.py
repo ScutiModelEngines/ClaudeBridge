@@ -64,7 +64,8 @@ class SettingsRoutes:
         return settings
 
     async def settings(self, request: Request) -> Response:
-        return JSONResponse(await self.current())
+        # `server`: the page then offers to sign out and to change the password.
+        return JSONResponse({**await self.current(), **({"server": True} if SERVER else {})})
 
     async def save(self, request: Request) -> Response:
         body = await json_body(request, set(DEFAULT_SETTINGS))

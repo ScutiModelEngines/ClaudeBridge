@@ -29,6 +29,7 @@ import NewSessionDialog from "./dialogs/session/NewSessionDialog.vue"
 import NewSessionForm from "./dialogs/session/NewSessionForm.vue"
 import ShareDialog from "./dialogs/session/ShareDialog.vue"
 import TaskToast from "./dialogs/session/TaskToast.vue"
+import PasswordDialog from "./dialogs/PasswordDialog.vue"
 import SettingsDialog from "./dialogs/SettingsDialog.vue"
 import WorkflowDialog from "./dialogs/workflow/WorkflowDialog.vue"
 import ChatNameBar from "./shell/ChatNameBar.vue"
@@ -189,6 +190,7 @@ defineExpose({chat: {ready, showPreview}})
   <ConnectionsDialog />
   <McpDialog />
   <SettingsDialog />
+  <PasswordDialog />
   <FolderDialog />
   <SandboxDialog />
   <EndSessionDialog />

@@ -6,6 +6,15 @@ on:
   pull_request:
 
 jobs:
+  linux:
+    # The server version and the sandbox agent run on Linux.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync
+      - run: uv run pytest -q tests/test_server.py tests/test_ui_sandbox.py
+
   test:
     # The bridge is native Windows (PowerShell tools, DPAPI keys).
     runs-on: windows-latest
