@@ -34,7 +34,7 @@ export function useStartup(store: Store, transport: Transport, fake: boolean) {
   // Only the open session streams events; the other tabs learn their state from the list.
   let polling = false
   const timer = setInterval(async () => {
-    if (document.hidden || store.state.sessions.length < 2 || polling) return
+    if (document.hidden || loading.value || polling) return
     polling = true
     try {
       const known = new Set(store.state.sessions.map(({id}) => id))
@@ -42,6 +42,10 @@ export function useStartup(store: Store, transport: Transport, fake: boolean) {
       const current = new Set(store.state.sessions.map(({id}) => id))
       store.dispatch({type: "ui:sessions",
         sessions: rows.filter(({id}) => id !== store.state.activeId && (!known.has(id) || current.has(id)))})
+      const open = new Set(rows.map(({id}) => id))
+      for (const id of known) {
+        if (!open.has(id) && id !== store.state.activeId) store.dispatch({type: "ui:remove", session_id: id})
+      }
     } catch { /* the next tick tries again */ }
     finally { polling = false }
   }, 3000)
