@@ -12,6 +12,7 @@ from time import time
 from src.ui.conversations.conversation_files import claude_dir
 from src.ui.conversations.records import origin_of, record_turn
 from src.ui.conversations.saved_rows import prompt_texts
+from src.ui.events import usage_tokens
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, ORIGINS
 from src.ui.providers.provider_models import guess_provider, infer_provider
 from src.ui.speed import MIN_WAITED_TOKENS, add_answer
@@ -92,6 +93,15 @@ def _speeds(turn: list[dict], answers: list[dict]) -> list[dict]:
     return speeds
 
 
+def _tokens(answers: list[dict]) -> int:
+    """What the main conversation used; subagents have their own files, which are not read here."""
+    used: dict[str, int] = {}  # message id -> tokens; one row per content block repeats them
+    for row in answers:
+        key = str(row["message"].get("id") or row.get("uuid"))
+        used[key] = max(used.get(key, 0), usage_tokens(row["message"].get("usage") or {}))
+    return sum(used.values())
+
+
 def _provider(transcript: Path, uuid: object, model: str, origin: str | None) -> str | None:
     """Who gave an answer: its own record first, then what the conversation and the model id say."""
     folder = transcript.with_suffix("") / "ccb-providers"
@@ -126,6 +136,8 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
         if saved:
             if len(saved) == 1 and not saved[0].get("worked") and not saved[0].get("speeds"):
                 saved[0]["speeds"] = _speeds(turn, answers)
+            if len(saved) == 1:
+                saved[0].setdefault("tokens", _tokens(answers))
             continue
         following = _at(turns[index + 1][0]) if index + 1 < len(turns) else None
         model = answers[-1]["message"]["model"]
@@ -136,7 +148,8 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
                 if start <= each["at"] < (following or inf):
                     add_answer(worked, each["source"], each["model"], each.get("tokens_per_s"))
         done = {"duration_s": max(0.0, round(end - start, 1)), "finished_at": end, "provider": provider or "",
-                "model": model, "worked": worked, "speeds": _speeds(turn, answers)}
+                "model": model, "worked": worked, "speeds": _speeds(turn, answers),
+                "tokens": _tokens(answers)}
         last["ccbTurn"] = done
         if worked and last.get("uuid") and (following or time() - end > SETTLED_S):
             record_turn(session_id, last["uuid"], done)

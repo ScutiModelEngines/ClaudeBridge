@@ -271,6 +271,7 @@ def test_turns_without_a_closing_line_get_one_from_the_transcript_and_freerouter
     assert (routed["provider"], routed["duration_s"], routed["finished_at"]) == ("freemodels", 10.0, base + 10)
     assert routed["worked"] == [{"source": "S", "model": "v/m", "tokens_per_s": 50.0, "samples": 2, "min": 40.0, "max": 60.0}]
     assert plain["provider"] == "codex" and plain["worked"] == []
+    assert (routed["tokens"], plain["tokens"]) == (200, 300)
     assert plain["speeds"] == [{"model": "gpt-6.2-sol", "tokens_per_s": 30.0, "estimated": True}]
     assert short["speeds"][0]["tokens_per_s"] is None  # too short for an honest speed
     assert lines(forgot)[0] == routed  # saved, because FreeRouter forgets it

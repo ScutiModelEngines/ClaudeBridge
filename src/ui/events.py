@@ -25,6 +25,7 @@ class MapState:
     blocks: dict[int, tuple[dict, list[str]]] = field(default_factory=dict)
     tool_names: dict[str, str] = field(default_factory=dict)
     last_total_cost: float = 0.0
+    last_total_tokens: int | None = None  # None: resumed on another computer, from an unknown total
     turn_started_at: float | None = None
     now: float = 0.0
     tasks: dict[str, dict] = field(default_factory=dict)
@@ -42,6 +43,17 @@ class MapState:
             return None
         self.todo_shown = False
         return {"type": "todos", "items": []}
+
+
+def total_tokens(result: dict) -> int:
+    """Every token of the conversation so far, subagents included; `usage` of a result has the main turn only."""
+    return sum(used.get(key) or 0 for used in (result.get("modelUsage") or {}).values()
+               for key in ("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "outputTokens"))
+
+
+def usage_tokens(usage: dict) -> int:
+    return sum(usage.get(key) or 0 for key in
+               ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
 
 
 def _media_file_name(content: object) -> str | None:
@@ -249,15 +261,18 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
         elapsed = state.now - state.turn_started_at if state.turn_started_at is not None else 0.0
         duration_ms = obj.get("duration_ms")
         usage = obj.get("usage") or {}
+        tokens, known = total_tokens(obj), state.last_total_tokens
         events = [{"type": "usage", "cost_usd": total,
                    "last_cost_usd": max(0.0, round(total - state.last_total_cost, 12)),
                    "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
                    "cached_tokens": usage.get("cache_read_input_tokens", 0),
+                   "tokens": max(usage_tokens(usage), 0 if known is None else tokens - known),
                    "started_at": state.turn_started_at, "finished_at": state.now, "model": state.model,
                    "speeds": state.speed.finish()},
                   {"type": "status", "state": "idle"}]
         state.last_total_cost = total
+        state.last_total_tokens = max(known or 0, tokens)
         state.turn_started_at = None
         state.blocks.clear()
         state.tool_names.clear()

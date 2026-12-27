@@ -4,6 +4,7 @@ import {spoken} from "../lib/format"
 import Icon from "../ui/Icon.vue"
 import HistoryNode from "./HistoryNode.vue"
 import {showSteps, stepsShown} from "./steps-shown"
+import {tokensLabel} from "./turn-summary"
 import TurnSummary from "./TurnSummary.vue"
 import type {TurnNode} from "./turns"
 import {ThreadKey} from "./types"
@@ -24,6 +25,7 @@ const time = computed(() => {
   const seconds = props.node.done.reduce((sum, done) => sum + Number(done.duration_s ?? 0), 0)
   return seconds ? spoken(seconds) : ""
 })
+const tokens = computed(() => tokensLabel(props.node.done)) // open, the closing line below shows them
 
 async function toggle() {
   const next = !open.value
@@ -49,7 +51,7 @@ function onToggle(event: Event) {
 <template>
   <details ref="root" class="turn-work" :open="open" :data-all="all && earlier ? '' : undefined" @toggle="onToggle">
     <summary :title="open ? 'Hide steps' : 'Show steps'" @click.prevent="toggle">
-      <span>{{ node.steps === 1 ? "1 step" : node.steps + " steps" }}</span><span v-if="time" class="muted number">{{ time }}</span><Icon name="chevron" />
+      <span>{{ node.steps === 1 ? "1 step" : node.steps + " steps" }}</span><span v-if="time" class="muted number">{{ time }}</span><span v-if="tokens && !open" class="muted number">{{ tokens }}</span><Icon name="chevron" />
     </summary>
     <button v-if="earlier" type="button" class="turn-earlier" :aria-expanded="all" @click="thread.ui.folds.set(allKey, !all)">
       {{ all ? "Show only the latest" : `Show ${earlier} earlier` }}

@@ -63,7 +63,7 @@ class TurnRecord:
         event["worked"], active.worked = active.worked, []
         if active.answer_uuid and session.claude_session_id:
             await asyncio.to_thread(record_turn, session.claude_session_id, active.answer_uuid, {
-                key: event[key] for key in ("duration_s", "finished_at", "provider", "model", "worked", "speeds")})
+                key: event[key] for key in ("duration_s", "finished_at", "provider", "model", "worked", "speeds", "tokens")})
         active.answer_uuid = None
         _LOG.info("turn_metrics %s", json.dumps({"session_id": session.id, "provider": session.provider,
                                                  "model": event["model"], **counts}, ensure_ascii=True))

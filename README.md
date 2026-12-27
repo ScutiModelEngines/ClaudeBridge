@@ -68,7 +68,7 @@ The bridge no longer connects to OmniRoute and FreeLLMAPI itself: FreeRouter doe
 
 ## Live model and speed
 
-On every provider, while a turn runs, the web UI's live line and the `cli.bat` prompt band show the model of the last finished response and its output tokens per second (`<model> · 42 tok/s`): output tokens over the time from the first streamed piece to the end, so the wait for the first token is left out. When the turn finishes, each model's average over the turn follows the reply (web) and **Answered by** (prompt band). FreeRouter shows its source and route model instead of the tier id.
+On every provider, while a turn runs, the web UI's live line and the `cli.bat` prompt band show the model of the last finished response and its output tokens per second (`<model> · 42 tok/s`): output tokens over the time from the first streamed piece to the end, so the wait for the first token is left out. When the turn finishes, each model's average over the turn follows the reply (web) and **Answered by** (prompt band), with all the tokens the request used: input, cached input and output of every step, subagents included. Cached input is read again at each step, so a long request shows a high number. FreeRouter shows its source and route model instead of the tier id.
 
 ## API keys
 

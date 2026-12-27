@@ -10,6 +10,9 @@ export const elapsed = (value?: number | null): string => {
   return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 };
 
+export const shortCount = (count: number): string =>
+  count < 1000 ? `${count}` : count < 999_500 ? `${(count / 1000).toFixed(count < 10_000 ? 1 : 0)}k` : `${(count / 1_000_000).toFixed(1)}M`;
+
 // 266 s reads "4m 26s"; the clock time is the browser's own.
 export const spoken = (value?: number | null): string => {
   const seconds = Math.max(0, Math.round(value ?? 0));

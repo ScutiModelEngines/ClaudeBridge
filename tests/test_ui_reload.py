@@ -179,6 +179,41 @@ def test_reloaded_session_keeps_restored_context_after_long_history(tmp_path):
     asyncio.run(run())
 
 
+def test_a_resumed_session_adds_only_its_new_cost_and_tokens(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    transcript = tmp_path / "config" / "projects" / "p" / "c1.jsonl"
+    transcript.parent.mkdir(parents=True)
+
+    def totals(cost, tokens):
+        return {"modelUsage": {"m": {"inputTokens": tokens}}, "totalCostUSD": cost, "total_cost_usd": cost}
+
+    transcript.write_text("".join(json.dumps({"type": "cost-state", **totals(cost, tokens)}) + "\n"
+                                  for cost, tokens in ((0.2, 50), (0.5, 100))), encoding="utf-8")
+
+    async def run():
+        store = Store(tmp_path / "ui")
+        await store.save_session({"id": "s1", "title": "t", "cwd": str(tmp_path), "provider": "claude",
+                                  "model": "sonnet", "effort": "low", "permission_mode": "default",
+                                  "state": "idle", "created": 1.0, "last_activity": 2.0, "cost_usd": 0.5,
+                                  "claude_session_id": "c1"})
+        process = FakeProcess()
+
+        async def launcher(*args):
+            return process
+
+        manager = SessionManager(store, launcher)
+        await manager.load()
+        await manager.turns.send("s1", "hello")
+        process.feed({"type": "result", "usage": {"input_tokens": 10}, **totals(0.75, 130)})
+        await settle(manager, process)
+        assert manager.get("s1").cost_usd == 0.75
+        used = next(event for event in manager._sessions["s1"].ring if event["type"] == "usage")
+        assert (used["last_cost_usd"], used["tokens"]) == (0.25, 30)
+        await manager.shutdown()
+
+    asyncio.run(run())
+
+
 def test_auto_compact_and_persistent_checkpoint(tmp_path):
     async def run():
         process = FakeProcess()

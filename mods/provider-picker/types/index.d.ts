@@ -32,6 +32,8 @@ declare module 'claude-code' {
       speed: Speed | null
       /** Each model's average rate over the last finished turn. */
       speeds: Speed[]
+      /** Every token of the last finished turn, its subagents included. */
+      tokens: number
       auto: boolean
       picked: ModelTier | null
       tier: ModelTier | null

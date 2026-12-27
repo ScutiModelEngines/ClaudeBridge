@@ -15,7 +15,8 @@ const EVERY = 60_000
 const ROUTE_EVERY = 2_000
 
 export const shortTokens = (tokens: number): string =>
-  tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`
+  tokens < 1000 ? `${tokens}` : tokens < 999_500 ? `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`
+    : `${(tokens / 1_000_000).toFixed(1)}M`
 
 export const nameOf = (minutes: number): string => {
   if (minutes === 10_080) {

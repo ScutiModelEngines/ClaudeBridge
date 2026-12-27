@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onUnmounted, ref} from "vue"
+import {shortCount} from "../lib/format"
 import {isNewChatId} from "../shell/new-chats"
 import MetricRing from "./MetricRing.vue"
 import {useActiveSession} from "./useActiveSession"
@@ -8,7 +9,6 @@ import {useQuota} from "./useQuota"
 const emit = defineEmits<{"show-context": []}>()
 const {store, activeId, session} = useActiveSession()
 const {reading} = useQuota(session, activeId)
-const shortCount = (tokens: number) => tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`
 
 const metrics = computed(() => {
   const context = session.value?.context

@@ -46,6 +46,18 @@ def test_map_line_tool_call_and_usage():
     assert (events[2]["cost_usd"], events[2]["last_cost_usd"], events[2]["duration_s"]) == (0.25, 0.25, 2.0)
 
 
+def test_a_turn_counts_the_tokens_of_its_subagents_and_not_those_of_earlier_turns():
+    def tokens(state, main, total):
+        return map_line({"type": "result", "usage": {"input_tokens": main - 5, "cache_read_input_tokens": 5},
+                         "modelUsage": {"a": {"inputTokens": total - 3, "outputTokens": 1},
+                                        "b": {"cacheReadInputTokens": 1, "cacheCreationInputTokens": 1}}}, state)[0]["tokens"]
+
+    new = MapState(last_total_tokens=0)
+    assert [tokens(new, 10, 30), tokens(new, 10, 40)] == [30, 10]
+    resumed = MapState()  # Claude Code brings the total of the earlier turns back
+    assert [tokens(resumed, 10, 500), tokens(resumed, 10, 530)] == [10, 30]
+
+
 def test_task_tools_build_the_task_list_from_confirmed_results():
     state = MapState()
 

@@ -8,7 +8,8 @@ from src.default_models import model_argument
 from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
-from src.ui.events import MapState
+from src.ui.conversations.transcript import carried_totals
+from src.ui.events import MapState, total_tokens
 from src.ui.sandbox.launch import project_of
 from src.ui.sandbox.forge_settings import native_path
 from src.ui.sandbox.place import is_sandbox
@@ -67,11 +68,14 @@ class SessionProcess:
         env.pop("CLAUDE_CODE_BRIDGE_NATIVE", None)
         env["AGENT_HOST"] = "Bridge"  # as cli.bat: the person's hooks log it as the host
         env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"  # as cli.bat: Claude Code offers its task tools to a few models only
+        carried = await asyncio.to_thread(carried_totals, settings.claude_session_id) if settings.claude_session_id else {}
         argv = await _arguments(active)
         process = await self._launcher(argv, env, settings.cwd)
         active.process = process
         active.reload_notice = False
-        active.mapping = MapState(tasks=active.mapping.tasks, todo_shown=active.mapping.todo_shown)
+        active.mapping = MapState(tasks=active.mapping.tasks, todo_shown=active.mapping.todo_shown,
+                                  last_total_cost=float((carried or {}).get("totalCostUSD") or 0),
+                                  last_total_tokens=None if carried is None else total_tokens(carried))
         active.refreshing_context = False
         active.compacting = False
         active.context_due = False

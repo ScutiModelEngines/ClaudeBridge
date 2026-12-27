@@ -77,6 +77,7 @@ export interface Event extends Partial<SessionRow> {
   duration_s?: number;
   input_tokens?: number;
   output_tokens?: number;
+  tokens?: number;
   used?: number;
   window?: number;
   percent?: number;

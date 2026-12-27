@@ -15,6 +15,7 @@ const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.val
   <div class="turn-done small muted">
     <p class="turn-facts">
       <span v-if="!compact"><Icon name="clock" />Replied in {{ view.time }}</span>
+      <span v-if="view.tokens" title="Input, cached and output tokens of every step">{{ view.tokens }}</span>
       <span v-if="view.at">{{ view.at }}</span>
       <span v-if="view.provider"><Icon v-if="hasIcon" :name="'p-' + view.providerId" />{{ view.provider }}</span>
       <span v-if="view.model">{{ view.model }}</span>

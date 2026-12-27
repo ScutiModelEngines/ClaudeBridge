@@ -119,5 +119,6 @@ export const usage = {
   model: "gpt-6.1-terra",
   input_tokens: 2100,
   output_tokens: 180,
+  tokens: 48_200,
 };
 

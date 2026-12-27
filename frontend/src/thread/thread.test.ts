@@ -3,7 +3,7 @@ import type {SessionMessage, SessionState, ToolRecord} from "../store/types"
 import {buildHistory, type HistoryFlags} from "./history-model"
 import {markdownHtml} from "./markdown-html"
 import {reuse} from "./stable"
-import {turnSummary} from "./turn-summary"
+import {tokensLabel, turnSummary} from "./turn-summary"
 
 const say = (message_id: string, role: string, text: string): SessionMessage => ({message_id, role, blocks: [{type: "text", text}]})
 const call = (message_id: string, id: string, name: string, input: unknown): SessionMessage =>
@@ -78,5 +78,8 @@ test("The closing line names each routed model by its short name and gives one m
   const direct = {...base, provider: "claude", model: "claude-a"} // the tag names the model, so the facts do not
   expect(turnSummary({...direct, speeds: [{model: "claude-a", tokens_per_s: 108}]}, []))
     .toMatchObject({model: "", rate: "", answered: [{name: "claude-a", rate: "108 tok/s"}]})
+  expect(turnSummary({...direct, tokens: 48_200}, []).tokens).toBe("48k tokens")
+  expect(turnSummary(direct, []).tokens).toBe("") // a line saved before tokens were counted
+  expect(tokensLabel([{tokens: 900_000}, {tokens: 340_000}])).toBe("1.2M tokens")
   expect(turnSummary({...direct, speeds: []}, [])).toMatchObject({model: "", answered: [{name: "claude-a", rate: ""}]})
 })

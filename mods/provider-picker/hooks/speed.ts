@@ -5,6 +5,9 @@ import type { Speed } from '../types'
 
 const speed = atom({ plugin: 'provider-picker', key: 'speed' } as const, null)
 const speeds = atom({ plugin: 'provider-picker', key: 'speeds' } as const, [] as Speed[])
+const tokens = atom({ plugin: 'provider-picker', key: 'tokens' } as const, 0)
+/** Every token of the running main turn, its subagents included. */
+let used = 0
 /** model -> output tokens, streaming milliseconds and response rates of the running main turn */
 const totals = new Map<string, { tokens: number; ms: number; rates: number[] }>()
 
@@ -41,7 +44,11 @@ export async function* measure($: EngineInterface,
     const chunk = step.value
     if (first === undefined && (chunk.kind === 'text' || chunk.kind === 'thinking' || chunk.kind === 'tool' ||
         chunk.kind === 'input')) first = await $.clock.now()
-    if (chunk.kind === 'stop') await note($, chunk.usage, first)
+    if (chunk.kind === 'stop') {
+      if (chunk.usage) used += chunk.usage.input_tokens + chunk.usage.cache_read_input_tokens +
+        chunk.usage.cache_creation_input_tokens + chunk.usage.output_tokens
+      await note($, chunk.usage, first)
+    }
     yield chunk
   }
 }
@@ -49,10 +56,11 @@ export async function* measure($: EngineInterface,
 /** A main turn starts: the live rate and the turn's averages start over. */
 export async function startSpeed($: EngineInterface): Promise<void> {
   totals.clear()
+  used = 0
   await update($, speed, () => null)
 }
 
-/** A main turn ended: each model's average rate over it, for the band. */
+/** A main turn ended: each model's average rate over it and the tokens it used, for the band. */
 export async function finishSpeed($: EngineInterface): Promise<void> {
   const list: Speed[] = [...totals].map(([model, { tokens, ms, rates }]) => ({
     model, tokens_per_s: Math.round(tokens * 10_000 / ms) / 10,
@@ -60,4 +68,5 @@ export async function finishSpeed($: EngineInterface): Promise<void> {
   }))
   totals.clear()
   await update($, speeds, () => list)
+  await update($, tokens, () => used)
 }

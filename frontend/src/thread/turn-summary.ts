@@ -1,4 +1,4 @@
-import { clock, spoken } from "../lib/format";
+import { clock, shortCount, spoken } from "../lib/format";
 import { modelLabel, providerLabel, type ProviderRow } from "../lib/labels";
 import type { SessionMessage, WorkedEntry } from "../store/types";
 
@@ -9,9 +9,17 @@ const range = ({min, max}: Speed): string => min && max ? ` (min ${Math.round(mi
 export const speedLabel = (speed: Speed): string =>
   speed.tokens_per_s ? (speed.estimated ? "~" : "") + rateLabel(speed.tokens_per_s) + range(speed) : "";
 export type AnsweredBy = {name: string; full: string; source: string; rate: string};
-export type TurnSummary = {time: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
+export type TurnSummary = {time: string; tokens: string; at: string; providerId: string; provider: string; model: string; rate: string; answered: AnsweredBy[]};
 
-export function turnSummary(done: NonNullable<SessionMessage["done"]>, providers: ProviderRow[]): TurnSummary {
+type Done = NonNullable<SessionMessage["done"]>;
+
+/** The tokens of one turn, or of all its closing lines: a request steered midway has several. */
+export function tokensLabel(done: Done[]): string {
+  const total = done.reduce((sum, each) => sum + Number(each.tokens ?? 0), 0);
+  return total ? `${shortCount(total)} tokens` : "";
+}
+
+export function turnSummary(done: Done, providers: ProviderRow[]): TurnSummary {
   const worked = (Array.isArray(done.worked) ? done.worked : []) as WorkedEntry[];
   const speeds = (Array.isArray(done.speeds) ? done.speeds : []) as Speed[];
   const answer = (model: string, rate: string, source = ""): AnsweredBy => ({
@@ -25,6 +33,7 @@ export function turnSummary(done: NonNullable<SessionMessage["done"]>, providers
     : done.model ? [answer(modelLabel(providers, providerId, String(done.model)), "")] : [];
   return {
     time: spoken(Number(done.duration_s ?? 0)),
+    tokens: tokensLabel([done]),
     at: done.finished_at == null ? "" : clock(done.finished_at as number),
     providerId, provider: providerLabel(providerId, providers),
     model: providerId === "freemodels" || !answered.length ? modelLabel(providers, providerId, String(done.model ?? "")) : "", // else the tags name it

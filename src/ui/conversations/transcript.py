@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from src.ui.conversations.conversation_files import claude_dir
+from src.ui.conversations.conversation_files import claude_dir, conversation_path
 from src.ui.conversations.records import origin_of, saved_turns
 from src.ui.conversations.saved_rows import active_rows
 from src.ui.titles import TITLE_LIMIT, is_rough, short_title
@@ -52,6 +52,23 @@ def tail_rows(path: Path) -> list[dict]:
         if isinstance(row, dict):
             rows.append(row)
     return rows
+
+
+def carried_totals(session_id: str) -> dict | None:
+    """The cost and token totals a resumed Claude Code goes on counting from: empty when it saved none, None when the
+    conversation is not on this computer. Blocking."""
+    path = conversation_path(session_id)
+    if path is None:
+        return None
+    totals: dict = {}
+    with path.open("rb") as file:
+        for line in file:
+            if b'"cost-state"' in line[:64]:
+                try:
+                    totals = json.loads(line)
+                except ValueError:
+                    continue
+    return totals
 
 
 def own_title(rows: list[dict]) -> str | None:

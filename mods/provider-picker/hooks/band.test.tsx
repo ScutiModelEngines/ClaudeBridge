@@ -88,7 +88,7 @@ test('every provider shows the answering model and its tokens per second, live a
   on('turn.step', async function* (_, e) {
     yield { kind: 'text', index: 0, text: 'hello' } as never
     await clock.advance(2_000) // 100 tokens in 2 s
-    const usage = { input_tokens: 1, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
+    const usage = { input_tokens: 1, output_tokens: 100, cache_read_input_tokens: 1_000, cache_creation_input_tokens: 500,
       model: 'claude-sonnet-5-5' }
     yield { kind: 'stop', stopReason: 'end_turn', usage } as never
     return { turnId: e.turnId, index: e.index, answer: 'hello', toolUses: [], stopReason: 'end_turn', usage }
@@ -104,6 +104,6 @@ test('every provider shows the answering model and its tokens per second, live a
   await working.unmount()
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'hello', durationMs: 1, isAborted: false })
   const idle = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await idle.find({ type: 'Text', text: 'Answered by claude-sonnet-5-5 50 tok/s' })).toBeDefined()
+  expect(await idle.find({ type: 'Text', text: 'Answered by claude-sonnet-5-5 50 tok/s · 1.6k tokens' })).toBeDefined()
   await idle.unmount()
 })
