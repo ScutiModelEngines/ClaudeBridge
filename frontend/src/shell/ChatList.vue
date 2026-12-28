@@ -50,7 +50,8 @@ const folders = computed(() => waiting.value && !searching.value ? awaitedFolder
 watch([all, savedLimit, waiting], () => { if (!waiting.value && saved.value) saveShapes(fake, shapesOf(all.value, savedLimit.value)) })
 const rowIds = computed(() => folders.value.flatMap(({open, saved}) => [...open, ...saved].map(({id}) => id)))
 const isOpen = (id: string) => store.state.sessions.some((session) => session.id === id)
-const deletes = computed(() => [...picked.value].some((id) => !isOpen(id)))
+const pickedOpen = computed(() => [...picked.value].filter(isOpen))
+const deletes = computed(() => pickedOpen.value.length < picked.value.size)
 
 // A chat closed here or elsewhere joins the closed ones, so the list is read again.
 watch([panel.visible, () => store.state.sessions.map(({id}) => id).join()], ([visible]) => { if (visible) void load() }, {immediate: true})
@@ -147,10 +148,13 @@ async function removeChats(ids: Set<string>) {
   else if (panel.visible.value) emit("search")
 }
 const removePicked = () => removeChats(new Set(picked.value))
+const closePicked = () => removeChats(new Set(pickedOpen.value))
 
 const pickItem = (id: string): MenuItem => [picked.value.has(id) ? "Unselect" : "Select", () => pick(id)]
-const pickedItems = (): MenuItem[] => selecting.value
-  ? [["Clear selection", clear], [deletes.value ? "Delete selected chats" : "Close selected chats", removePicked]] : []
+const pickedItems = (): MenuItem[] => selecting.value ? [
+  ["Clear selection", clear],
+  ...(pickedOpen.value.length ? [["Close selected chats", closePicked] as MenuItem] : []),
+  ...(deletes.value ? [["Delete selected chats", removePicked] as MenuItem] : [])] : []
 
 const chatMenu = (event: MouseEvent, {id}: SessionRow) => emit("context-menu", event, [
   ["Open chat", () => open(id)],
@@ -171,7 +175,7 @@ const listMenu = (event: MouseEvent) => emit("context-menu", event, [
   ["Select all shown", selectAll, !rowIds.value.length],
   ...pickedItems()])
 
-defineExpose({picked, deletes, clear, removePicked})
+defineExpose({picked, pickedOpen, deletes, clear, closePicked, removePicked})
 </script>
 
 <template>

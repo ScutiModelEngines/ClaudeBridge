@@ -44,7 +44,8 @@ function clearSelection() {
       <footer class="side-foot">
         <template v-if="list?.picked.size">
           <span class="picked-count" role="status">{{ list.picked.size }} selected</span>
-          <button type="button" class="icon-button error" :aria-label="list.deletes ? 'Delete selected chats' : 'Close selected chats'" :title="list.deletes ? 'Delete selected chats' : 'Close selected chats'" @click="list.removePicked()"><Icon name="trash" /></button>
+          <button v-if="list.pickedOpen.length" type="button" class="secondary" title="Close selected chats" @click="list.closePicked()">Close {{ list.pickedOpen.length }}</button>
+          <button v-if="list.deletes" type="button" class="icon-button error" aria-label="Delete selected chats" title="Delete selected chats" @click="list.removePicked()"><Icon name="trash" /></button>
           <button type="button" class="icon-button" aria-label="Clear selection" title="Clear selection" @click="clearSelection"><Icon name="close" /></button>
         </template>
         <template v-else>
