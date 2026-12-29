@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {computed, inject, reactive, ref, watch} from "vue"
-import type {McpFields, McpServer, Transport} from "../api/types"
+import type {McpConnect, McpFields, McpPrefill, McpServer, Transport} from "../api/types"
 import {TransportKey} from "../store/types"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
 import {toast, toastError} from "../ui/toasts"
+import McpMarketplace from "./McpMarketplace.vue"
 import McpServerForm from "./McpServerForm.vue"
 import McpServerRow from "./McpServerRow.vue"
 
@@ -19,10 +20,11 @@ const rows = ref<McpServer[] | null>(null)
 const status = ref("")
 const savingIds = reactive(new Set<string>())
 const openIds = reactive(new Set<string>())
-const view = ref<"list" | "add" | "edit">("list")
+const view = ref<"list" | "add" | "edit" | "marketplace">("list")
 const editedId = ref("")
+const prefill = ref<McpPrefill | null>(null)
 const edited = computed(() => rows.value?.find((each) => each.id === editedId.value))
-const heading = computed(() => view.value === "add" ? "Add an MCP server" : view.value === "edit" ? editedId.value : "MCP servers")
+const heading = computed(() => view.value === "marketplace" ? "MCP marketplace" : view.value === "add" ? "Add an MCP server" : view.value === "edit" ? editedId.value : "MCP servers")
 const saving = ref(false)
 const sections = computed(() => [
   {title: "Your servers", count: 1, servers: rows.value?.filter((each) => each.group !== "built-in")},
@@ -58,6 +60,7 @@ function paint(servers: McpServer[]) {
 async function show() {
   const version = ++opening
   view.value = "list"
+  prefill.value = null
   status.value = ""
   if (cached) paint(cached)
   else {
@@ -123,12 +126,22 @@ function keep(servers: McpServer[]) {
 }
 function edit(server: McpServer) {
   editedId.value = server.id
+  prefill.value = null
   view.value = "edit"
+}
+function onConnected(result: McpConnect) {
+  keep(result.servers ?? [])
+  view.value = "list"
+}
+function onPrefill(proposal: McpPrefill) {
+  prefill.value = proposal
+  view.value = "add"
 }
 async function submit(name: string, fields: McpFields) {
   saving.value = true
   try {
     keep((await (view.value === "edit" ? api.changeMcp(name, fields) : api.addMcp(name, fields))).servers)
+    prefill.value = null
     view.value = "list"
   } catch (failure) {
     toastError(failure)
@@ -176,7 +189,10 @@ function closeDialog() {
         <section v-for="section in sections" :key="section.title" :aria-label="section.title">
           <div class="mcp-section-head row spread">
             <h3>{{ section.title }}</h3>
-            <button v-if="section.title === 'Your servers'" type="button" class="primary" :disabled="!rows" @click="view = 'add'">Add server</button>
+            <div v-if="section.title === 'Your servers'" class="mcp-section-actions">
+              <button type="button" :disabled="!rows" @click="view = 'marketplace'">Marketplace</button>
+              <button type="button" class="primary" :disabled="!rows" @click="prefill = null; view = 'add'">Add server</button>
+            </div>
           </div>
           <ul class="mcp-grid">
             <template v-if="!section.servers">
@@ -192,8 +208,10 @@ function closeDialog() {
         </section>
       </div>
     </template>
+    <McpMarketplace v-else-if="view === 'marketplace'" @back="view = 'list'" @connected="onConnected" @prefill="onPrefill" />
     <div v-else class="mcp-edit">
-      <McpServerForm :key="view + editedId" :entry="view === 'edit' ? edited : undefined" :busy="saving"
+      <McpServerForm :key="view + editedId + (prefill?.repo ?? '')" :entry="view === 'edit' ? edited : undefined"
+        :prefill="view === 'add' ? prefill : null" :busy="saving"
         @save="submit" @back="view = 'list'" @remove="confirmRemove" />
     </div>
   </AppDialog>

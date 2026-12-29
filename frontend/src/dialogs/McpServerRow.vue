@@ -12,6 +12,7 @@ const emit = defineEmits<{toggle: [event: Event]; details: [event: Event]; edit:
       <strong class="mcp-name">{{ server.name }}</strong>
       <p class="mcp-desc small muted">{{ server.description }}</p>
       <p class="mcp-problem small" :class="server.enabled ? 'error' : 'muted'" :hidden="!server.problem">{{ server.problem ?? "" }}</p>
+      <p v-if="(server.accounts?.length ?? 0) > 1" class="small muted">{{ server.accounts!.length }} accounts · {{ server.strategy === "round-robin" ? "Round-robin" : "Priority" }}<template v-if="server.next_account"> · next: {{ server.next_account }}</template></p>
       <p v-if="server.timeout_ms" class="small muted">Execution timeout: {{ server.timeout_ms / 1000 }}s</p>
       <details v-if="server.descriptors?.length" class="small muted" :open="detailsOpen" @toggle="emit('details', $event)">
         <summary>Estimated descriptor tokens: {{ server.descriptor_tokens }}</summary>

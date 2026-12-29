@@ -153,19 +153,19 @@ async def states_with_descriptors() -> list[dict]:
 
 def set_enabled(server_id: str, enabled: bool) -> None:
     """Flip one server's switch. KeyError for an unknown id."""
-    if server_id not in _fixed_ids() | own_servers.load().keys():
+    if server_id not in fixed_ids() | own_servers.load().keys():
         raise KeyError(server_id)
     switches = _load_switches()
     switches[server_id] = bool(enabled)
     _write_switches(switches)
 
 
-def _fixed_ids() -> set[str]:
+def fixed_ids() -> set[str]:
     return {server.id for server in SERVERS} | {preset.id for preset in presets.PRESETS}
 
 
 def add_own(name: object, fields: dict) -> None:
-    set_enabled(own_servers.add(name, fields, _fixed_ids()), True)
+    set_enabled(own_servers.add(name, fields, fixed_ids()), True)
 
 
 def remove_own(name: str) -> None:

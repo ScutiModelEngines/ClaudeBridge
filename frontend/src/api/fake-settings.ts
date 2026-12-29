@@ -1,4 +1,4 @@
-import type { McpFields, McpServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
+import type { McpFields, McpServer, MarketServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
@@ -7,8 +7,13 @@ let mcpServers: McpServer[] = [
   { id: "search", group: "built-in", name: "Web search", description: "Search the web through FreeRouter.", enabled: true, ready: true, problem: null },
   { id: "roblox-studio", group: "preset", name: "Roblox Studio", description: "Read and change any place you can open in Studio: scripts, models, Luau code and playtests.", enabled: false, ready: true, problem: null },
 ];
-const demoMcp = (id: string, fields: McpFields): McpServer => ({ ...fields, id, group: "own", name: id, secrets: Object.keys(fields.secrets),
-  description: fields.url || [fields.command, ...fields.args ?? []].join(" "), enabled: true, ready: true, problem: null });
+const demoMcp = (id: string, fields: McpFields): McpServer => {
+  const { accounts, secrets, ...rest } = fields;
+  const names = accounts ? [...new Set(accounts.flatMap((account) => Object.keys(account.secrets)))] : Object.keys(secrets ?? {});
+  return { ...rest, id, group: "own", name: id, secrets: names, strategy: fields.strategy,
+    accounts: accounts?.map((account) => ({ name: account.name, secrets: Object.keys(account.secrets) })),
+    description: fields.url || [fields.command, ...fields.args ?? []].join(" "), enabled: true, ready: true, problem: null };
+};
 const forgeSandbox = { host: "", port: 29410, user: "", folder: "/workspace" };
 let sandboxes: SshConnections = {
   connections: [{ ...forgeSandbox, name: "projects", alias: "forge-projects", forge: true, detected: true },
@@ -17,6 +22,17 @@ let sandboxes: SshConnections = {
   key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo claude-bridge",
 };
 const demoConnection = (fields: SshFields) => ({ ...fields, forge: fields.folder === "/workspace", detected: false });
+const marketServers: MarketServer[] = [
+  { repo: "modelcontextprotocol/servers", name: "modelcontextprotocol/servers", url: "https://github.com/modelcontextprotocol/servers", description: "Reference servers such as files, fetch and git.", category: "Reference", flags: ["🎖️", "🐍", "🏠"] },
+  { repo: "github/github-mcp-server", name: "github/github-mcp-server", url: "https://github.com/github/github-mcp-server", description: "GitHub repositories, issues and pull requests.", category: "Developer Tools", flags: ["🏎️", "☁️"] },
+  { repo: "example/notes-mcp", name: "example/notes-mcp", url: "https://github.com/example/notes-mcp", description: "Demo notes server for the offline catalog.", category: "Knowledge & Memory", flags: ["📇", "🏠"] },
+];
+const marketPage = (q = "", category = "") => {
+  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const servers = marketServers.filter((each) => (!category || each.category === category)
+    && tokens.every((token) => `${each.name} ${each.description} ${each.category}`.toLowerCase().includes(token)));
+  return { categories: [...new Set(marketServers.map((each) => each.category))].sort(), servers, total: servers.length, fetched_at: "2026-12-29T00:00:00+00:00" };
+};
 export const currentSettings = { ...settings };
 
 export const demoSettings = {
@@ -53,6 +69,24 @@ export const demoSettings = {
   async removeMcp(id: string) {
     mcpServers = mcpServers.filter((server) => server.id !== id);
     return demoSettings.listMcp();
+  },
+  async browseMcp(q: string, category: string) {
+    return marketPage(q, category);
+  },
+  async refreshMcp() {
+    return marketPage();
+  },
+  async connectMcp(repo: string) {
+    const server = marketServers.find((each) => each.repo === repo);
+    if (!server) throw new Error("MCP server not found.");
+    if (repo === "example/notes-mcp") {
+      const fields: McpFields = { kind: "command", command: "npx", args: ["-y", "notes-mcp"], secrets: { NOTES_TOKEN: "" } };
+      return { added: false, servers: null, prefill: { name: "notes-mcp", repo, repo_url: server.url, fields } };
+    }
+    const id = server.name.split("/").pop() ?? "server";
+    mcpServers = [...mcpServers, { id, group: "own", name: id, description: server.url, kind: "command", command: "npx", args: ["-y", id], enabled: true, ready: true, problem: null }];
+    const { servers } = await demoSettings.listMcp();
+    return { added: true, servers, prefill: null };
   },
   async listConnections() {
     return { providers: demoConnections.map((row) => ({ ...row })) };

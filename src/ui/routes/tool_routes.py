@@ -4,13 +4,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
+import httpx
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from src.errors import BridgeError
-from src.mcp_servers import own_servers
-from src.mcp_servers.catalog import add_own, remove_own, set_enabled, states_with_descriptors
+from src.mcp_servers import marketplace, own_servers
+from src.mcp_servers.catalog import add_own, fixed_ids, remove_own, set_enabled, states_with_descriptors
 from src.ui.request_fields import json_body
 from src.ui.sandbox.place import is_sandbox
 from src.ui.skills import discover_skills
@@ -68,11 +69,51 @@ async def mcp_remove(request: Request) -> Response:
     return await _saved(remove_own, request.path_params["id"])
 
 
+async def mcp_marketplace(request: Request) -> Response:
+    q = request.query_params.get("q", "")
+    category = request.query_params.get("category", "")
+    try:
+        return JSONResponse(await marketplace.browse(q, category))
+    except (httpx.HTTPError, OSError, ValueError):
+        raise BridgeError(503, "Could not load the MCP catalog from GitHub. Try again later.") from None
+
+
+async def mcp_marketplace_refresh(request: Request) -> Response:
+    try:
+        await marketplace.refresh()
+        return JSONResponse(await marketplace.browse())
+    except (httpx.HTTPError, OSError, ValueError):
+        raise BridgeError(503, "Could not refresh the MCP catalog from GitHub. Try again later.") from None
+
+
+async def mcp_marketplace_connect(request: Request) -> Response:
+    body = await json_body(request, {"repo"})
+    repo = body.get("repo")
+    if not isinstance(repo, str):
+        raise BridgeError(400, "repo must be a string.")
+    try:
+        proposal = await marketplace.propose(repo, fixed_ids())
+    except ValueError as error:
+        raise BridgeError(400, str(error)) from None
+    if proposal["complete"]:
+        try:
+            await asyncio.to_thread(add_own, proposal["name"], proposal["fields"])
+        except (ValueError, OSError):
+            pass  # the form still lets the user fix it
+        else:
+            return JSONResponse({"added": True, "servers": await states_with_descriptors(), "prefill": None})
+    prefill = {key: proposal[key] for key in ("name", "repo", "repo_url", "fields")}
+    return JSONResponse({"added": False, "servers": None, "prefill": prefill})
+
+
 def tool_routes() -> list[BaseRoute]:
     return [
         Route("/skills", skills),
         Route("/mcp", mcp_list),
         Route("/mcp", mcp_add, methods=["POST"]),
+        Route("/mcp/marketplace", mcp_marketplace),
+        Route("/mcp/marketplace/refresh", mcp_marketplace_refresh, methods=["POST"]),
+        Route("/mcp/marketplace/connect", mcp_marketplace_connect, methods=["POST"]),
         Route("/mcp/{id}", mcp_switch, methods=["PUT"]),
         Route("/mcp/{id}", mcp_remove, methods=["DELETE"]),
         Route("/mcp/{id}/server", mcp_change, methods=["PUT"]),

@@ -71,6 +71,8 @@
   .mcp-row:last-child { border: 0; }
   .mcp-secret { grid-template-columns: minmax(0, 1fr) auto; }
   .mcp-secret > label { grid-column: 1 / -1; }
+  .mcp-market-tools input { flex-basis: 100%; }
+  .mcp-account { padding: 10px 0; border-width: 0 0 1px; border-radius: 0; background: none; }
   .connections-list { padding-inline: 0; scrollbar-width: none; }
   .connections-list::-webkit-scrollbar { display: none; }
   .connections-item { min-width: 0; }

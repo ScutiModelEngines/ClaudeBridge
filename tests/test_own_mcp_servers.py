@@ -92,6 +92,62 @@ def test_roblox_studio_starts_off_and_needs_its_launcher(bridge_home, tmp_path, 
     assert config(bridge_home)["roblox-studio"] == {"command": "cmd.exe", "args": ["/c", str(launcher)]}
 
 
+def test_an_old_entry_reads_as_one_account_and_new_ones_keep_several(bridge_home):
+    legacy = {"web": {"kind": "http", "url": "https://example.test/mcp", "secrets": {"Key": own_servers.protect("one")}}}
+    (bridge_home / "own-mcp.json").write_text(json.dumps(legacy))
+    assert own_servers.accounts_of(own_servers.load()["web"])[0]["name"] == "Default"
+    assert own_servers.opened_secrets(own_servers.load()["web"]) == {"Key": "one"}
+    fields = {"kind": "http", "url": "https://example.test/mcp", "strategy": "round-robin",
+              "accounts": [{"name": "Personal", "secrets": {"Key": "one"}}, {"name": "Work", "secrets": {"Key": "two"}}]}
+    own_servers.change("web", fields)
+    saved = own_servers.load()["web"]
+    assert [account["name"] for account in own_servers.accounts_of(saved)] == ["Personal", "Work"]
+    assert own_servers.rows()[0]["strategy"] == "round-robin" and own_servers.rows()[0]["accounts"][1]["secrets"] == ["Key"]
+    # an empty value keeps the saved one of the same account, and a duplicate account name is refused
+    own_servers.change("web", {**fields, "accounts": [{"name": "Personal", "secrets": {"Key": ""}}, {"name": "Work", "secrets": {"Key": "new"}}]})
+    accounts = own_servers.accounts_of(own_servers.load()["web"])
+    assert own_servers.opened_account(accounts[0]) == {"Key": "one"} and own_servers.opened_account(accounts[1]) == {"Key": "new"}
+    with pytest.raises(ValueError, match="named"):
+        own_servers.change("web", {**fields, "accounts": [{"name": "A", "secrets": {"Key": "1"}}, {"name": "a", "secrets": {"Key": "2"}}]})
+
+
+def test_priority_uses_the_first_account_and_round_robin_rotates_each_start(bridge_home):
+    echo = "import os, sys; print(sys.stdin.read() + os.environ['TOKEN'])"
+    fields = {"kind": "command", "command": sys.executable, "args": ["-c", echo], "strategy": "priority",
+              "accounts": [{"name": "One", "secrets": {"TOKEN": "1"}}, {"name": "Two", "secrets": {"TOKEN": "2"}}]}
+    catalog.add_own("notes", fields)
+    for _ in range(2):
+        assert own_servers.opened_account(own_servers.choose_account("notes", own_servers.load()["notes"])) == {"TOKEN": "1"}
+    fields["strategy"] = "round-robin"
+    catalog.add_own("rr", fields)
+    catalog.claude_args("codex")
+    entry = config(bridge_home)["rr"]
+    seen = [subprocess.run([entry["command"], *entry["args"]], input="x", capture_output=True, text=True, timeout=30).stdout.strip()
+            for _ in range(3)]
+    assert seen == ["x1", "x2", "x1"]
+
+
+def test_rows_shows_the_account_round_robin_will_use_next(bridge_home):
+    fields = {"kind": "http", "url": "https://example.test/mcp", "strategy": "round-robin",
+              "accounts": [{"name": "One", "secrets": {"Key": "1"}}, {"name": "Two", "secrets": {"Key": "2"}}]}
+    catalog.add_own("web", fields)
+    assert own_servers.rows()[0]["next_account"] == "One"
+    own_servers.choose_account("web", own_servers.load()["web"])
+    assert own_servers.rows()[0]["next_account"] == "Two"
+
+
+def test_concurrent_round_robin_starts_each_get_their_own_turn(bridge_home):
+    from collections import Counter
+    from concurrent.futures import ThreadPoolExecutor
+    fields = {"kind": "command", "command": sys.executable, "args": ["-c", "pass"], "strategy": "round-robin",
+              "accounts": [{"name": "One", "secrets": {"TOKEN": "1"}}, {"name": "Two", "secrets": {"TOKEN": "2"}}]}
+    catalog.add_own("rr", fields)
+    entry = own_servers.load()["rr"]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        picked = list(pool.map(lambda _: own_servers.choose_account("rr", entry)["name"], range(8)))
+    assert Counter(picked) == {"One": 4, "Two": 4}
+
+
 def test_the_api_adds_changes_and_removes(tmp_path):
     async def run():
         app = build_app(tmp_path, httpx.MockTransport(lambda request: httpx.Response(500)))

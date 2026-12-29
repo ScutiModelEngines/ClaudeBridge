@@ -56,6 +56,10 @@ export const setMcp: Transport["setMcp"] = (id: string, enabled: boolean) =>
 export const addMcp: Transport["addMcp"] = (name, fields) => request("mcp", "POST", { name, ...fields });
 export const changeMcp: Transport["changeMcp"] = (id, fields) => request(`mcp/${encodeURIComponent(id)}/server`, "PUT", fields);
 export const removeMcp: Transport["removeMcp"] = (id) => request(`mcp/${encodeURIComponent(id)}`, "DELETE");
+export const browseMcp: Transport["browseMcp"] = (q, category) =>
+  request(`mcp/marketplace?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`);
+export const refreshMcp: Transport["refreshMcp"] = () => request("mcp/marketplace/refresh", "POST");
+export const connectMcp: Transport["connectMcp"] = (repo) => request("mcp/marketplace/connect", "POST", {repo});
 export const listConnections: Transport["listConnections"] = () => request("connections");
 export const saveConnection: Transport["saveConnection"] = (id: string, fields) =>
   request(`connections/${encodeURIComponent(id)}`, "PUT", fields);
@@ -130,6 +134,9 @@ export const live: Transport = {
   addMcp,
   changeMcp,
   removeMcp,
+  browseMcp,
+  refreshMcp,
+  connectMcp,
   listConnections,
   saveConnection,
   deleteConnection,

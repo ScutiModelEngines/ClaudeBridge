@@ -3,6 +3,17 @@
 
 .mcp-section-head { min-height: 32px; margin-block-end: 8px; }
 .mcp-section-head h3 { margin: 0; font-size: 14px; }
+.mcp-section-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp-market { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.mcp-market-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-end: 8px; }
+.mcp-market-tools input { flex: 1 1 200px; min-width: 0; }
+.mcp-market button.primary, .mcp-market .mcp-refresh { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.mcp-market .dialog-actions { margin-block-start: 12px; }
+.mcp-account { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.mcp-account-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.mcp-account-add { justify-self: start; }
+.mcp-strategy { display: grid; gap: 4px; justify-items: start; }
+.mcp-form .mcp-strategy p { margin: 0; }
 .mcp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .mcp-edit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 4px; }
 .mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

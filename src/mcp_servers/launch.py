@@ -11,14 +11,14 @@ from pathlib import Path
 
 sys.path[0] = str(Path(__file__).resolve().parents[2])  # run by path: the session's folder is not this project
 
-from src.mcp_servers.own_servers import load, opened_secrets  # noqa: E402
+from src.mcp_servers.own_servers import choose_account, load, opened_account  # noqa: E402
 
 
 def main(action: str, name: str) -> int:
     entry = load().get(name)
     if entry is None:
         raise ValueError(f"ClaudeBridge has no MCP server {name}.")
-    secrets = opened_secrets(entry)
+    secrets = opened_account(choose_account(name, entry))
     if action == "headers":
         print(json.dumps(secrets))
         return 0
