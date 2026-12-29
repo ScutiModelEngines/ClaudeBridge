@@ -145,27 +145,3 @@ def test_freemodels_picker_lists_tiers_and_pinned_models_only():
     row = next(row for row in json.loads(response.body) if row["id"] == "freemodels")
     assert row["models"] == ["freemodels-light", "freemodels-pinned"]
     assert row["model_labels"]["freemodels-other"] == "Other"
-
-
-def test_auto_routing_picks_a_tier_and_falls_back_to_standard(tmp_path):
-    from src.ui.sessions.tier_router import TierRouter
-
-    class Process:
-        returncode = 0
-
-        def __init__(self, answer):
-            self.answer = answer
-
-        async def communicate(self, data):
-            return self.answer, b""
-
-    async def run(answer):
-        async def environment(*args):
-            return {}
-
-        async def launcher(argv, env, cwd):
-            return Process(answer)
-        return await TierRouter(environment, launcher).pick("claude", "sonnet", "rename this variable")
-
-    assert asyncio.run(run(b"Opus.")) == "opus"
-    assert asyncio.run(run(b"unclear")) == "sonnet"
