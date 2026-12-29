@@ -6,6 +6,7 @@ import {askConfirm, useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
 import {toast, toastError} from "../ui/toasts"
+import ApiMarketplace from "./ApiMarketplace.vue"
 import McpMarketplace from "./McpMarketplace.vue"
 import McpServerForm from "./McpServerForm.vue"
 import McpServerRow from "./McpServerRow.vue"
@@ -20,11 +21,11 @@ const rows = ref<McpServer[] | null>(null)
 const status = ref("")
 const savingIds = reactive(new Set<string>())
 const openIds = reactive(new Set<string>())
-const view = ref<"list" | "add" | "edit" | "marketplace">("list")
+const view = ref<"list" | "add" | "edit" | "marketplace" | "apis">("list")
 const editedId = ref("")
 const prefill = ref<McpPrefill | null>(null)
 const edited = computed(() => rows.value?.find((each) => each.id === editedId.value))
-const heading = computed(() => view.value === "marketplace" ? "MCP marketplace" : view.value === "add" ? "Add an MCP server" : view.value === "edit" ? editedId.value : "MCP servers")
+const heading = computed(() => view.value === "marketplace" ? "MCP marketplace" : view.value === "apis" ? "API marketplace" : view.value === "add" ? "Add an MCP server" : view.value === "edit" ? editedId.value : "MCP servers")
 const saving = ref(false)
 const sections = computed(() => [
   {title: "Your servers", count: 1, servers: rows.value?.filter((each) => each.group !== "built-in")},
@@ -191,6 +192,7 @@ function closeDialog() {
             <h3>{{ section.title }}</h3>
             <div v-if="section.title === 'Your servers'" class="mcp-section-actions">
               <button type="button" :disabled="!rows" @click="view = 'marketplace'">Marketplace</button>
+              <button type="button" :disabled="!rows" @click="view = 'apis'">API Marketplace</button>
               <button type="button" class="primary" :disabled="!rows" @click="prefill = null; view = 'add'">Add server</button>
             </div>
           </div>
@@ -209,6 +211,7 @@ function closeDialog() {
       </div>
     </template>
     <McpMarketplace v-else-if="view === 'marketplace'" @back="view = 'list'" @connected="onConnected" @prefill="onPrefill" />
+    <ApiMarketplace v-else-if="view === 'apis'" @back="view = 'list'" />
     <div v-else class="mcp-edit">
       <McpServerForm :key="view + editedId + (prefill?.repo ?? '')" :entry="view === 'edit' ? edited : undefined"
         :prefill="view === 'add' ? prefill : null" :busy="saving"

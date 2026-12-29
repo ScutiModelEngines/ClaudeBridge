@@ -130,6 +130,8 @@ export interface McpAccount { name: string; secrets: string[] }
 export interface McpServer { id: string; group: "built-in" | "preset" | "own"; kind?: McpFields["kind"]; command?: string; args?: string[]; url?: string; secrets?: string[]; accounts?: McpAccount[]; strategy?: McpStrategy; next_account?: string; name: string; description: string; enabled: boolean; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
 export interface MarketServer { repo: string; name: string; url: string; description: string; category: string; flags: string[] }
 export interface MarketPage { categories: string[]; servers: MarketServer[]; total: number; fetched_at: string }
+export interface ApiEntry { name: string; url: string; description: string; auth: string; https: string; cors: string; category: string }
+export interface ApiMarketPage { categories: string[]; auths: string[]; apis: ApiEntry[]; total: number; fetched_at: string }
 export interface McpPrefill { name: string; repo: string; repo_url: string; fields: McpFields | null }
 export interface McpConnect { added: boolean; servers: McpServer[] | null; prefill: McpPrefill | null }
 export type TierModels = Partial<Record<"haiku" | "sonnet" | "opus" | "fable", string | null>>;
@@ -205,6 +207,8 @@ export interface Transport {
   browseMcp: (q: string, category: string) => Promise<MarketPage>;
   refreshMcp: () => Promise<MarketPage>;
   connectMcp: (repo: string) => Promise<McpConnect>;
+  browseApis: (q: string, category: string, auth: string) => Promise<ApiMarketPage>;
+  refreshApis: () => Promise<ApiMarketPage>;
   listConnections: () => Promise<{providers: Connection[]}>;
   saveConnection: (id: string, fields: ConnectionFields) => Promise<Connection>;
   deleteConnection: (id: string) => Promise<void>;

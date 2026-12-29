@@ -1,4 +1,4 @@
-import type { McpFields, McpServer, MarketServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
+import type { ApiEntry, McpFields, McpServer, MarketServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
@@ -32,6 +32,18 @@ const marketPage = (q = "", category = "") => {
   const servers = marketServers.filter((each) => (!category || each.category === category)
     && tokens.every((token) => `${each.name} ${each.description} ${each.category}`.toLowerCase().includes(token)));
   return { categories: [...new Set(marketServers.map((each) => each.category))].sort(), servers, total: servers.length, fetched_at: "2026-12-29T00:00:00+00:00" };
+};
+const apiEntries: ApiEntry[] = [
+  { name: "Cat Facts", url: "https://catfact.ninja/", description: "Random cat facts", auth: "No", https: "Yes", cors: "Yes", category: "Animals" },
+  { name: "The Cat API", url: "https://docs.thecatapi.com/", description: "Pictures of cats from Tumblr", auth: "apiKey", https: "Yes", cors: "No", category: "Animals" },
+  { name: "Open-Meteo", url: "https://open-meteo.com/", description: "Free weather forecast API", auth: "No", https: "Yes", cors: "Yes", category: "Weather" },
+];
+const apiMarketPage = (q = "", category = "", auth = "") => {
+  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const apis = apiEntries.filter((each) => (!category || each.category === category) && (!auth || each.auth === auth)
+    && tokens.every((token) => `${each.name} ${each.description} ${each.category} ${each.auth}`.toLowerCase().includes(token)));
+  return { categories: [...new Set(apiEntries.map((each) => each.category))].sort(),
+    auths: [...new Set(apiEntries.map((each) => each.auth))].sort(), apis, total: apis.length, fetched_at: "2026-12-29T00:00:00+00:00" };
 };
 export const currentSettings = { ...settings };
 
@@ -75,6 +87,12 @@ export const demoSettings = {
   },
   async refreshMcp() {
     return marketPage();
+  },
+  async browseApis(q: string, category: string, auth: string) {
+    return apiMarketPage(q, category, auth);
+  },
+  async refreshApis() {
+    return apiMarketPage();
   },
   async connectMcp(repo: string) {
     const server = marketServers.find((each) => each.repo === repo);

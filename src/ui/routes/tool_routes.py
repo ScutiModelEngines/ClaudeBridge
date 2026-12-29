@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from src import api_marketplace
 from src.errors import BridgeError
 from src.mcp_servers import marketplace, own_servers
 from src.mcp_servers.catalog import add_own, fixed_ids, remove_own, set_enabled, states_with_descriptors
@@ -106,6 +107,24 @@ async def mcp_marketplace_connect(request: Request) -> Response:
     return JSONResponse({"added": False, "servers": None, "prefill": prefill})
 
 
+async def apis(request: Request) -> Response:
+    q = request.query_params.get("q", "")
+    category = request.query_params.get("category", "")
+    auth = request.query_params.get("auth", "")
+    try:
+        return JSONResponse(await api_marketplace.browse(q, category, auth))
+    except (httpx.HTTPError, OSError, ValueError):
+        raise BridgeError(503, "Could not load the API catalog from GitHub. Try again later.") from None
+
+
+async def apis_refresh(request: Request) -> Response:
+    try:
+        await api_marketplace.refresh()
+        return JSONResponse(await api_marketplace.browse())
+    except (httpx.HTTPError, OSError, ValueError):
+        raise BridgeError(503, "Could not refresh the API catalog from GitHub. Try again later.") from None
+
+
 def tool_routes() -> list[BaseRoute]:
     return [
         Route("/skills", skills),
@@ -114,6 +133,8 @@ def tool_routes() -> list[BaseRoute]:
         Route("/mcp/marketplace", mcp_marketplace),
         Route("/mcp/marketplace/refresh", mcp_marketplace_refresh, methods=["POST"]),
         Route("/mcp/marketplace/connect", mcp_marketplace_connect, methods=["POST"]),
+        Route("/apis", apis),
+        Route("/apis/refresh", apis_refresh, methods=["POST"]),
         Route("/mcp/{id}", mcp_switch, methods=["PUT"]),
         Route("/mcp/{id}", mcp_remove, methods=["DELETE"]),
         Route("/mcp/{id}/server", mcp_change, methods=["PUT"]),

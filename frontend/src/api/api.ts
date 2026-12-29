@@ -60,6 +60,9 @@ export const browseMcp: Transport["browseMcp"] = (q, category) =>
   request(`mcp/marketplace?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`);
 export const refreshMcp: Transport["refreshMcp"] = () => request("mcp/marketplace/refresh", "POST");
 export const connectMcp: Transport["connectMcp"] = (repo) => request("mcp/marketplace/connect", "POST", {repo});
+export const browseApis: Transport["browseApis"] = (q, category, auth) =>
+  request(`apis?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&auth=${encodeURIComponent(auth)}`);
+export const refreshApis: Transport["refreshApis"] = () => request("apis/refresh", "POST");
 export const listConnections: Transport["listConnections"] = () => request("connections");
 export const saveConnection: Transport["saveConnection"] = (id: string, fields) =>
   request(`connections/${encodeURIComponent(id)}`, "PUT", fields);
@@ -137,6 +140,8 @@ export const live: Transport = {
   browseMcp,
   refreshMcp,
   connectMcp,
+  browseApis,
+  refreshApis,
   listConnections,
   saveConnection,
   deleteConnection,
