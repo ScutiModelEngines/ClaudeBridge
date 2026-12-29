@@ -138,10 +138,10 @@ def test_freemodels_picker_lists_tiers_and_pinned_models_only():
     async def models():
         return rows
 
-    rows = [{"id": "freemodels-light", "group": 0}, {"id": "freemodels-pinned", "group": 1},
-              {"id": "freemodels-other", "label": "Other", "group": 2}]
+    rows = [{"id": "light", "group": 0}, {"id": "freerouter-pinned", "group": 1},
+              {"id": "freerouter-other", "label": "Other", "group": 2}]
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(freemodels=SimpleNamespace(models=models))))
     response = asyncio.run(ProviderRoutes().providers(request))
     row = next(row for row in json.loads(response.body) if row["id"] == "freemodels")
-    assert row["models"] == ["freemodels-light", "freemodels-pinned"]
-    assert row["model_labels"]["freemodels-other"] == "Other"
+    assert row["models"] == ["light", "freerouter-pinned"]
+    assert row["model_labels"]["freerouter-other"] == "Other"

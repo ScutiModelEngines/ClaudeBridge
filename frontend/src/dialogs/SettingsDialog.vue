@@ -70,7 +70,7 @@ function chooseAutoModel(providers: readonly ProviderRow[], saved?: string) {
     autoModel.value = ""
     return
   }
-  const {options, value} = availableModels(providers, autoProvider.value, saved ?? (autoProvider.value === "freemodels" ? "freemodels-light" : "haiku"))
+  const {options, value} = availableModels(providers, autoProvider.value, saved ?? (autoProvider.value === "freemodels" ? "light" : "haiku"))
   // A saved model that is unavailable right now stays chosen.
   autoModelOptions.value = saved && !options.some((option) => option.value === saved) ? [...options, {value: saved, label: saved}] : options
   autoModel.value = saved || value

@@ -62,8 +62,8 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
     origin.mkdir(parents=True)
     (origin / "origin").write_text("OmniRoute")
     # A retired router's chat goes on at the same tier of FreeRouter.
-    assert infer_provider(resume_info("abc-1")) == ("freemodels", "freemodels-heavy")
-    assert infer_provider({"origin": "freellmapi", "model": "x"}) == ("freemodels", "freemodels-standard")
+    assert infer_provider(resume_info("abc-1")) == ("freemodels", "heavy")
+    assert infer_provider({"origin": "freellmapi", "model": "x"}) == ("freemodels", "standard")
     with (project / "abc-1.jsonl").open("a") as file:
         file.write(chr(10) + json.dumps({"type": "ai-title", "aiTitle": "AI name"}))
         file.write(chr(10) + json.dumps({"type": "custom-title", "customTitle": "My name"}))
@@ -83,7 +83,7 @@ def test_resume_uses_what_the_conversation_used_and_falls_back(tmp_path, monkeyp
         return (await UIApi(None, None).sessions._resume_fields("abc-1", {"default_provider": "codex", "default_model": "sonnet"}))[0]
 
     old = asyncio.run(fields({"codex", "claude"}))
-    assert (old["provider"], old["model"], old["cwd"]) == ("freemodels", "freemodels-heavy", str(folder))
+    assert (old["provider"], old["model"], old["cwd"]) == ("freemodels", "heavy", str(folder))
     (origin / "origin").write_text("DeepSeek API")
     (tmp_path / "auth" / "routers.json").write_text(json.dumps({"deepseek": {"opus": "combo/heavy"}}))
     assert asyncio.run(fields({"deepseek", "codex", "claude"}))["provider"] == "deepseek"
@@ -244,7 +244,7 @@ def test_turns_without_a_closing_line_get_one_from_the_transcript_and_freerouter
             made["message"].update(id=uuid, model=model, usage={"output_tokens": tokens})
         return made
 
-    rows = [row("user", "u1", None, "one", 0), row("assistant", "a1", "u1", "r1", 10, "freemodels-standard", 200),
+    rows = [row("user", "u1", None, "one", 0), row("assistant", "a1", "u1", "r1", 10, "standard", 200),
             row("user", "u2", "a1", "two", 20), row("assistant", "a2", "u2", "r2", 30, "gpt-6.2-sol", 300),
             row("user", "u3", "a2", "<command-name>/fix</command-name>", 40), row("assistant", "a3", "u3", "r3", 41, "gpt-6.2-sol", 5),
             row("assistant", "e3", "a3", "error", 42, "<synthetic>"),
@@ -285,5 +285,5 @@ def test_open_chats_and_defaults_of_a_retired_router_move_to_freerouter(tmp_path
              "permission_mode": "default", "state": "idle", "created": 1.0, "last_activity": 1.0, "cost_usd": 0.0,
              "claude_session_id": None, "auto": True}
     session = _saved_session(entry)
-    assert (session.provider, session.model, session.auto) == ("freemodels", "freemodels-light", True)
+    assert (session.provider, session.model, session.auto) == ("freemodels", "light", True)
     assert in_use("codex", "sonnet") == ("codex", "sonnet")

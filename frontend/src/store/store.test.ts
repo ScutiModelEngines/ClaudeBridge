@@ -68,7 +68,7 @@ test("A reload refreshes the shared provider list without restoring a stale resu
   const {store} = setup({listProviders: () => new Promise((resolve) => requests.push(resolve))})
   const oldLoad = store.actions.loadProviders()
   const reload = store.actions.loadProviders({refresh: true})
-  const providers = [{id: "freemodels", unavailable_models: ["freemodels-heavy"]}] as ProviderRow[]
+  const providers = [{id: "freemodels", unavailable_models: ["heavy"]}] as ProviderRow[]
   requests[1](providers)
   expect(await reload).toEqual(providers)
   requests[0]([{id: "freemodels", unavailable_models: []}] as unknown as ProviderRow[])

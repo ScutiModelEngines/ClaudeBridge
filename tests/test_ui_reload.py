@@ -66,7 +66,7 @@ def test_closing_line_with_its_models_survives_a_bridge_restart(tmp_path, monkey
 
         manager = SessionManager(Store(tmp_path / "ui"), launcher, history=saved_history)
         monkeypatch.setattr(manager._process, "_environment", environment)
-        session = await manager.create(str(tmp_path), "freemodels", "freemodels-standard", "medium", "default")
+        session = await manager.create(str(tmp_path), "freemodels", "standard", "medium", "default")
         for turn, model in enumerate(("v/first", "v/second"), 1):
             await manager.turns.send(session.id, f"turn {turn}")
             process.feed({"type": "system", "subtype": "init", "session_id": "c1"})

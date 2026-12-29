@@ -3,18 +3,19 @@ import type { ProviderRow } from "./types";
 interface FreeRow { id: string; label: string; available: boolean; tier?: string | null; pinned?: boolean; group?: number }
 
 const freeTiers: FreeRow[] = [
-  { id: "freemodels-light", label: "Light", available: true },
-  { id: "freemodels-standard", label: "Standard", available: true },
-  { id: "freemodels-heavy", label: "Heavy", available: true },
-  { id: "freemodels-extreme", label: "Extreme", available: false },
+  { id: "light", label: "Light", available: true },
+  { id: "standard", label: "Standard", available: true },
+  { id: "heavy", label: "Heavy", available: true },
+  { id: "extreme", label: "Extreme", available: false },
+  { id: "auto", label: "Auto", available: true },
 ];
 const freeNamed: FreeRow[] = [
-  { id: "freemodels-gpt-6-3-astra", label: "GPT-6.3 Astra", tier: "extreme", available: false, pinned: true },
-  { id: "freemodels-claude-opus-5-5", label: "Claude Opus 5.5", tier: "heavy", available: true, pinned: true },
-  { id: "freemodels-gemini-4-neon", label: "Gemini Neon", tier: "extreme", available: false, pinned: true },
-  { id: "freemodels-qwen4", label: "Qwen4", tier: null, available: false, pinned: true },
-  { id: "freemodels-nemotron-3-5-super-vl", label: "Nemotron 3 5 Super VL", tier: "heavy", available: true, pinned: false },
-  { id: "freemodels-llama-3-3-70b", label: "Llama 3 3 70B", tier: "light", available: false, pinned: false },
+  { id: "freerouter-gpt-6-3-astra", label: "GPT-6.3 Astra", tier: "extreme", available: false, pinned: true },
+  { id: "freerouter-claude-opus-5-5", label: "Claude Opus 5.5", tier: "heavy", available: true, pinned: true },
+  { id: "freerouter-gemini-4-neon", label: "Gemini Neon", tier: "extreme", available: false, pinned: true },
+  { id: "freerouter-qwen4", label: "Qwen4", tier: null, available: false, pinned: true },
+  { id: "freerouter-nemotron-3-5-super-vl", label: "Nemotron 3 5 Super VL", tier: "heavy", available: true, pinned: false },
+  { id: "freerouter-llama-3-3-70b", label: "Llama 3 3 70B", tier: "light", available: false, pinned: false },
 ];
 const TIER_RANK: Record<string, number> = { extreme: 0, heavy: 1, standard: 2, light: 3 };
 

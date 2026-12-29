@@ -3,11 +3,15 @@
 param([switch]$ListModels)
 
 $FreeModelsTierIds = [ordered]@{
-    haiku = 'freemodels-light'; sonnet = 'freemodels-standard'; opus = 'freemodels-heavy'; fable = 'freemodels-extreme'
+    haiku = 'light'; sonnet = 'standard'; opus = 'heavy'; fable = 'extreme'
 }
 $FreeModelsTierLabels = [ordered]@{
-    'freemodels-light' = 'Light'; 'freemodels-standard' = 'Standard'
-    'freemodels-heavy' = 'Heavy'; 'freemodels-extreme' = 'Extreme'
+    'light' = 'Light'; 'standard' = 'Standard'
+    'heavy' = 'Heavy'; 'extreme' = 'Extreme'; 'auto' = 'Auto'
+}
+$FreeModelsLegacyIds = @{
+    'freemodels-light' = 'light'; 'freemodels-standard' = 'standard'
+    'freemodels-heavy' = 'heavy'; 'freemodels-extreme' = 'extreme'; 'freemodels-auto' = 'auto'
 }
 
 function Get-FreeModelsModels {
@@ -16,16 +20,17 @@ function Get-FreeModelsModels {
     $window = try { (Get-Content -Raw -Encoding UTF8 (Join-Path $folder 'routers.json') -ErrorAction Stop | ConvertFrom-Json).freemodels.window } catch { $null }
     [pscustomobject]@{
         window = $window
-        opus = 'freemodels-heavy'; sonnet = 'freemodels-standard'
-        haiku = 'freemodels-light'; fable = 'freemodels-extreme'
+        opus = 'heavy'; sonnet = 'standard'
+        haiku = 'light'; fable = 'extreme'
     }
 }
 
-# A Claude tier alias ("sonnet") or public tier ID ("freemodels-standard") -> public tier ID; nothing otherwise.
+# A Claude tier alias ("sonnet") or public tier ID ("standard", old "freemodels-standard") -> public tier ID; nothing otherwise.
 function ConvertTo-FreeModelsTierId([string]$Value, $State) {
     if (-not $Value) { return }
     $name = $Value.Trim().ToLowerInvariant() -replace '\[[^\]]*\]$', ''
     if ($FreeModelsTierIds.Contains($name)) { return $FreeModelsTierIds[$name] }
+    if ($FreeModelsLegacyIds.ContainsKey($name)) { return $FreeModelsLegacyIds[$name] }
     if ($FreeModelsTierLabels.Contains($name) -or @($State.models.id) -ccontains $name) { return $name }
 }
 

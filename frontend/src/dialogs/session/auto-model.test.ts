@@ -5,7 +5,7 @@ import {expect, test, vi} from "vitest"
 import {StoreKey, TransportKey} from "../../store/types"
 import NewSessionForm from "./NewSessionForm.vue"
 
-const tiers = ["freemodels-light", "freemodels-standard", "freemodels-heavy"]
+const tiers = ["light", "standard", "heavy"]
 
 async function form(down: string[] = []) {
   const providers = [{id: "freemodels", label: "FreeRouter", models: tiers, unavailable_models: down}]
@@ -23,10 +23,10 @@ async function form(down: string[] = []) {
 test("Auto is offered but not preselected, and starts the session on Standard with Auto on", async () => {
   const {wrapper, createSession, model} = await form()
   expect(model().props("options")[0]).toMatchObject({value: "auto", disabled: false})
-  expect(model().props("value")).toBe("freemodels-standard")
+  expect(model().props("value")).toBe("standard")
   model().vm.$emit("update:value", "auto")
   await wrapper.get("form").trigger("submit")
-  expect(createSession).toHaveBeenCalledWith(expect.objectContaining({model: "freemodels-standard", auto: true}))
+  expect(createSession).toHaveBeenCalledWith(expect.objectContaining({model: "standard", auto: true}))
 })
 
 test("Auto cannot be picked while no model is available", async () => {

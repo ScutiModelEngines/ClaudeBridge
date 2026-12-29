@@ -30,7 +30,7 @@ try {
         }
         try { $state = Get-FreeModelsChoices $url }
         catch { Write-Answer @{ error = "FreeRouter: $($_.Exception.Message)" }; exit 0 }
-        $tierId = if ($Tier) { ConvertTo-FreeModelsTierId $Tier $state } else { 'freemodels-standard' }
+        $tierId = if ($Tier) { ConvertTo-FreeModelsTierId $Tier $state } else { 'standard' }
         if (-not $tierId) {
             Write-Answer @{ error = "FreeRouter: '$Tier' is not one of its models." }
             exit 0

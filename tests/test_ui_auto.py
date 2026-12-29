@@ -39,7 +39,7 @@ def test_the_saved_model_picks_and_a_failure_is_no_pick():
         router = TierRouter(environment, launcher, settings)
         assert await router.pick("codex", "x") == "opus" and asked == [("codex", "haiku"), "haiku"]
         asked.clear()
-        assert await router.pick("freemodels", "x") == "opus" and asked[1] == "freemodels-light"
+        assert await router.pick("freemodels", "x") == "opus" and asked[1] == "light"
         asked.clear()
         saved.update(auto_provider="claude", auto_model="sonnet")
         assert await router.pick("freemodels", "x") == "opus" and asked == [("claude", "sonnet"), "sonnet"]
@@ -64,10 +64,10 @@ def test_freerouter_gets_its_own_tier_ids_and_standard_with_a_notice(tmp_path, m
 
         monkeypatch.setattr("src.ui.sessions.session_manager.provider_environment", environment)
         monkeypatch.setattr(TierRouter, "pick", pick)
-        for text, model, notices in (("hard", "freemodels-heavy", 0), ("lost", "freemodels-standard", 1)):
+        for text, model, notices in (("hard", "heavy", 0), ("lost", "standard", 1)):
             process = FakeProcess()
             manager = SessionManager(Store(tmp_path / text), launcher)
-            session = await manager.create(str(tmp_path), "freemodels", "freemodels-light", "medium", "default")
+            session = await manager.create(str(tmp_path), "freemodels", "light", "medium", "default")
             await manager.update(session.id, auto=True)
             await manager.turns.send(session.id, text)
             assert process.stdin.lines[0]["request"] == {"subtype": "set_model", "model": model}
@@ -95,9 +95,9 @@ def test_settings_check_the_pair_and_the_terminal_asks_it(tmp_path, monkeypatch)
                 return await client.post("/auto/tier", json={"provider": "codex", "text": "x"}, headers=headers)
 
             assert (await ask()).json() == {"own": True}
-            for pair in (("codex", ""), ("", "haiku"), ("codex", "freemodels-light"), ("freemodels", "haiku"), ("nobody", "haiku")):
+            for pair in (("codex", ""), ("", "haiku"), ("codex", "light"), ("freemodels", "haiku"), ("nobody", "haiku")):
                 assert await save(*pair) == 400
-            assert await save("freemodels", "freemodels-light") == 200
+            assert await save("freemodels", "light") == 200
             assert (await ask()).json() == {"tier": "opus"}
             assert (await ask(origin="http://evil.example")).status_code == 403
             assert await save("", "") == 200 and (await ask()).json() == {"own": True}

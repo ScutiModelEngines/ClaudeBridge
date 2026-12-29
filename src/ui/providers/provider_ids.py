@@ -36,5 +36,5 @@ PLAIN_MODELS = ("haiku", "sonnet", "opus")
 def in_use(provider: str, model: str | None) -> tuple[str, str | None]:
     """The provider and model a saved choice means now: a retired router's goes on at the same tier of FreeRouter."""
     if provider in RETIRED:
-        return "freemodels", FREEMODELS_BY_TIER.get(model, "freemodels-standard")
+        return "freemodels", FREEMODELS_BY_TIER.get(model, "standard")
     return provider, model

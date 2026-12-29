@@ -54,7 +54,7 @@ def connection_form(body: dict, provider_id: str, spec: dict) -> ConnectionForm:
         if not isinstance(model, str) or not NO_SPACES.match(model):
             raise BridgeError(400, f"{tier} must not be empty or contain spaces.")
         if provider_id in FREEROUTER and not is_public_model(model):
-            raise BridgeError(400, f"{tier} needs a freemodels- id, for example freemodels-heavy.")
+            raise BridgeError(400, f"{tier} needs a FreeRouter model id, for example heavy or freerouter-qwen4.")
         if spec.get("auth") == "bridge" and not MODEL_ID.fullmatch(model):  # the bridge sends GPT ids only
             raise BridgeError(400, f"{tier} needs a gpt- model id.")
         if spec.get("auth") == "api_key" and not CLAUDE_MODEL_ID.fullmatch(model):
@@ -74,7 +74,7 @@ def default_model_field(provider_id: str, auth: str | None, value: object) -> st
         return ""
     if provider_id in FREEROUTER:
         if not is_public_model(model):
-            raise BridgeError(400, "The default model needs a freemodels- id, for example freemodels-heavy.")
+            raise BridgeError(400, "The default model needs a FreeRouter model id, for example heavy or freerouter-qwen4.")
     elif provider_id == "codex" or auth == "bridge":  # the bridge sends GPT ids only
         if not MODEL_ID.fullmatch(model):
             raise BridgeError(400, "The default model needs a gpt- model id.")

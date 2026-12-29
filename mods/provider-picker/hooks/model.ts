@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { EffortLevel, ModelTier } from '../types'
+import type { EffortLevel, FreeModelId, ModelTier } from '../types'
 import { finishWorked, refreshContext, startWorked } from './limits'
 import { takeWaiting } from './provider'
 import { finishSpeed, measure, startSpeed } from './speed'
@@ -126,7 +126,7 @@ async function askLight($: EngineInterface, text: string): Promise<ModelTier | n
   }
 }
 
-export async function pickModel($: EngineInterface, choice: ModelTier | 'auto' | `freemodels-${string}`): Promise<void> {
+export async function pickModel($: EngineInterface, choice: ModelTier | FreeModelId): Promise<void> {
   if (choice === 'auto') {
     await update($, auto, value => !value)
     return

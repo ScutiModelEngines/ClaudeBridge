@@ -3,6 +3,8 @@ export type Provider = 'codex' | 'claude' | 'freemodels' | 'minimax' | 'deepseek
 
 export type Panel = 'provider' | 'model' | 'effort' | 'limits'
 export type ModelTier = 'haiku' | 'sonnet' | 'opus' | 'fable'
+/** A FreeRouter model id: its tiers and auto have no prefix, named models start with freerouter- (old ids too). */
+export type FreeModelId = 'auto' | 'light' | 'standard' | 'heavy' | 'extreme' | `freerouter-${string}` | `freemodels-${string}`
 export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** Tokens are absent until a response measures the context. */
@@ -24,7 +26,7 @@ declare module 'claude-code' {
       /** The provider picked while a turn ran, taken when it ends; null when none waits. */
       waiting: Provider | null
       panel: Panel | null
-      freeChoices: { id: `freemodels-${string}`; label: string; available: boolean }[]
+      freeChoices: { id: FreeModelId; label: string; available: boolean }[]
       fill: Fill | null
       plan: Plan | null
       route: Route | null

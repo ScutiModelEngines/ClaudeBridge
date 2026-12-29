@@ -37,5 +37,7 @@ function Get-FreeModelsLastAnswer([IO.FileInfo]$file) {
         if ($record.provider -ceq 'FreeModels') { return $record }
         if ($record) { return }
     }
-    if ($answer.message.model -like 'freemodels-*') { return @{ provider = 'FreeModels'; model = [string]$answer.message.model } }
+    if ($answer.message.model -match '^(?:(?:freemodels|freerouter)-[a-z0-9]|(?:auto|light|standard|heavy|extreme)$)') {
+        return @{ provider = 'FreeModels'; model = [string]$answer.message.model }
+    }
 }

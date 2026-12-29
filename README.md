@@ -62,7 +62,7 @@ The web UI also has Restart and Stop buttons. After a stop, its **Start bridge**
 
 Requests go through the bridge to FreeRouter. While it works, the web UI's live line and the `cli.bat` prompt band show which provider and model answer. When the turn finishes, all of them are listed: after **via** under the web reply, and as **Answered by** in the prompt band. If FreeRouter is not set up or does not answer, only its own sessions are affected.
 
-Old conversations made with FreeModels still open and continue on FreeRouter. The commands and IDs keep the old name (`--freemodels`, `/provider freemodels`, `freemodels-light`). `setup.bat learning` and the FreeModels panel are gone; the bridge no longer reads their old files in `%USERPROFILE%\.claude-bridge`.
+Old conversations made with FreeModels still open and continue on FreeRouter. The commands keep the old name (`--freemodels`, `/provider freemodels`); FreeRouter's models are `auto`, `light`, `standard`, `heavy`, `extreme` and `freerouter-<name>` for named models (old `freemodels-` IDs still work). `setup.bat learning` and the FreeModels panel are gone; the bridge no longer reads their old files in `%USERPROFILE%\.claude-bridge`.
 
 The bridge no longer connects to OmniRoute and FreeLLMAPI itself: FreeRouter does. Older chats made on them open on FreeRouter at the same tier. The flags `--omniroute` and `--freellmapi` are gone, and their saved keys in `routers.json` are not used.
 

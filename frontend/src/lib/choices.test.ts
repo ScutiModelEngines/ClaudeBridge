@@ -29,7 +29,7 @@ test("Auto is offered only where Light, Standard and Heavy exist", () => {
   expect(autoChoice([...providers, full], "claude").map(({value}) => value)).toEqual(["auto"])
   expect(autoChoice(providers, "codex")).toEqual([])
   expect(autoChoice(providers, "freemodels")).toEqual([])
-  const free: ProviderRow = {id: "freemodels", label: "FreeRouter", models: ["freemodels-light", "freemodels-standard", "freemodels-heavy"]}
+  const free: ProviderRow = {id: "freemodels", label: "FreeRouter", models: ["light", "standard", "heavy"]}
   expect(autoChoice([free], "freemodels").map(({value}) => value)).toEqual(["auto"])
 })
 

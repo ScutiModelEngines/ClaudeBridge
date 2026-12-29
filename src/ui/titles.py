@@ -66,7 +66,7 @@ class TitleWriter:
         self._launcher = launcher
 
     async def write(self, provider: str, request: str) -> str | None:
-        model = "freemodels-light" if provider == "freemodels" else "haiku"
+        model = "light" if provider == "freemodels" else "haiku"
         try:
             env = {**await self._environment(provider, model), **ISOLATED}
             argv = ["claude", "-p", "--model", model, "--effort", "low", "--output-format", "text",

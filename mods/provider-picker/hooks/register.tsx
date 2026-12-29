@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Panel } from '../types'
+import type { FreeModelId, Panel } from '../types'
 import { registerBridge, startBridge } from './bridge'
 import { nameOf, registerLimits, shortTokens, span, startLimits } from './limits'
 import { LEVELS, pickEffort, pickModel, registerModel, SHOWN, startModel, TIER_NAMES } from './model'
@@ -9,7 +9,7 @@ import { pickProvider, PROVIDER_NAMES, PROVIDERS, registerProvider, startProvide
 import { flowLabel, rateLabel, withRate } from './speed'
 
 const panel = atom({ plugin: 'provider-picker', key: 'panel' } as const, null)
-type FreeChoice = { id: `freemodels-${string}`; label: string; available: boolean }
+type FreeChoice = { id: FreeModelId; label: string; available: boolean }
 const freeChoices = atom({ plugin: 'provider-picker', key: 'freeChoices' } as const, [] as FreeChoice[])
 
 const severity = (percent: number) => percent >= 90 ? 'CRIT' : percent >= 70 ? 'WARN' : ''
@@ -163,7 +163,7 @@ export const register: Register = (on, options) => {
     const option = (key: string, label: string, selected: boolean, action: () => Promise<void>) =>
       <Button key={key} label={selected ? `* ${label}` : label}
         variant={selected ? 'primary' : undefined} onPress={() => choose(action)} />
-    const isFreeTier = (id: string) => /^freemodels-(?:light|standard|heavy|extreme)$/.test(id)
+    const isFreeTier = (id: string) => /^(?:(?:freemodels|freerouter)-)?(?:auto|light|standard|heavy|extreme)$/.test(id)
     const tierChoices = freeRows.filter(row => isFreeTier(row.id))
     const namedChoices = freeRows.filter(row => !isFreeTier(row.id))
       .sort((a, b) => Number(b.available) - Number(a.available))

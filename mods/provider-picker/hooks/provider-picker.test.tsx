@@ -66,10 +66,10 @@ test('a switch to FreeModels applies at once and loads bridge state in the backg
   expect(text).toBe('The next message goes to FreeRouter.')
   expect(env['ANTHROPIC_BASE_URL']).toBe('http://127.0.0.1:29654/freemodels')
   expect(env['ANTHROPIC_AUTH_TOKEN']).toBe('local')
-  expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL']).toBe('freemodels-heavy')
-  expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL']).toBe('freemodels-standard')
-  expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL']).toBe('freemodels-light')
-  expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL']).toBe('freemodels-extreme')
+  expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL']).toBe('heavy')
+  expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL']).toBe('standard')
+  expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL']).toBe('light')
+  expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL']).toBe('extreme')
   expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
   expect(env['CLAUDE_CODE_BRIDGE_ROUTER']).toBe('FreeModels')
   expect(env['CLAUDE_CODE_BRIDGE_PROVIDER']).toBe('freemodels')
@@ -150,13 +150,13 @@ test('FreeModels model picker loads named choices directly and shows every row',
     ANTHROPIC_BASE_URL: 'http://127.0.0.1:29654/freemodels',
   })
   const choices = [
-    { id: 'freemodels-light', label: 'Light', available: true },
-    { id: 'freemodels-standard', label: 'Standard', available: true },
-    { id: 'freemodels-heavy', label: 'Heavy', available: true },
-    { id: 'freemodels-extreme', label: 'Extreme', available: true },
-    { id: 'freemodels-deepseek-v4-1-flash-1214', label: 'DeepSeek Flash V4.1 1214', available: false },
-    { id: 'freemodels-gemini-4-neon', label: 'Gemini Neon', available: true },
-    { id: 'freemodels-gpt-6-3-astra', label: 'GPT-6.3 Astra', available: true },
+    { id: 'light', label: 'Light', available: true },
+    { id: 'standard', label: 'Standard', available: true },
+    { id: 'heavy', label: 'Heavy', available: true },
+    { id: 'extreme', label: 'Extreme', available: true },
+    { id: 'freerouter-deepseek-v4-1-flash-1214', label: 'DeepSeek Flash V4.1 1214', available: false },
+    { id: 'freerouter-gemini-4-neon', label: 'Gemini Neon', available: true },
+    { id: 'freerouter-gpt-6-3-astra', label: 'GPT-6.3 Astra', available: true },
   ]
   const asked: string[] = []
   on('http.fetch', (_, e) => {
@@ -170,8 +170,8 @@ test('FreeModels model picker loads named choices directly and shows every row',
 
   expect(asked).toEqual(['http://127.0.0.1:29654/web/api/freemodels/choices'])
   expect(script.runs).toEqual([])
-  expect((await ui.find({ key: 'freemodels-gemini-4-neon' }))?.props.label).toBe('Gemini Neon')
-  expect((await ui.find({ key: 'freemodels-gpt-6-3-astra' }))?.props.label).toBe('GPT-6.3 Astra')
+  expect((await ui.find({ key: 'freerouter-gemini-4-neon' }))?.props.label).toBe('Gemini Neon')
+  expect((await ui.find({ key: 'freerouter-gpt-6-3-astra' }))?.props.label).toBe('GPT-6.3 Astra')
   expect(await ui.find({ type: 'Text', text: 'DeepSeek Flash V4.1 1214 (Unavailable)' })).toBeDefined()
   await ui.unmount()
 })
