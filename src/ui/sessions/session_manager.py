@@ -52,8 +52,8 @@ class SessionManager:
                                     stop=lambda session_id: self.turns.stop(session_id))
         self._process = SessionProcess(launcher, provider_environment, self.conversations, self._reader)
         self._namer = SessionNamer(TitleWriter(provider_environment, launcher) if write_titles else None, self.update)
-        self.turns = SessionTurns(self._sessions, self._process, self._saver, self._namer,
-                                  TierRouter(provider_environment, launcher))
+        self.tier_router = TierRouter(provider_environment, launcher, store.settings)
+        self.turns = SessionTurns(self._sessions, self._process, self._saver, self._namer, self.tier_router)
         self.rewinder = Rewinder(self._sessions, self._process, self._saver, self.conversations, self.turns)
 
     async def load(self) -> None:
@@ -124,7 +124,7 @@ class SessionManager:
                 if not info.get("answered"):
                     active.emit({"type": "route", "source": source, "model": model}, touch=False)
                 elif source and model:
-                    active.answered(source, model, info.get("tokens_per_s"))  # goes out with the turn's usage event
+                    active.answered(source, model, info.get("tokens_per_s"), info)  # goes out with the turn's usage event
 
     def notify(self, session_id: str, text: str) -> None:
         """Show a notice at the top of a session."""

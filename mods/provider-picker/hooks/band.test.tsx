@@ -68,16 +68,16 @@ test('when a FreeModels turn ends, the band lists every source and model that an
   on('turn.complete', () => ({ text: '' }))
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ route: null, answered: [
     { source: 'OmniRoute', model: 'old/model', at: -5 }, // answered an earlier turn
-    { source: 'OmniRoute', model: 'a/one', at: 1, tokens_per_s: 40 },
+    { source: 'OmniRoute', model: 'a/one', at: 1, tokens_per_s: 40, input_tokens: 1_000, output_tokens: 20 },
     { source: 'FreeLLMAPI', model: 'b/two', at: 2, tokens_per_s: null }, // the bridge could not time it
-    { source: 'OmniRoute', model: 'a/one', at: 3, tokens_per_s: 60 },
+    { source: 'OmniRoute', model: 'a/one', at: 3, tokens_per_s: 60, input_tokens: 2_000, output_tokens: 30 },
   ] }) } }))
   await $.session.start(START)
   await $.turn.start({ turnId: 't1', text: 'hi' } as never)
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'done', durationMs: 1, isAborted: false })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one 50 tok/s (min 40, max 60), FreeLLMAPI · b/two' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Answered by OmniRoute · a/one 50 tok/s (min 40, max 60) 3.0k in, 50 out; FreeLLMAPI · b/two' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -104,6 +104,6 @@ test('every provider shows the answering model and its tokens per second, live a
   await working.unmount()
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'hello', durationMs: 1, isAborted: false })
   const idle = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await idle.find({ type: 'Text', text: 'Answered by claude-sonnet-5-5 50 tok/s · 1.6k tokens' })).toBeDefined()
+  expect(await idle.find({ type: 'Text', text: 'Answered by claude-sonnet-5-5 50 tok/s 1.5k in, 100 out · 1.6k tokens (1.5k in, 100 out)' })).toBeDefined()
   await idle.unmount()
 })

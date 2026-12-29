@@ -125,11 +125,15 @@ async function readWorked($: EngineInterface, since: number): Promise<void> {
   const reply = await askRoutes($)
   const answered = reply && Array.isArray(reply.answered) ? reply.answered : []
   const list: (Route & { samples: number })[] = []
-  for (const item of answered as { at?: unknown; tokens_per_s?: unknown }[]) {
+  for (const item of answered as { at?: unknown; tokens_per_s?: unknown; input_tokens?: unknown; output_tokens?: unknown }[]) {
     const each = asRoute(item)
     if (!each || typeof item.at !== 'number' || item.at * 1000 < since) continue
     let seen = list.find(old => old.source === each.source && old.model === each.model)
     if (!seen) list.push(seen = { ...each, tokens_per_s: null, samples: 0 })
+    for (const key of ['input_tokens', 'output_tokens'] as const) {
+      const tokens = item[key] // an older FreeRouter names none
+      if (typeof tokens === 'number' && tokens > 0) seen[key] = (seen[key] ?? 0) + tokens
+    }
     // A route that answered several times shows the average of the answers the bridge could time.
     if (typeof item.tokens_per_s === 'number' && item.tokens_per_s > 0) {
       if (seen.samples) {

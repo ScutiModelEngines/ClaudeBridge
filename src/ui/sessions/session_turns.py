@@ -5,6 +5,7 @@ import asyncio
 from time import time
 from uuid import uuid4
 
+from src.freemodels_choices import BY_TIER
 from src.ui.input_lines import control_allow, control_deny, set_model, user_line
 from src.ui.insights import predicted_percent
 from src.ui.sessions.active_session import ActiveSession
@@ -60,16 +61,24 @@ class SessionTurns:
 
     async def _pick_model(self, active: ActiveSession, text: str) -> None:
         session = active.session
-        active.picking = asyncio.create_task(self._router.pick(session.provider, session.model, text))
+        active.picking = asyncio.create_task(self._router.pick(session.provider, text))
         try:
             await asyncio.wait({active.picking})
-            tier = session.model if active.picking.cancelled() else active.picking.result()
+            stopped = active.picking.cancelled()
+            tier = None if stopped else active.picking.result()
         finally:
             active.stop_picking()
             active.picking = None
-        if tier != session.model:
-            await active.write(set_model(tier))
-            session.model = tier
+        if stopped:
+            return
+        if tier is None:
+            tier = "sonnet"
+            active.emit({"type": "notice", "level": "info", "text": "Auto got no answer from its picking model, so this request runs on Standard. "
+                                                                     "Settings has the model it uses."})
+        model = BY_TIER[tier] if session.provider == "freemodels" else tier
+        if model != session.model:
+            await active.write(set_model(model))
+            session.model = model
             active.metadata()
             await self._saver.save(active)
 

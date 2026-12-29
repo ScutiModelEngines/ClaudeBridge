@@ -72,6 +72,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         from src.ui.api import UIApi, ui_routes
         from src.ui.conversations.transcript import saved_history
         from src.ui.past_turns import close_turns
+        from src.ui.routes.tier_route import tier_route
         from src.ui.sessions.session_manager import SessionManager
         from src.ui.store import Store
 
@@ -82,6 +83,7 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
         api = UIApi(manager, store)
         if web_dir is None:
             web_dir = Path(__file__).parents[1] / "web"
+        routes.append(tier_route(manager.tier_router))
         routes.append(Route("/web/api/freemodels/choices", freemodels.ui_choices))
         routes.extend(ui_routes(api, web_dir))
 

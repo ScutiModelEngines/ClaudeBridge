@@ -45,6 +45,7 @@
 .turn-models > li { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; padding: 3px 8px; border-radius: var(--radius); background: var(--surface); }
 .turn-model { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
 .turn-rate { color: var(--accent); white-space: nowrap; }
+.turn-tokens { white-space: nowrap; }
 #history .msg-actions { margin-block-start: 4px; gap: 2px; flex-wrap: wrap; align-items: center; color: var(--muted); }
 #history .msg-action { width: 30px; height: 30px; }
 @media (hover: hover) and (pointer: fine) {

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from time import time
 
 from src.ui.context_report import parse_context
-from src.ui.events import total_tokens
+from src.ui.events import total_output, total_tokens
 from src.ui.input_lines import user_line
 from src.ui.insights import context_summary
 from src.ui.session_policy import compact_due
@@ -42,6 +42,7 @@ class ContextRefresh:
             total = float(obj.get("total_cost_usd") or 0)
             active.mapping.last_total_cost = max(active.mapping.last_total_cost, total)
             active.mapping.last_total_tokens = max(active.mapping.last_total_tokens or 0, total_tokens(obj))
+            active.mapping.last_total_output = max(active.mapping.last_total_output, total_output(obj))
             if active.context_due and not active.compacting and not active.mapping.background_tasks:
                 active.context_due = False
                 active.compacting = True

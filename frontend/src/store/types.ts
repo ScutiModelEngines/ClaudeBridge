@@ -1,7 +1,7 @@
 import type { InjectionKey } from "vue";
 import type { Attachment, ContextCategory, Event, MessageBlock, PermissionSuggestion, ProviderRow, SessionFields, SessionRow, Todo, Transport, WaitingItem } from "../api/types";
 
-export type WorkedEntry = {source: string; model: string; tokens_per_s: number | null; samples: number; min?: number; max?: number};
+export type WorkedEntry = {source: string; model: string; tokens_per_s: number | null; samples: number; min?: number; max?: number; input_tokens?: number; output_tokens?: number};
 
 export interface PermissionRequest {
   request_id?: string;

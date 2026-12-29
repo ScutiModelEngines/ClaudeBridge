@@ -9,10 +9,12 @@ export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type Fill = { window: number; tokens?: number }
 export type Limit = { used_percent: number; window_minutes: number; resets_at: number | null }
 export type Plan = { at: number; limits: Limit[] }
+/** Tokens over a turn; input includes cached input. */
+export type Used = { input_tokens?: number; output_tokens?: number }
 /** The FreeRouter source and model answering this session, as the bridge last reported. */
-export type Route = { source: string; model: string; tokens_per_s?: number | null; min?: number; max?: number }
+export type Route = { source: string; model: string; tokens_per_s?: number | null; min?: number; max?: number } & Used
 /** A model's output tokens per second: of one response, or averaged over a turn. */
-export type Speed = { model: string; tokens_per_s: number; min?: number; max?: number }
+export type Speed = { model: string; tokens_per_s: number; min?: number; max?: number } & Used
 
 declare module 'claude-code' {
   interface PluginState {
@@ -34,6 +36,8 @@ declare module 'claude-code' {
       speeds: Speed[]
       /** Every token of the last finished turn, its subagents included. */
       tokens: number
+      /** The output tokens among them. */
+      output: number
       auto: boolean
       picked: ModelTier | null
       tier: ModelTier | null

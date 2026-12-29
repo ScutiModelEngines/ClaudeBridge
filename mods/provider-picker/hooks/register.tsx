@@ -6,7 +6,7 @@ import { registerBridge, startBridge } from './bridge'
 import { nameOf, registerLimits, shortTokens, span, startLimits } from './limits'
 import { LEVELS, pickEffort, pickModel, registerModel, SHOWN, startModel, TIER_NAMES } from './model'
 import { pickProvider, PROVIDER_NAMES, PROVIDERS, registerProvider, startProvider } from './provider'
-import { rateLabel, withRate } from './speed'
+import { flowLabel, rateLabel, withRate } from './speed'
 
 const panel = atom({ plugin: 'provider-picker', key: 'panel' } as const, null)
 type FreeChoice = { id: `freemodels-${string}`; label: string; available: boolean }
@@ -70,10 +70,12 @@ export const register: Register = (on, options) => {
       ? await read($, { plugin: 'provider-picker', key: 'worked' }) ?? [] : []
     const speeds = provider !== 'freemodels' && !isWorking
       ? await read($, { plugin: 'provider-picker', key: 'speeds' }) ?? [] : []
-    const answers = worked.length ? worked.map(each => withRate(`${each.source} · ${each.model}`, each.tokens_per_s, each.min, each.max))
-      : speeds.map(each => withRate(each.model, each.tokens_per_s, each.min, each.max))
+    const answers = [...worked.map(each => ({ ...each, name: `${each.source} · ${each.model}` })),
+      ...(worked.length ? [] : speeds.map(each => ({ ...each, name: each.model })))]
+      .map(each => [withRate(each.name, each.tokens_per_s, each.min, each.max), flowLabel(each)].filter(Boolean).join(' '))
     const used = isWorking ? 0 : await read($, { plugin: 'provider-picker', key: 'tokens' }) ?? 0
-    const workedLabel = [answers.length ? `Answered by ${answers.join(', ')}` : '', used ? `${shortTokens(used)} tokens` : '']
+    const written = await read($, { plugin: 'provider-picker', key: 'output' }) ?? 0
+    const workedLabel = [answers.length ? `Answered by ${answers.join('; ')}` : '', used ? `${shortTokens(used)} tokens (${flowLabel({ input_tokens: used - written, output_tokens: written })})` : '']
       .filter(Boolean).join(' · ')
     const isBroken = provider === 'broken'
     const providerLabel = isBroken ? 'Switch stopped' : PROVIDER_NAMES[provider]
@@ -166,7 +168,7 @@ export const register: Register = (on, options) => {
     const namedChoices = freeRows.filter(row => !isFreeTier(row.id))
       .sort((a, b) => Number(b.available) - Number(a.available))
     const freeChoice = (row: FreeChoice) => row.available
-      ? option(row.id, row.label, modelId === row.id, () => pickModel($, row.id))
+      ? option(row.id, row.label, !isAuto && modelId === row.id, () => pickModel($, row.id))
       : <Text key={row.id} dimColor>{row.label} (Unavailable)</Text>
     const statusInline = providerLabel.length + modelLabel.length + effortLabel.length + status.length + 15 <= bodyColumns
 

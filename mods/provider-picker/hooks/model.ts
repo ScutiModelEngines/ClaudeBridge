@@ -25,6 +25,8 @@ const ROUTER = [
   'sonnet: ordinary coding, a normal bug fix, tests, documentation.',
   'opus: architecture, hard debugging, a large change across files, or high risk.',
 ].join('\n')
+// After the request: a weak model follows what it read last, and would answer the request itself.
+const QUESTION = 'Do not answer the request. Which model fits it: haiku, sonnet or opus? One word.'
 
 const asLevel = (value: unknown): EffortLevel | undefined => LEVELS.find(each => each === value)
 
@@ -79,34 +81,53 @@ async function showEffort($: EngineInterface, output: string | undefined): Promi
   }
 }
 
+/** What the model named in the web UI's Settings picks; null when it failed, undefined to ask this session's own. */
+async function askBridge($: EngineInterface, text: string): Promise<ModelTier | null | undefined> {
+  try {
+    const port = (await $.env.get('BRIDGE_PORT')) || '29654'
+    const reply = await $.http.fetch(`http://127.0.0.1:${port}/auto/tier`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER'), text }),
+    })
+    const answer = reply.ok ? JSON.parse(reply.text) as { own?: boolean; tier?: unknown } : { own: true }
+    return answer.own ? undefined : TIERS.find(each => each === answer.tier) ?? null
+  } catch {
+    return undefined // the bridge is closed or older
+  }
+}
+
 /**
- * Asks the haiku tier which tier fits the prompt. `auto` never picks fable, the most expensive one.
- * Sonnet when there is no usable answer.
+ * Asks which tier fits the prompt: the model from Settings, else the haiku tier. `auto` never picks fable, the most
+ * expensive one. Sonnet when there is no usable answer.
  */
 async function route($: EngineInterface, text: string): Promise<ModelTier> {
+  const picked = await askBridge($, text.slice(0, 4000))
+  const found = picked === undefined ? await askLight($, text) : picked
+  if (found === null) $.ui.toast('Auto got no answer from its picking model: this request runs on Standard.')
+  return found ?? 'sonnet'
+}
+
+async function askLight($: EngineInterface, text: string): Promise<ModelTier | null> {
   try {
     const reply = await $.model.complete({
       model: 'haiku',
       system: ROUTER,
-      prompt: text.slice(0, 4000),
+      prompt: `<request>\n${text.slice(0, 4000)}\n</request>\n\n${QUESTION}`,
       maxTokens: 16,
       effort: 'low',
-      timeoutMs: 8000,
+      timeoutMs: 20_000,
     })
     const word = reply.isAnswered ? /\b(haiku|sonnet|opus)\b/i.exec(reply.text)?.[1] : undefined
 
-    return (word?.toLowerCase() as ModelTier | undefined) ?? 'sonnet'
+    return (word?.toLowerCase() as ModelTier | undefined) ?? null
   } catch {
-    return 'sonnet'
+    return null
   }
 }
 
 export async function pickModel($: EngineInterface, choice: ModelTier | 'auto' | `freemodels-${string}`): Promise<void> {
   if (choice === 'auto') {
-    if (await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') === 'freemodels') {
-      $.ui.toast('FreeRouter keeps the selected tier. Choose Light, Standard, Heavy or Extreme.')
-      return
-    }
     await update($, auto, value => !value)
     return
   }
@@ -189,8 +210,7 @@ export const registerModel: Register = on => {
       await startSpeed($)
     }
     // Subagents keep the model their definition gave them.
-    if (e.agentId === undefined && (await read($, auto)) &&
-        await $.env.get('CLAUDE_CODE_BRIDGE_PROVIDER') !== 'freemodels') {
+    if (e.agentId === undefined && (await read($, auto))) {
       // A continued turn carries no new text: it stays on the tier picked before.
       const last = await read($, picked)
       const choice = e.text.trim() === '' && last !== null ? last : await route($, e.text)

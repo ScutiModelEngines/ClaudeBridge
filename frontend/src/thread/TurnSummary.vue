@@ -15,7 +15,7 @@ const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.val
   <div class="turn-done small muted">
     <p class="turn-facts">
       <span v-if="!compact"><Icon name="clock" />Replied in {{ view.time }}</span>
-      <span v-if="view.tokens" title="Input, cached and output tokens of every step">{{ view.tokens }}</span>
+      <span v-if="view.tokens" title="Tokens of every step. Input includes cached input.">{{ view.tokens }}</span>
       <span v-if="view.at">{{ view.at }}</span>
       <span v-if="view.provider"><Icon v-if="hasIcon" :name="'p-' + view.providerId" />{{ view.provider }}</span>
       <span v-if="view.model">{{ view.model }}</span>
@@ -26,6 +26,7 @@ const hasIcon = computed(() => Boolean(document.getElementById("i-p-" + view.val
         <span class="turn-model">{{ each.name }}</span>
         <span v-if="each.source">{{ each.source }}</span>
         <span v-if="each.rate" class="turn-rate" :title="rateTitle(each.rate)">{{ each.rate }}</span>
+        <span v-if="each.tokens" class="turn-tokens" title="Tokens of its answers. Input includes cached input.">{{ each.tokens }}</span>
       </li>
     </ul>
   </div>

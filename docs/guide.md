@@ -211,7 +211,7 @@ Tiers that share a model show the one you picked last.
 
 The row's names stand for Claude Code's tiers: `light` is haiku, `standard` is sonnet, `heavy` is opus, `extreme` is fable. Each button shows the model that tier means on the provider in force; on Claude it shows Claude's tier name. `/model` and the setup menus keep the Claude Code names.
 
-With `auto`, the light tier picks `light`, `standard` or `heavy` for each prompt, and the row shows the last pick. It never picks `extreme`. This is one small extra request per prompt. Without a usable answer, `standard` runs. Click `auto` again, or another tier, to stop.
+With `auto`, the light tier (or the model set under **Auto picks with** in the web UI's Settings, while the bridge runs) picks `light`, `standard` or `heavy` for each prompt, and the row shows the last pick. It never picks `extreme`. This is one small extra request per prompt. That model gets the first 4,000 characters of the prompt, also when it belongs to another provider. Without a usable answer, `standard` runs. Click `auto` again, or another tier, to stop.
 
 - `auto` changes the requests only: `/model` keeps showing the session's model.
 - Subagents keep their own model.

@@ -15,7 +15,7 @@ from src.ui.conversations.saved_rows import prompt_texts
 from src.ui.events import usage_tokens
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, ORIGINS
 from src.ui.providers.provider_models import guess_provider, infer_provider
-from src.ui.speed import MIN_WAITED_TOKENS, add_answer
+from src.ui.speed import MIN_WAITED_TOKENS, add_answer, add_tokens
 
 MIN_TOKENS = 150  # in a shorter answer the wait for the first token hides the speed; used only when there is no longer one
 MIN_SPAN_S = 0.5
@@ -69,7 +69,7 @@ def _has_text(row: dict) -> bool:
 
 def _speeds(turn: list[dict], answers: list[dict]) -> list[dict]:
     """Each model's rough speed. The saved times include the wait for the first token, so it reads a little low."""
-    spans: dict[str, list] = {}  # message id -> [model, start, end, tokens]; one row per content block
+    spans: dict[str, list] = {}  # message id -> [model, start, end, output, input]; one row per content block
     before = None
     known = {id(row) for row in answers}
     for row in turn:
@@ -78,28 +78,33 @@ def _speeds(turn: list[dict], answers: list[dict]) -> list[dict]:
             continue
         if id(row) in known:
             message = row["message"]
-            span = spans.setdefault(str(message.get("id") or row.get("uuid")), [message["model"], before or at, at, 0])
-            tokens = (message.get("usage") or {}).get("output_tokens")
-            span[2], span[3] = at, max(span[3], tokens if isinstance(tokens, int) else 0)
+            span = spans.setdefault(str(message.get("id") or row.get("uuid")), [message["model"], before or at, at, 0, 0])
+            usage = message.get("usage") or {}
+            tokens = usage.get("output_tokens") or 0
+            span[2], span[3], span[4] = at, max(span[3], tokens), max(span[4], usage_tokens(usage) - tokens)
         before = at
     speeds = []
     for model in dict.fromkeys(span[0] for span in spans.values()):
-        timed = [(tokens, end - start) for name, start, end, tokens in spans.values()
+        timed = [(tokens, end - start) for name, start, end, tokens, _ in spans.values()
                  if name == model and tokens and end - start >= MIN_SPAN_S]
         timed = [each for each in timed if each[0] >= MIN_TOKENS] or timed
         tokens, seconds = sum(each[0] for each in timed), sum(each[1] for each in timed)
         speeds.append({"model": model, "tokens_per_s": round(tokens / seconds, 1) if tokens >= MIN_WAITED_TOKENS else None,
                        "estimated": True})
+        for name, _, _, output, given in spans.values():
+            if name == model:
+                add_tokens(speeds[-1], {"input_tokens": given, "output_tokens": output})
     return speeds
 
 
-def _tokens(answers: list[dict]) -> int:
+def _tokens(answers: list[dict]) -> dict:
     """What the main conversation used; subagents have their own files, which are not read here."""
-    used: dict[str, int] = {}  # message id -> tokens; one row per content block repeats them
+    used: dict[str, tuple[int, int]] = {}  # message id -> tokens, output; one row per content block repeats them
     for row in answers:
         key = str(row["message"].get("id") or row.get("uuid"))
-        used[key] = max(used.get(key, 0), usage_tokens(row["message"].get("usage") or {}))
-    return sum(used.values())
+        usage = row["message"].get("usage") or {}
+        used[key] = max(used.get(key, (0, 0)), (usage_tokens(usage), usage.get("output_tokens") or 0))
+    return {"tokens": sum(each[0] for each in used.values()), "tokens_output": sum(each[1] for each in used.values())}
 
 
 def _provider(transcript: Path, uuid: object, model: str, origin: str | None) -> str | None:
@@ -136,8 +141,8 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
         if saved:
             if len(saved) == 1 and not saved[0].get("worked") and not saved[0].get("speeds"):
                 saved[0]["speeds"] = _speeds(turn, answers)
-            if len(saved) == 1:
-                saved[0].setdefault("tokens", _tokens(answers))
+            if len(saved) == 1 and "tokens" not in saved[0]:
+                saved[0].update(_tokens(answers))
             continue
         following = _at(turns[index + 1][0]) if index + 1 < len(turns) else None
         model = answers[-1]["message"]["model"]
@@ -146,10 +151,10 @@ def add_closing_lines(session_id: str, rows: list[dict], answered: Iterable[dict
         if provider == "freemodels":
             for each in routes:
                 if start <= each["at"] < (following or inf):
-                    add_answer(worked, each["source"], each["model"], each.get("tokens_per_s"))
+                    add_answer(worked, each["source"], each["model"], each.get("tokens_per_s"), each)
         done = {"duration_s": max(0.0, round(end - start, 1)), "finished_at": end, "provider": provider or "",
                 "model": model, "worked": worked, "speeds": _speeds(turn, answers),
-                "tokens": _tokens(answers)}
+                **_tokens(answers)}
         last["ccbTurn"] = done
         if worked and last.get("uuid") and (following or time() - end > SETTLED_S):
             record_turn(session_id, last["uuid"], done)

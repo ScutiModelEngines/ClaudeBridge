@@ -83,7 +83,7 @@ Everything here is built and working.
 - [x] A router that does not answer at launch gives way to Codex, then Claude (`cli.bat` and the web UI resume); `/health` reports `login`
 - [x] `cli.bat` folder prompt: B opens the Windows folder dialog
 - [x] Switch provider in a running session (like `/bridge` in the terminal); a provider that cannot be reached is an error
-- [x] Auto model in the web UI, as in the terminal band: the light tier picks Light, Standard or Heavy for each request; never Extreme, not on FreeRouter
+- [x] Auto model in the web UI, as in the terminal band: the light tier picks Light, Standard or Heavy for each request, on FreeRouter too; never Extreme. Settings name the provider and model that pick
 - [x] Saved terminal conversations: continue one with the folder, provider, tier and permission mode it used; delete one to the Recycle Bin (`tools/recycle.ps1`, shared with `cli.bat`); a notice when the provider changed
 - [x] `web.vbs` runs `web.bat` with no console window at all
 - [x] `web.bat` opens a loading page at once (`web/loading.html`) while it starts the bridge in the background (no terminal); a Stop bridge button in the web UI ends it and all sessions

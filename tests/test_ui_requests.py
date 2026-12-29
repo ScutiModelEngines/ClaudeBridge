@@ -70,7 +70,7 @@ def test_auto_picks_the_model_before_the_request_and_stop_ends_the_pick(tmp_path
         async def launcher(argv, env, cwd):
             return process
 
-        async def pick(self, provider, model, text):
+        async def pick(self, provider, text):
             if text == "slow":
                 await asyncio.sleep(60)
             return "opus"

@@ -1,13 +1,18 @@
 import { atom, update } from 'claude-code'
 import type { EngineInterface, HookStream, TurnStepChunk, TurnStepResult, TurnUsage } from 'claude-code'
 
-import type { Speed } from '../types'
+import type { Speed, Used } from '../types'
+import { shortTokens } from './limits'
 
 const speed = atom({ plugin: 'provider-picker', key: 'speed' } as const, null)
 const speeds = atom({ plugin: 'provider-picker', key: 'speeds' } as const, [] as Speed[])
 const tokens = atom({ plugin: 'provider-picker', key: 'tokens' } as const, 0)
+const output = atom({ plugin: 'provider-picker', key: 'output' } as const, 0)
 /** Every token of the running main turn, its subagents included. */
 let used = 0
+let written = 0
+/** model -> tokens of the running main turn, also of responses too short to time */
+const flows = new Map<string, { input_tokens: number; output_tokens: number }>()
 /** model -> output tokens, streaming milliseconds and response rates of the running main turn */
 const totals = new Map<string, { tokens: number; ms: number; rates: number[] }>()
 
@@ -21,6 +26,19 @@ export const withRate = (name: string, rate?: number | null, min?: number, max?:
   if (!rate) return name
   const range = min && max ? ` (min ${Math.round(min)}, max ${Math.round(max)})` : ''
   return `${name} ${rateLabel(rate)}${range}`
+}
+
+/** "1.8M in, 12k out"; empty when nothing was counted. */
+export const flowLabel = ({ input_tokens: input, output_tokens: out }: Used): string =>
+  [input ? `${shortTokens(input)} in` : '', out ? `${shortTokens(out)} out` : ''].filter(Boolean).join(', ')
+
+function count(usage: TurnUsage): void {
+  const input = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+  used += input + usage.output_tokens
+  written += usage.output_tokens
+  if (!usage.model || usage.model === '<synthetic>') return
+  const flow = flows.get(usage.model) ?? { input_tokens: 0, output_tokens: 0 }
+  flows.set(usage.model, { input_tokens: flow.input_tokens + input, output_tokens: flow.output_tokens + usage.output_tokens })
 }
 
 async function note($: EngineInterface, usage: TurnUsage | null, first: number | undefined): Promise<void> {
@@ -45,8 +63,7 @@ export async function* measure($: EngineInterface,
     if (first === undefined && (chunk.kind === 'text' || chunk.kind === 'thinking' || chunk.kind === 'tool' ||
         chunk.kind === 'input')) first = await $.clock.now()
     if (chunk.kind === 'stop') {
-      if (chunk.usage) used += chunk.usage.input_tokens + chunk.usage.cache_read_input_tokens +
-        chunk.usage.cache_creation_input_tokens + chunk.usage.output_tokens
+      if (chunk.usage) count(chunk.usage)
       await note($, chunk.usage, first)
     }
     yield chunk
@@ -56,17 +73,22 @@ export async function* measure($: EngineInterface,
 /** A main turn starts: the live rate and the turn's averages start over. */
 export async function startSpeed($: EngineInterface): Promise<void> {
   totals.clear()
-  used = 0
+  flows.clear()
+  used = written = 0
   await update($, speed, () => null)
 }
 
 /** A main turn ended: each model's average rate over it and the tokens it used, for the band. */
 export async function finishSpeed($: EngineInterface): Promise<void> {
-  const list: Speed[] = [...totals].map(([model, { tokens, ms, rates }]) => ({
-    model, tokens_per_s: Math.round(tokens * 10_000 / ms) / 10,
-    ...(rates.length > 1 ? { min: Math.min(...rates), max: Math.max(...rates) } : {}),
-  }))
+  const list: Speed[] = [...flows].map(([model, flow]) => {
+    const { tokens, ms, rates } = totals.get(model) ?? { tokens: 0, ms: 1, rates: [] }
+    return {
+      model, tokens_per_s: Math.round(tokens * 10_000 / ms) / 10, ...flow,
+      ...(rates.length > 1 ? { min: Math.min(...rates), max: Math.max(...rates) } : {}),
+    }
+  })
   totals.clear()
   await update($, speeds, () => list)
   await update($, tokens, () => used)
+  await update($, output, () => written)
 }

@@ -21,6 +21,10 @@ const providerOptions = ref<Choice[]>([])
 const modelOptions = ref<Choice[]>([])
 const effortChoicesList = ref<Choice[]>([])
 const modeChoicesList = ref<Choice[]>([])
+const autoProviderOptions = ref<Choice[]>([])
+const autoModelOptions = ref<Choice[]>([])
+const autoProvider = ref("")
+const autoModel = ref("")
 const setInConnections = ref(false)
 const cwd = ref("")
 const provider = ref("")
@@ -34,6 +38,8 @@ const saveButton = ref<HTMLButtonElement>()
 const providerMenu = ref<InstanceType<typeof SelectMenu>>()
 
 const warningVisible = computed(() => mode.value === "bypassPermissions")
+
+const incomplete = computed(() => !model.value || Boolean(autoProvider.value && !autoModel.value))
 
 let opening = 0
 let saving: Promise<Settings> | undefined
@@ -57,12 +63,34 @@ function onProviderChange(value: string) {
   model.value = chooseModels(store.state.providers, value)
 }
 
+// Empty is the chat's own provider, on its Light tier.
+function chooseAutoModel(providers: readonly ProviderRow[], saved?: string) {
+  if (!autoProvider.value) {
+    autoModelOptions.value = [{value: "", label: "Light", mark: "t-light"}]
+    autoModel.value = ""
+    return
+  }
+  const {options, value} = availableModels(providers, autoProvider.value, saved ?? (autoProvider.value === "freemodels" ? "freemodels-light" : "haiku"))
+  // A saved model that is unavailable right now stays chosen.
+  autoModelOptions.value = saved && !options.some((option) => option.value === saved) ? [...options, {value: saved, label: saved}] : options
+  autoModel.value = saved || value
+}
+
+function onAutoProviderChange(value: string) {
+  autoProvider.value = value
+  chooseAutoModel(store.state.providers)
+}
+
 async function openDialog() {
   const version = ++opening
   providerOptions.value = []
   modelOptions.value = []
   effortChoicesList.value = []
   modeChoicesList.value = []
+  autoProviderOptions.value = []
+  autoModelOptions.value = []
+  autoProvider.value = ""
+  autoModel.value = ""
   provider.value = ""
   model.value = ""
   effort.value = ""
@@ -85,6 +113,9 @@ async function openDialog() {
     const modes = Object.entries(modeLabels).map(([value, label]) => ({value, label, mark: `m-${value}`}))
     modeChoicesList.value = modes
     mode.value = choose(modes, defaults.default_permission_mode)
+    autoProvider.value = defaults.auto_provider ?? ""
+    autoProviderOptions.value = [{value: "", label: "Same as the chat", mark: "t-auto"}, ...providerChoices(providers, autoProvider.value)]
+    chooseAutoModel(providers, defaults.auto_model)
     cwd.value = defaults.default_cwd ?? ""
     cwdReadOnly.value = false
   } catch (failure) {
@@ -99,7 +130,7 @@ async function openDialog() {
 }
 
 async function submit() {
-  if (busy.value || !model.value) return
+  if (busy.value || incomplete.value) return
   const version = opening
   const values: Settings = {
     default_cwd: cwd.value.trim(),
@@ -107,6 +138,8 @@ async function submit() {
     default_model: model.value,
     default_effort: effort.value,
     default_permission_mode: mode.value,
+    auto_provider: autoProvider.value,
+    auto_model: autoModel.value,
   }
   busy.value = true
   try {
@@ -159,10 +192,15 @@ watch(open, (value) => {
       <div class="fields settings-folder">
         <label>Default folder <span class="row"><input v-model="cwd" name="default_cwd" :readonly="cwdReadOnly"><button type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined" aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button></span></label>
       </div>
+      <div class="fields settings-grid settings-auto">
+        <div class="field">Auto picks with <SelectMenu label="Auto picks with" aria-describedby="settings-auto-note" :options="autoProviderOptions" :value="autoProvider" @update:value="onAutoProviderChange" /></div>
+        <div class="field">Picking model <SelectMenu label="Picking model" aria-describedby="settings-auto-note" :options="autoModelOptions" :value="autoModel" @update:value="autoModel = $event" /></div>
+      </div>
+      <p id="settings-auto-note" class="small muted">For every chat set to Auto. This model gets the start of each message and picks Light, Standard or Heavy.</p>
       <div class="dialog-actions">
         <p class="small error" id="settings-warning" role="status" :hidden="!warningVisible">Runs every tool without asking.</p>
         <button type="button" data-close="settings-dialog" @click="dialogs.close('settings')">Cancel</button>
-        <button ref="saveButton" type="submit" class="primary" id="save-settings" aria-label="Save" :disabled="busy || !model" :aria-busy="busy"><span>Save</span><span class="spinner" aria-hidden="true" :hidden="!busy"></span></button>
+        <button ref="saveButton" type="submit" class="primary" id="save-settings" aria-label="Save" :disabled="busy || incomplete" :aria-busy="busy"><span>Save</span><span class="spinner" aria-hidden="true" :hidden="!busy"></span></button>
       </div>
     </form>
   </AppDialog>

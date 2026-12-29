@@ -2,7 +2,8 @@
 #settings-dialog .fields > * { min-width: 0; }
 .settings-note { margin-block-end: 12px; }
 .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.settings-folder { margin-block-start: 12px; }
+.settings-folder, .settings-auto { margin-block-start: 12px; }
+#settings-auto-note { margin-block-start: 6px; }
 #settings-warning {
   color: var(--error);
   overflow-wrap: anywhere;

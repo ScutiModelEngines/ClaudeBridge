@@ -98,8 +98,8 @@ class ActiveSession:
         if isinstance(context, dict) and context.get("window"):
             self.emit({"type": "context", **context, "compacted_at": self.compacted_at}, touch=False)
 
-    def answered(self, source: str, model: str, rate: object) -> None:
-        add_answer(self.worked, source, model, rate)
+    def answered(self, source: str, model: str, rate: object, usage: dict) -> None:
+        add_answer(self.worked, source, model, rate, usage)
         if isinstance(rate, (int, float)) and rate > 0:
             self.emit({"type": "speed", "model": model, "tokens_per_s": rate}, touch=False)
 

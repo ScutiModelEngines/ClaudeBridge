@@ -15,7 +15,7 @@ from src.server.folders import listing
 from src.server.mode import SERVER
 from src.tiers import ROOT
 from src.ui.folder_dialog import pick_folder
-from src.ui.providers.provider_ids import in_use
+from src.ui.providers.provider_ids import FREEMODELS_MODELS, in_use
 from src.ui.recent_folders import RecentFolders
 from src.ui.request_fields import folder_field, json_body, text_field
 from src.ui.routes.freemodels_check import check_model
@@ -36,6 +36,17 @@ async def _default_folder() -> str:
         except (OSError, ValueError):
             return ""
     return await asyncio.to_thread(read)
+
+
+_AUTO = {"auto_provider", "auto_model"}
+
+
+def _check_auto(provider: str, model: str) -> None:
+    """Not whether the model is available now: Auto says so when it picks."""
+    if bool(provider) != bool(model):
+        raise BridgeError(400, "Choose both a provider and a model for Auto, or neither.")
+    if provider and (provider == "freemodels") != (model in FREEMODELS_MODELS):
+        raise BridgeError(400, "That provider does not have this model.")
 
 
 class SettingsRoutes:
@@ -74,12 +85,18 @@ class SettingsRoutes:
     async def save(self, request: Request) -> Response:
         body = await json_body(request, set(DEFAULT_SETTINGS))
         for name, value in body.items():
+            if name in _AUTO:
+                body[name] = value if value == "" else text_field(name.removeprefix("auto_"), value)
+                continue
             field = name.removeprefix("default_")
             body[name] = await folder_field(value, allow_empty=True) if field == "cwd" else text_field(field, value)
         if "default_provider" in body or "default_model" in body:
             current = await self.current()
             await check_model(request, body.get("default_provider", current["default_provider"]),
                                     body.get("default_model", current["default_model"]))
+        if body.keys() & _AUTO:
+            saved = {**await self._store.settings(), **body}
+            _check_auto(saved["auto_provider"], saved["auto_model"])
         try:
             await self._store.save_settings(body)
         except OSError:

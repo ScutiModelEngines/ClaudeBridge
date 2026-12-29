@@ -83,6 +83,8 @@ export const settings = {
   default_model: "sonnet",
   default_effort: "medium",
   default_permission_mode: "default",
+  auto_provider: "",
+  auto_model: "",
 };
 
 export const context = {
@@ -121,5 +123,8 @@ export const usage = {
   input_tokens: 2100,
   output_tokens: 180,
   tokens: 48_200,
+  tokens_output: 1_900,
+  speeds: [{model: "gpt-6.1-terra", tokens_per_s: 42, min: 31, max: 58, input_tokens: 38_100, output_tokens: 1_500},
+    {model: "gpt-6.1-sol", tokens_per_s: 88, input_tokens: 8_200, output_tokens: 400}],
 };
 

@@ -9,7 +9,7 @@ from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
 from src.ui.conversations.transcript import carried_totals
-from src.ui.events import MapState, total_tokens
+from src.ui.events import MapState, total_output, total_tokens
 from src.ui.sandbox.launch import project_of
 from src.ui.sandbox.forge_settings import native_path
 from src.ui.sandbox.place import is_sandbox
@@ -75,7 +75,8 @@ class SessionProcess:
         active.reload_notice = False
         active.mapping = MapState(tasks=active.mapping.tasks, todo_shown=active.mapping.todo_shown,
                                   last_total_cost=float((carried or {}).get("totalCostUSD") or 0),
-                                  last_total_tokens=None if carried is None else total_tokens(carried))
+                                  last_total_tokens=None if carried is None else total_tokens(carried),
+                                  last_total_output=total_output(carried or {}))
         active.refreshing_context = False
         active.compacting = False
         active.context_due = False

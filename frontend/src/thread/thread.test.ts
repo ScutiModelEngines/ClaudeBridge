@@ -66,11 +66,11 @@ test("Artifacts and files of the session get a place in the answer; other pictur
 test("The closing line names each routed model by its short name and gives one model's speed inline", () => {
   const base = {duration_s: 56, provider: "freemodels", model: "sonnet"}
   const routed = turnSummary({...base, speeds: [{model: "x", tokens_per_s: 9}], worked: [
-    {source: "OmniRoute", model: "xkiro/qwen/qwen3-omni-flash:free", tokens_per_s: 99.2, samples: 1},
+    {source: "OmniRoute", model: "xkiro/qwen/qwen3-omni-flash:free", tokens_per_s: 99.2, samples: 1, input_tokens: 1_200_000, output_tokens: 8_400},
     {source: "Groq", model: "plain", tokens_per_s: null, samples: 0}]}, [])
   expect(routed).toMatchObject({time: "56s", rate: "", answered: [
-    {name: "qwen3-omni-flash:free", full: "OmniRoute · xkiro/qwen/qwen3-omni-flash:free", source: "OmniRoute", rate: "99 tok/s"},
-    {name: "plain", source: "Groq", rate: ""}]})
+    {name: "qwen3-omni-flash:free", full: "OmniRoute · xkiro/qwen/qwen3-omni-flash:free", source: "OmniRoute", rate: "99 tok/s", tokens: "1.2M in, 8.4k out"},
+    {name: "plain", source: "Groq", rate: "", tokens: ""}]})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41}]}, [])).toMatchObject({rate: "41 tok/s", answered: []})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 41, estimated: true}]}, [])).toMatchObject({rate: "~41 tok/s"})
   expect(turnSummary({...base, speeds: [{model: "x", tokens_per_s: 80, min: 42.4, max: 190}]}, []))
@@ -79,6 +79,7 @@ test("The closing line names each routed model by its short name and gives one m
   expect(turnSummary({...direct, speeds: [{model: "claude-a", tokens_per_s: 108}]}, []))
     .toMatchObject({model: "", rate: "", answered: [{name: "claude-a", rate: "108 tok/s"}]})
   expect(turnSummary({...direct, tokens: 48_200}, []).tokens).toBe("48k tokens")
+  expect(turnSummary({...direct, tokens: 48_200, tokens_output: 1_900}, []).tokens).toBe("48k tokens (46k in, 1.9k out)")
   expect(turnSummary(direct, []).tokens).toBe("") // a line saved before tokens were counted
   expect(tokensLabel([{tokens: 900_000}, {tokens: 340_000}])).toBe("1.2M tokens")
   expect(turnSummary({...direct, speeds: []}, [])).toMatchObject({model: "", answered: [{name: "claude-a", rate: ""}]})

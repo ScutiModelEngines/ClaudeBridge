@@ -16,6 +16,8 @@ DEFAULT_SETTINGS = {
     "default_effort": "medium",
     "default_permission_mode": "default",
     "default_cwd": "",
+    "auto_provider": "",  # with auto_model: what picks the tier while Auto is on; empty is the chat's own Light tier
+    "auto_model": "",
 }
 JsonContainer = TypeVar("JsonContainer", dict, list)
 

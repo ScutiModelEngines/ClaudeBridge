@@ -18,7 +18,7 @@ const ENV: Record<string, string> = {
 }
 
 /** The engine beneath the mod: a session whose model and effort the two commands change. */
-function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env = ENV) {
+function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env = ENV, bridge: object = { own: true }) {
   const session = { model: 'gpt-s', effort: 'high' }
   const sent: { model: string; effort: unknown }[] = []
   const routed: string[] = []
@@ -47,6 +47,7 @@ function engine(on: Parameters<TestBody>[1], answer: string | null = 'opus', env
 
     return { text: `Set model to ${session.model}` }
   })
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(bridge) } }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.step', async function* (_, e) {
     sent.push({ model: e.model, effort: e.effort })
@@ -242,6 +243,21 @@ for (const answer of [null, 'no idea']) {
     await turn($, session, 't1', 'hello')
 
     expect(sent[0]?.model).toBe('sonnet')
+    await ui.unmount()
+  })
+}
+
+for (const [tier, model] of [['haiku', 'haiku'], [null, 'sonnet']] as const) {
+  test(`auto takes ${tier} from the model of Settings and leaves the light tier alone`, async ($, on) => {
+    const { session, sent, routed } = engine(on, 'opus', { ...ENV }, { tier })
+    const ui = await mountBand($)
+
+    await ui.press({ key: 'model' })
+    await ui.press({ key: 'model-auto' })
+    await turn($, session, 't1', 'hello')
+
+    expect(sent[0]?.model).toBe(model)
+    expect(routed).toEqual([])
     await ui.unmount()
   })
 }

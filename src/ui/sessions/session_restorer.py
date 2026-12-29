@@ -26,7 +26,6 @@ def _saved_session(entry: dict) -> Session | None:
         session = Session(**{**entry, "state": "stopped"})
         if session.provider in RETIRED:
             session.provider, session.model = in_use(session.provider, session.model)
-            session.auto = False  # FreeRouter does not choose its tier
         strings = (session.id, session.title, session.cwd, session.provider, session.model,
                    session.effort, session.permission_mode)
         if session.claude_session_id is not None:

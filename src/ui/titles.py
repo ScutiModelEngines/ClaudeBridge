@@ -13,7 +13,7 @@ _SHORT = 60
 _MARKUP = re.compile(r"^[\s`>#*_\-+]+|[\s`*_]+$")
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f]+")
 _TOOL_CALL = re.compile(r"<\||</?tool_call")  # weak models write their call as text
-_ISOLATED = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+ISOLATED = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 _PROMPT = (
     "You name conversations of a coding assistant. The input is the first request of one. Answer with its title only: "
     "3 to 7 words, at most 60 characters, that say what the work is about, such as \"Port web UI to Vite\", "
@@ -68,7 +68,7 @@ class TitleWriter:
     async def write(self, provider: str, request: str) -> str | None:
         model = "freemodels-light" if provider == "freemodels" else "haiku"
         try:
-            env = {**await self._environment(provider, model), **_ISOLATED}
+            env = {**await self._environment(provider, model), **ISOLATED}
             argv = ["claude", "-p", "--model", model, "--effort", "low", "--output-format", "text",
                     "--system-prompt", _PROMPT, "--no-session-persistence", "--tools", "", "--strict-mcp-config",
                     "--disable-slash-commands", "--settings", '{"disableAllHooks":true}']

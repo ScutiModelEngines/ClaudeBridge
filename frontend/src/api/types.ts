@@ -71,13 +71,14 @@ export interface Event extends Partial<SessionRow> {
   count?: number;
   apply_suggestion?: boolean;
   cached_tokens?: number;
-  speeds?: {model: string; tokens_per_s: number | null; estimated?: boolean}[];
-  worked?: {source: string; model: string; tokens_per_s: number | null; samples: number}[];
+  speeds?: {model: string; tokens_per_s: number | null; estimated?: boolean; input_tokens?: number; output_tokens?: number}[];
+  worked?: {source: string; model: string; tokens_per_s: number | null; samples: number; input_tokens?: number; output_tokens?: number}[];
   last_cost_usd?: number | null;
   duration_s?: number;
   input_tokens?: number;
   output_tokens?: number;
   tokens?: number;
+  tokens_output?: number;
   used?: number;
   window?: number;
   percent?: number;
@@ -117,6 +118,8 @@ export interface Settings {
   default_model: string;
   default_effort: string;
   default_permission_mode: string;
+  auto_provider?: string; // what picks the tier while Auto is on; empty: the chat's own Light tier
+  auto_model?: string;
 }
 export interface HistoryRow { id: string; cwd: string; title: string; modified: number; provider: string; model: string }
 export interface McpDescriptor { name: string; characters: number; estimated_tokens: number; large: boolean }

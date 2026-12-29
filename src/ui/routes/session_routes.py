@@ -150,11 +150,6 @@ class SessionRoutes:
             # Like /bridge in the terminal: a provider that cannot be reached is an error, never a silent fallback.
             if not await usable(target_provider):
                 raise BridgeError(409, f"{PROVIDER_LABELS[target_provider]} is not available right now.")
-        target_auto = fields.get("auto", current.auto)
-        if target_provider == "freemodels" and target_auto:
-            if fields.get("auto") is True:
-                raise BridgeError(400, "FreeRouter does not choose its tier automatically.")
-            fields["auto"] = False
         if provider_changed or model_changed:
             model = await asyncio.to_thread(offered, target_provider, fields.get("model", current.model))
             if is_plain(target_provider):
