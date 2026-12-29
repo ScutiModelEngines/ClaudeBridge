@@ -32,7 +32,13 @@ if TYPE_CHECKING:
 
 CREATE_FIELDS = {"cwd", "provider", "model", "effort", "permission_mode"}
 UPDATE_FIELDS = {"cwd", "title", "provider", "model", "effort", "permission_mode", "auto", "auto_compact"}
-CREATE_OPTIONAL = {"resume", "fork", "parent_id"}
+CREATE_OPTIONAL = {"resume", "fork", "parent_id", "auto"}
+
+
+def auto_field(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise BridgeError(400, "auto must be true or false.")
+    return value
 
 
 class SessionRoutes:
@@ -62,6 +68,7 @@ class SessionRoutes:
         resume = body.get("resume")
         if resume is not None and not SESSION_ID.fullmatch(text_field("resume", resume)):
             raise BridgeError(400, "Invalid resume session ID.")
+        auto = auto_field(body.get("auto", False))
         notice = title = None
         auto_title = False
         reading = asyncio.create_task(self._manager.conversations.closed_rows(resume, saved_history)) if resume is not None else None
@@ -79,7 +86,7 @@ class SessionRoutes:
         past = await reading if reading is not None else []
         session = await manager_call(
             self._manager.create(cwd=cwd, **fields, resume=resume, history=past, fork=body.get("fork") is True,
-                                 parent_id=body.get("parent_id"), title=title, auto_title=auto_title),
+                                 parent_id=body.get("parent_id"), title=title, auto_title=auto_title, auto=auto),
             show_message=True)
         if notice:
             self._manager.notify(session.id, notice)
@@ -128,8 +135,6 @@ class SessionRoutes:
         body = await json_body(request, UPDATE_FIELDS)
         fields = {}
         for field, value in body.items():
-            if field == "auto" and not isinstance(value, bool):
-                raise BridgeError(400, "auto must be true or false.")
             if field == "auto_compact":
                 if type(value) is not int or value not in COMPACT_THRESHOLDS:
                     raise BridgeError(400, "Unsupported auto-compact threshold.")
@@ -142,7 +147,7 @@ class SessionRoutes:
                         and (is_sandbox(fields[field]) or is_sandbox(current.cwd))):
                     raise BridgeError(409, "This conversation is stored with its folder. Start a new session for an SSH connection or for another folder on it.")
             else:
-                fields[field] = value if field == "auto" else text_field(field, value)
+                fields[field] = auto_field(value) if field == "auto" else text_field(field, value)
         provider_changed = "provider" in fields and fields["provider"] != current.provider
         model_changed = "model" in fields and fields["model"] != current.model
         target_provider = fields.get("provider", current.provider)

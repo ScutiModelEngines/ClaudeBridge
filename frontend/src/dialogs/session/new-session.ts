@@ -1,5 +1,6 @@
 import type {ProviderRow, Settings} from "../../api/types"
 import type {Store} from "../../store/types"
+import {AUTO} from "../../lib/choices"
 import {rankedProviders} from "../../lib/labels"
 
 export const NO_FREE_MODEL = "FreeRouter has no model available right now. Choose another provider, or check FreeRouter under Connections."
@@ -14,7 +15,7 @@ export const cache: {defaults: Settings | null} = {defaults: null}
 
 // From the welcome screen a new session starts on FreeRouter while one of its models is available, else on Claude.
 // From a chat (`current`) the dialog starts on what that chat uses.
-export function startChoice(defaults: Settings, providers: readonly ProviderRow[], current?: Partial<SessionChoice>,
+export function startChoice(defaults: Settings, providers: readonly ProviderRow[], current?: Partial<SessionChoice> & {auto?: boolean},
   keep?: Partial<SessionChoice>): SessionChoice {
   const free = providers.find(({id}) => id === "freemodels")
   const freeUp = free?.models?.some((model) => !free.unavailable_models?.includes(model))
@@ -23,7 +24,7 @@ export function startChoice(defaults: Settings, providers: readonly ProviderRow[
   const provider = keep?.provider || reuse?.provider || (freeUp ? "freemodels" : "claude")
   return {
     provider,
-    model: keep?.model || (reuse ? reuse.model : provider === defaults.default_provider ? defaults.default_model : "") || "",
+    model: keep?.model || (reuse ? reuse.auto ? AUTO : reuse.model : provider === defaults.default_provider ? defaults.default_model : "") || "",
     effort: keep?.effort || reuse?.effort || defaults.default_effort,
     permission_mode: keep?.permission_mode || reuse?.permission_mode || defaults.default_permission_mode,
   }

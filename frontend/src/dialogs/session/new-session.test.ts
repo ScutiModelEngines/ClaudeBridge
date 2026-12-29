@@ -17,6 +17,7 @@ test("From a chat it keeps that chat's provider unless it is unusable", () => {
   const chat = {provider: "codex", model: "sonnet"}
   expect(startChoice(defaults, rows([]), chat)).toMatchObject(chat)
   expect(startChoice(defaults, rows([], false), chat).provider).toBe("freemodels")
+  expect(startChoice(defaults, rows([]), {...chat, auto: true}).model).toBe("auto")
 })
 
 test("A provider's default model from Connections is preselected while it is available", () => {

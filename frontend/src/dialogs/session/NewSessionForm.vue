@@ -3,7 +3,7 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, w
 import type {ProviderRow, SessionFields, SessionRow, Settings, Transport} from "../../api/types"
 import type {Store} from "../../store/types"
 import {StoreKey, TransportKey} from "../../store/types"
-import {availableModels, choose, providerChoices, type Choice} from "../../lib/choices"
+import {AUTO, autoChoice, availableModels, choose, providerChoices, type Choice} from "../../lib/choices"
 import {effortMark, effortOptions, modeLabels, titleCase} from "../../lib/labels"
 import {useDialogs} from "../../ui/dialogs"
 import SelectMenu from "../../ui/SelectMenu.vue"
@@ -32,6 +32,7 @@ const providers = ref<readonly ProviderRow[]>([])
 const chosen = reactive<SessionChoice>({provider: "", model: "", effort: "", permission_mode: ""})
 const providerOptions = ref<Choice[]>([])
 const modelOptions = ref<Choice[]>([])
+const tierModel = ref("") // what an Auto session starts on, until its first request
 const effortList = ref<Choice[]>([])
 const modeList = ref<Choice[]>([])
 const cwd = ref("")
@@ -52,9 +53,11 @@ const noFreeModel = computed(() => chosen.provider === "freemodels" && modelOpti
 watch(noFreeModel, (none) => { if (none) toast("warning", NO_FREE_MODEL) })
 
 function syncModels(selected?: string) {
-  const next = availableModels(providers.value, chosen.provider, selected)
-  modelOptions.value = next.options
-  chosen.model = next.value
+  const next = availableModels(providers.value, chosen.provider, selected === AUTO ? undefined : selected)
+  const auto = autoChoice(providers.value, chosen.provider).map((choice) => ({...choice, disabled: !next.value}))
+  modelOptions.value = [...auto, ...next.options]
+  tierModel.value = next.value
+  chosen.model = selected === AUTO && auto.length && next.value ? AUTO : next.value
 }
 function onProvider(value: string) {
   chosen.provider = value
@@ -135,7 +138,8 @@ async function pickSandbox() {
 // A resumed conversation brings its own folder and settings: the server reads them from the conversation.
 async function submit(resume?: string) {
   if (creating.value || (busy.value && !resume)) return // a saved conversation does not wait for the lists of the form
-  const values: SessionFields = resume ? {resume} : {cwd: cwd.value.trim(), ...chosen}
+  const values: SessionFields = resume ? {resume} : {cwd: cwd.value.trim(), ...chosen,
+    ...(chosen.model === AUTO ? {model: tierModel.value, auto: true} : {})}
   if (!resume && (!values.cwd || !hasModel.value)) {
     if (!values.cwd) {
       toast("error", "Enter a folder path.")
@@ -184,7 +188,7 @@ async function submit(resume?: string) {
         aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button><button
         type="button" class="icon-button" data-sandbox aria-label="Run over SSH" title="Run on a Forge sandbox or another server over SSH" @click="pickSandbox"><Icon name="sandbox" /></button></span></div>
       <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
-      <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model" /></span></div>
+      <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model === AUTO ? tierModel : chosen.model" /></span></div>
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>
       <div class="field">Permission mode <SelectMenu label="Permission mode" :options="modeList" :value="chosen.permission_mode" @update:value="chosen.permission_mode = $event" /></div>
     </div>

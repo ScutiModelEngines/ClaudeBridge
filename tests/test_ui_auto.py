@@ -4,10 +4,11 @@ import asyncio
 import httpx
 
 from src.app import build_app
+from src.ui.sessions.session import Session
 from src.ui.sessions.session_manager import SessionManager
 from src.ui.sessions.tier_router import TierRouter
 from src.ui.store import Store
-from tests.ui_fakes import FakeProcess
+from tests.ui_fakes import FakeProcess, ui_request
 
 
 class Answer:
@@ -102,3 +103,19 @@ def test_settings_check_the_pair_and_the_terminal_asks_it(tmp_path, monkeypatch)
             assert await save("", "") == 200 and (await ask()).json() == {"own": True}
 
     asyncio.run(run())
+
+
+def test_a_session_can_start_on_auto(tmp_path, monkeypatch):
+    async def create(self, cwd, provider, model, effort, permission_mode, auto=False, **rest):
+        return Session("s", "S", cwd, provider, model, effort, permission_mode, "idle", 0, 0, 0, None, auto=auto)
+
+    monkeypatch.setattr(SessionManager, "create", create)
+
+    def start(**extra):
+        return ui_request(tmp_path, "POST", "/web/api/sessions", headers={"X-Bridge-UI": "1"},
+                          json={"cwd": str(tmp_path), "provider": "claude", "model": "sonnet", **extra})
+
+    started = start(auto=True)
+    assert started.status_code == 201 and started.json()["auto"] is True
+    assert start().json()["auto"] is False
+    assert start(auto="yes").status_code == 400
