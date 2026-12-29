@@ -11,7 +11,7 @@ const pinned = ref(0) // height of the heading, so the steps stick right under i
 </script>
 
 <template>
-  <section class="turn" :style="{'--pinned': pinned + 'px'}">
+  <section class="turn" :style="{'--pinned': pinned + 'px'}" :data-turn-key="node.key">
     <TurnAsk v-if="node.ask" :node="node.ask" @pinned="pinned = $event" />
     <div v-if="node.answer.length || node.work.length" class="turn-body">
       <div class="turn-answer">

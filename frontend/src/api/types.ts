@@ -128,6 +128,9 @@ export interface McpAccountFields { name: string; secrets: Record<string, string
 export interface McpFields { kind: "command" | "http" | "sse"; command?: string; args?: string[]; url?: string; secrets?: Record<string, string>; accounts?: McpAccountFields[]; strategy?: McpStrategy }
 export interface McpAccount { name: string; secrets: string[] }
 export interface McpServer { id: string; group: "built-in" | "preset" | "own"; kind?: McpFields["kind"]; command?: string; args?: string[]; url?: string; secrets?: string[]; accounts?: McpAccount[]; strategy?: McpStrategy; next_account?: string; name: string; description: string; enabled: boolean; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
+/** A check result: a state, when it was checked, and a fixed reason code (never a raw response). */
+export type McpHealthState = "healthy" | "failed" | "unverified";
+export interface McpHealth { id: string; state: McpHealthState; checked_at: number; reason: string | null }
 export interface MarketServer { repo: string; name: string; url: string; description: string; category: string; flags: string[] }
 export interface MarketPage { categories: string[]; servers: MarketServer[]; total: number; fetched_at: string }
 export interface ApiEntry { name: string; url: string; description: string; auth: string; https: string; cors: string; category: string }
@@ -204,6 +207,7 @@ export interface Transport {
   addMcp: (name: string, fields: McpFields) => Promise<{servers: McpServer[]}>;
   changeMcp: (id: string, fields: McpFields) => Promise<{servers: McpServer[]}>;
   removeMcp: (id: string) => Promise<{servers: McpServer[]}>;
+  checkMcpHealth: (id: string) => Promise<McpHealth>;
   browseMcp: (q: string, category: string) => Promise<MarketPage>;
   refreshMcp: () => Promise<MarketPage>;
   connectMcp: (repo: string) => Promise<McpConnect>;

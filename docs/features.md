@@ -41,6 +41,8 @@ Everything here is built and working.
 
 ## MCP servers
 
+- [x] Check an enabled built-in or HTTP/SSE server on demand. The check initializes MCP and lists tools without invoking them. URL checks use the first account without advancing rotation. Custom commands and external launchers remain unverified.
+
 - [x] `web_search` over FreeRouter `/v1/search` in FreeRouter sessions
 - [x] `rerank`, `decide`, `embed_texts`, `speak`, `transcribe`, `generate_image` and `generate_video` over the same routers, off until switched on
 - [x] Generated images, audio and video shown in the web UI chat
@@ -69,6 +71,16 @@ Everything here is built and working.
 - [x] `tools.probe` live check of the backend
 
 ## Web UI (`/web`)
+
+- [x] Pin a reply, add an optional note and jump back from the chat's pin list. Rewound replies are marked unavailable. Pins stay on this device for localhost and in page memory on shared servers.
+- [x] Search tool calls by name, status and file path. Identical retries retain their individual outcomes and link to the same grouped card. Missing records are marked unknown.
+
+- [x] Star models in the chat footer without switching models. The picker remembers five distinct manual choices across providers and shows those available for the current provider.
+
+- [x] Open Commands with Ctrl+K, Cmd+K or the top bar's ⌘ button. Search by action or open chat title, then use the arrow keys and Enter.
+- [x] Export Markdown saves the current chat's user and assistant text and attachment names. Visible text can include sensitive information. Tool payloads, thinking blocks and attachment bytes are omitted.
+- [x] Diagnostics previews a JSON report with bridge reachability, release version when available, platform family and provider counts. Copy or download it locally.
+- [x] Prompt library: create, edit, rename and delete named Markdown templates with {{name}} variables; insert one at the message caret without sending. Templates stay in this browser on a local address, in this tab's memory on a shared server, and the variables are asked once each.
 
 - [x] Browser sessions: one headless Claude Code process each, streamed over SSE with resume from the last event
 - [x] Chat with markdown, tool cards, diff cards, todo list, notices and a status band
@@ -109,6 +121,8 @@ Everything here is built and working.
 - [x] A finished turn folds its thinking and tool calls into one closed line that names them ("Ran 2 commands, edited a file"); a running turn shows them as they happen; a session restored after a bridge restart replays its saved conversation, as does resuming one
 - [x] The steps beside the answers hide and show with the arrow on their heading; hidden, each turn keeps one line ("39 steps 2m 42s") and the answer takes the full width. The choice covers every turn and is kept in the browser; on a narrow page each turn opens on its own
 - [x] Several waiting approvals or questions page as "1 of 3"; the tab dot, a desktop notification (else a beep and the tab title) tell of an approval, a question or a finished run
+- [x] Settings controls desktop alerts for approvals, questions and completed work. Use Mute alerts in This chat to silence one chat while keeping unread marks. Browser permission is requested only when you press Allow. Localhost saves preferences on this device. Shared servers keep them in memory until sign-out or reload.
+- [x] Each plan limit shows its time left and local reset time, recomputed when the page wakes; a missing reset time shows unknown, an expired one shows awaiting refresh, and no quota is ever inferred or extra model traffic generated
 - [x] Bypass permissions auto-allows every tool request; `AskUserQuestion` is declined with a note to continue without asking, since the web UI cannot answer it
 - [x] Chats in the side panel can be picked together: the box at the left of a row, Ctrl and Shift click, or Select in the right-click menu. "Close" then closes the open ones and leaves the rest; the bin button also moves the closed ones to the Recycle Bin
 - [x] The saved conversations list is newest first by the last request or response, with Ctrl, Shift and Ctrl+Shift selection as in Explorer and one background delete to the Recycle Bin; sessions on a router get a `ccb-providers/origin` record so they show in the list

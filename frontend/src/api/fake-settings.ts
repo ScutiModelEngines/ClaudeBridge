@@ -1,4 +1,4 @@
-import type { ApiEntry, McpFields, McpServer, MarketServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
+import type { ApiEntry, McpFields, McpHealth, McpServer, MarketServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
@@ -81,6 +81,13 @@ export const demoSettings = {
   async removeMcp(id: string) {
     mcpServers = mcpServers.filter((server) => server.id !== id);
     return demoSettings.listMcp();
+  },
+  async checkMcpHealth(id: string): Promise<McpHealth> {
+    // Offline: no process starts and no address is reached, so the answer is a fixed demo value.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const server = mcpServers.find((each) => each.id === id);
+    const state: McpHealth["state"] = !server || !server.enabled ? "unverified" : server.ready ? "healthy" : "failed";
+    return {id, state, checked_at: Math.floor(Date.now() / 1000), reason: state === "healthy" ? null : "did-not-answer"};
   },
   async browseMcp(q: string, category: string) {
     return marketPage(q, category);

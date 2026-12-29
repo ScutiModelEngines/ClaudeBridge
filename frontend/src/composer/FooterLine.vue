@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {computed, inject, ref} from "vue"
 import type {SessionPatch} from "../api/types"
-import {AUTO, autoChoice, modelChoices, providerChoices, type Choice} from "../lib/choices"
+import {AUTO, modelChoices, providerChoices, type Choice} from "../lib/choices"
 import {effortMark, effortOptions, modeLabels, modelLabel, providerLabel, titleCase} from "../lib/labels"
 import {TransportKey} from "../store/types"
+import {toast} from "../ui/toasts"
 import {actionPending, runAction} from "./actions"
 import FolderMenu from "./FolderMenu.vue"
 import FooterPicker from "./FooterPicker.vue"
+import ModelPicker from "./ModelPicker.vue"
+import {rememberSelection, toggleFavorite} from "./model-preferences"
 import StatusBand from "./StatusBand.vue"
 import {useActiveSession} from "./useActiveSession"
 
@@ -62,8 +65,8 @@ const pickers = computed<Picker[]>(() => {
     {name: "provider", field: "provider", value: provider, buttonMark: "p-" + provider,
       label: provider ? providerLabel(provider, providers) : "Provider", choices: providerChoices(providers, provider)},
     {name: "model", field: "model", value: auto ? AUTO : model, label: auto ? "Auto · " + modelName : modelName,
-      choices: [...autoChoice(providers, provider), ...modelChoices(providers, provider, model).map((choice) => unavailable.has(choice.value)
-        ? {...choice, label: choice.label + " (Unavailable)", disabled: choice.value !== model} : choice)]},
+      choices: modelChoices(providers, provider, model).map((choice) => unavailable.has(choice.value)
+        ? {...choice, label: choice.label + " (Unavailable)", disabled: choice.value !== model} : choice)},
     {name: "effort", field: "effort", value: effort, buttonMark: effort ? effortMark(effort) : "–",
       label: effort ? titleCase(effort) + " effort" : "Effort",
       choices: listed(effortOptions, effort).map((value) => ({value, label: effortMark(value) + " · " + titleCase(value) + " effort"}))},
@@ -81,26 +84,40 @@ const changing = ref(false)
 function refreshProviders(name: string) {
   if (name === "provider" || name === "model") store.actions.loadProviders({refresh: true}).catch(() => {})
 }
-async function pick(picker: Picker, value: string) {
-  if (changing.value) return
+// A choice counts as made only once the bridge accepted it; auto routing never moves recents.
+async function pick(picker: Picker, value: string): Promise<boolean> {
+  if (changing.value) return false
   changing.value = true
+  let saved = false
+  const provider = meta.value?.provider ?? ""
   await runAction(store, "patch", async (id) => {
     const patch: SessionPatch = picker.field !== "model" ? {[picker.field]: value}
       : value === AUTO ? {auto: true} : {model: value, auto: false}
     const updated = await transport.patchSession(id, patch)
     store.dispatch({type: "ui:session", session: updated})
+    saved = true
   })
+  if (saved && picker.name === "model" && value !== AUTO) rememberSelection(`${provider}:${value}`)
   changing.value = false
   requestAnimationFrame(() => refs.get(picker.name)?.refocus())
+  return saved
+}
+function star(id: string) {
+  if (!toggleFavorite(id)) toast("warning", "Could not save favorites. Try again to keep this change.")
 }
 </script>
 
 <template>
   <footer class="footer-line" aria-label="Session settings">
     <div class="row footer-choices">
-      <FooterPicker v-for="picker in pickers.slice(0, 3)" :key="picker.name" :ref="(each) => keep(picker.name, each)"
+      <template v-for="picker in pickers.slice(0, 3)" :key="picker.name">
+      <FooterPicker v-if="picker.name !== 'model'" :ref="(each) => keep(picker.name, each)"
         :name="picker.name" :choices="picker.choices" :value="picker.value" :label="picker.label" :button-mark="picker.buttonMark"
         :disabled="locked" @pick="pick(picker, $event)" @opened="refreshProviders(picker.name)" />
+      <ModelPicker v-else :ref="(each) => keep('model', each)" :provider="meta?.provider ?? ''" :model="meta?.model ?? ''" :auto="meta?.auto === true"
+        :value="pickers[1].value" :label="pickers[1].label" :disabled="locked"
+        @pick="pick(pickers[1], $event)" @star="star" @opened="refreshProviders('model')" />
+      </template>
     </div>
     <FooterPicker :ref="(each) => keep('mode', each)" name="mode" :choices="pickers[3].choices" :value="pickers[3].value"
       :label="pickers[3].label" :button-mark="pickers[3].buttonMark" :disabled="locked" @pick="pick(pickers[3], $event)" />

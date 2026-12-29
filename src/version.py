@@ -2,9 +2,18 @@
 from __future__ import annotations
 
 import hashlib
+import tomllib
 from pathlib import Path
 
 SOURCE = Path(__file__).parent
+
+
+def release_version() -> str:
+    try:
+        with (SOURCE.parent / "pyproject.toml").open("rb") as project:
+            return tomllib.load(project)["project"]["version"]
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return "unknown"
 
 
 def fingerprint(folder: Path = SOURCE) -> str:

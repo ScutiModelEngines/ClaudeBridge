@@ -24,7 +24,7 @@ from src.openai_api import OpenAIClient, openai_tiers
 from src.tiers import load_tiers
 from src.tray import windows_tray
 from src.upstream import CodexClient
-from src.version import fingerprint
+from src.version import fingerprint, release_version
 
 
 def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None, ping_interval: float = 15,
@@ -39,12 +39,13 @@ def build_app(auth_dir: Path, transport: httpx.AsyncBaseTransport | None = None,
     openai_relay = MessageRelay(OpenAIClient(http), openai_tiers, http, ping_interval)
     freemodels = FreeRouter(http)
     started = fingerprint()  # runs before the event loop serves requests
+    release = release_version()
 
     async def health(request: Request) -> Response:
         # cli.bat reads "stale": the source files changed after this process started. "login": Codex can be used.
         # "pid": the web page tells a restarted bridge from the one it left.
         return JSONResponse({"status": "ok", "pid": os.getpid(), "stale": await asyncio.to_thread(fingerprint) != started,
-                             "login": await asyncio.to_thread(codex.auth.logged_in)})
+                             "login": await asyncio.to_thread(codex.auth.logged_in)}, headers={"X-Bridge-Version": release})
 
     async def quota(request: Request) -> Response:
         # The provider-picker mod reads this. Empty until the backend has answered once.

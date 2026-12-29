@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from "vue"
+import {computed, nextTick, onMounted, onUnmounted, ref, watch} from "vue"
 import {emptyTable} from "../lib/prompt-table"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
@@ -11,6 +11,9 @@ import PromptEditor from "./PromptEditor.vue"
 import {reports} from "./reports"
 import SlashMenu from "./SlashMenu.vue"
 import TableMenu from "./TableMenu.vue"
+import PromptLibraryDialog from "./PromptLibraryDialog.vue"
+import {insertPrompt} from "./prompt-insert"
+import {clearSelection, saveSelection} from "./prompt-selection"
 import {useActiveSession} from "./useActiveSession"
 import {useAttachments} from "./useAttachments"
 import {useMessageText, type Draft} from "./useMessageText"
@@ -60,8 +63,10 @@ const placeholder = computed(() => waiting.value ? "Answer the permission reques
 function refreshCaret() {
   const box = input()
   const focus = document.activeElement
-  if (box && focus === box) caret.value = box.selectionStart === box.selectionEnd ? box.selectionStart : null
-  else caret.value = focus?.closest("#slash-menu") ? text.value.length : null
+  if (box && focus === box) {
+    caret.value = box.selectionStart === box.selectionEnd ? box.selectionStart : null
+    saveSelection(activeId.value, box.selectionStart, box.selectionEnd)
+  } else caret.value = focus?.closest("#slash-menu") ? text.value.length : null
 }
 async function toEnd(value: string) {
   setText(value)
@@ -187,6 +192,25 @@ function openReport(kind: string) {
   addMenu.value?.close()
   dialogs.open("info", kind)
 }
+// The insert runs once the modal has closed; while it is open the page behind cannot take the focus.
+const pendingInsert = ref<{text: string; selection: {start: number; end: number} | null} | null>(null)
+function insertPromptText(value: string, saved: {start: number; end: number} | null) {
+  pendingInsert.value = {text: value, selection: saved}
+}
+async function flushInsert() {
+  const job = pendingInsert.value
+  pendingInsert.value = null
+  if (!job) return
+  await insertPrompt(editor.value, job.text, job.selection)
+  refreshCaret()
+}
+function openPromptLibrary() {
+  if (locked.value) return
+  addMenu.value?.close()
+  const box = input()
+  if (box) saveSelection(activeId.value, box.selectionStart, box.selectionEnd)
+  dialogs.open("prompt-library")
+}
 function onAddKey(event: KeyboardEvent) {
   if (event.key !== "ArrowDown") return
   event.preventDefault()
@@ -205,17 +229,24 @@ function fill(id: string, draft: Draft) {
 }
 
 watch(activeId, () => {
+  pendingInsert.value = null
+  dialogs.close("prompt-library")
   history.reset()
   slash.close()
+  clearSelection()
 })
 watch(locked, (value) => { if (value) slash.close() })
 watch(text, () => nextTick(refreshCaret))
+
+onMounted(() => window.addEventListener("bridge:prompts", openPromptLibrary))
+onUnmounted(() => window.removeEventListener("bridge:prompts", openPromptLibrary))
 
 defineExpose({read, fill, focus, showSlash})
 </script>
 
 <template>
   <WaitingQueue @edit="takeQueued" />
+  <PromptLibraryDialog @insert="insertPromptText" @closed="flushInsert" />
   <form id="composer" ref="form" class="composer" aria-label="Message composer" :aria-disabled="locked"
     :data-drop="dropping ? '' : undefined" @submit.prevent="submit" @keydown="onKeydown" @paste="onPaste"
     @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
@@ -246,6 +277,7 @@ defineExpose({read, fill, focus, showSlash})
     </div>
   </form>
   <MenuPopover id="add-menu" ref="addMenu" :anchor="addButton" aria-label="Add to message">
+    <button id="insert-prompt" type="button" :disabled="locked" @click="openPromptLibrary">Insert prompt</button>
     <button id="attach-example" type="button" @click="attach">Attach files</button>
     <template v-if="narrow">
       <button type="button" @click="list(false)">Bulleted list</button>

@@ -13,3 +13,24 @@
 @media (max-width: 560px) {
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Desktop alerts and quota countdowns, added inside the Settings dialog. */
+.settings-alerts { margin-block-start: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-alerts h3 { margin-block-end: 8px; font-size: 14px; }
+.alert-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 12px; cursor: pointer; }
+.alert-switch { display: inline-flex; flex: none; position: relative; }
+.alert-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.alert-switch-thumb { width: 44px; height: 24px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); position: relative; }
+.alert-switch-thumb::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+.alert-switch input:checked ~ .alert-switch-thumb { border-color: var(--accent); background: var(--accent); }
+.alert-switch input:checked ~ .alert-switch-thumb::after { left: 23px; background: var(--accent-ink); }
+.alert-switch input:focus-visible ~ .alert-switch-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
+.alert-copy { flex: 1; min-width: 0; }
+.alert-copy small { display: block; color: var(--muted); margin-block-start: 2px; }
+.alert-permission { margin-block-start: 4px; }
+.alert-failed { margin-block-start: 12px; margin-block-end: 0; }
+.alert-failed button { margin-inline-start: 8px; }
+@media (max-width: 699px) { .alert-switch-thumb { width: 48px; height: 28px; } .alert-switch-thumb::after { width: 20px; height: 20px; } .alert-switch input:checked ~ .alert-switch-thumb::after { left: 23px; } }
+
+#mute-alerts { height: 34px; }
+#mute-alerts .icon { width: 14px; height: 14px; }

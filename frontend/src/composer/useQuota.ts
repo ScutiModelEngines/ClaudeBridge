@@ -1,18 +1,19 @@
 import {computed, inject, onUnmounted, ref, watch, type Ref} from "vue"
 import type {Quota} from "../api/types"
+import {quotaCountdown, useQuotaClock, type QuotaCountdown} from "../app/quota-clock"
 import {TransportKey, type SessionState} from "../store/types"
 
-const resetSpan = (seconds: number) => {
-  const minutes = Math.ceil(seconds / 60)
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor(minutes / 60)
-  return days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`
+/** The one-line reading under a quota ring: percent, time left and the local reset date and time. */
+export function quotaLine(count: QuotaCountdown): string {
+  if (count.status === "awaiting") return `reset · awaiting refresh${count.resetAt ? ` · ${count.resetAt}` : ""}`
+  if (count.status === "unknown") return `${count.percent}% used · reset time unknown`
+  return `${count.percent}% used · resets in ${count.remaining} · ${count.resetAt}`
 }
 
 export function useQuota(session: Ref<SessionState | undefined>, id: Ref<string | null>) {
   const transport = inject(TransportKey)!
+  const clock = useQuotaClock()
   const windows = ref<Quota["windows"]>([])
-  const now = ref(Date.now())
   const codex = computed(() => session.value?.meta.provider === "codex")
 
   async function refresh() {
@@ -28,8 +29,8 @@ export function useQuota(session: Ref<SessionState | undefined>, id: Ref<string 
   watch(() => codex.value ? `${id.value}:${session.value?.usage.finished_at ?? ""}` : "", (key) => {
     if (key) void refresh()
   }, {immediate: true})
+  // GET /quota only reads the numbers the bridge already holds; it never calls the model.
   const timer = setInterval(() => {
-    now.value = Date.now()
     if (codex.value) void refresh()
   }, 60000)
   onUnmounted(() => clearInterval(timer))
@@ -37,12 +38,9 @@ export function useQuota(session: Ref<SessionState | undefined>, id: Ref<string 
   function reading(minutes: number, name: string) {
     const window = codex.value ? windows.value.find((each) => each.window_minutes === minutes) : undefined
     if (!window) return null
-    const left = window.resets_at == null ? null : window.resets_at - now.value / 1000
-    const expired = left !== null && left <= 0
-    const percent = expired ? null : Math.round(window.used_percent)
-    const reset = expired ? "reset" : left === null ? "" : resetSpan(left)
-    const text = expired ? "reset · no new reading" : `${percent}% used${reset ? ` · resets in ${reset}` : ""}`
-    return {percent, description: `${name} limit · ${text}`, suffix: reset ? ` · ${reset}` : ""}
+    const count = quotaCountdown(window, clock.now.value)
+    const suffix = count.status === "counting" ? ` · ${count.remaining}` : count.status === "awaiting" ? " · awaiting refresh" : ""
+    return {percent: count.percent, description: `${name} limit · ${quotaLine(count)}`, suffix}
   }
   return {reading}
 }

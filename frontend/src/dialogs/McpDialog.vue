@@ -6,6 +6,7 @@ import {askConfirm, useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
 import {toast, toastError} from "../ui/toasts"
+import {useMcpHealth} from "../app/mcp-health"
 import ApiMarketplace from "./ApiMarketplace.vue"
 import McpMarketplace from "./McpMarketplace.vue"
 import McpServerForm from "./McpServerForm.vue"
@@ -14,6 +15,7 @@ import McpServerRow from "./McpServerRow.vue"
 const CACHE_KEY = "ccb.mcp.servers.2"
 
 const api = inject(TransportKey) as Transport
+const health = useMcpHealth(api)
 const dialogs = useDialogs()
 const open = computed(() => dialogs.state.mcp?.open === true)
 
@@ -56,6 +58,7 @@ function paint(servers: McpServer[]) {
   if (json === rendered) return
   rendered = json
   rows.value = servers
+  health.sync(servers)
 }
 
 async function show() {
@@ -109,6 +112,7 @@ async function onSwitch(server: McpServer, event: Event) {
         row.enabled = saved.enabled
         row.problem = saved.problem
       }
+      health.sync(servers)
       input.checked = saved.enabled
     }
   } catch (failure) {
@@ -124,6 +128,7 @@ function keep(servers: McpServer[]) {
   cached = servers
   writeCache(servers)
   paint(servers)
+  health.sync(servers)
 }
 function edit(server: McpServer) {
   editedId.value = server.id
@@ -205,7 +210,9 @@ function closeDialog() {
             </template>
             <li v-if="section.servers && !section.servers.length" class="small muted">No servers yet.</li>
             <McpServerRow v-for="server in section.servers ?? []" :key="server.id" :server="server" :saving="savingIds.has(server.id)"
-              :details-open="openIds.has(server.id)" @toggle="onSwitch(server, $event)" @details="onDetails(server.id, $event)" @edit="edit(server)" />
+              :details-open="openIds.has(server.id)" :health="health.row(server.id)"
+              @toggle="onSwitch(server, $event)" @details="onDetails(server.id, $event)" @edit="edit(server)"
+              @check="health.check(server.id)" />
           </ul>
         </section>
       </div>

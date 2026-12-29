@@ -11,7 +11,10 @@ export interface ComposerPort {
   focus: () => void;
 }
 
-export interface CardNode { kind: "card"; key: string; info?: ToolRecord; block: MessageBlock; repeat: number }
+export interface CardNode {
+  kind: "card"; key: string; info?: ToolRecord; block: MessageBlock; repeat: number;
+  calls?: {id: string; status: "Complete" | "Failed" | "Running" | "Unknown"}[];
+}
 export interface ActivityNode { kind: "activity"; key: string; cards: CardNode[] }
 export interface ThinkingNode { kind: "thinking"; key: string; text: string }
 export interface TextNode { kind: "text"; key: string; text: string }

@@ -31,11 +31,19 @@ export function cardsFor(calls: Call[]): CardNode[] {
     const signature = signatureOf(call);
     const last = cards[cards.length - 1];
     if (last && signature === previous) {
-      cards[cards.length - 1] = {...last, info: call.info, block: call.block, repeat: last.repeat + 1};
+      last.calls ??= [{id: last.key, status: callStatus(last.info)}];
+      last.calls.push({id: call.toolId, status: callStatus(call.info)});
+      last.info = call.info;
+      last.block = call.block;
+      last.repeat++;
     } else cards.push({kind: "card", key: call.toolId, info: call.info, block: call.block, repeat: 1});
     previous = signature;
   }
   return cards;
+}
+
+export function callStatus(info?: ToolRecord) {
+  return !info ? "Unknown" : info.is_error ? "Failed" : info.complete ? "Complete" : "Running";
 }
 
 const toolKinds: [string[], string, string][] = [

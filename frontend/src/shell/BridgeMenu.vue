@@ -3,6 +3,9 @@ import {inject, ref} from "vue"
 import {cache} from "../dialogs/session/new-session"
 import {TransportKey} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
+import {clearPromptLibraryOnSignOut} from "../composer/usePromptLibrary"
+import {clearAlertSettingsMemory} from "../app/alert-settings"
+import {clearAlertsOnSignOut} from "../app/alerts"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 import {toastError} from "../ui/toasts"
@@ -31,6 +34,9 @@ function toggle() {
 async function signOut() {
   try {
     await api.signOut()
+    clearPromptLibraryOnSignOut()
+    clearAlertSettingsMemory()
+    clearAlertsOnSignOut()
     location.reload()
   } catch (failure) {
     toastError(failure)

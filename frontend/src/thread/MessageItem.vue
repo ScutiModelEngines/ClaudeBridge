@@ -5,6 +5,7 @@ import ActivityBlock from "./ActivityBlock.vue"
 import AttachmentTile from "./AttachmentTile.vue"
 import MarkdownBlock from "./MarkdownBlock.vue"
 import MessageActions from "./MessageActions.vue"
+import PinNoteField from "./PinNoteField.vue"
 import ThinkingBlock from "./ThinkingBlock.vue"
 import {ThreadKey, type MessageNode} from "./types"
 
@@ -22,7 +23,7 @@ const caretInText = computed(() => props.node.caret && !attachments.value.length
 </script>
 
 <template>
-  <article class="message assistant" :class="{continued: !node.named}">
+  <article class="message assistant" :class="{continued: !node.named}" :data-message-id="node.message.message_id">
     <div v-if="node.named" class="message-heading">ClaudeBridge<time v-if="sent" class="small muted">{{ sent }}</time></div>
     <template v-for="(part, index) in node.parts" :key="part.key">
       <ThinkingBlock v-if="part.kind === 'thinking'" :node="part" />
@@ -34,6 +35,7 @@ const caretInText = computed(() => props.node.caret && !attachments.value.length
       <AttachmentTile v-for="(block, index) in attachments" :key="index" :block="block" />
     </div>
     <MessageActions v-if="node.turn" :message="node.message" :turn="node.turn" :user="false" />
+    <PinNoteField v-if="node.turn && node.message.message_id" :message-id="node.message.message_id" />
     <span v-if="node.caret && !caretInText" class="caret" aria-hidden="true"></span>
   </article>
 </template>

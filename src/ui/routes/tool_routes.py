@@ -11,7 +11,7 @@ from starlette.routing import BaseRoute, Route
 
 from src import api_marketplace
 from src.errors import BridgeError
-from src.mcp_servers import marketplace, own_servers
+from src.mcp_servers import health, marketplace, own_servers
 from src.mcp_servers.catalog import add_own, fixed_ids, remove_own, set_enabled, states_with_descriptors
 from src.ui.request_fields import json_body
 from src.ui.sandbox.place import is_sandbox
@@ -68,6 +68,21 @@ async def mcp_change(request: Request) -> Response:
 
 async def mcp_remove(request: Request) -> Response:
     return await _saved(remove_own, request.path_params["id"])
+
+
+def known_ids() -> set[str]:
+    return fixed_ids() | set(own_servers.load())
+
+
+async def mcp_health(request: Request) -> Response:
+    """Check one configured server over the trusted launch path; runs no tool and changes nothing."""
+    body = await json_body(request, {"id"})
+    server_id = body.get("id")
+    if not isinstance(server_id, str) or not server_id or len(server_id) > 32:
+        raise BridgeError(400, "id must be a server name.")
+    if server_id not in await asyncio.to_thread(known_ids):
+        raise BridgeError(404, "MCP server not found.")
+    return JSONResponse(await health.check(server_id))
 
 
 async def mcp_marketplace(request: Request) -> Response:
@@ -130,6 +145,7 @@ def tool_routes() -> list[BaseRoute]:
         Route("/skills", skills),
         Route("/mcp", mcp_list),
         Route("/mcp", mcp_add, methods=["POST"]),
+        Route("/mcp/health", mcp_health, methods=["POST"]),
         Route("/mcp/marketplace", mcp_marketplace),
         Route("/mcp/marketplace/refresh", mcp_marketplace_refresh, methods=["POST"]),
         Route("/mcp/marketplace/connect", mcp_marketplace_connect, methods=["POST"]),

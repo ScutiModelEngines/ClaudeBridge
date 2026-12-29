@@ -4,11 +4,15 @@ import {runAction} from "../composer/actions"
 import {canSend} from "../store/store"
 import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
+import {toast} from "../ui/toasts"
 import ChatSearch from "./ChatSearch.vue"
 import EmptyChat from "./EmptyChat.vue"
 import {buildHistory} from "./history-model"
 import LiveRun from "./LiveRun.vue"
+import PinList from "./PinList.vue"
+import {findCard, findMessage, revealTarget} from "./reveal-target"
 import {reuse} from "./stable"
+import ToolSearch from "./ToolSearch.vue"
 import TurnItem from "./TurnItem.vue"
 import {groupTurns, type TurnNode} from "./turns"
 import {ThreadKey, type ComposerPort, type ThreadContext} from "./types"
@@ -22,6 +26,10 @@ const store = inject(StoreKey)!
 const thread = ref<HTMLElement>()
 const history = ref<HTMLElement>()
 const search = ref<InstanceType<typeof ChatSearch>>()
+const toolSearch = ref<InstanceType<typeof ToolSearch>>()
+const pinList = ref<InstanceType<typeof PinList>>()
+const toolSearchButton = ref<HTMLButtonElement>()
+const toolsOpen = ref(false)
 
 const sessionId = computed(() => store.state.activeId)
 const session = computed(() => sessionId.value === null ? undefined : store.state.byId[sessionId.value])
@@ -78,6 +86,8 @@ const {atEnd, sync, jump} = useThreadScroll({
 
 watch(sessionId, () => {
   search.value?.close()
+  toolSearch.value?.close()
+  toolsOpen.value = false
   ui.cards.clear()
   ui.thinking.clear()
   ui.folds.clear()
@@ -90,17 +100,42 @@ watch(() => session.value?.messages.length, () => {
   }
 })
 
+async function jumpToMessage(messageId: string) {
+  const ok = await revealTarget(history.value, findMessage(history.value, messageId))
+  if (!ok) toast("warning", "That pinned reply is no longer in this chat.")
+}
+
+async function jumpToCard(turnKey: string, cardKey: string) {
+  const ok = await revealTarget(history.value, findCard(history.value, turnKey, cardKey))
+  if (!ok) toast("warning", "That tool call is no longer in this chat.")
+}
+
+function onSearchToggle(open: boolean, restoreFocus: boolean) {
+  if (open) toolSearch.value?.close()
+  emit("search-toggle", open, restoreFocus)
+}
+
+function onToolSearchToggle(open: boolean, restoreFocus: boolean) {
+  toolsOpen.value = open
+  if (open) search.value?.close()
+  if (!open && restoreFocus) toolSearchButton.value?.focus()
+}
+
 defineExpose({
   fresh,
   toggleSearch: () => search.value?.toggle(),
   closeSearch: (restoreFocus = false) => search.value?.close(restoreFocus),
+  togglePins: () => pinList.value?.toggle(),
+  toggleToolSearch: () => toolSearch.value?.toggle(),
   jumpToLatest: jump
 })
 </script>
 
 <template>
   <ChatSearch ref="search" :thread="thread" :history="history"
-    @toggle="(open, restoreFocus) => emit('search-toggle', open, restoreFocus)" />
+    @toggle="onSearchToggle" />
+  <ToolSearch ref="toolSearch" :turns="model.turns" @toggle="onToolSearchToggle" @jump="jumpToCard" />
+  <PinList ref="pinList" @jump="jumpToMessage" />
   <section ref="thread" class="thread" id="thread" :data-wide="wide" aria-label="Conversation history" tabindex="0" @scroll.passive="sync">
     <div ref="history" id="history">
       <TurnItem v-for="turn in model.turns" :key="sessionId + turn.key" :node="turn" />
@@ -121,4 +156,20 @@ defineExpose({
   </section>
   <button type="button" class="jump-latest" id="jump-latest" aria-controls="thread" title="Jump to latest" aria-label="Jump to latest"
     :hidden="!session || atEnd" @click="jump"><Icon name="down" /></button>
+  <button v-if="!model.empty" ref="toolSearchButton" type="button" class="tool-search-button" id="tool-search-button"
+    aria-controls="tool-search" :aria-expanded="toolsOpen" aria-label="Search tool calls" title="Search tool calls"
+    @click="toolSearch?.toggle()"><Icon name="terminal" /></button>
 </template>
+
+<style scoped>
+.tool-search-button {
+  grid-area: 2 / 1; align-self: end; justify-self: end; z-index: 1; display: grid; place-items: center;
+  width: 34px; height: 34px; margin: 0 calc(var(--side) + var(--sb)) 50px 0; padding: 0; border-radius: 50%;
+  background: var(--hover); color: var(--accent);
+}
+.tool-search-button .icon { width: 15px; height: 15px; }
+.tool-search-button[aria-expanded=true] { background: var(--accent-soft); }
+@media (max-width: 699px) {
+  .tool-search-button { width: 44px; height: 44px; margin-block-end: 60px; }
+}
+</style>

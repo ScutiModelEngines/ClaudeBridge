@@ -3,6 +3,7 @@ import {computed, inject, ref} from "vue"
 import {StoreKey} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
+import {alertSettings} from "../app/alert-settings"
 import SelectMenu from "../ui/SelectMenu.vue"
 import {toastError} from "../ui/toasts"
 import {press} from "../ui/usePress"
@@ -22,6 +23,15 @@ const dialogs = useDialogs()
 const {chatOpen, toggleChat} = useSidePanel()
 const session = computed(() => store.state.byId[store.state.activeId ?? ""])
 const started = computed(() => !isNewChatId(store.state.activeId, store.state))
+const settings = alertSettings()
+const muted = computed(() => Boolean(settings.state.muted[store.state.activeId ?? ""]))
+function toggleMuted() {
+  const id = store.state.activeId ?? ""
+  const next = {...settings.state.muted}
+  if (next[id]) delete next[id]
+  else next[id] = true
+  if (!settings.saveAlerts({...settings.snapshot(), muted: next})) toastError(new Error("Could not save the mute setting. Try again."))
+}
 const context = computed(() => session.value?.context.window ? session.value.context : undefined)
 const percent = computed(() => Math.max(0, Math.min(100, context.value?.percent ?? 0)))
 const parts = computed(() => (context.value?.categories ?? [])
@@ -85,6 +95,7 @@ async function changeFolder() {
           <button ref="compactButton" type="button" id="compact-now" @click="compact"><Icon name="retry" /><span ref="compactLabel">Compact now</span><small v-if="compacted" class="muted">{{ compacted }}</small></button>
           <button type="button" id="chat-search-button" aria-controls="chat-search" :aria-expanded="searchOpen === true" @click="emit('search-chat')"><Icon name="search" />Search this chat</button>
           <button type="button" id="share-button" @click="dialogs.open('share')"><Icon name="share" />Share</button>
+          <button type="button" id="mute-alerts" :aria-pressed="muted" @click="toggleMuted"><Icon :name="muted ? 'speaker' : 'bell'" /><span>{{ muted ? "Unmute alerts" : "Mute alerts" }}</span><small class="muted">{{ muted ? "on" : "off" }}</small></button>
           <button type="button" id="change-folder" :title="session.meta.cwd" :disabled="folderBusy" :aria-busy="folderBusy" @click="changeFolder">
             <span v-if="folderBusy" class="spinner" aria-hidden="true" /><Icon v-else name="folder" />Change folder<small class="muted">{{ folderName(session.meta.cwd) }}</small>
           </button>

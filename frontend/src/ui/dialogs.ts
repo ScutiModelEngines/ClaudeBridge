@@ -4,6 +4,7 @@ export type DialogName =
   | "new-session" | "settings" | "end-session" | "confirm"
   | "attachment-preview" | "info" | "share" | "mcp"
   | "connections" | "workflow" | "environment" | "folder" | "sandbox" | "password"
+  | "prompt-library"
 
 export interface ConfirmOptions {
   title: string

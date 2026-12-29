@@ -4,6 +4,7 @@ import {diffFor, inputText, outputText} from "../lib/diff"
 import Icon from "../ui/Icon.vue"
 import DiffView from "./DiffView.vue"
 import {resolvedTool} from "./tool-calls"
+import {toolMeta} from "./tool-history"
 import {ThreadKey, type CardNode} from "./types"
 
 const props = defineProps<{node: CardNode}>()
@@ -12,11 +13,12 @@ const bodyId = useId()
 
 const tool = computed(() => {
   const data = resolvedTool(props.node.block, props.node.info)
-  const name = String(data.name ?? "Tool")
+  const meta = toolMeta(props.node)
+  const name = meta.name
   const input = data.input as {file_path?: unknown; command?: unknown} | undefined
   const diff = diffFor(name, input)
-  const status = data.is_error ? "Failed" : data.complete ? "Complete" : "Running"
-  const path = diff?.path ?? (typeof input?.file_path === "string" ? input.file_path : undefined)
+  const status = meta.status
+  const path = meta.path
   const compact = String(path ?? input?.command ?? inputText(input)).replace(/\s+/g, " ").trim().slice(0, 80)
   return {
     name, input, diff, status, isPath: path !== undefined, error: !!data.is_error,
@@ -35,7 +37,7 @@ function toggle() {
 
 <template>
   <article :class="tool.diff ? 'diff-card' : 'tool-card'" :data-status="tool.status.toLowerCase()"
-    :data-tool="tool.name" :data-repeat="node.repeat">
+    :data-tool="tool.name" :data-repeat="node.repeat" :data-card-key="node.key">
     <button type="button" class="card-toggle" :aria-controls="bodyId" :aria-expanded="open" @click="toggle">
       <Icon name="chevron" extra="chevron" />
       <span v-if="working" class="spinner" aria-hidden="true"></span>

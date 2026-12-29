@@ -3,12 +3,14 @@ import {computed, onUnmounted, ref} from "vue"
 import {shortCount} from "../lib/format"
 import {isNewChatId} from "../shell/new-chats"
 import MetricRing from "./MetricRing.vue"
+import {alertSettings} from "../app/alert-settings"
 import {useActiveSession} from "./useActiveSession"
 import {useQuota} from "./useQuota"
 
 const emit = defineEmits<{"show-context": []}>()
 const {store, activeId, session} = useActiveSession()
 const {reading} = useQuota(session, activeId)
+const settings = alertSettings().state
 
 const metrics = computed(() => {
   const context = session.value?.context
@@ -16,6 +18,7 @@ const metrics = computed(() => {
   const list = [{key: "chat-context", label: "Ctx", button: !isNewChatId(activeId.value, store.state), percent, suffix: "", description: percent === null
     ? "Context: no reading yet"
     : `Context: ${percent}% · ${shortCount(context!.used)} / ${shortCount(context!.window)} tokens`}]
+  if (!settings.visible) return list
   for (const [key, label, minutes, name] of [["chat-limit-five", "5h", 300, "5 hour"], ["chat-limit-weekly", "7d", 10_080, "weekly"]] as const) {
     const limit = reading(minutes, name)
     if (limit) list.push({key, label, button: false, ...limit, percent: limit.percent})

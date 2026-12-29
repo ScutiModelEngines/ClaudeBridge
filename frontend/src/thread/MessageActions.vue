@@ -3,9 +3,11 @@ import {computed, inject, ref} from "vue"
 import {clock} from "../lib/format"
 import {StoreKey, type SessionMessage} from "../store/types"
 import {copyText} from "../ui/clipboard"
+import {askConfirm} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {press, pressOnly} from "../ui/usePress"
 import {filesOf, textOf} from "./message-text"
+import {isPinned, needsUnpinConfirm, pinsFor, togglePinned, unpin} from "./pin-notes"
 import {ThreadKey} from "./types"
 
 const props = defineProps<{message: SessionMessage; turn: SessionMessage[]; user: boolean}>()
@@ -76,18 +78,20 @@ function edit(event: Event) {
   }
 }
 
-const pinKey = () => "bridge-pins:" + thread.sessionId
-function readPins(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem(pinKey()) ?? "[]")) } catch { return new Set() }
-}
-const pinned = ref(readPins().has(props.message.message_id ?? ""))
-function pin() {
+const pinned = computed(() => isPinned(thread.sessionId, props.message.message_id))
+async function pin(event: Event) {
+  pressOnly(button(event))
   const id = props.message.message_id
-  if (!id) return
-  const set = readPins()
-  if (!set.delete(id)) set.add(id)
-  localStorage.setItem(pinKey(), JSON.stringify([...set]))
-  pinned.value = set.has(id)
+  const sessionId = thread.sessionId
+  if (!id || !sessionId) return
+  const pins = pinsFor(sessionId)
+  if (needsUnpinConfirm(pins, id)) {
+    const ok = await askConfirm({title: "Unpin this reply?", text: "Its note will be removed with the pin.", label: "Unpin", run: () => {}})
+    if (!ok) return
+    unpin(sessionId, id)
+    return
+  }
+  togglePinned(sessionId, id)
 }
 
 const speaking = ref(false)
@@ -115,8 +119,8 @@ const steered = computed(() => !!props.message.steered)
     <button type="button" class="icon-button msg-action" title="Fork conversation" aria-label="Fork conversation"
       @click="fork"><Icon name="fork" /></button>
     <template v-if="!user">
-      <button type="button" class="icon-button msg-action" title="Pin" aria-label="Pin" :aria-pressed="pinned"
-        @click="pin"><Icon name="pin" /></button>
+      <button type="button" class="icon-button msg-action" :title="pinned ? 'Unpin' : 'Pin'" :aria-label="pinned ? 'Unpin' : 'Pin'"
+        :aria-pressed="pinned" @click="pin"><Icon name="pin" /></button>
       <button type="button" class="icon-button msg-action" title="Read aloud" aria-label="Read aloud"
         :aria-pressed="speaking" @click="speak"><Icon name="speaker" /></button>
       <span class="small muted msg-time">{{ ago() }}</span>

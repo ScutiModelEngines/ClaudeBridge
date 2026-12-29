@@ -40,6 +40,13 @@
 .mcp-info summary { list-style-position: inside; padding: 4px 8px; margin-inline: -8px; border-radius: var(--radius); }
 .mcp-info details ul { margin: 2px 0 0; padding-inline-start: 24px; }
 
+.mcp-health { margin: 2px 0 0; font-size: 12px; min-height: 14px; color: var(--muted); }
+.mcp-health[data-state="healthy"] { color: var(--positive); }
+.mcp-health[data-state="failed"] { color: var(--error); }
+.mcp-check { flex: none; }
+.mcp-check:disabled { cursor: default; }
+.mcp-check .spinner { width: 14px; height: 14px; }
+
 .mcp-switch { display: inline-flex; flex: none; cursor: pointer; }
 .mcp-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .mcp-switch-thumb { width: 44px; height: 24px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); position: relative; }
