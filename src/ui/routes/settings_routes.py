@@ -16,6 +16,7 @@ from src.server.mode import SERVER
 from src.tiers import ROOT
 from src.ui.folder_dialog import pick_folder
 from src.ui.providers.provider_ids import in_use
+from src.ui.recent_folders import RecentFolders
 from src.ui.request_fields import folder_field, json_body, text_field
 from src.ui.routes.freemodels_check import check_model
 from src.ui.sandbox.folders import listing as sandbox_listing
@@ -40,12 +41,14 @@ async def _default_folder() -> str:
 class SettingsRoutes:
     def __init__(self, store: Store) -> None:
         self._store = store
+        self._folders = RecentFolders(store)
 
     def routes(self) -> list[BaseRoute]:
         return [
             Route("/settings", self.settings),
             Route("/settings", self.save, methods=["PUT"]),
             Route("/folder", self.folder, methods=["POST"]),
+            Route("/recent-folders", self.remember_folder, methods=["POST"]),
         ]
 
     async def current(self) -> dict:
@@ -65,7 +68,8 @@ class SettingsRoutes:
 
     async def settings(self, request: Request) -> Response:
         # `server`: the page then offers to sign out and to change the password.
-        return JSONResponse({**await self.current(), **({"server": True} if SERVER else {})})
+        return JSONResponse({**await self.current(), "recent_folders": await self._folders.list(),
+                             **({"server": True} if SERVER else {})})
 
     async def save(self, request: Request) -> Response:
         body = await json_body(request, set(DEFAULT_SETTINGS))
@@ -81,6 +85,14 @@ class SettingsRoutes:
         except OSError:
             raise BridgeError(503, "Unable to save UI settings.") from None
         return await self.settings(request)
+
+    async def remember_folder(self, request: Request) -> Response:
+        body = await json_body(request, {"cwd"})
+        try:
+            await self._folders.add(await folder_field(body.get("cwd")))
+        except OSError:
+            raise BridgeError(503, "Unable to save the recent folders.") from None
+        return JSONResponse({"folders": await self._folders.list()})
 
     async def folder(self, request: Request) -> Response:
         body = await json_body(request, {"start", "name"})

@@ -47,6 +47,7 @@ def _write(path: Path, value: dict | list) -> None:
 
 class Store:
     def __init__(self, directory: Path) -> None:
+        self.directory = directory
         self._settings = directory / "settings.json"
         self._sessions = directory / "sessions.json"
         self._workflows = directory / "workflows.json"

@@ -90,6 +90,10 @@ export const demoSettings = {
     return { path: null, listing: { path, parent: path === "/projects" ? null : path.slice(0, path.lastIndexOf("/")),
       folders: names.map((each) => ({ name: each, path: `${path}/${each}` })) } };
   },
+  async rememberFolder(cwd: string) {
+    settings.recent_folders = [cwd, ...settings.recent_folders.filter((folder) => folder !== cwd)].slice(0, 10);
+    return { folders: settings.recent_folders };
+  },
   async listSandboxes() {
     return sandboxes;
   },

@@ -7,3 +7,5 @@
 .folder-empty { padding: 8px; }
 .folder-new { gap: 8px; }
 .folder-new input { flex: 1; min-width: 0; }
+.recent-folders .menu-items button { display: flex; overflow-wrap: anywhere; }
+.recent-folders .menu-items .icon { flex: none; margin-top: 2px; }

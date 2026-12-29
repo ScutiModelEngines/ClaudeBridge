@@ -78,6 +78,7 @@ export const rows: Record<string, SessionRow> = {
 
 export const settings = {
   default_cwd: rows.demo.cwd,
+  recent_folders: ["D:\\Work\\ServiceHub", "forge://projects/workspace", "D:\\Work\\ClaudeBridge", "D:\\Work\\A client with a long name\\Applications\\Reporting dashboard\\frontend"],
   default_provider: "codex",
   default_model: "sonnet",
   default_effort: "medium",

@@ -37,6 +37,7 @@ export const applyUpdate: Transport["applyUpdate"] = () => request("update", "PO
 export const updateLog: Transport["updateLog"] = () => request("update/log");
 export const testRoute: Transport["testRoute"] = (provider: string, model?: string) =>
   request("test", "POST", model ? { provider, model } : { provider });
+export const rememberFolder: Transport["rememberFolder"] = (cwd: string) => request("recent-folders", "POST", { cwd });
 export const pickFolder: Transport["pickFolder"] = (start: string, name?: string) => request("folder", "POST", { start, name });
 export const listSandboxes: Transport["listSandboxes"] = () => request("sandboxes");
 export const addSandbox: Transport["addSandbox"] = (fields) => request("sandboxes", "POST", fields);
@@ -110,6 +111,7 @@ export const live: Transport = {
   updateLog,
   testRoute,
   pickFolder,
+  rememberFolder,
   listSandboxes,
   addSandbox,
   changeSandbox,

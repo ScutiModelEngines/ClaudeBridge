@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import type { Attachment, Event, ProviderRow, SessionFields, SessionRow, Transport } from "../api/types";
 import { chooseFolder } from "../dialogs/folder/choose-folder";
+import { rememberFolder } from "../dialogs/folder/recent-folders";
 import type { SessionState, Store, StoreState } from "./types";
 import { canSend, dispatchEvent, eventStart, type PermissionRequest, type SessionMessage, type StoreCtx } from "./store-events";
 
@@ -267,6 +268,7 @@ export function createStore(transport: Transport): Store {
       const path = folder ?? await chooseFolder(api, state.byId[id].meta.cwd ?? "");
       if (!path) return;
       snapshot(await api.patchSession(id, {cwd: path}));
+      rememberFolder(api, path).catch(() => {}); // the chat has moved already
       notify();
     },
     async setAutoCompact(percent: number): Promise<void> {

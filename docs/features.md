@@ -99,6 +99,7 @@ Everything here is built and working.
 - [x] The message box paints `/commands`, `@paths`, `code`, **bold**, *italic* and fenced code blocks while you type; three backticks at the start of a line add the closing fence
 - [x] Bulleted and numbered lists and tables in the message box and in an edited request: buttons, Shift+Enter for the next item or row, Tab and Shift+Tab to indent or to walk the cells; cells copied from a spreadsheet become a table. The table button picks a size for a new table, and adds or deletes rows and columns of the one with the caret; the × at the edge of a row or column deletes it, and Ctrl+Z brings it back. Lists are indented with a smaller line height, and code has its own smaller font. The message is sent as Markdown
 - [x] Answers show charts, drawings and small pages (`svg artifact` and `html artifact` blocks) and files of the project folder in place
+- [x] The new session form starts on the folder chosen last, also when no session was started there, and a clock button lists the 10 recent folders
 - [x] The message box slash menu lists built-in commands and the Claude Code skills for the session folder, with an autocomplete placeholder that Tab, Enter or Right Arrow accepts
 - [x] Up in an empty message box loads earlier user messages; Up and Down step through them with a position counter
 - [x] Context and plan-limit rings in the chat header reveal their labels and reset times on hover; the context ring opens "This chat" in the side panel

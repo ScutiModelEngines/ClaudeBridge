@@ -112,6 +112,7 @@ export interface Skill { name: string; description: string }
 export interface Settings {
   server?: boolean; // the server version, which has a password
   default_cwd: string;
+  recent_folders?: string[]; // newest first
   default_provider: string;
   default_model: string;
   default_effort: string;
@@ -173,6 +174,7 @@ export interface Transport {
   applyUpdate: () => Promise<void>;
   updateLog: () => Promise<{ log: string }>;
   testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
+  rememberFolder: (cwd: string) => Promise<{ folders: string[] }>;
   pickFolder: (start: string, name?: string) => Promise<{ path: string | null; listing?: FolderListing }>;
   listSandboxes: () => Promise<SshConnections>;
   addSandbox: (fields: SshFields) => Promise<SshConnections>;

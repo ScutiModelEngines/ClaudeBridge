@@ -1,5 +1,6 @@
 import {onUnmounted, ref} from "vue"
 import type {Transport} from "../api/types"
+import {recentFolders} from "../dialogs/folder/recent-folders"
 import {cache} from "../dialogs/session/new-session"
 import {activeTabKey} from "../shell/layout"
 import type {Store} from "../store/types"
@@ -18,7 +19,10 @@ export function useStartup(store: Store, transport: Transport, fake: boolean) {
   }
 
   async function load() {
-    transport.getSettings().then((defaults) => { cache.defaults ??= defaults }).catch(() => {})
+    transport.getSettings().then((defaults) => {
+      cache.defaults ??= defaults
+      recentFolders.value = defaults.recent_folders ?? []
+    }).catch(() => {})
     const [list, catalog] = await Promise.allSettled([transport.listSessions(), store.actions.loadProviders()])
     loading.value = false
     if (catalog.status === "rejected") fail(catalog.reason)

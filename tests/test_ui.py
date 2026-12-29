@@ -107,6 +107,28 @@ def test_default_folder_and_folder_dialog(tmp_path, monkeypatch):
     assert ui_request(tmp_path, "POST", "/web/api/folder", json={"start": "D:/a"}, headers=same).json() == {"path": "D:/a/picked"}
 
 
+def test_recent_folders_keep_the_last_ten_chosen(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.ui.recent_folders.recent_conversations", lambda known: [{"cwd": str(tmp_path / "chat")}])
+    same = {"origin": "http://127.0.0.1:29654", "x-bridge-ui": "1"}
+
+    def remember(folder):
+        return ui_request(tmp_path, "POST", "/web/api/recent-folders", json={"cwd": str(folder)}, headers=same)
+    folders = [tmp_path / name for name in ("chat", *(f"f{number}" for number in range(11)))]
+    for folder in folders:
+        folder.mkdir()
+    # Before the first choice they come from the saved conversations.
+    assert ui_request(tmp_path, "GET", "/web/api/settings").json()["recent_folders"] == [str(folders[0])]
+    for folder in folders[1:]:
+        assert remember(folder).status_code == 200
+    assert remember(f"{folders[5]}/").status_code == 200  # the same folder, written another way
+    assert remember("forge://projects/workspace").status_code == 200
+    assert remember(tmp_path / "missing").status_code == 400
+    folders[11].rmdir()
+    found = ui_request(tmp_path, "GET", "/web/api/settings").json()["recent_folders"]
+    assert found[:2] == ["forge://projects/workspace", f"{folders[5]}/"]
+    assert found[2:] == [str(folders[number]) for number in (10, 9, 8, 7, 6, 4, 3)]
+
+
 def test_web_ui_skill_discovery(tmp_path, monkeypatch):
     from src.ui.skills import discover_skills
     config = tmp_path / "config"

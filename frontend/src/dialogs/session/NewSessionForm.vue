@@ -10,7 +10,9 @@ import SelectMenu from "../../ui/SelectMenu.vue"
 import Icon from "../../ui/Icon.vue"
 import {toast, toastError} from "../../ui/toasts"
 import {chooseFolder} from "../folder/choose-folder"
-import {chooseSandbox} from "../sandbox/choose-sandbox"
+import {recentFolders, rememberFolder} from "../folder/recent-folders"
+import RecentFoldersButton from "../folder/RecentFoldersButton.vue"
+import {chooseSandbox, isSandbox} from "../sandbox/choose-sandbox"
 import HistoryList from "./HistoryList.vue"
 import TestButton from "./TestButton.vue"
 import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
@@ -70,7 +72,7 @@ function fill(defaults: Settings, list: readonly ProviderRow[], keep?: Partial<S
   modeList.value = Object.entries(modeLabels).map(([value, label]) => ({value, label, mark: "m-" + value}))
   chosen.effort = choose(effortList.value, start.effort)
   chosen.permission_mode = choose(modeList.value, start.permission_mode)
-  if (!keep) cwd.value = props.folder ?? defaults.default_cwd ?? ""
+  if (!keep) cwd.value = props.folder ?? (recentFolders.value[0] || defaults.default_cwd || "")
 }
 
 async function load() {
@@ -85,6 +87,7 @@ async function load() {
     const [defaults, list] = await Promise.all([api.getSettings(), store.actions.loadProviders({refresh: true})])
     if (!alive) return
     cache.defaults = defaults
+    recentFolders.value = defaults.recent_folders ?? []
     if (!cached) fill(defaults, list)
     else if (JSON.stringify(list) !== JSON.stringify(providers.value)) fill(defaults, list, {...chosen})
   } catch (failure) {
@@ -97,16 +100,25 @@ async function load() {
 onMounted(load)
 onBeforeUnmount(() => { alive = false })
 
+// Saved at once: the next form starts on it, also when this one is cancelled.
+function useFolder(folder: string) {
+  cwd.value = folder
+  cwdInvalid.value = false
+  if (folder) rememberFolder(api, folder).catch(toastError)
+}
+// A typed path may be wrong or half done: starting the session reports that.
+function onTyped() {
+  const folder = cwd.value.trim()
+  if (folder) rememberFolder(api, folder).catch(() => {})
+}
+
 // The browser cannot read a folder path, so the bridge opens the Windows folder dialog or lists its folders.
 async function browse() {
   if (browseBusy.value) return
   browseBusy.value = true
   try {
     const path = await chooseFolder(api, cwd.value)
-    if (path && alive) {
-      cwd.value = path
-      cwdInvalid.value = false
-    }
+    if (path && alive) useFolder(path)
   } catch (failure) {
     if (alive) toastError(failure)
   } finally {
@@ -117,8 +129,7 @@ async function browse() {
 async function pickSandbox() {
   const folder = await chooseSandbox(cwd.value)
   if (folder === null || !alive) return
-  cwd.value = folder || cache.defaults?.default_cwd || ""
-  cwdInvalid.value = false
+  useFolder(folder || recentFolders.value.find((each) => !isSandbox(each)) || cache.defaults?.default_cwd || "")
 }
 
 // A resumed conversation brings its own folder and settings: the server reads them from the conversation.
@@ -141,6 +152,7 @@ async function submit(resume?: string) {
   const slowTimer = inline ? setTimeout(() => { slow.value = true }, 460) : undefined // as soon as the card is off
   try {
     const session = await store.actions.createSession(values)
+    if (values.cwd) rememberFolder(api, values.cwd).catch(() => {}) // the session has started already
     if (inline) await sessionLoaded(store, session.id)
     emit("created", session)
   } catch (failure) {
@@ -166,11 +178,11 @@ async function submit(resume?: string) {
     </div>
     <HistoryList :busy="creating" :opening="opening" @resume="submit($event)" />
     <div class="fields">
-      <label class="folder-field">Folder <span class="row"><input ref="cwdInput" v-model="cwd" name="cwd" required autofocus
-        :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false"><button
+      <div class="folder-field field">Folder <span class="row"><input ref="cwdInput" v-model="cwd" name="cwd" aria-label="Folder" required autofocus
+        :aria-invalid="cwdInvalid || undefined" :readonly="cwdReadOnly" @input="cwdInvalid = false" @change="onTyped"><RecentFoldersButton :value="cwd" :anchor="cwdInput" @choose="useFolder" /><button
         type="button" class="icon-button" data-browse :disabled="browseBusy" :data-busy="browseBusy ? '' : undefined"
         aria-label="Browse for a folder" title="Browse for a folder" @click="browse"><Icon name="folder" /><span v-if="browseBusy" class="spinner"></span></button><button
-        type="button" class="icon-button" data-sandbox aria-label="Run over SSH" title="Run on a Forge sandbox or another server over SSH" @click="pickSandbox"><Icon name="sandbox" /></button></span></label>
+        type="button" class="icon-button" data-sandbox aria-label="Run over SSH" title="Run on a Forge sandbox or another server over SSH" @click="pickSandbox"><Icon name="sandbox" /></button></span></div>
       <div class="folder-field field">Provider <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Provider" :options="providerOptions" :value="chosen.provider" @update:value="onProvider" /></span><TestButton kind="provider" :provider="chosen.provider" /></span></div>
       <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model" /></span></div>
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>
