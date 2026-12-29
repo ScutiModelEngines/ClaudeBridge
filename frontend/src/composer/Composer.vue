@@ -193,9 +193,10 @@ function onAddKey(event: KeyboardEvent) {
   addMenu.value?.open(addButton.value)
   addMenu.value?.focusFirst()
 }
-function takeQueued(value: string) {
-  setText([value, markdown()].filter(Boolean).join("\n"))
-  input()?.focus()
+function takeQueued(id: string, value: string) {
+  const draft = read(id)
+  fill(id, {...draft, text: [value, draft.text].filter(Boolean).join("\n")})
+  if (id === activeId.value) input()?.focus()
 }
 // The thread's "Retry from here" reads the box, fills it, and may put the old content back.
 function fill(id: string, draft: Draft) {

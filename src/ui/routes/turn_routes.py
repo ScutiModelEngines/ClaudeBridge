@@ -50,7 +50,7 @@ class TurnRoutes:
         return Response(status_code=204)
 
     async def unqueue(self, request: Request) -> Response:
-        self._manager.turns.unqueue(session_of(self._manager, request).id, request.path_params["item"])
+        await manager_call(self._manager.turns.unqueue(session_of(self._manager, request).id, request.path_params["item"]), show_message=True)
         return Response(status_code=204)
 
     async def steer(self, request: Request) -> Response:

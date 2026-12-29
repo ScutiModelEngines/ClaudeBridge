@@ -62,6 +62,20 @@ test("A failed send puts the text back and shows the error", async () => {
   wrapper.unmount()
 })
 
+test("Editing a waiting message brings its text back only when it was taken back", async () => {
+  for (const fails of [false, true]) {
+    const {store, wrapper} = setup(Composer, {unqueue: async () => { if (fails) throw new Error("already read") }})
+    store.dispatch({type: "waiting", session_id: "a", seq: 1, items: [{id: "w", text: "held", mode: "steer"}]})
+    const box = promptOf(wrapper)
+    await box.type("draft")
+    await wrapper.find("[aria-label='Edit message']").trigger("click")
+    await flushPromises()
+    expect(box.element.value).toBe(fails ? "draft" : "held\ndraft")
+    expect(store.state.byId.a.notice?.text).toBe(fails ? "already read" : undefined)
+    wrapper.unmount()
+  }
+})
+
 test("A message sent while a retry is still rewinding goes out after it, to its own chat", async () => {
   for (const [other, fails] of [[false, false], [true, false], [false, true]]) {
     const sendMessage = vi.fn(async () => {})

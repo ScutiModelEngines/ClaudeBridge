@@ -86,6 +86,9 @@ class StreamReader:
             return
         if kind == "system" and subtype == "compact_boundary":
             active.compacted_at = time()
+        if kind == "control_response" and (obj.get("response") or {}).get("request_id") in active.withdrawing:
+            await self._withdrawn(active, obj["response"])
+            return
         if active.refreshing_context and not (kind == "system" and subtype == "init"):
             await self._context.receive(active, obj)
             return
@@ -103,6 +106,23 @@ class StreamReader:
             await self._apply(active, obj, event)
         if kind == "result":
             await self._turn_ended(active, task_notification)
+
+    async def _withdrawn(self, active: ActiveSession, response: dict) -> None:
+        """Claude Code answered whether a message written into the turn was taken back before it was read."""
+        item_id = response["request_id"]
+        cancelled = (response.get("response") or {}).get("cancelled") is True
+        removed = cancelled and active.steering.pop(item_id, None) is not None
+        answer = active.withdrawing.pop(item_id)
+        if not answer.done():
+            answer.set_result(removed)
+        if not removed:
+            return
+        active.waiting()
+        if active.followup and not active.steering:  # the turn that was to answer it never starts
+            active.followup = False
+            active.mapping.turn_started_at = None
+            active.status("idle", force=True)
+            await self._turn_ended(active, False)
 
     @staticmethod
     def _steered(active: ActiveSession, obj: dict) -> None:

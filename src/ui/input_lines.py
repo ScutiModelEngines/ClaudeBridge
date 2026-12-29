@@ -13,6 +13,16 @@ def set_model(model: str) -> dict:
     return {"type": "control_request", "request_id": uuid4().hex, "request": {"subtype": "set_model", "model": model}}
 
 
+def interrupt() -> dict:
+    return {"type": "control_request", "request_id": uuid4().hex, "request": {"subtype": "interrupt"}}
+
+
+def withdraw(message_id: str) -> dict:
+    """Takes back a message Claude Code holds. The answer comes under the same id, with `cancelled` false once it was read."""
+    return {"type": "control_request", "request_id": message_id,
+            "request": {"subtype": "cancel_async_message", "message_uuid": message_id}}
+
+
 def control_allow(request_id: str, updated_input: dict) -> dict:
     return _control_response(request_id, {"behavior": "allow", "updatedInput": updated_input})
 

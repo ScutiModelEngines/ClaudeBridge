@@ -13,7 +13,7 @@ Everything here is built and working.
 - [x] Used-up plan limit reported at once, with its reset time
 - [x] Token refresh with one retry on 401
 - [x] Web UI retry rewinds the conversation to before that request, removes it from the chat log and puts its text back in the message box to edit and send again; edit lets you change a request in place and resend it, overwriting the earlier version; both wait until the current run is stopped
-- [x] Web UI messages typed during a turn: Enter sends into the turn, Ctrl+Enter queues for after it
+- [x] Web UI messages typed during a turn: Enter sends into the turn, Ctrl+Enter queues for after it; the arrow on a message that still says "Sending" stops the current step so Claude reads it now; edit and remove take a waiting message back until Claude has read it
 - [x] `count_tokens` route with a local estimate, and PDF documents given by URL downloaded and sent as files
 - [x] Short retry (up to 3 attempts) for transient 5xx and 429 responses on Codex before the stream starts
 - [x] Local-only guard: loopback bind, foreign `Origin` and `Host` refused

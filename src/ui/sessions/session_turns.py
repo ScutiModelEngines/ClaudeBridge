@@ -6,7 +6,7 @@ from time import time
 from uuid import uuid4
 
 from src.freemodels_choices import BY_TIER
-from src.ui.input_lines import control_allow, control_deny, set_model, user_line
+from src.ui.input_lines import control_allow, control_deny, interrupt, set_model, user_line, withdraw
 from src.ui.insights import predicted_percent
 from src.ui.sessions.active_session import ActiveSession
 from src.ui.sessions.open_sessions import OpenSessions
@@ -104,23 +104,59 @@ class SessionTurns:
         if active.session.state == "idle" and not active.refreshing_context:
             self.drain(active)  # the turn ended while this one was on its way
 
-    def unqueue(self, session_id: str, item_id: str) -> None:
+    async def unqueue(self, session_id: str, item_id: str) -> None:
+        """Take back a waiting message. Fails when Claude has it, so the browser knows whether the text is still unsent."""
         active = self._sessions[session_id]
-        active.queue[:] = [item for item in active.queue if item["id"] != item_id]
+        if item_id in active.steering:
+            await self._withdraw(active, item_id)
+            return
+        kept = [item for item in active.queue if item["id"] != item_id]
+        if len(kept) == len(active.queue):
+            raise ValueError("That message is no longer waiting.")
+        active.queue[:] = kept
         active.waiting()
 
+    async def _withdraw(self, active: ActiveSession, item_id: str) -> None:
+        answer = active.withdrawing.get(item_id)
+        if answer is None:
+            answer = active.withdrawing[item_id] = asyncio.get_running_loop().create_future()
+            try:
+                await active.write(withdraw(item_id))
+            except (ValueError, OSError):
+                active.withdrawing.pop(item_id, None)
+                raise
+        await asyncio.wait({answer}, timeout=5)
+        if not answer.done():
+            raise ValueError("Claude Code did not answer, so the message was not taken back.")
+        if not answer.result():
+            raise ValueError("Claude has already read that message.")
+
     async def steer(self, session_id: str, item_id: str) -> None:
-        """Move a queued message into the running turn."""
+        """Move a queued message into the running turn, or make Claude read one that is already in it now."""
         active = self._sessions[session_id]
         async with active.operations:
             self._sessions.check_open(active)
+            if item_id in active.steering:
+                await self._read_now(active)
+                return
             item = next((entry for entry in active.queue if entry["id"] == item_id), None)
             if item is None:
-                raise ValueError("That message is no longer queued.")
+                raise ValueError("That message is no longer waiting.")
             if active.resting or item["text"].startswith("/"):
                 raise ValueError("That message cannot steer into a running turn.")
             active.queue[:] = [entry for entry in active.queue if entry["id"] != item_id]
             await self._steer(active, item)
+
+    async def _read_now(self, active: ActiveSession) -> None:
+        """Claude Code ends the current step and starts its next turn with the messages it holds."""
+        if active.followup or any(item.get("interrupting") for item in active.steering.values()):
+            return  # about to be read; another interrupt would stop the turn that answers it
+        await active.write(interrupt())
+        for item in active.steering.values():
+            item["interrupting"] = True
+        for request_id in list(active.permissions):
+            active.permissions.pop(request_id)
+            active.emit({"type": "permission_resolved", "request_id": request_id, "behavior": "deny"})
 
     async def _steer(self, active: ActiveSession, item: dict) -> None:
         active.steering[item["id"]] = item  # before the write: a turn that ends meanwhile must see it
@@ -165,12 +201,10 @@ class SessionTurns:
                 active.status("stopped")
                 await self._process.restart(active)
                 return
-            interrupt = {"type": "control_request", "request_id": uuid4().hex,
-                         "request": {"subtype": "interrupt"}}
             try:
                 async with asyncio.timeout(5):
                     try:
-                        await active.write(interrupt)
+                        await active.write(interrupt())
                     except ConnectionError:
                         pass  # The reader owns the exit status.
                     await active.finished.wait()

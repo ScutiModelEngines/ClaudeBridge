@@ -60,6 +60,7 @@ class ActiveSession:
     records: tuple[str, Path | None] = ("", None)  # claude session id and its ccb-providers folder
     queue: list[dict] = field(default_factory=list)
     steering: dict[str, dict] = field(default_factory=dict)  # written into the turn, not yet read by Claude Code
+    withdrawing: dict[str, asyncio.Future[bool]] = field(default_factory=dict)  # by message, until Claude Code answers
     followup: bool = False  # the turn ended first: what is left in `steering` starts a turn of its own
     draining: asyncio.Task[None] | None = None
 
