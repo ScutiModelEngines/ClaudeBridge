@@ -13,6 +13,7 @@ from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import own_servers, presets
 from .router_settings import bridge_dir, configured
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -89,7 +90,7 @@ def _server_enabled(server: Server) -> bool:
 
 
 def states() -> list[dict]:
-    """One dict per server: id, name, description, enabled, providers, ready, problem."""
+    """One dict per server, the built-in ones first: id, group, name, description, enabled, ready, problem."""
     ready = configured()
     out: list[dict] = []
     for server in SERVERS:
@@ -97,6 +98,7 @@ def states() -> list[dict]:
         problem: str | None = "FreeRouter is not set up. Add it under Connections or run setup.bat routers." if enabled and not ready else None
         out.append({
             "id": server.id,
+            "group": "built-in",
             "name": server.name,
             "description": server.description,
             "enabled": enabled,
@@ -104,6 +106,12 @@ def states() -> list[dict]:
             "timeout_ms": server.timeout_ms,
             "problem": problem,
         })
+    switches = _load_switches()
+    for preset in presets.available():
+        found = preset.ready()
+        out.append({"id": preset.id, "group": "preset", "name": preset.name, "description": preset.description,
+                    "enabled": switches.get(preset.id, False), "ready": found, "problem": None if found else preset.setup})
+    out.extend({**row, "group": "own", "enabled": switches.get(row["id"], True)} for row in own_servers.rows())
     return out
 
 
@@ -128,6 +136,8 @@ async def states_with_descriptors() -> list[dict]:
     rows = await asyncio.to_thread(states)
     catalog = {server.id: server for server in SERVERS}
     for row in rows:
+        if row["id"] not in catalog:
+            continue  # its tools are known only while it runs
         try:
             server = await asyncio.to_thread(_module_server, catalog[row["id"]].module)
             tools = await server.list_tools()
@@ -143,21 +153,46 @@ async def states_with_descriptors() -> list[dict]:
 
 def set_enabled(server_id: str, enabled: bool) -> None:
     """Flip one server's switch. KeyError for an unknown id."""
-    ids = {server.id for server in SERVERS}
-    if server_id not in ids:
+    if server_id not in _fixed_ids() | own_servers.load().keys():
         raise KeyError(server_id)
     switches = _load_switches()
     switches[server_id] = bool(enabled)
     _write_switches(switches)
 
 
+def _fixed_ids() -> set[str]:
+    return {server.id for server in SERVERS} | {preset.id for preset in presets.PRESETS}
+
+
+def add_own(name: object, fields: dict) -> None:
+    set_enabled(own_servers.add(name, fields, _fixed_ids()), True)
+
+
+def remove_own(name: str) -> None:
+    own_servers.remove(name)
+    switches = _load_switches()
+    if switches.pop(name, None) is not None:
+        _write_switches(switches)
+
+
+def _extra_entries() -> dict[str, dict]:
+    """The presets and the user's own servers that are on, for every provider."""
+    switches = _load_switches()
+    entries = {preset.id: preset.entry() for preset in presets.available()
+               if switches.get(preset.id, False) and preset.ready()}
+    for name, entry in own_servers.load().items():
+        if switches.get(name, True):
+            entries[name] = own_servers.config_entry(name, entry)
+    return entries
+
+
 def _mcp_config_file(provider: str) -> Path:
     return bridge_dir() / f"mcp-{provider}.json"
 
 
-def _write_mcp_config(provider: str, servers: list[Server], replaces: list[str]) -> None:
+def _write_mcp_config(provider: str, servers: list[Server], extra: dict[str, dict]) -> None:
     """Write the Claude Code MCP config file for one provider, atomically."""
-    entries: dict[str, dict] = {}
+    entries = dict(extra)
     for server in servers:
         entries[f"claudebridge-{server.id}"] = {
             "command": sys.executable,
@@ -180,10 +215,10 @@ def claude_args(provider: str) -> list[str]:
     something is replaced, --disallowedTools) arguments. Empty when no server
     applies.
     """
-    if not configured():
-        return []
-    applicable = [server for server in SERVERS if (provider == PROVIDER or server.everywhere) and _server_enabled(server)]
-    if not applicable:
+    applicable = [server for server in SERVERS
+                  if (provider == PROVIDER or server.everywhere) and _server_enabled(server)] if configured() else []
+    extra = _extra_entries()
+    if not applicable and not extra:
         return []
 
     replaces: list[str] = []
@@ -194,7 +229,7 @@ def claude_args(provider: str) -> list[str]:
                 seen.add(name)
                 replaces.append(name)
 
-    _write_mcp_config(provider, applicable, replaces)
+    _write_mcp_config(provider, applicable, extra)
 
     args = [f"--mcp-config={_mcp_config_file(provider)}"]
     if replaces:

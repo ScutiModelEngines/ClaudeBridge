@@ -1,9 +1,14 @@
-import type { ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
+import type { McpFields, McpServer, ConnectionFields, Settings, ModelUpdates, Insights, Diagnostics, SshConnections, SshFields } from "./types";
 import { settings } from "./fake-data";
 import { demoConnections } from "./fake-connection-data";
 
 const deleted = new Set<string>();
-let searchOn = true;
+let mcpServers: McpServer[] = [
+  { id: "search", group: "built-in", name: "Web search", description: "Search the web through FreeRouter.", enabled: true, ready: true, problem: null },
+  { id: "roblox-studio", group: "preset", name: "Roblox Studio", description: "Read and change any place you can open in Studio: scripts, models, Luau code and playtests.", enabled: false, ready: true, problem: null },
+];
+const demoMcp = (id: string, fields: McpFields): McpServer => ({ ...fields, id, group: "own", name: id, secrets: Object.keys(fields.secrets),
+  description: fields.url || [fields.command, ...fields.args ?? []].join(" "), enabled: true, ready: true, problem: null });
 const forgeSandbox = { host: "", port: 29410, user: "", folder: "/workspace" };
 let sandboxes: SshConnections = {
   connections: [{ ...forgeSandbox, name: "projects", alias: "forge-projects", forge: true, detected: true },
@@ -31,10 +36,22 @@ export const demoSettings = {
     deleted.add(id);
   },
   async listMcp() {
-    return { servers: [{ id: "search", name: "Web search", description: "Search the web through FreeRouter.", enabled: searchOn, ready: true, problem: null }] };
+    return { servers: mcpServers.map((server) => ({ ...server })) };
   },
   async setMcp(id: string, enabled: boolean) {
-    searchOn = enabled;
+    mcpServers = mcpServers.map((server) => server.id === id ? { ...server, enabled } : server);
+    return demoSettings.listMcp();
+  },
+  async addMcp(name: string, fields: McpFields) {
+    mcpServers = [...mcpServers, demoMcp(name, fields)];
+    return demoSettings.listMcp();
+  },
+  async changeMcp(id: string, fields: McpFields) {
+    mcpServers = mcpServers.map((server) => server.id === id ? { ...demoMcp(id, fields), enabled: server.enabled } : server);
+    return demoSettings.listMcp();
+  },
+  async removeMcp(id: string) {
+    mcpServers = mcpServers.filter((server) => server.id !== id);
     return demoSettings.listMcp();
   },
   async listConnections() {

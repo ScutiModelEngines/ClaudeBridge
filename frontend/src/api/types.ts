@@ -123,7 +123,8 @@ export interface Settings {
 }
 export interface HistoryRow { id: string; cwd: string; title: string; modified: number; provider: string; model: string }
 export interface McpDescriptor { name: string; characters: number; estimated_tokens: number; large: boolean }
-export interface McpServer { id: string; name: string; description: string; enabled: boolean; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
+export interface McpFields { kind: "command" | "http" | "sse"; command?: string; args?: string[]; url?: string; secrets: Record<string, string> }
+export interface McpServer { id: string; group: "built-in" | "preset" | "own"; kind?: McpFields["kind"]; command?: string; args?: string[]; url?: string; secrets?: string[]; name: string; description: string; enabled: boolean; ready: boolean; problem: string | null; timeout_ms?: number; descriptors?: McpDescriptor[]; descriptor_tokens?: number | null }
 export type TierModels = Partial<Record<"haiku" | "sonnet" | "opus" | "fable", string | null>>;
 export interface Connection extends TierModels {
   id: string; name: string; kind: string; ready: boolean; tiers: boolean;
@@ -191,6 +192,9 @@ export interface Transport {
   changePassword: (current: string, password: string) => Promise<void>;
   listMcp: () => Promise<{servers: McpServer[]}>;
   setMcp: (id: string, enabled: boolean) => Promise<{servers: McpServer[]}>;
+  addMcp: (name: string, fields: McpFields) => Promise<{servers: McpServer[]}>;
+  changeMcp: (id: string, fields: McpFields) => Promise<{servers: McpServer[]}>;
+  removeMcp: (id: string) => Promise<{servers: McpServer[]}>;
   listConnections: () => Promise<{providers: Connection[]}>;
   saveConnection: (id: string, fields: ConnectionFields) => Promise<Connection>;
   deleteConnection: (id: string) => Promise<void>;

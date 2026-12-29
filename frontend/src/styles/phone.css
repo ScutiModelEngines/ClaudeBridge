@@ -69,6 +69,8 @@
   .mcp-switch-thumb::after { width: 20px; height: 20px; }
   .mcp-row { padding: 12px 0; border-width: 0 0 1px; border-radius: 0; background: none; }
   .mcp-row:last-child { border: 0; }
+  .mcp-secret { grid-template-columns: minmax(0, 1fr) auto; }
+  .mcp-secret > label { grid-column: 1 / -1; }
   .connections-list { padding-inline: 0; scrollbar-width: none; }
   .connections-list::-webkit-scrollbar { display: none; }
   .connections-item { min-width: 0; }

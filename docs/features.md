@@ -45,6 +45,7 @@ Everything here is built and working.
 - [x] `rerank`, `decide`, `embed_texts`, `speak`, `transcribe`, `generate_image` and `generate_video` over the same routers, off until switched on
 - [x] Generated images, audio and video shown in the web UI chat
 - [x] MCP servers modal in the web UI with a saved on/off switch per server, used by the web UI and `cli.bat`
+- [x] Your own MCP servers (command, HTTP or SSE) with encrypted variables and headers, and a Roblox Studio preset, for every provider
 
 ## Claude Code mods
 

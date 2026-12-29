@@ -80,11 +80,26 @@ The providers of `providers.json` are set up with `setup.bat routers` or the web
 
 ## MCP servers
 
-The web UI has an **MCP servers** window (in the ClaudeBridge menu at the bottom of the side panel, the plug button on the start screen, or `/web/#mcp`) with a switch for each server ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Search starts on; the others start off, because every loaded tool makes each request larger.
+The web UI has an **MCP servers** window (in the ClaudeBridge menu at the bottom of the side panel, the plug button on the start screen, or `/web/#mcp`) with a switch for each server: the ones you add, ready-made ones such as Roblox Studio, and the ones ClaudeBridge ships. The switches are saved in `~/.claude-bridge/mcp.json` and apply to new sessions from both the web UI and `cli.bat`. Of the servers ClaudeBridge ships, search starts on; the others start off, because every loaded tool makes each request larger.
+
+### Your own servers
+
+Press **Add server** and choose a kind:
+
+- **Command**: a program on this computer, with its arguments (one per line) and environment variables. It runs with your rights, so add only servers you trust.
+- **URL**: a remote server over HTTP or SSE, with headers such as `Authorization`. Sign-in through the browser (OAuth) is not supported here.
+
+The servers work in new sessions of every provider, in the web UI and `cli.bat`, also without FreeRouter. SSH sessions do not get them. They are saved in `~/.claude-bridge/own-mcp.json`. The values of variables and headers are encrypted, and the page never shows them again. Arguments and URLs are saved as plain text, so put keys in variables or headers. The move to a server version (`tools/server_data.py`) leaves these servers out; add them there again.
+
+### Roblox Studio
+
+**Roblox Studio** is listed on Windows and starts off. Before you switch it on, open Assistant > ... > Manage MCP Servers in Studio and turn on **Enable Studio as MCP server**. Roblox warns that a connected client can read and change any place you can open in Studio, not only the open one. See [Roblox's page](https://create.roblox.com/docs/studio/mcp).
+
+### Servers ClaudeBridge ships
 
 **Web search** gives FreeRouter sessions a `web_search` tool in place of the built-in `WebSearch`. It calls `POST /v1/search` on FreeRouter, with the address and key saved in Connections. This needs a FreeRouter that has the call; an older one gives an error that says to update it. Codex, Claude and API key sessions keep their own search. A session that changes provider with `/provider` keeps the servers it started with.
 
-The other servers. Text to speech, images and video work in the sessions of every provider; the rest only in FreeRouter sessions. All of them send their input to FreeRouter:
+The other built-in servers. Text to speech, images and video work in the sessions of every provider; the rest only in FreeRouter sessions. All of them send their input to FreeRouter:
 
 | Server | Tool | What it does |
 |---|---|---|

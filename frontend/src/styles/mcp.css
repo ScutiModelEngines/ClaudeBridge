@@ -1,7 +1,26 @@
 
 .mcp-note { margin-block: 0 12px; }
 
-.mcp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0 calc(-1 * var(--sb)) 0 0; padding: 0; list-style: none; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
+.mcp-section-head { min-height: 32px; margin-block-end: 8px; }
+.mcp-section-head h3 { margin: 0; font-size: 14px; }
+.mcp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mcp-edit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 4px; }
+.mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.mcp-form .mode-switch, .mcp-form p { margin: 0; }
+.mcp-form :is(label, .mcp-transport) { display: grid; gap: 4px; min-width: 0; }
+.mcp-form :is(input, textarea) { width: 100%; min-width: 0; }
+.mcp-form textarea { padding: 8px 12px; border: 1px solid var(--edge); background: var(--surface); resize: vertical; scrollbar-gutter: stable; }
+.mcp-form textarea:focus { background: var(--hover); }
+.mcp-secrets { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mcp-secrets legend { padding: 0; font-weight: 600; }
+.mcp-secret { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: end; }
+.mcp-secret .connections-field { gap: 4px; }
+.mcp-secret .connections-label { font: inherit; }
+.mcp-secret label input { padding: 8px 12px; }
+.mcp-secret > .icon-button { margin-block-end: 3px; }
+.mcp-secret-add { justify-self: start; }
+.mcp-form .mcp-remove { margin-inline-end: auto; }
+.mcp-list { display: grid; gap: 16px; margin: 0 calc(-1 * var(--sb)) 0 0; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .mcp-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); gap: 12px; }
 .mcp-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mcp-info p { margin: 4px 0 0; }

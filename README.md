@@ -90,7 +90,7 @@ On every provider, while a turn runs, the web UI's live line and the `cli.bat` p
 
 Details of each: [docs/guide.md](docs/guide.md).
 
-The web UI's **MCP servers** window switches ClaudeBridge's own MCP servers on or off. They give FreeRouter sessions web search, rerank, decisions, embeddings, speech, images and video through FreeRouter; all but search start off. [Details](docs/guide.md#mcp-servers)
+The web UI's **MCP servers** window connects your own MCP servers, has a ready-made entry for Roblox Studio, and switches ClaudeBridge's own servers on or off. Those give FreeRouter sessions web search, rerank, decisions, embeddings, speech, images and video through FreeRouter; all but search start off. [Details](docs/guide.md#mcp-servers)
 
 ## Safety
 

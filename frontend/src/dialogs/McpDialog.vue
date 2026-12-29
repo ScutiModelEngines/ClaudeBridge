@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import {computed, inject, reactive, ref, watch} from "vue"
-import type {McpServer, Transport} from "../api/types"
+import type {McpFields, McpServer, Transport} from "../api/types"
 import {TransportKey} from "../store/types"
-import {useDialogs} from "../ui/dialogs"
+import {askConfirm, useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
 import Icon from "../ui/Icon.vue"
 import {toast, toastError} from "../ui/toasts"
+import McpServerForm from "./McpServerForm.vue"
+import McpServerRow from "./McpServerRow.vue"
 
-const CACHE_KEY = "ccb.mcp.servers"
+const CACHE_KEY = "ccb.mcp.servers.2"
 
 const api = inject(TransportKey) as Transport
 const dialogs = useDialogs()
@@ -17,6 +19,15 @@ const rows = ref<McpServer[] | null>(null)
 const status = ref("")
 const savingIds = reactive(new Set<string>())
 const openIds = reactive(new Set<string>())
+const view = ref<"list" | "add" | "edit">("list")
+const editedId = ref("")
+const edited = computed(() => rows.value?.find((each) => each.id === editedId.value))
+const heading = computed(() => view.value === "add" ? "Add an MCP server" : view.value === "edit" ? editedId.value : "MCP servers")
+const saving = ref(false)
+const sections = computed(() => [
+  {title: "Your servers", count: 1, servers: rows.value?.filter((each) => each.group !== "built-in")},
+  {title: "Built in", count: 8, servers: rows.value?.filter((each) => each.group === "built-in")},
+])
 
 // Last server list seen, kept across visits so the modal opens at once and the fresh list fills in behind it.
 function readCache(): McpServer[] | null {
@@ -46,6 +57,7 @@ function paint(servers: McpServer[]) {
 
 async function show() {
   const version = ++opening
+  view.value = "list"
   status.value = ""
   if (cached) paint(cached)
   else {
@@ -104,6 +116,32 @@ async function onSwitch(server: McpServer, event: Event) {
   }
 }
 
+function keep(servers: McpServer[]) {
+  cached = servers
+  writeCache(servers)
+  paint(servers)
+}
+function edit(server: McpServer) {
+  editedId.value = server.id
+  view.value = "edit"
+}
+async function submit(name: string, fields: McpFields) {
+  saving.value = true
+  try {
+    keep((await (view.value === "edit" ? api.changeMcp(name, fields) : api.addMcp(name, fields))).servers)
+    view.value = "list"
+  } catch (failure) {
+    toastError(failure)
+  } finally {
+    saving.value = false
+  }
+}
+async function confirmRemove() {
+  const id = editedId.value
+  if (await askConfirm({title: `Remove ${id}?`, text: "New sessions no longer get this server, and its saved values are deleted. The program itself stays on your computer.",
+    label: "Remove", run: async () => { keep((await api.removeMcp(id)).servers) }})) view.value = "list"
+}
+
 function onDetails(id: string, event: Event) {
   const details = event.target as HTMLDetailsElement
   if (details.open) openIds.add(id)
@@ -126,41 +164,37 @@ function closeDialog() {
 <template>
   <AppDialog id="mcp-page" size="medium" label="MCP servers" :open="open" @update:open="onOpenChange">
     <div class="mcp-head row spread">
-      <h2>MCP servers</h2>
+      <h2>{{ heading }}</h2>
       <button type="button" class="icon-button modal-close" aria-label="Close" title="Close" autofocus @click="closeDialog">
         <Icon name="close" />
       </button>
     </div>
-    <p class="mcp-note small muted">Speech, images and video work in every session, the others in FreeRouter sessions. All go through FreeRouter. Changes apply to new sessions.</p>
-    <p class="small muted" role="status">{{ status }}<span v-if="!rows" class="sr-only">Loading servers…</span></p>
-    <ul class="mcp-list">
-      <template v-if="!rows">
-        <li v-for="n in 4" :key="n" class="mcp-row row spread" aria-hidden="true">
-          <div class="mcp-info"><strong class="mcp-name"><span class="skeleton-value" /></strong><p class="small"><span class="skeleton-value" /></p></div>
-          <span class="mcp-switch"><span class="mcp-switch-thumb"></span></span>
-        </li>
-      </template>
-      <li v-for="server in rows ?? []" :key="server.id" class="mcp-row row spread" :data-id="server.id">
-        <div class="mcp-info">
-          <strong class="mcp-name">{{ server.name }}</strong>
-          <p class="mcp-desc small muted">{{ server.description }}</p>
-          <p class="mcp-problem small error" :hidden="!server.problem">{{ server.problem ?? "" }}</p>
-          <p v-if="server.timeout_ms" class="small muted">Execution timeout: {{ server.timeout_ms / 1000 }}s</p>
-          <details v-if="server.descriptors?.length" class="small muted"
-            :open="openIds.has(server.id)" @toggle="onDetails(server.id, $event)">
-            <summary>Estimated descriptor tokens: {{ server.descriptor_tokens }}</summary>
-            <ul>
-              <li v-for="tool in server.descriptors" :key="tool.name">{{ tool.name }}: ~{{ tool.estimated_tokens }} tokens{{ tool.large ? " (large — review if unused)" : "" }}</li>
-            </ul>
-          </details>
-        </div>
-        <label class="mcp-switch">
-          <input type="checkbox" role="switch" :checked="server.enabled" :aria-label="`Enable ${server.name}`"
-            :aria-busy="savingIds.has(server.id) ? 'true' : 'false'" @change="onSwitch(server, $event)">
-          <span class="mcp-switch-thumb"></span>
-          <span class="spinner" aria-hidden="true" :hidden="!savingIds.has(server.id)"></span>
-        </label>
-      </li>
-    </ul>
+    <template v-if="view === 'list'">
+      <p class="mcp-note small muted">Your servers work in every session except over SSH. The built-in ones go through FreeRouter: speech, images and video in every session, the others in FreeRouter sessions. Changes apply to new sessions.</p>
+      <p class="small muted" role="status">{{ status }}<span v-if="!rows" class="sr-only">Loading servers…</span></p>
+      <div class="mcp-list">
+        <section v-for="section in sections" :key="section.title" :aria-label="section.title">
+          <div class="mcp-section-head row spread">
+            <h3>{{ section.title }}</h3>
+            <button v-if="section.title === 'Your servers'" type="button" class="primary" :disabled="!rows" @click="view = 'add'">Add server</button>
+          </div>
+          <ul class="mcp-grid">
+            <template v-if="!section.servers">
+              <li v-for="n in section.count" :key="n" class="mcp-row row spread" aria-hidden="true">
+                <div class="mcp-info"><strong class="mcp-name"><span class="skeleton-value" /></strong><p class="small"><span class="skeleton-value" /></p></div>
+                <span class="mcp-switch"><span class="mcp-switch-thumb"></span></span>
+              </li>
+            </template>
+            <li v-if="section.servers && !section.servers.length" class="small muted">No servers yet.</li>
+            <McpServerRow v-for="server in section.servers ?? []" :key="server.id" :server="server" :saving="savingIds.has(server.id)"
+              :details-open="openIds.has(server.id)" @toggle="onSwitch(server, $event)" @details="onDetails(server.id, $event)" @edit="edit(server)" />
+          </ul>
+        </section>
+      </div>
+    </template>
+    <div v-else class="mcp-edit">
+      <McpServerForm :key="view + editedId" :entry="view === 'edit' ? edited : undefined" :busy="saving"
+        @save="submit" @back="view = 'list'" @remove="confirmRemove" />
+    </div>
   </AppDialog>
 </template>

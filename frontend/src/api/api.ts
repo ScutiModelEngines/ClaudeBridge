@@ -53,6 +53,9 @@ export const changePassword: Transport["changePassword"] = (current, password) =
 export const listMcp: Transport["listMcp"] = () => request("mcp");
 export const setMcp: Transport["setMcp"] = (id: string, enabled: boolean) =>
   request(`mcp/${encodeURIComponent(id)}`, "PUT", { enabled });
+export const addMcp: Transport["addMcp"] = (name, fields) => request("mcp", "POST", { name, ...fields });
+export const changeMcp: Transport["changeMcp"] = (id, fields) => request(`mcp/${encodeURIComponent(id)}/server`, "PUT", fields);
+export const removeMcp: Transport["removeMcp"] = (id) => request(`mcp/${encodeURIComponent(id)}`, "DELETE");
 export const listConnections: Transport["listConnections"] = () => request("connections");
 export const saveConnection: Transport["saveConnection"] = (id: string, fields) =>
   request(`connections/${encodeURIComponent(id)}`, "PUT", fields);
@@ -124,6 +127,9 @@ export const live: Transport = {
   changePassword,
   listMcp,
   setMcp,
+  addMcp,
+  changeMcp,
+  removeMcp,
   listConnections,
   saveConnection,
   deleteConnection,

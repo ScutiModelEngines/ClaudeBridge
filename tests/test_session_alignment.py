@@ -102,7 +102,7 @@ def test_generated_native_mcp_deadlines(tmp_path):
     from src.ui.session_policy import RUNTIME_DEFAULTS
     assert RUNTIME_DEFAULTS["MCP_TOOL_TIMEOUT"] == "300000"
     with patch.object(catalog, "bridge_dir", return_value=tmp_path):
-        catalog._write_mcp_config("freemodels", list(catalog.SERVERS), [])
+        catalog._write_mcp_config("freemodels", list(catalog.SERVERS), {})
     entries = json.loads((tmp_path / "mcp-freemodels.json").read_text())["mcpServers"]
     assert entries["claudebridge-search"]["timeout"] == 90000
     assert entries["claudebridge-video"]["timeout"] == 630000
