@@ -11,6 +11,7 @@ import SelectMenu from "../ui/SelectMenu.vue"
 import Icon from "../ui/Icon.vue"
 import {toastError} from "../ui/toasts"
 import AlertSettings from "./AlertSettings.vue"
+import ShortcutSettings from "./ShortcutSettings.vue"
 import {chooseFolder} from "./folder/choose-folder"
 
 const store = inject(StoreKey) as Store
@@ -199,6 +200,7 @@ watch(open, (value) => {
       </div>
       <p id="settings-auto-note" class="small muted">For every chat set to Auto. This model gets the start of each message and picks Light, Standard or Heavy.</p>
       <AlertSettings />
+      <ShortcutSettings />
       <div class="dialog-actions">
         <p class="small error" id="settings-warning" role="status" :hidden="!warningVisible">Runs every tool without asking.</p>
         <button type="button" data-close="settings-dialog" @click="dialogs.close('settings')">Cancel</button>

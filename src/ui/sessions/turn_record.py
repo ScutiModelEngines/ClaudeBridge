@@ -49,6 +49,17 @@ class TurnRecord:
         event["cost_usd"] = session.cost_usd
         event["provider"] = session.provider
         event["model"] = event["model"] or session.model
+        usage = obj.get("usage") or {}
+        event["breakdown"] = {
+            "source": session.claude_session_id or session.id,
+            "models": event.pop("model_deltas", []) or [{
+                "model": event["model"], "inputTokens": usage.get("input_tokens"),
+                "outputTokens": usage.get("output_tokens"), "cacheReadInputTokens": usage.get("cache_read_input_tokens"),
+                "cacheCreationInputTokens": event.get("cache_writes"),
+            }],
+            "usd": event["last_cost_usd"] if session.provider == "claude" and event.get("reported_cost") else None,
+            "failed": bool(obj.get("is_error")),
+        }
         if obj.get("is_error"):
             category = failure_class(obj.get("errors") or obj.get("result") or "")
             session.checkpoint["last_error_class"] = category
@@ -64,7 +75,7 @@ class TurnRecord:
         if active.answer_uuid and session.claude_session_id:
             await asyncio.to_thread(record_turn, session.claude_session_id, active.answer_uuid, {
                 key: event[key] for key in ("duration_s", "finished_at", "provider", "model", "worked", "speeds", "tokens",
-                                          "tokens_output")})
+                                          "tokens_output", "breakdown")})
         active.answer_uuid = None
         _LOG.info("turn_metrics %s", json.dumps({"session_id": session.id, "provider": session.provider,
                                                  "model": event["model"], **counts}, ensure_ascii=True))

@@ -207,17 +207,25 @@ def _write_mcp_config(provider: str, servers: list[Server], extra: dict[str, dic
     tmp.replace(_mcp_config_file(provider))
 
 
-def claude_args(provider: str) -> list[str]:
+def claude_args(provider: str, only: list[str] | None = None) -> list[str]:
     """Claude Code arguments for one provider.
 
     Writes ~/.claude-bridge/mcp-<provider>.json with every
     enabled server of that provider, and returns the --mcp-config (and, when
     something is replaced, --disallowedTools) arguments. Empty when no server
     applies.
+
+    `only` is a project profile's chosen subset (feature 14): the servers of this launch are the
+    enabled ones intersected with it. It restricts a launch and never flips a saved switch, and an
+    empty list still means "the profile chose none".
     """
     applicable = [server for server in SERVERS
                   if (provider == PROVIDER or server.everywhere) and _server_enabled(server)] if configured() else []
     extra = _extra_entries()
+    if only is not None:
+        wanted = set(only)
+        applicable = [server for server in applicable if server.id in wanted]
+        extra = {name: entry for name, entry in extra.items() if name in wanted}
     if not applicable and not extra:
         return []
 
@@ -238,4 +246,6 @@ def claude_args(provider: str) -> list[str]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(claude_args(sys.argv[1])))
+    from src.ui.project_profiles import find, identity_of
+    profile = find(identity_of(sys.argv[2])) if len(sys.argv) > 2 else None
+    print(json.dumps(claude_args(sys.argv[1], list(profile.mcps) if profile else None)))

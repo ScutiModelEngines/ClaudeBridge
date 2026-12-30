@@ -1,10 +1,13 @@
-import type { Transport, DemoChat, Attachment, SessionFields, SessionPatch } from "./types";
+import type { Transport, DemoChat, Attachment, SessionFields, SessionPatch, HandoffDraft, HandoffRequest, HandoffResult, RecoveryState, RecoveryRequest } from "./types";
 import type { Store } from "../store/types";
 import { demoId, rows, context, permissionInput } from "./fake-data";
 import { now, nextDemoId, journals, emit, cancelTurn, streamTurn, turn, tool, result, status, events } from "./fake-events";
 import { scriptedHistory } from "./fake-history";
 import { freeModels } from "./fake-free-models";
 import { demoSettings, currentSettings } from "./fake-settings";
+import { failover } from "./fake-failover";
+import { fakeProfile } from "./fake-profile";
+import { demoChanges } from "./fake-changes";
 import { demoWorkflow } from "./fake-workflow";
 
 export { demoMediaUrl } from "./fake-data";
@@ -13,6 +16,7 @@ export const fake: Transport & { initDemo(store: Store, chat: DemoChat): Promise
   ...freeModels,
   ...demoSettings,
   ...events,
+  ...fakeProfile,
   ...demoWorkflow({
     createSession: fields => fake.createSession(fields),
     patchSession: (id, fields) => fake.patchSession(id, fields),
@@ -23,6 +27,70 @@ export const fake: Transport & { initDemo(store: Store, chat: DemoChat): Promise
       {used_percent: 3, window_minutes: 300, resets_at: Math.floor(now()) + 2 * 3600 + 14 * 60},
       {used_percent: 92.4, window_minutes: 10080, resets_at: Math.floor(now()) + 5 * 86400 + 3 * 3600}
     ]};
+  },
+  async getHandoff(id: string) {
+    const row = rows[id];
+    if (!row) throw new Error("Session not found.");
+    return {
+      session_id: id, title: row.title, cwd: row.cwd, provider: row.provider, model: row.model,
+      effort: row.effort, permission_mode: row.permission_mode, outcome: "interrupted",
+      revision: Math.floor(now()) - 300,
+      sections: {
+        goal: `Continue the work of “${row.title}” in ${row.cwd}.`,
+        decisions: "No decision was recorded yet.",
+        completed: "- 2 task(s) marked complete\n- 1 file(s) edited",
+        changed_paths: "- D:/Work/ClaudeBridge/src/ui/routes/workflow_routes.py",
+        failed_checks: "- Last tool error class: edit",
+        next_action: "The turn was interrupted: inspect what changed, then continue from the last confirmed step."
+      },
+      default_sections: ["goal", "completed", "changed_paths", "failed_checks", "next_action"]
+    } as HandoffDraft;
+  },
+  async launchHandoff(id: string, fields: HandoffRequest) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const created = "session-" + nextDemoId();
+    return { session_id: created, duplicate: false, provider: fields.provider, model: fields.model, cwd: fields.cwd,
+             title: fields.title ?? "Handoff of " + rows[id]?.title } as HandoffResult;
+  },
+  async getRecovery(id: string) {
+    const row = rows[id];
+    if (!row) throw new Error("Session not found.");
+    return {
+      session_id: id, title: row.title, cwd: row.cwd, state: "stopped", connection: "closed", outcome: "interrupted",
+      revision: Math.floor(now()) - 300, interrupted: true, recoverable: true, needs_inspection: true,
+      confirmed_edits: ["D:/Work/ClaudeBridge/src/ui/routes/workflow_routes.py"],
+      uncertain_tools: [{ name: "Edit", started_at: Math.floor(now()) - 600 }],
+      outstanding: { pending: 1 }, last_tool: { name: "Edit", outcome: "error", duration_s: 12 }
+    } as RecoveryState;
+  },
+  async actOnRecovery(id: string, fields: RecoveryRequest) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (fields.action === "dismiss") return { action: "dismiss", session_id: id, launched: null };
+    if (fields.action === "inspect") return { action: "inspect", session_id: id, launched: null };
+    const row = rows[id];
+    const created = "session-" + nextDemoId();
+    return { action: fields.action, session_id: id,
+             launched: { session_id: created, duplicate: false, provider: fields.provider ?? row?.provider ?? "codex",
+               model: fields.model ?? row?.model ?? "sonnet", cwd: fields.cwd ?? row?.cwd ?? "",
+               title: fields.title } as HandoffResult };
+  },
+  async getChanges(id: string, turn?: string) {
+    return demoChanges(id, turn);
+  },
+  async getFailover() {
+    return { enabled: failover.enabled, destinations: failover.destinations.map((row) => ({ ...row })),
+             providers: [{ id: "codex", label: "Codex" }, { id: "claude", label: "Claude" }, { id: "minimax", label: "MiniMax API" }] };
+  },
+  async saveFailover(fields: {enabled: boolean; destinations: {provider: string; model: string}[]}) {
+    failover.enabled = fields.enabled;
+    failover.destinations = fields.destinations.map((row) => ({ ...row }));
+    return fake.getFailover();
+  },
+  async classifyFailover(status: number | null, code: string | null) {
+    const kind = code === "usage_limit_reached" || code === "insufficient_quota" ? "quota"
+      : code === "rate_limit_exceeded" || status === 429 || (status ?? 0) >= 502 ? "transient"
+      : status === 401 || status === 403 ? "auth" : status === 400 ? "validation" : "unknown";
+    return { class: kind, eligible: kind === "quota" || kind === "transient" };
   },
   async listSessions() {
     return Object.values(rows).map((row) => ({ ...row }));

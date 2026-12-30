@@ -12,6 +12,7 @@ import {useSidePanel} from "./panel-state"
 import {bindReorder, type Drop} from "./reorder"
 import SessionTab from "./SessionTab.vue"
 import {moveTab, pruneGroups, tabItems, ungroup, ungroupAll} from "./tab-layout"
+import {hintFor} from "./shortcuts"
 
 const emit = defineEmits<{"context-menu": [event: MouseEvent, items: MenuItem[]]}>()
 const store = inject(StoreKey) as Store
@@ -23,6 +24,7 @@ const list = ref<HTMLElement>()
 const sessions = computed(() => tabSessions(store.state))
 const items = computed(() => [...tabItems(sessions.value, layout)])
 const openNew = () => openNewChat(store, () => dialogs.open("new-session"))
+const newChatTitle = computed(() => `New session (${hintFor("new-chat")})`)
 
 const drop: Drop = (source, target, position, leave) => {
   flip(list.value, () => moveTab(fake, sessions.value, source, target, position, leave))
@@ -156,7 +158,7 @@ function groupMenu(event: MouseEvent, key: string) {
         <SessionTab v-else :session="tabs[0]" @close="close" @menu="tabMenu" />
       </template>
     </div>
-    <button type="button" class="icon-button" id="tab-new" aria-label="New session" title="New session"
+    <button type="button" class="icon-button" id="tab-new" aria-label="New session" :title="newChatTitle"
       @click="openNew"><Icon name="plus" /></button>
   </nav>
 </template>

@@ -16,6 +16,7 @@ import {chooseSandbox, isSandbox} from "../sandbox/choose-sandbox"
 import HistoryList from "./HistoryList.vue"
 import TestButton from "./TestButton.vue"
 import {cache, NO_FREE_MODEL, sessionLoaded, startChoice, type SessionChoice} from "./new-session"
+import ProjectProfileForm from "./ProjectProfileForm.vue"
 
 // One form, two hosts: the dialog, and the welcome screen (`inline`) while no session exists.
 // The form loads its lists when it mounts, so a host mounts it afresh each time it is shown.
@@ -52,6 +53,16 @@ const noFreeModel = computed(() => chosen.provider === "freemodels" && modelOpti
   && modelOptions.value.every((option) => option.disabled))
 watch(noFreeModel, (none) => { if (none) toast("warning", NO_FREE_MODEL) })
 
+// What the person has chosen themselves. A project profile fills only what they have not touched, so
+// picking a folder never overwrites a provider or model they already set here.
+const explicit = reactive<{provider: boolean; model: boolean; effort: boolean; auto: boolean}>({provider: false, model: false, effort: false, auto: false})
+const profileChoice = computed(() => ({
+  provider: explicit.provider ? chosen.provider : undefined,
+  model: explicit.model ? chosen.model : undefined,
+  effort: explicit.effort ? chosen.effort : undefined,
+  auto: chosen.model === AUTO && explicit.model,
+}))
+
 function syncModels(selected?: string) {
   const next = availableModels(providers.value, chosen.provider, selected === AUTO ? undefined : selected)
   const auto = autoChoice(providers.value, chosen.provider).map((choice) => ({...choice, disabled: !next.value}))
@@ -60,8 +71,35 @@ function syncModels(selected?: string) {
   chosen.model = selected === AUTO && auto.length && next.value ? AUTO : next.value
 }
 function onProvider(value: string) {
+  explicit.provider = true
   chosen.provider = value
+  explicit.model = false // the model follows a new provider until it is chosen for that one
   syncModels()
+}
+function onModel(value: string) {
+  explicit.model = true
+  chosen.model = value
+}
+
+// A saved profile fills the fields the person has not chosen; an explicit choice always stays.
+// Nothing here becomes "explicit": the next folder's profile may still replace it.
+function applyProfile(profile: {provider?: string | null; model?: string | null; effort?: string | null; auto?: boolean | null}) {
+  if (!profile.provider || explicit.provider) return
+  if (profile.provider && providers.value.some((row) => row.id === profile.provider)) {
+    chosen.provider = profile.provider
+    providerOptions.value = providerChoices(providers.value, chosen.provider)
+  }
+  if (!explicit.model && profile.model) {
+    chosen.model = profile.model
+    syncModels(profile.model === "auto" ? AUTO : profile.model)
+  } else {
+    syncModels()
+  }
+  if (!explicit.effort && profile.effort) chosen.effort = choose(effortList.value, profile.effort)
+  if (!explicit.auto && typeof profile.auto === "boolean") {
+    chosen.model = profile.auto ? AUTO : chosen.model
+    syncModels()
+  }
 }
 
 function fill(defaults: Settings, list: readonly ProviderRow[], keep?: Partial<SessionChoice>) {
@@ -191,6 +229,7 @@ async function submit(resume?: string) {
       <div class="folder-field field">Model <span class="row"><span style="flex: 1; min-width: 0"><SelectMenu label="Model" aria-describedby="new-error" :options="modelOptions" :value="chosen.model" @update:value="chosen.model = $event" /></span><TestButton kind="model" :provider="chosen.provider" :model="chosen.model === AUTO ? tierModel : chosen.model" /></span></div>
       <div class="field">Effort <SelectMenu label="Effort" :options="effortList" :value="chosen.effort" @update:value="chosen.effort = $event" /></div>
       <div class="field">Permission mode <SelectMenu label="Permission mode" :options="modeList" :value="chosen.permission_mode" @update:value="chosen.permission_mode = $event" /></div>
+      <ProjectProfileForm :folder="cwd" :choice="profileChoice" @applied="applyProfile" />
     </div>
     <span class="sr-only" id="new-error">{{ noFreeModel ? NO_FREE_MODEL : "" }}</span>
     <div class="dialog-actions">

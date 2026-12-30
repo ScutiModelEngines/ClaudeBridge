@@ -8,6 +8,7 @@ import {useDialogs} from "../../ui/dialogs"
 import AppDialog from "../../ui/AppDialog.vue"
 import Icon from "../../ui/Icon.vue"
 import InfoEmbed from "./InfoEmbed.vue"
+import {usageReport} from "./usage-breakdown"
 import {buildReport, insightsReport, plainReport, type Report, type ReportKind} from "./report"
 
 // Opened with the report kind as payload: "analytics" (also "details"), "review", "audit" or "board".
@@ -16,7 +17,7 @@ const api = inject(TransportKey) as Transport
 const dialogs = useDialogs()
 const open = computed(() => dialogs.state.info?.open === true)
 
-const tabs = [["session", "Session"], ["insights", "CLI and web"], ["diagnostics", "Diagnostics"]] as const
+const tabs = [["session", "Session"], ["usage", "Usage"], ["insights", "CLI and web"], ["diagnostics", "Diagnostics"]] as const
 const keys = tabs.map(([key]) => key as string)
 const mounted = ref(false)
 const report = ref<Report>({title: "", text: ""})
@@ -27,7 +28,8 @@ const diagnostics = ref("")
 const bar = ref<HTMLElement>()
 let request = 0
 
-const texts = computed<Record<string, string>>(() => ({session: report.value.text, insights: insights.value, diagnostics: diagnostics.value}))
+const texts = computed<Record<string, string>>(() => ({session: report.value.text, insights: insights.value,
+  diagnostics: diagnostics.value, usage: open.value && current.value === "usage" ? usageReport(store.state) : ""}))
 
 async function fill(stamp: number, target: typeof insights, load: () => Promise<string>) {
   let text: string

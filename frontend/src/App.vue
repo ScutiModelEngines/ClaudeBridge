@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onMounted, ref, watch} from "vue"
 import {useAlerts} from "./app/alerts"
+import {findMessage, revealTarget} from "./thread/reveal-target"
+import {toast, toastError} from "./ui/toasts"
 import {useBridge} from "./app/bridge"
 import {useNoticeToasts} from "./app/notice-toasts"
 import {useDemoPreview} from "./app/demo-preview"
@@ -10,6 +12,7 @@ import {useOverlayAddress} from "./app/overlays"
 import {useScrollFades} from "./app/scroll-fades"
 import {useStartup} from "./app/startup"
 import {useTabKeys} from "./app/tab-keys"
+import {useShortcuts} from "./shell/shortcut-keys"
 import {useTypeFocus} from "./app/type-focus"
 import {useViewport} from "./app/viewport"
 import ChatMetrics from "./composer/ChatMetrics.vue"
@@ -31,14 +34,24 @@ import ShareDialog from "./dialogs/session/ShareDialog.vue"
 import TaskToast from "./dialogs/session/TaskToast.vue"
 import PasswordDialog from "./dialogs/PasswordDialog.vue"
 import SettingsDialog from "./dialogs/SettingsDialog.vue"
+import ConversationSearchDialog from "./shell/ConversationSearchDialog.vue"
+import TaskCenterPanel from "./shell/TaskCenterPanel.vue"
+import ChangesPanel from "./thread/ChangesPanel.vue"
+import ComparisonPanel from "./thread/ComparisonPanel.vue"
+import FailoverForm from "./connections/FailoverForm.vue"
+import "./styles/comparison.css"
 import WorkflowDialog from "./dialogs/workflow/WorkflowDialog.vue"
 import ChatNameBar from "./shell/ChatNameBar.vue"
+import CommandDialog from "./shell/CommandDialog.vue"
 import ContextMenu from "./shell/ContextMenu.vue"
 import EnvironmentSheet from "./shell/EnvironmentSheet.vue"
+import {openNewChat} from "./shell/new-chats"
 import {useSidePanel} from "./shell/panel-state"
 import SidePanel from "./shell/SidePanel.vue"
 import TopBar from "./shell/TopBar.vue"
 import {useWelcomeSwap} from "./shell/welcome-swap"
+import HandoffDialog from "./thread/HandoffDialog.vue"
+import RecoveryPanel from "./shell/RecoveryPanel.vue"
 import WelcomeScreen from "./shell/WelcomeScreen.vue"
 import type {Command as MenuItem} from "./dialogs/session/menu-item"
 import {FakeKey, StoreKey, TransportKey} from "./store/types"
@@ -55,6 +68,7 @@ const panel = useSidePanel()
 
 const composer = ref<InstanceType<typeof Composer>>()
 const thread = ref<InstanceType<typeof ThreadView>>()
+const commandDialog = ref<InstanceType<typeof CommandDialog>>()
 const welcome = ref<InstanceType<typeof WelcomeScreen>>()
 const contextMenu = ref<InstanceType<typeof ContextMenu>>()
 const searchOpen = ref(false)
@@ -73,6 +87,13 @@ useViewport(panel.narrow)
 useScrollFades()
 useOverlayAddress(panel)
 useTabKeys(store, fake)
+useShortcuts({
+  commands: () => commandDialog.value?.show(),
+  "new-chat": () => openNewChat(store, () => dialogs.open("new-session")),
+  "chat-search": searchChat,
+  "tool-search": () => thread.value?.toggleToolSearch(),
+  "prompt-library": () => window.dispatchEvent(new Event("bridge:prompts")),
+})
 
 const docked = computed(() => panel.visible.value && !panel.narrow.value)
 const focusComposer = () => composer.value?.focus()
@@ -102,6 +123,34 @@ watch(shown, (welcomeShown) => {
   if (focusAfterSwap) focusComposer()
   focusAfterSwap = false
 }, {flush: "post"})
+
+async function openMatch({conversationId, messageId}: {conversationId: string; messageId: string}) {
+  try {
+    const existing = store.state.sessions.find(s => s.claude_session_id === conversationId || s.id === conversationId)
+    const row = existing ?? await store.actions.createSession({resume: conversationId})
+    store.actions.select(row.id)
+    if (!messageId) return
+    await nextTick()
+    const history = document.getElementById("history") ?? undefined
+    if (!history) return
+    const reveal = () => {
+      if (store.state.activeId !== row.id) return true
+      const target = findMessage(history, messageId)
+      if (!target) return false
+      void revealTarget(history, target)
+      return true
+    }
+    if (reveal()) return
+    const observer = new MutationObserver(() => {
+      if (reveal()) { observer.disconnect(); clearTimeout(timeout) }
+    })
+    const timeout = setTimeout(() => {
+      observer.disconnect()
+      if (!reveal()) toast("warning", "The matching turn is unavailable.")
+    }, 15000)
+    observer.observe(history, {childList: true, subtree: true})
+  } catch (error) { toastError(error) }
+}
 
 async function searchChat() {
   // The narrow sheet is modal: the search box behind it cannot take the focus.
@@ -188,6 +237,7 @@ defineExpose({chat: {ready, showPreview}})
 
   <NewSessionDialog @created="focusComposer" />
   <InfoDialog />
+  <Teleport to=".topbar" defer><CommandDialog ref="commandDialog" /></Teleport>
   <ShareDialog />
   <ConnectionsDialog />
   <McpDialog />
@@ -202,4 +252,11 @@ defineExpose({chat: {ready, showPreview}})
   <TaskToast />
   <ToastStack />
   <ContextMenu ref="contextMenu" />
+  <HandoffDialog />
+  <RecoveryPanel />
+  <ConversationSearchDialog @navigate="openMatch" />
+  <TaskCenterPanel />
+  <ChangesPanel />
+  <ComparisonPanel />
+  <FailoverForm />
 </template>

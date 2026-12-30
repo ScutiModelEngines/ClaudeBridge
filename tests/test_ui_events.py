@@ -5,6 +5,19 @@ from src.ui.events import MapState, map_line
 from tests.ui_fakes import CONTEXT, task_call, task_result
 
 
+def test_model_breakdown_only_counts_new_tokens():
+    state = MapState(last_total_tokens=0)
+    def sample(tokens):
+        return map_line({"type": "result", "modelUsage": {
+            "a": {"inputTokens": tokens, "cacheReadInputTokens": 12},
+        }}, state)[0]["model_deltas"]
+
+    assert sample(10) == [{"model": "a", "inputTokens": 10, "cacheReadInputTokens": 12}]
+    assert sample(10) == []
+    assert sample(13) == [{"model": "a", "inputTokens": 3, "cacheReadInputTokens": 0}]
+    assert sample(1) == []
+
+
 def test_parse_context():
     context = parse_context(CONTEXT)
     assert (context["used"], context["window"], context["percent"]) == (61500, 200000, 31.0)

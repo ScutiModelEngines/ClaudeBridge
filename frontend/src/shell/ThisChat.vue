@@ -4,11 +4,13 @@ import {StoreKey} from "../store/types"
 import {useDialogs} from "../ui/dialogs"
 import Icon from "../ui/Icon.vue"
 import {alertSettings} from "../app/alert-settings"
+import {chatActions} from "./workspace-actions"
 import SelectMenu from "../ui/SelectMenu.vue"
 import {toastError} from "../ui/toasts"
 import {press} from "../ui/usePress"
 import {folderName} from "./layout"
 import {isNewChatId} from "./new-chats"
+import {hintFor} from "./shortcuts"
 import {useSidePanel} from "./panel-state"
 
 defineProps<{searchOpen?: boolean}>()
@@ -93,7 +95,10 @@ async function changeFolder() {
         </div>
         <div class="this-chat-actions">
           <button ref="compactButton" type="button" id="compact-now" @click="compact"><Icon name="retry" /><span ref="compactLabel">Compact now</span><small v-if="compacted" class="muted">{{ compacted }}</small></button>
-          <button type="button" id="chat-search-button" aria-controls="chat-search" :aria-expanded="searchOpen === true" @click="emit('search-chat')"><Icon name="search" />Search this chat</button>
+          <button type="button" id="chat-search-button" :title="`Search this chat (${hintFor('chat-search')})`" aria-controls="chat-search" :aria-expanded="searchOpen === true" @click="emit('search-chat')"><Icon name="search" />Search this chat</button>
+          <button v-for="action in chatActions" :key="action.id" type="button" @click="action.run">
+            <Icon :name="action.icon" />{{ action.label }}
+          </button>
           <button type="button" id="share-button" @click="dialogs.open('share')"><Icon name="share" />Share</button>
           <button type="button" id="mute-alerts" :aria-pressed="muted" @click="toggleMuted"><Icon :name="muted ? 'speaker' : 'bell'" /><span>{{ muted ? "Unmute alerts" : "Mute alerts" }}</span><small class="muted">{{ muted ? "on" : "off" }}</small></button>
           <button type="button" id="change-folder" :title="session.meta.cwd" :disabled="folderBusy" :aria-busy="folderBusy" @click="changeFolder">

@@ -101,3 +101,38 @@
 
 .connections-indicator { position: absolute; inset-inline: 8px 0; top: 0; height: 0; border-radius: var(--radius); background: var(--hover); pointer-events: none; opacity: 0; transition: transform 120ms ease, height 120ms ease, opacity 90ms ease; }
 .connections-indicator.visible { opacity: 1; }
+
+/* Provider failover dialog. */
+#failover-page { padding-right: calc(16px - var(--sb)); overflow-y: auto; scrollbar-gutter: stable; }
+.failover-intro { margin: 0; }
+.failover-switch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-block-end: 16px; padding-block-end: 10px; border-bottom: 1px solid var(--line); }
+.failover-switch-copy { display: grid; gap: 2px; }
+.failover-switch-copy small { font-size: 11px; }
+.failover-body { display: grid; gap: 14px; }
+.failover-rows, .failover-rules { display: grid; gap: 10px; }
+.failover-rows h3, .failover-rules h3 { margin: 0; font-size: 15px; }
+.failover-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.failover-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.failover-row:last-child { border-bottom: none; }
+.failover-dest { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.failover-dest small { color: var(--muted); white-space: pre-wrap; }
+.failover-actions { display: grid; gap: 6px; grid-auto-flow: column; min-width: max-content; }
+.failover-empty { padding: 14px; margin: 0; border-radius: var(--radius); border: 1px solid transparent; }
+.failover-empty { background: transparent; color: var(--muted); }
+.failover-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--surface); }
+.failover-add-provider, .failover-add-model { display: grid; gap: 4px; }
+.failover-add-model { grid-column: 2 / 3; }
+.failover-add-model > label { font-size: 13px; color: var(--muted); }
+.failover-add-model input { font-size: 13px; }
+.failover-rules { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--surface); }
+.failover-rule-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.failover-rule { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.failover-rule[data-eligible] { border-color: color-mix(in srgb, var(--positive) 40%, var(--line)); background: color-mix(in srgb, var(--positive) 10%, transparent); }
+.failover-rule .icon { width: 16px; height: 16px; }
+.failover-last { margin: 0; }
+.failover-last button { font-size: 12px; }
+@media (max-width: 699px) {
+  .failover-switch-row { grid-template-columns: minmax(0, 1fr); }
+  .failover-add { grid-template-columns: minmax(0, 1fr); }
+  .failover-add-model { grid-column: 1 / 2; }
+}

@@ -240,7 +240,7 @@ $mcpArgs = @()
 $before = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'  # uv writes progress to stderr
-    $catalogOut = & uv --directory $PSScriptRoot run --no-dev python -m src.mcp_servers.catalog $variables['CLAUDE_CODE_BRIDGE_PROVIDER'] 2>$null
+    $catalogOut = & uv --directory $PSScriptRoot run --no-dev python -m src.mcp_servers.catalog $variables['CLAUDE_CODE_BRIDGE_PROVIDER'] (Get-Location).Path 2>$null
     if ($LASTEXITCODE) { throw 'catalog failed' }
     # Windows PowerShell hands a JSON array on as one object: unroll it, or both options become one argument.
     $parsed = $catalogOut | ConvertFrom-Json
@@ -249,6 +249,9 @@ try {
 catch { Write-Warning 'The MCP servers could not be read; starting without them.' }
 finally { $ErrorActionPreference = $before }
 $claudeArgs = @($mcpArgs) + $claudeArgs
+if ($variables['CLAUDE_CODE_BRIDGE_PROVIDER'] -in @('codex','openai') -and !$variables['ANTHROPIC_CUSTOM_HEADERS']) {
+    $variables['ANTHROPIC_CUSTOM_HEADERS'] = 'X-Bridge-Failover: eligible'
+}
 if ($auth -ceq 'api_key' -and -not ((Test-Option '-p') -or (Test-Option '--print'))) {
     Write-Host 'Claude Code may ask to approve the API key. If you decline, it uses your subscription login instead.'
 }

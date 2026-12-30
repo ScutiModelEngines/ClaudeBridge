@@ -6,9 +6,11 @@ import {useDialogs} from "../ui/dialogs"
 import {clearPromptLibraryOnSignOut} from "../composer/usePromptLibrary"
 import {clearAlertSettingsMemory} from "../app/alert-settings"
 import {clearAlertsOnSignOut} from "../app/alerts"
+import {clearShortcutMemory} from "./shortcuts"
 import Icon from "../ui/Icon.vue"
 import MenuPopover from "../ui/MenuPopover.vue"
 import {toastError} from "../ui/toasts"
+import {workspaceActions} from "./workspace-actions"
 
 const emit = defineEmits<{stop: []; restart: []; update: [progress: HTMLElement]}>()
 const api = inject(TransportKey)!
@@ -37,6 +39,7 @@ async function signOut() {
     clearPromptLibraryOnSignOut()
     clearAlertSettingsMemory()
     clearAlertsOnSignOut()
+    clearShortcutMemory()
     location.reload()
   } catch (failure) {
     toastError(failure)
@@ -48,6 +51,9 @@ async function signOut() {
   <button ref="button" type="button" id="bridge-menu-button" class="bridge-button" aria-haspopup="true" aria-controls="bridge-menu" :aria-expanded="open"
     @click="toggle"><Icon name="bridge" /><span ref="label">ClaudeBridge</span><Icon name="chevron" extra="bridge-chevron" /></button>
   <MenuPopover id="bridge-menu" ref="menu" anchor="bridge-menu-button" aria-label="ClaudeBridge" @toggle="open = $event">
+    <button v-for="action in workspaceActions" :key="action.id" type="button" @click="run(action.run)">
+      <Icon :name="action.icon" />{{ action.label }}
+    </button>
     <button type="button" @click="run(() => dialogs.open('workflow'))"><Icon name="list" />Task workflow</button>
     <button type="button" @click="run(() => dialogs.open('info', 'analytics'))"><Icon name="chart" />Analytics</button>
     <button type="button" @click="run(() => dialogs.open('mcp'))"><Icon name="plug" />MCP servers</button>

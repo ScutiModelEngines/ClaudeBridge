@@ -213,7 +213,8 @@ export function dispatchEvent(event: Event, ctx: StoreCtx): void {
           && !!message.blocks?.some((block) => block?.type === "text"));
         if (answered >= 0) target.messages[answered] = {...messages[answered], done: {
           duration_s: data.duration_s, finished_at: data.finished_at, provider: data.provider, model: data.model,
-          worked: data.worked || [], speeds: data.speeds || [], tokens: data.tokens, tokens_output: data.tokens_output}};
+          worked: data.worked || [], speeds: data.speeds || [], tokens: data.tokens, tokens_output: data.tokens_output,
+          ...(data.breakdown ? {breakdown: data.breakdown} : {})}};
         target.route = null; // the next turn shows its own routes
         target.speed = null;
       }

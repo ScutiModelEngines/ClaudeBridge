@@ -16,6 +16,7 @@ import ToolSearch from "./ToolSearch.vue"
 import TurnItem from "./TurnItem.vue"
 import {groupTurns, type TurnNode} from "./turns"
 import {ThreadKey, type ComposerPort, type ThreadContext} from "./types"
+import {hintFor} from "../shell/shortcuts"
 import {useThreadScroll} from "./use-scroll"
 
 const props = defineProps<{composer?: ComposerPort; loading?: boolean}>()
@@ -65,6 +66,7 @@ provide(ThreadKey, {
 interface Model { turns: TurnNode[]; empty: boolean }
 let previous: Model | undefined
 const model = shallowRef<Model>({turns: [], empty: true})
+const toolSearchTitle = computed(() => `Search tool calls (${hintFor("tool-search")})`)
 watch(() => buildHistory(session.value, {
   busy: ["requesting", "streaming"].includes(session.value?.status ?? ""),
   done: canSend(session.value?.status),
@@ -157,7 +159,7 @@ defineExpose({
   <button type="button" class="jump-latest" id="jump-latest" aria-controls="thread" title="Jump to latest" aria-label="Jump to latest"
     :hidden="!session || atEnd" @click="jump"><Icon name="down" /></button>
   <button v-if="!model.empty" ref="toolSearchButton" type="button" class="tool-search-button" id="tool-search-button"
-    aria-controls="tool-search" :aria-expanded="toolsOpen" aria-label="Search tool calls" title="Search tool calls"
+    aria-controls="tool-search" :aria-expanded="toolsOpen" aria-label="Search tool calls" :title="toolSearchTitle"
     @click="toolSearch?.toggle()"><Icon name="terminal" /></button>
 </template>
 

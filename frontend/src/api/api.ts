@@ -1,5 +1,5 @@
 import { API_BASE, request } from "./http";
-import type { Transport, Event, Quota } from "./types";
+import type { ProjectProfile, Transport, Event, Quota } from "./types";
 
 function session(id: string): string {
   return "sessions/" + encodeURIComponent(id);
@@ -39,6 +39,9 @@ export const testRoute: Transport["testRoute"] = (provider: string, model?: stri
   request("test", "POST", model ? { provider, model } : { provider });
 export const rememberFolder: Transport["rememberFolder"] = (cwd: string) => request("recent-folders", "POST", { cwd });
 export const pickFolder: Transport["pickFolder"] = (start: string, name?: string) => request("folder", "POST", { start, name });
+export const readProjectProfile: Transport["readProjectProfile"] = (cwd) => request("project-profile", "POST", { cwd });
+export const saveProjectProfile: Transport["saveProjectProfile"] = (fields) => request("project-profile", "PUT", fields);
+export const resetProjectProfile: Transport["resetProjectProfile"] = (fields) => request<ProjectProfile>("project-profile", "DELETE", fields);
 export const listSandboxes: Transport["listSandboxes"] = () => request("sandboxes");
 export const addSandbox: Transport["addSandbox"] = (fields) => request("sandboxes", "POST", fields);
 export const changeSandbox: Transport["changeSandbox"] = (name, fields) => request(`sandboxes/${encodeURIComponent(name)}`, "PUT", fields);
@@ -93,6 +96,16 @@ export const getWorkflow: Transport["getWorkflow"] = id => request(session(id) +
 export const changeWorkflow: Transport["changeWorkflow"] = (id, fields) => request(session(id) + "/workflow", "POST", fields);
 export const getInsights: Transport["getInsights"] = () => request("insights");
 export const getDiagnostics: Transport["getDiagnostics"] = () => request("diagnostics");
+export const getHandoff: Transport["getHandoff"] = (id) => request(session(id) + "/handoff");
+export const launchHandoff: Transport["launchHandoff"] = (id, fields) => request(session(id) + "/handoff", "POST", fields);
+export const getRecovery: Transport["getRecovery"] = (id) => request(session(id) + "/recovery");
+export const actOnRecovery: Transport["actOnRecovery"] = (id, fields) => request(session(id) + "/recovery", "POST", fields);
+export const getFailover: Transport["getFailover"] = () => request("failover");
+export const saveFailover: Transport["saveFailover"] = (fields) => request("failover", "PUT", fields);
+export const classifyFailover: Transport["classifyFailover"] = (status, code) =>
+  request("failover/classify", "POST", {status, code});
+export const getChanges: Transport["getChanges"] = (id, turn) =>
+  request(`${session(id)}/changes${turn ? "?turn=" + encodeURIComponent(turn) : ""}`);
 export async function getQuota(): Promise<Quota> {
   const response = await fetch(new URL("../../quota", new URL(API_BASE, document.baseURI)), {cache: "no-store"});
   return response.ok ? response.json() : {windows: []};
@@ -123,6 +136,9 @@ export const live: Transport = {
   testRoute,
   pickFolder,
   rememberFolder,
+  readProjectProfile,
+  saveProjectProfile,
+  resetProjectProfile,
   listSandboxes,
   addSandbox,
   changeSandbox,
@@ -156,5 +172,13 @@ export const live: Transport = {
   changeWorkflow,
   getInsights,
   getDiagnostics,
+  getHandoff,
+  launchHandoff,
+  getRecovery,
+  actOnRecovery,
+  getFailover,
+  saveFailover,
+  classifyFailover,
+  getChanges,
   getQuota
 };

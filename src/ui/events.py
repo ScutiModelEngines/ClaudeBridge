@@ -25,6 +25,7 @@ class MapState:
     blocks: dict[int, tuple[dict, list[str]]] = field(default_factory=dict)
     tool_names: dict[str, str] = field(default_factory=dict)
     last_total_cost: float = 0.0
+    model_counts: dict[str, dict] = field(default_factory=dict)
     last_total_tokens: int | None = None  # None: resumed on another computer, from an unknown total
     last_total_output: int = 0  # known whenever last_total_tokens is
     turn_started_at: float | None = None
@@ -44,6 +45,24 @@ class MapState:
             return None
         self.todo_shown = False
         return {"type": "todos", "items": []}
+
+
+def model_deltas(result: dict, state: MapState) -> list[dict]:
+    rows = []
+    tracking = bool(state.model_counts)
+    for model, values in (result.get("modelUsage") or {}).items():
+        previous = state.model_counts.get(model, {})
+        current = {key: values[key] for key in ("inputTokens", "outputTokens", "cacheReadInputTokens",
+                                                "cacheCreationInputTokens") if isinstance(values.get(key), int)}
+        state.model_counts[model] = current
+        if not tracking and state.last_total_tokens not in (0, None):
+            continue
+        if state.last_total_tokens is None or any(v < previous.get(k, 0) for k, v in current.items()):
+            continue
+        delta = {k: v - previous.get(k, 0) for k, v in current.items()}
+        if any(delta.values()):
+            rows.append({"model": model, **delta})
+    return rows
 
 
 def total_tokens(result: dict) -> int:
@@ -270,6 +289,9 @@ def map_line(obj: dict, state: MapState) -> list[dict]:
         tokens, known = total_tokens(obj), state.last_total_tokens
         output = total_output(obj)
         events = [{"type": "usage", "cost_usd": total,
+                   "model_deltas": model_deltas(obj, state),
+                   "cache_writes": usage.get("cache_creation_input_tokens"),
+                   "reported_cost": isinstance(obj.get("total_cost_usd"), (int, float)) and total >= state.last_total_cost,
                    "last_cost_usd": max(0.0, round(total - state.last_total_cost, 12)),
                    "duration_s": duration_ms / 1000 if duration_ms is not None else max(0.0, elapsed),
                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),

@@ -11,6 +11,7 @@ from uuid import uuid4
 from src.ui.child_process import Launcher
 from src.ui.conversations.conversation_files import move_conversation
 from src.ui.conversations.history_events import history_events
+from src.ui.session_changes import edit_events
 from src.ui.providers.provider_environment import provider_environment
 from src.ui.providers.provider_ids import FREEMODELS_MODELS, PROVIDERS
 from src.ui.sandbox.launch import launch
@@ -115,6 +116,11 @@ class SessionManager:
 
     def background_tasks(self, session_id: str) -> int:
         return self._sessions[session_id].mapping.background_tasks
+
+    def recorded_edits(self, session_id: str) -> list[dict]:
+        """The successful edit calls this session still holds, oldest first; a closed or unknown session has none."""
+        active = self._sessions.get(session_id)
+        return edit_events([*active.history, *active.ring]) if active is not None else []
 
     def freemodels_route(self, claude_session_id: str, info: dict) -> None:
         """FreeRouter picked a source and model for this Claude conversation: show it on its web session."""

@@ -18,10 +18,27 @@ from src.ui.child_process import NO_WINDOW, powershell
 from src.ui.conversations.conversation_files import SESSION_ID, claude_dir
 from src.ui.conversations.recent import recent_conversations
 from src.ui.conversations.running import is_open
+from src.ui.conversations.search import (Found, live_hits, matches_filters, merge, open_rows, search_conversation,
+                                         searchable)
 from src.ui.insights import diagnostics, recent_insights
+from src.ui.request_fields import json_body, text_field
 
 if TYPE_CHECKING:
     from src.ui.sessions.session_manager import SessionManager
+
+SEARCH_FIELDS = {"query", "folder", "provider", "cursor"}
+PAGE = 20
+
+
+def filter_field(field: str, value: object) -> str:
+    """A search filter: a plain string, where empty means "no filter". Not a CHOICES field, so it is not restricted."""
+    if not isinstance(value, str):
+        raise BridgeError(400, f"{field} must be a string.")
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        raise BridgeError(400, f"{field} must contain valid Unicode.") from None
+    return value
 
 
 def _to_trash(transcript: Path) -> None:
@@ -40,6 +57,7 @@ class HistoryRoutes:
     def routes(self) -> list[BaseRoute]:
         return [
             Route("/history", self.history),
+            Route("/history/search", self.search, methods=["POST"]),
             Route("/history/{id}", self.delete, methods=["DELETE"]),
             Route("/insights", self.insights),
             Route("/diagnostics", self.diagnostics),
@@ -48,6 +66,46 @@ class HistoryRoutes:
     async def history(self, request: Request) -> Response:
         known = {session.claude_session_id for session in self._manager.list() if session.claude_session_id}
         return JSONResponse(await asyncio.to_thread(recent_conversations, known))
+
+    async def search(self, request: Request) -> Response:
+        """Open and saved chats that match the query in the body, one page at a time, keyed by conversation id.
+        A protected call: the page sends X-Bridge-UI, and the query never rides in the address."""
+        body = await json_body(request, SEARCH_FIELDS)
+        query = text_field("query", body.get("query", "")).strip()
+        folder = filter_field("folder", body.get("folder", ""))
+        provider = filter_field("provider", body.get("provider", ""))
+        cursor = body.get("cursor")
+        offset = cursor if type(cursor) is int and cursor >= 0 else 0
+        if not query:
+            return JSONResponse({"schema": 1, "total": 0, "cursor": None, "next": None, "results": []})
+        return JSONResponse(await asyncio.to_thread(self._found, query, folder, provider, offset, open_rows(self._manager)))
+
+    def _found(self, query: str, folder: str, provider: str, offset: int, live_sessions: list) -> dict:
+        """Read every candidate transcript and the open sessions, merge them by id and cut one page. Blocking."""
+        held = {row[0] for row in live_sessions if row[-1]}
+        saved: list[Found] = []
+        for path in searchable(held):
+            found = search_conversation(path, query)
+            if found is not None:
+                saved.append(found)
+        live: list[Found] = []
+        titles: dict[str, str] = {}
+        for key, title, cwd, session_provider, modified, messages in live_sessions:
+            titles[key] = title
+            in_title = query.casefold() in title.casefold()
+            hit = live_hits(key, messages, query)
+            if hit is None and not in_title:
+                continue
+            found = hit or Found(key, title, cwd, session_provider, modified, "title", False)
+            found.title, found.cwd, found.provider, found.modified = title, cwd, session_provider, modified
+            if in_title:
+                found.match = "both" if found.hits else "title"
+            live.append(found)
+        merged = [found for found in merge(saved, live, titles) if matches_filters(found, folder, provider)]
+        page = merged[offset:offset + PAGE]
+        following = offset + PAGE if offset + PAGE < len(merged) else None
+        return {"schema": 1, "total": len(merged), "cursor": offset, "next": following,
+                "results": [found.as_dict() for found in page]}
 
     async def delete(self, request: Request) -> Response:
         """Move a saved conversation to the Recycle Bin, as cli.bat's list does."""

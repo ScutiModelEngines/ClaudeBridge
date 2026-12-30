@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onMounted, onUnmounted, ref, watch} from "vue"
+import {computed, inject, nextTick, ref, watch} from "vue"
 import {FakeKey, StoreKey} from "../store/types"
 import {askConfirm, useDialogs} from "../ui/dialogs"
 import AppDialog from "../ui/AppDialog.vue"
@@ -9,8 +9,10 @@ import {openNewChat} from "./new-chats"
 import {API_BASE} from "../api/http"
 import {canSend} from "../store/store-events"
 import {download, markdown, matches, report} from "./commands"
+import {bindingLabel, shortcutSettings} from "./shortcuts"
 
 const store = inject(StoreKey)!
+const commandTitle = computed(() => `Commands (${bindingLabel(shortcutSettings().bindings["commands"])})`)
 const fake = inject(FakeKey, false)
 const dialogs = useDialogs()
 const open = ref(false)
@@ -43,7 +45,10 @@ async function diagnostics() {
   if (open.value && preview.value) preview.value = report(store.state.providers, navigator.userAgent, status, version)
 }
 
+import {workspaceActions, chatActions} from "./workspace-actions"
 const rows = computed(() => [
+  ...workspaceActions.map(action => ({...action, disabled: false})),
+  ...chatActions.map(action => ({...action, disabled: !active.value})),
   {label: "New chat", alias: "create session", run: () => openNewChat(store, () => dialogs.open("new-session"))},
   {label: "Settings", alias: "preferences", run: () => dialogs.open("settings")},
   {label: "Insert prompt", alias: "library templates", disabled: !active.value, run: () => window.dispatchEvent(new Event("bridge:prompts"))},
@@ -71,14 +76,6 @@ function closed() {
   pending = undefined
   run?.()
 }
-function key(event: KeyboardEvent) {
-  if (event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey) return
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" &&
-    !document.querySelector("dialog[open]")) {
-    event.preventDefault()
-    show()
-  }
-}
 function navigate(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === "Enter") {
@@ -94,12 +91,11 @@ function navigate(event: KeyboardEvent) {
   }
   void nextTick(() => document.getElementById("cmd-" + selected.value)?.scrollIntoView({block: "nearest"}))
 }
-onMounted(() => window.addEventListener("keydown", key))
-onUnmounted(() => window.removeEventListener("keydown", key))
+defineExpose({show})
 </script>
 
 <template>
-  <button class="icon-button" title="Commands (Ctrl/⌘ K)" aria-label="Commands" @click="show">⌘</button>
+  <button class="icon-button" :title="commandTitle" aria-label="Commands" @click="show">⌘</button>
   <Teleport to="body">
     <AppDialog v-model:open="open" size="medium" labelledby="commands-title" @close="closed">
       <div class="row spread">

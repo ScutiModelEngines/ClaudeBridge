@@ -71,6 +71,7 @@ export interface Event extends Partial<SessionRow> {
   count?: number;
   apply_suggestion?: boolean;
   cached_tokens?: number;
+  breakdown?: {source: string; models: Record<string, unknown>[]; usd: number | null; failed: boolean};
   speeds?: {model: string; tokens_per_s: number | null; estimated?: boolean; input_tokens?: number; output_tokens?: number}[];
   worked?: {source: string; model: string; tokens_per_s: number | null; samples: number; input_tokens?: number; output_tokens?: number}[];
   last_cost_usd?: number | null;
@@ -145,6 +146,13 @@ export interface Connection extends TierModels {
 }
 export type ConnectionFields = TierModels & {key?: string; url?: string; window?: number | null; model?: string};
 export interface ModelUpdates { checked: boolean; models: string[]; old: string[]; recommended: TierModels; updates: TierModels }
+/** One approved fallback: a provider and a model id. Never FreeRouter, which routes itself. */
+export interface FailoverDestination { provider: string; model: string }
+export interface FailoverProvider { id: string; label: string }
+/** The saved failover list. `off` is the default: no request ever switches until the user turns it on. */
+export interface FailoverSettings { enabled: boolean; destinations: FailoverDestination[]; providers: FailoverProvider[] }
+export type FailoverClass = "transient" | "quota" | "auth" | "policy" | "validation" | "cancelled" | "unknown";
+export interface FailoverVerdict { class: FailoverClass; eligible: boolean }
 export interface WorkflowTaskFields { title: string; prompt: string; model: string; provider?: string | null; effort?: string | null; files: string[]; depends_on?: string[] }
 export interface WorkflowResult { confirmed_edits: string[]; outside_ownership: string[]; scope: string; outcome: string }
 export interface WorkflowTask extends WorkflowTaskFields { depends_on: string[]; id: string; status: string; session_id: string | null; cwd: string; result?: WorkflowResult; review?: string; workspace_changes?: {available: boolean; files?: string[]; scope?: string; reason?: string} }
@@ -153,12 +161,134 @@ export interface ModelUsage { messages: number; input_tokens: number; output_tok
 export interface Insights { scope: string; sessions: {origin: string; models: Record<string, ModelUsage>; tool_calls: number; tool_errors: Record<string, number>}[] }
 export interface Diagnostics { claude_cli: boolean; python: boolean; session_guard: boolean; transcript_directory: boolean; mcp_catalog: boolean; router_model_capabilities: string; network_probes: string }
 
+/** Feature 16: the local handoff draft, built from the session row and its checkpoint. */
+export interface HandoffDraft {
+  session_id: string;
+  title: string;
+  cwd: string;
+  provider: string;
+  model: string;
+  effort: string;
+  permission_mode: string;
+  outcome: string;
+  revision?: number | null;
+  sections: Record<HandoffSection, string>;
+  default_sections: HandoffSection[];
+}
+export type HandoffSection = "goal" | "decisions" | "completed" | "changed_paths" | "failed_checks" | "next_action";
+export interface HandoffRequest {
+  operation_id: string;
+  text: string;
+  sections: HandoffSection[];
+  provider: string;
+  model: string;
+  effort: string;
+  cwd: string;
+  title?: string;
+  permission_mode?: string;
+  revision?: number | null;
+}
+export interface HandoffResult {
+  session_id: string;
+  duplicate: boolean;
+  provider?: string;
+  model?: string;
+  cwd?: string;
+  title?: string;
+}
+
+/** Feature 19: the reconciled recovery state of a session checkpoint. */
+export interface RecoveryState {
+  session_id: string;
+  title: string;
+  cwd: string;
+  state: string;
+  connection: "open" | "closed";
+  outcome: string;
+  revision?: number | null;
+  interrupted: boolean;
+  recoverable: boolean;
+  needs_inspection: boolean;
+  confirmed_edits: string[];
+  uncertain_tools: {name?: string; started_at?: number}[];
+  outstanding: Record<string, number>;
+  last_tool: {name?: string; outcome?: string; duration_s?: number} | null;
+}
+export type RecoveryAction = "inspect" | "dismiss" | "handoff" | "continue";
+export interface RecoveryRequest {
+  operation_id: string;
+  action: RecoveryAction;
+  text: string;
+  provider?: string;
+  model?: string;
+  effort?: string;
+  cwd?: string;
+  title?: string;
+  revision?: number | null;
+}
+export interface RecoveryResult { action: RecoveryAction; session_id: string; launched: HandoffResult | null }
+
+/** Feature 15: the files a session's successful edits touched, read from recorded evidence only. */
+export interface ChangeHunk { turn: string; tool_use_id: string; added: number | null; removed: number | null; recorded: boolean }
+export type ChangeCoverage = "full" | "partial" | "unknown";
+export type ChangeGap = "no_recorded_edit" | "edited_more_than_once";
+export interface ChangeFile {
+  path: string;
+  added: number;
+  removed: number;
+  turns: string[];
+  hunks: ChangeHunk[];
+  gaps: ChangeGap[];
+  coverage: ChangeCoverage;
+  /** Byte size when the file was read inside the workspace; null on a remote workspace or a missing file. */
+  size: number | null;
+  /** A change the recording cannot attribute: a missing file whose content moved on. */
+  external: boolean | null;
+  reason: "remote" | "outside_workspace" | "missing" | "large" | null;
+}
+export interface SessionChanges {
+  session_id: string;
+  cwd: string;
+  scope: "local" | "remote";
+  outcome: string;
+  counts: {files: number; added: number; removed: number};
+  files: ChangeFile[];
+}
+
 /** The folders inside `path`, from the server version. */
 export interface FolderListing {
   path: string;
   parent: string | null;
   folders: { name: string; path: string }[];
 }
+
+/** What a project profile's stored values may not be used for right now, so the form can say why. */
+export interface ProfileAvailability {
+  models: string[];
+  model_ok: boolean;
+  model_problem: string | null;
+  mcp_stale: string[];
+  mcp_disabled: string[];
+  unavailable: boolean;
+}
+/** The saved launch settings of one project, matched by its execution host and canonical folder.
+ *  `saved` is false for a project without a profile (its values are then null). */
+export interface ProjectProfile {
+  host: string;
+  folder: string;
+  saved: boolean;
+  providers: string[];
+  fixed_names: string[];
+  enabled_names: string[];
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  auto: boolean | null;
+  mcps: string[] | null;
+  auto_compact: number | null;
+  availability: ProfileAvailability | null;
+}
+export type ProjectProfileFields = Pick<ProjectProfile, "host" | "folder" | "provider" | "model" | "effort" | "auto" | "mcps" | "auto_compact">;
 
 /** With `alias`, the user's own SSH config says the server, port, user and key. */
 export interface SshFields { name: string; host: string; port: number; user: string; folder: string; alias: string }
@@ -192,6 +322,9 @@ export interface Transport {
   testRoute: (provider: string, model?: string) => Promise<{ ok: boolean; message: string }>;
   rememberFolder: (cwd: string) => Promise<{ folders: string[] }>;
   pickFolder: (start: string, name?: string) => Promise<{ path: string | null; listing?: FolderListing }>;
+  readProjectProfile: (cwd: string) => Promise<ProjectProfile>;
+  saveProjectProfile: (fields: ProjectProfileFields) => Promise<ProjectProfile>;
+  resetProjectProfile: (fields: {host: string; folder: string}) => Promise<ProjectProfile>;
   listSandboxes: () => Promise<SshConnections>;
   addSandbox: (fields: SshFields) => Promise<SshConnections>;
   changeSandbox: (name: string, fields: Omit<SshFields, "name">) => Promise<SshConnections>;
@@ -225,6 +358,14 @@ export interface Transport {
   changeWorkflow: (id: string, fields: WorkflowChange) => Promise<WorkflowTask[]>;
   getInsights: () => Promise<Insights>;
   getDiagnostics: () => Promise<Diagnostics>;
+  getHandoff: (id: string) => Promise<HandoffDraft>;
+  launchHandoff: (id: string, fields: HandoffRequest) => Promise<HandoffResult>;
+  getRecovery: (id: string) => Promise<RecoveryState>;
+  actOnRecovery: (id: string, fields: RecoveryRequest) => Promise<RecoveryResult>;
+  getFailover: () => Promise<FailoverSettings>;
+  saveFailover: (fields: {enabled: boolean; destinations: FailoverDestination[]}) => Promise<FailoverSettings>;
+  classifyFailover: (status: number | null, code: string | null) => Promise<FailoverVerdict>;
+  getChanges: (id: string, turn?: string) => Promise<SessionChanges>;
   openEvents: (id: string, lastSeq: number | null | undefined, onEvent: (event: Event) => void, onState?: (state: string) => void) => () => void;
 }
 

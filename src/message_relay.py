@@ -16,6 +16,8 @@ from src.answer_log import log_failure, log_success
 from src.documents import inline_pdf_documents
 from src.errors import BridgeError
 from src.opening import Opening
+from src.ui.providers.failover_settings import approved
+from src.ui.sessions.failover import Attempt, decide, error_class
 from src.request_body import read_json
 from src.request_map import count_tokens, to_codex
 from src.responses_client import ResponsesClient
@@ -87,14 +89,41 @@ class MessageRelay:
         self._tiers = tiers
         self._http = http
         self._ping_interval = ping_interval
+        self.alternate: tuple[str, MessageRelay] | None = None
 
     async def messages(self, request: Request) -> Response:
-        body = await inline_pdf_documents(await read_json(request), self._http)
+        raw = await read_json(request)
+        eligible = all(isinstance(m, dict) and (isinstance(m.get("content"), str) or
+                       isinstance(m.get("content"), list) and all(isinstance(b, dict) and b.get("type") == "text"
+                       for b in m["content"])) for m in raw.get("messages", []))
+        body = await inline_pdf_documents(raw, self._http)
         session = request.headers.get("x-claude-code-session-id", "")
         session = session if SESSION_ID.fullmatch(session) else None
         payload, names = to_codex(body, session, await asyncio.to_thread(self._tiers))
+        start = asyncio.get_running_loop().time()
+        try:
+            return await self._answer(payload, names, session, body.get("stream") is True)
+        except BridgeError as error:
+            if not self.alternate or error.status not in (429, 529) or request.headers.get("x-bridge-failover") != "eligible":
+                raise
+            if not eligible or not body.get("stream"):
+                raise
+            target, relay = self.alternate
+            source = "codex" if target == "openai" else "openai"
+            model = payload["model"]
+            allowed = [d for d in await asyncio.to_thread(approved) if d.provider == target and d.model == model]
+            remaining = 600 - (asyncio.get_running_loop().time() - start)
+            attempt = Attempt(source, model, error_class(error.status), deadline_left=remaining)
+            if not decide(True, attempt, allowed, [], {}).next or await request.is_disconnected():
+                raise
+            async with asyncio.timeout(remaining):
+                response = await relay._answer(payload, names, session, body.get("stream") is True)
+            response.headers["X-Bridge-Answered-By"] = target
+            return response
+
+    async def _answer(self, payload, names, session, streaming: bool) -> Response:
         translator = StreamTranslator(payload["model"], names, replay="include" in payload)
-        if body.get("stream") is True:
+        if streaming:
             # A quick failure keeps its HTTP status. A slow call starts the stream, so the client gets pings.
             opening = Opening(self._client.open(payload, session))
             if await opening.wait(self._ping_interval):

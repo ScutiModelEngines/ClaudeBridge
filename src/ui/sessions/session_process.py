@@ -4,12 +4,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from src.default_models import model_argument
+from src.default_models import DEFAULT, model_argument
 from src.mcp_servers.catalog import claude_args
 from src.tiers import ROOT
 from src.ui.child_process import Launcher, kill
 from src.ui.conversations.transcript import carried_totals
 from src.ui.events import MapState, total_output, total_tokens
+from src.ui.project_profiles import identity_of, find
 from src.ui.sandbox.launch import project_of
 from src.ui.sandbox.forge_settings import native_path
 from src.ui.sandbox.place import is_sandbox
@@ -41,7 +42,11 @@ async def _arguments(active: ActiveSession) -> list[str]:
     if is_sandbox(settings.cwd):
         return argv  # the MCP servers and the mod are files of this computer
     try:
-        argv.extend(await asyncio.to_thread(claude_args, settings.provider))
+        profile = await asyncio.to_thread(lambda: find(identity_of(settings.cwd)))
+        if profile:
+            argv.extend(await asyncio.to_thread(claude_args, settings.provider, list(profile.mcps)))
+        else:
+            argv.extend(await asyncio.to_thread(claude_args, settings.provider))
     except Exception:  # a session starts without the servers rather than not at all
         pass
     if _GUARD_MOD.is_dir():
@@ -62,6 +67,8 @@ class SessionProcess:
         settings = active.session
         settings.project = await project_of(settings.cwd)
         env = await self._environment(settings.provider, settings.model)
+        if not settings.parent_id and settings.provider in ("codex", "openai"):
+            env.setdefault("ANTHROPIC_CUSTOM_HEADERS", "X-Bridge-Failover: eligible")
         for name, value in RUNTIME_DEFAULTS.items():
             env.setdefault(name, value)
         env["BRIDGE_PROJECT_HAS_GIT"] = "1" if settings.project.get("git_root") else "0"

@@ -3,7 +3,6 @@ import {computed, inject} from "vue"
 import {StoreKey} from "../store/types"
 import Icon from "../ui/Icon.vue"
 import NotificationBell from "../ui/NotificationBell.vue"
-import CommandDialog from "./CommandDialog.vue"
 import type {Command as MenuItem} from "../dialogs/session/menu-item"
 import {attention} from "./attention"
 import {useSidePanel} from "./panel-state"
@@ -28,7 +27,6 @@ const label = computed(() => mark.value ? {permission: "Chats, one needs permiss
       @click="panel.show(!panel.visible.value)"><Icon name="bridge" /><span v-if="mark" class="dot" :class="mark" /></button>
     <div id="phone-title"></div>
     <SessionTabs @context-menu="(event, items) => emit('context-menu', event, items)" />
-    <CommandDialog />
     <NotificationBell />
   </header>
 </template>
