@@ -13,7 +13,7 @@ export interface ComposerPort {
 
 export interface CardNode {
   kind: "card"; key: string; info?: ToolRecord; block: MessageBlock; repeat: number;
-  calls?: {id: string; status: "Complete" | "Failed" | "Running" | "Unknown"}[];
+  calls?: {kind: "call"; key: string; id: string; status: "Complete" | "Failed" | "Running" | "Unknown"}[];
 }
 export interface ActivityNode { kind: "activity"; key: string; cards: CardNode[] }
 export interface ThinkingNode { kind: "thinking"; key: string; text: string }

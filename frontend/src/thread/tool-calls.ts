@@ -31,8 +31,8 @@ export function cardsFor(calls: Call[]): CardNode[] {
     const signature = signatureOf(call);
     const last = cards[cards.length - 1];
     if (last && signature === previous) {
-      last.calls ??= [{id: last.key, status: callStatus(last.info)}];
-      last.calls.push({id: call.toolId, status: callStatus(call.info)});
+      last.calls ??= [{kind: "call", key: last.key, id: last.key, status: callStatus(last.info)}];
+      last.calls.push({kind: "call", key: call.toolId, id: call.toolId, status: callStatus(call.info)});
       last.info = call.info;
       last.block = call.block;
       last.repeat++;
