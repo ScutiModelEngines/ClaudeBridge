@@ -4,6 +4,7 @@ from __future__ import annotations
 from starlette.requests import Request
 
 from src.errors import BridgeError
+from src.freemodels_choices import canonical_model
 from src.ui.providers.provider_ids import FREEMODELS_LABELS, FREEMODELS_MODELS
 
 
@@ -16,6 +17,7 @@ async def freemodels_rows(request: Request) -> list[dict]:
 
 
 def tier_row(tiers: list[dict], model: str) -> dict | None:
+    model = canonical_model(model)
     return next((row for row in tiers if row.get("id") == model), None)
 
 

@@ -1,7 +1,7 @@
 """The providers of the web UI, their tiers and their names."""
 from __future__ import annotations
 
-from src.freemodels_choices import BY_TIER as FREEMODELS_BY_TIER, PUBLIC_MODELS, is_public_model
+from src.freemodels_choices import BY_TIER as FREEMODELS_BY_TIER, PUBLIC_MODELS, canonical_model, is_public_model
 from src.providers import api_providers
 
 # Providers of their own until FreeRouter took them over: saved conversations still name them.
@@ -37,4 +37,4 @@ def in_use(provider: str, model: str | None) -> tuple[str, str | None]:
     """The provider and model a saved choice means now: a retired router's goes on at the same tier of FreeRouter."""
     if provider in RETIRED:
         return "freemodels", FREEMODELS_BY_TIER.get(model, "standard")
-    return provider, model
+    return provider, canonical_model(model) if provider == "freemodels" and model else model

@@ -7,6 +7,7 @@ import json
 import re
 
 from src.mcp_servers.router_settings import bridge_dir
+from src.freemodels_choices import canonical_model
 from src.provider_settings import write_json
 
 # What a web session is set to when it runs on its provider's default model, in place of a tier.
@@ -26,6 +27,8 @@ def _saved() -> dict:
 
 def load_default(provider: str) -> str | None:
     model = _saved().get(provider)
+    if provider == "freemodels" and isinstance(model, str):
+        model = canonical_model(model)
     return model if isinstance(model, str) and ANY_MODEL_ID.fullmatch(model) else None
 
 

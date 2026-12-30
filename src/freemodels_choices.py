@@ -17,22 +17,30 @@ def is_public_model(model: object) -> bool:
     return isinstance(model, str) and (model in PUBLIC_MODELS or _PUBLIC_ID.fullmatch(model) is not None)
 
 
+def canonical_model(model: str) -> str:
+    if not model.startswith(("freemodels-", "freerouter-")):
+        return model
+    slug = model.split("-", 1)[1]
+    return slug if slug in PUBLIC_MODELS else f"freerouter-{slug}"
+
+
 def tier_overrides() -> dict[str, str]:
     """Tier id to the model that Connections sets for it; only the changed tiers. Blocking."""
     entry = saved("freemodels")
-    overrides = {public: entry[tier] for tier, public in BY_TIER.items()
-                 if is_public_model(entry.get(tier)) and entry[tier] != public}
-    return {**overrides, **{f"freemodels-{public}": model for public, model in overrides.items()}}
+    return {public: target for tier, public in BY_TIER.items()
+            if is_public_model(entry.get(tier)) and (target := canonical_model(entry[tier])) != public}
 
 
 def with_tier_model(body: bytes) -> bytes:
     """The request with its tier replaced by the model set for it. Blocking."""
     overrides = tier_overrides()
-    if not overrides:
-        return body
     try:
         request = json.loads(body)
-        model = overrides.get(request["model"])
+        original = request["model"]
+        if not is_public_model(original):
+            return body
+        public = canonical_model(original)
+        model = overrides.get(public, public)
     except (ValueError, KeyError, TypeError, RecursionError):
         return body  # FreeRouter reports what is wrong with it
-    return json.dumps({**request, "model": model}).encode() if model else body
+    return json.dumps({**request, "model": model}).encode() if model != original else body

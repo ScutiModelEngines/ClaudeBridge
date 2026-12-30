@@ -230,7 +230,12 @@ def test_a_tier_runs_on_the_model_set_for_it(service, tmp_path, bridge_home):
         (bridge_home / "routers.json").write_text(json.dumps({"freemodels": entry}))
 
     async def check(client, relay):
-        tiers(haiku="freerouter-qwen4", sonnet="standard", opus="not a model")
+        tiers(haiku="freemodels-light")
+        light = (await client.get("/web/api/freemodels/choices")).json()["tiers"][0]
+        assert (light["label"], light["available"]) == ("Light", True)
+        tiers(haiku="freemodels-qwen4", sonnet="standard", opus="not a model")
+        await ask(client, model="freemodels-light")
+        assert json.loads(service.asked[-1].content)["model"] == "freerouter-qwen4"
         await ask(client)
         assert json.loads(service.asked[-1].content) == {**BODY, "model": "freerouter-qwen4"}
         for model in ("standard", "heavy", "freerouter-other"):
