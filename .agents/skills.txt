@@ -1,0 +1,9 @@
+# Shared skills this project needs, one per line. See scuti-stack/PROJECT_STRUCTURE.md.
+ux-checks
+action-feedback
+app-shell
+auth-page
+mobile-ui
+mockup-real-shell
+impeccable
+ai-patterns
